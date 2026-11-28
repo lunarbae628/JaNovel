@@ -2,7 +2,7 @@ import {createQuestion, postingSections, uid} from './model.js';
 import {createApplication} from './seed.js';
 
 // 지원 건과 자소서 문항을 서버에 맞춘다. 화면은 지금처럼 브라우저에 둔 지원 건으로 바로 그리고,
-// 서버가 저장하는 부분만 바뀌면 이 모듈이 요청을 정해 보낸다. 일정·제출본·면접 기록과 작성 이력은 아직 브라우저에만 있다.
+// 서버가 저장하는 부분만 바뀌면 이 모듈이 요청을 정해 보낸다. 작성 이력은 writing-sync.js가 맡고, 일정·제출본·면접 기록은 아직 브라우저에만 있다.
 //
 // 지원 건의 server에는 서버와 마지막으로 맞춘 상태를 둔다.
 //   {id, version, stageIds, questions:{로컬 문항 id: 서버 문항 id}, synced:serverFields 결과}
@@ -28,6 +28,17 @@ export function serverFields(application) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const basicOf = fields => ({company: fields.company, role: fields.role, deadline: fields.deadline,
   sourceUrl: fields.sourceUrl, sourceText: fields.sourceText});
+
+// 다른 탭의 작업공간을 받을 때 이 탭이 이미 받은 더 새 서버 번호·버전은 유지한다. 잃으면 같은 지원 건을 다시 등록한다.
+export function keepNewerServer(current, incoming) {
+  const servers = new Map(current.applications.filter(item => item.server).map(item => [item.id, item.server]));
+  const newer = item => {
+    const mine = servers.get(item.id);
+    return mine && (!item.server || (item.server.id === mine.id && item.server.version < mine.version));
+  };
+  if (!incoming.applications.some(newer)) return incoming;
+  return {...incoming, applications: incoming.applications.map(item => newer(item) ? {...item, server: servers.get(item.id)} : item)};
+}
 
 export function needsPush(application) {
   return !application.server || !same(application.server.synced, serverFields(application));

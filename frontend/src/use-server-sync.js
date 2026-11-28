@@ -14,6 +14,24 @@ export function useServerSync({store, setStore, enabled}) {
   const failed = useRef(new Map());
   const running = useRef(false);
   const again = useRef(false);
+  // 같은 브라우저의 탭들은 작업공간을 나눠 쓰므로 서버에 지원 건을 올리는 탭은 하나로 둔다. 둘이 올리면 같은 지원 건을 두 번 등록한다.
+  const [leading, setLeading] = useState(() => !globalThis.navigator?.locks);
+  const leadingRef = useRef(leading);
+  leadingRef.current = leading;
+  useEffect(() => {
+    if (!globalThis.navigator?.locks) return;
+    const request = new AbortController();
+    let release;
+    navigator.locks.request('janovel-server-sync', {signal: request.signal}, () => {
+      setLeading(true);
+      return new Promise(resolve => { release = resolve; });
+    }).catch(() => {});
+    return () => {
+      request.abort();
+      release?.();
+      setLeading(false);
+    };
+  }, []);
 
   // 화면 상태와 진행 중인 동기화가 같은 값을 보도록 storeRef에도 바로 반영한다.
   const update = useCallback(change => {
@@ -97,7 +115,8 @@ export function useServerSync({store, setStore, enabled}) {
         try {
           if (work.reload) await reload(send);
           if (work.pull) await pull(send);
-          await push(send);
+          if (leadingRef.current) await push(send);
+          else setSync(current => ({...current, phase: 'ready'}));
         } catch {
           setSync(current => ({...current, phase: 'offline'}));
           break;
@@ -114,7 +133,7 @@ export function useServerSync({store, setStore, enabled}) {
     if (!enabled || !ready) return;
     const timer = setTimeout(() => run(), PUSH_DELAY);
     return () => clearTimeout(timer);
-  }, [enabled, ready, store.applications, store.serverDeletes, run]);
+  }, [enabled, ready, leading, store.applications, store.serverDeletes, run]);
 
   const retry = useCallback(() => run({pull: true}), [run]);
   // 충돌한 지원 건은 서버의 최신 내용으로 바꾼다. 브라우저에서 고친 공고 정보와 문항 변경은 버린다.

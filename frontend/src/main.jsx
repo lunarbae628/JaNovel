@@ -15,7 +15,8 @@ import {
   getEssayTemplateQuestions, requestEssayTemplate,
 } from './essay-template.js';
 import {BackLink, Modal, Field, Notice, Empty, useHashRoute} from './components/UI.jsx';
-import {loadStore, saveStore, downloadBackup, STORE_KEY} from './storage.js';
+import {loadStore, saveStore, downloadBackup, STORE_KEY, storeFromOtherTab} from './storage.js';
+import {keepNewerServer} from './server-sync.js';
 import {useServerSync} from './use-server-sync.js';
 import {addComparisonSample} from './comparison-sample.js';
 import {validateStore, errorMessage, updateQuestion} from './model.js';
@@ -137,8 +138,26 @@ function App() {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [templateOwner, templatePayload, saveBlocked]);
 
+  // 다른 탭이 저장하면 그 작업공간으로 바꾼다. 각 탭이 자기 화면의 오래된 작업공간 전체를 다시 쓰면 다른 탭의 글이 지워진다.
+  const received = useRef(null);
   useEffect(() => {
     if (saveBlocked) return;
+    const receive = event => {
+      const incoming = storeFromOtherTab(event);
+      if (!incoming) return;
+      setStore(current => {
+        const next = keepNewerServer(current, incoming);
+        // 받은 그대로면 다시 쓰지 않고, 이 탭의 서버 번호를 더했으면 다른 탭도 받도록 다시 쓴다.
+        received.current = next === incoming ? next : null;
+        return next;
+      });
+    };
+    window.addEventListener('storage', receive);
+    return () => window.removeEventListener('storage', receive);
+  }, [saveBlocked]);
+
+  useEffect(() => {
+    if (saveBlocked || store === received.current) return;
     try {
       saveStore(store);
       setStorageError('');
@@ -314,7 +333,7 @@ function App() {
         onSave={questions => { changeTemplateQuestions(() => questions); setTemplateQuestionsOpen(false); }}/>
     </Modal>}
     {settings && <Modal title="설정 및 백업" onClose={() => {setSettings(false); setImported(null);}}>
-      <Notice>지원 건과 자소서 문항은 서버에도 저장합니다. 자소서 본문·일정·제출본은 아직 이 브라우저에만 저장하고, 실제 인증은 연결 전입니다.</Notice>
+      <Notice>지원 건, 자소서 문항과 서버에 있는 버전의 초안은 서버에도 저장합니다. 이 브라우저에서 만든 버전·스냅샷, 일정·제출본은 아직 이 브라우저에만 저장하고, 실제 인증은 연결 전입니다.</Notice>
       {!store.profile?.name && <a className="button full" href="#/login" onClick={() => {setSettings(false); setImported(null);}}>로그인 화면</a>}
       <button className="button full" onClick={() => downloadBackup(store)}>JSON 백업 내려받기</button>
       <Field label="백업 불러오기" hint="첨부 이미지와 답변 녹음은 현재 브라우저에 보관되며 JSON에 포함되지 않습니다.">

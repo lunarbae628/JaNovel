@@ -132,7 +132,7 @@ export function validateStore(data){
      &&object(state.versions)&&Object.entries(state.versions).every(([id,saved])=>/^\d+$/.test(id)&&object(saved)
       &&str(saved.branchId)&&str(saved.body)&&Number.isSafeInteger(saved.revision)&&saved.revision>=0
       &&typeof saved.conflict==='boolean'&&typeof saved.dirty==='boolean'&&timestamp(saved.updatedAt)
-      &&(saved.baseSnapshotId==null||Number.isSafeInteger(saved.baseSnapshotId))));
+      &&(saved.baseSnapshotId==null||Number.isSafeInteger(saved.baseSnapshotId))&&(saved.unconfirmed===undefined||str(saved.unconfirmed))));
    }
    if(q.templateLimit!=null)check(limit(q.templateLimit));
    if(q.submissionHistory!==undefined)check(list(q.submissionHistory)&&unique(q.submissionHistory.map(answer=>answer?.id))&&

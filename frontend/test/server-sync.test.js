@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createApplication} from '../src/seed.js';
 import {validateStore} from '../src/model.js';
-import {applyServerDetail, detailsToFetch, mergeServerList, needsPush, progressOf, pushApplication} from '../src/server-sync.js';
+import {applyServerDetail, detailsToFetch, keepNewerServer, mergeServerList, needsPush, progressOf, pushApplication} from '../src/server-sync.js';
 
 // 서버 API를 흉내 낸다. 버전을 확인하고 올리며 받은 요청을 기록한다.
 function fakeServer() {
@@ -172,4 +172,19 @@ test('지원 단계를 서버 상태로 바꾼다', () => {
   assert.deepEqual(progressOf('불합격', ['서류'], [1]), {status: 'closed', currentStageId: null});
   assert.deepEqual(progressOf('서류', ['서류'], [9]), {status: 'in_progress', currentStageId: 9});
   assert.deepEqual(progressOf('없는 단계', ['서류'], [9]), {status: 'interested', currentStageId: null});
+});
+
+test('다른 탭의 오래된 작업공간을 받아도 이미 받은 서버 번호와 버전을 잃지 않아 다시 등록하지 않는다', () => {
+  const local = createApplication({company: '회사', role: '직무'});
+  const server = {id: 7, version: 3, stageIds: [], questions: {}, synced: {}};
+  const current = {applications: [{...local, server}]};
+  const stale = {applications: [{...local, company: '다른 탭에서 고친 회사'}]};
+  const merged = keepNewerServer(current, stale);
+  assert.equal(merged.applications[0].company, '다른 탭에서 고친 회사');
+  assert.deepEqual(merged.applications[0].server, server);
+  const older = {applications: [{...local, server: {...server, version: 2}}]};
+  assert.equal(keepNewerServer(current, older).applications[0].server.version, 3);
+  const newer = {applications: [{...local, server: {...server, version: 4}}]};
+  assert.equal(keepNewerServer(current, newer).applications[0].server.version, 4);
+  assert.equal(keepNewerServer(current, newer), newer);
 });

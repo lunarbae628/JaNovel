@@ -81,10 +81,13 @@ export function applyWritingHistory(question, history, key) {
     const before = versions[version.id];
     if (before && remote.revision < before.revision) continue;
     const same = branch.draft.text === remote.body;
-    const useRemote = same || (before ? !before.conflict && branch.draft.text === before.body : !branch.draft.text);
+    // 응답을 받지 못한 요청이 있으면 마지막으로 확인한 본문과 같아도 로컬 글이 서버에 보낼 최신 글이다.
+    const unconfirmed = before?.unconfirmed;
+    const useRemote = same || (unconfirmed === undefined
+      && (before ? !before.conflict && branch.draft.text === before.body : !branch.draft.text));
     const remoteChanged = before ? before.conflict || remote.revision !== before.revision
       : remote.revision !== 0 || remote.body !== '';
-    versions[version.id] = {...remote, branchId: id, conflict: !useRemote && remoteChanged};
+    versions[version.id] = {...remote, branchId: id, conflict: !useRemote && remoteChanged && remote.body !== unconfirmed};
     const origin = snapshotKey(version.fromSnapshotId);
     local.set(id, {...branch,
       fromIds: !before && !question.branches.some(item => item.id === id) && existingSnapshots.has(origin) ? [origin] : branch.fromIds,
@@ -106,7 +109,7 @@ export function draftWrites(question, key) {
   const branches = new Map(question.branches.map(branch => [branch.id, branch]));
   return Object.entries(state.versions).flatMap(([id, saved]) => {
     const body = branches.get(saved.branchId)?.draft.text;
-    return body === undefined || body === saved.body || saved.conflict ? []
+    return body === undefined || (body === saved.body && saved.unconfirmed === undefined) || saved.conflict ? []
       : [{versionId: Number(id), body, revision: saved.revision}];
   });
 }
@@ -122,8 +125,16 @@ export function receiveDraft(question, key, versionId, remote, sentText, rejecte
   const branch = question.branches.find(item => item.id === saved.branchId);
   if (!branch) return question;
   // 서버가 이미 같은 글을 받은 경우에는 응답이 유실된 재시도도 새 수정이나 충돌로 처리하지 않는다.
-  const conflict = rejected && remote.body !== sentText && remote.body !== branch.draft.text;
+  const conflict = rejected && remote.body !== sentText && remote.body !== branch.draft.text && remote.body !== saved.unconfirmed;
   return changeSavedDraft(question, state, versionId, {...remote, branchId: saved.branchId, conflict});
+}
+
+// 응답을 받지 못한 요청은 서버에 반영됐을 수 있다. 서버가 확인할 때까지 본문이 같아 보여도 다시 보낸다.
+export function markUnconfirmed(question, key, versionId, sentText) {
+  const state = serverState(question, key);
+  const saved = state?.versions[versionId];
+  if (!saved) return question;
+  return changeSavedDraft(question, state, versionId, {...saved, unconfirmed: sentText});
 }
 
 export function resolveDraftConflict(question, key, versionId, choice) {

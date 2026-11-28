@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createQuestion, graphRecords, snapshot, updateDraft} from '../src/model.js';
-import {applyWritingHistory, draftWrites, receiveDraft, resolveDraftConflict} from '../src/writing-sync.js';
+import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, resolveDraftConflict} from '../src/writing-sync.js';
 
 const key = 'preview:12';
 const draft = (body, revision, baseSnapshotId = null) => ({body, revision, baseSnapshotId, dirty: !!body, updatedAt: '2026-11-28T00:00:00Z'});
@@ -87,3 +87,38 @@ test('서버의 현재 버전을 처음 열면 사용하지 않은 빈 기본 �
   assert.equal(loaded.activeBranchId, loaded.branches[0].id);
 });
 
+// 서버는 '추가한 글'을 반영했지만 브라우저가 응답을 받지 못한 뒤, 사용자가 마지막으로 확인한 '원문'으로 되돌린 상태
+function revertedAfterLostResponse() {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('원문', 1))]), key);
+  const id = loaded.branches[0].id;
+  const unconfirmed = markUnconfirmed(updateDraft(loaded, id, '추가한 글'), key, 11, '추가한 글');
+  return updateDraft(unconfirmed, id, '원문');
+}
+
+test('저장 응답을 받지 못한 뒤 마지막 확인 본문으로 되돌리면 되돌린 글을 다시 보낸다', () => {
+  assert.deepEqual(draftWrites(revertedAfterLostResponse(), key), [{versionId: 11, body: '원문', revision: 1}]);
+});
+
+test('응답을 못 받은 요청이 서버에 반영돼 있으면 되돌린 글을 충돌 없이 새 번호로 보낸다', () => {
+  const rejected = receiveDraft(revertedAfterLostResponse(), key, 11, draft('추가한 글', 2), '원문', true);
+  assert.deepEqual(draftWrites(rejected, key), [{versionId: 11, body: '원문', revision: 2}]);
+});
+
+test('다시 열 때 응답을 못 받은 요청이 반영돼 있어도 되돌린 글을 남기고 새 번호로 보낸다', () => {
+  const pulled = applyWritingHistory(revertedAfterLostResponse(), history([version(11, draft('추가한 글', 2))]), key);
+  assert.equal(pulled.branches[0].draft.text, '원문');
+  assert.deepEqual(draftWrites(pulled, key), [{versionId: 11, body: '원문', revision: 2}]);
+});
+
+test('응답을 못 받은 사이 다른 곳에서 다른 글을 저장했으면 충돌로 선택하게 한다', () => {
+  const pulled = applyWritingHistory(revertedAfterLostResponse(), history([version(11, draft('다른 기기에서 쓴 글', 2))]), key);
+  assert.equal(pulled.branches[0].draft.text, '원문');
+  assert.deepEqual(draftWrites(pulled, key), []);
+  assert.equal(pulled.writingServer.versions[11].conflict, true);
+});
+
+test('응답을 못 받은 요청이 반영되지 않았으면 다시 열 때 같은 본문을 저장된 상태로 둔다', () => {
+  const pulled = applyWritingHistory(revertedAfterLostResponse(), history([version(11, draft('원문', 1))]), key);
+  assert.deepEqual(draftWrites(pulled, key), []);
+  assert.equal(pulled.writingServer.versions[11].unconfirmed, undefined);
+});

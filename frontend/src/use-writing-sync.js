@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {essayTemplateOwner} from './essay-template.js';
 import {serverRequest} from './server-api.js';
-import {applyWritingHistory, draftWrites, receiveDraft, resolveDraftConflict} from './writing-sync.js';
+import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, resolveDraftConflict} from './writing-sync.js';
 
 export function useWritingSync({question, serverQuestionId, profile, onSave}) {
   const key = serverQuestionId == null ? null : JSON.stringify([essayTemplateOwner(profile), serverQuestionId]);
@@ -64,6 +64,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
             setActivity(state => ({...state, [id]: ''}));
           } else {
             failed.current.set(id, draft.body);
+            current.onSave(question => markUnconfirmed(question, key, id, draft.body));
             setActivity(state => ({...state, [id]: 'save-error'}));
           }
         }).finally(() => {
@@ -111,7 +112,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     if (activity[id] === 'save-error' && failed.current.get(Number(id)) === branch.draft.text) {
       return {phase: 'save-error', retry: () => flush({versionId: Number(id), retrying: true})};
     }
-    return {phase: branch.draft.text === saved.body ? 'saved' : 'pending'};
+    return {phase: branch.draft.text === saved.body && saved.unconfirmed === undefined ? 'saved' : 'pending'};
   }
 
   return {phase, forBranch};
