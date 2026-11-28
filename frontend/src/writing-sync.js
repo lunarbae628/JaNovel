@@ -1,0 +1,138 @@
+import {colors} from './model.js';
+
+const snapshotKey = id => 'server-snapshot-' + id;
+const versionKey = id => 'server-version-' + id;
+const serverState = (question, key) => question?.writingServer?.key === key ? question.writingServer : null;
+
+function draftFromServer(branch, remote, snapshotIds) {
+  const base = snapshotKey(remote.baseSnapshotId);
+  if (!snapshotIds.has(base) && branch.draft.baseIds.length) {
+    return {...branch.draft, text: remote.body, dirty: true, closed: false, updatedAt: remote.updatedAt};
+  }
+  return {text: remote.body, baseIds: snapshotIds.has(base) ? [base] : [], dirty: remote.dirty,
+    closed: !remote.dirty, updatedAt: remote.updatedAt};
+}
+
+function applySubmission(question, submission, versionIds, snapshotIds) {
+  const existing = question.submissionHistory || [];
+  if (existing.some(item => !item.id.startsWith('server-submission-'))) return existing;
+  if (!submission) return [];
+  const snapshot = snapshotKey(submission.sourceSnapshotId);
+  const source = snapshotIds.has(snapshot) ? {kind: 'snapshot', id: snapshot}
+    : {kind: 'draft', id: versionIds.get(submission.sourceVersionId) || question.activeBranchId || question.branches[0].id};
+  return [{id: 'server-submission-' + question.id, questionId: question.id, prompt: question.prompt, limit: question.limit,
+    label: submission.label || '제출본', text: submission.body, source, createdAt: submission.updatedAt}];
+}
+
+// 서버 목록을 처음 읽을 때 같은 기본 버전의 브라우저 ID를 이어 쓴다. 로컬에서 만든 기록과 고친 초안은 보존한다.
+export function applyWritingHistory(question, history, key) {
+  const previous = serverState(question, key);
+  const local = new Map(question.branches.map(branch => [branch.id, branch]));
+  const existingSnapshots = new Set(question.snapshots.map(item => item.id));
+  const seen = new Set(previous?.seenSnapshots || []);
+  const incomingVersionIds = new Set(history.versions.map(version => String(version.id)));
+  const versions = Object.fromEntries(Object.entries(previous?.versions || {}).filter(([id]) => incomingVersionIds.has(id)));
+  const versionIds = new Map();
+  const initial = !question.writingServer && question.branches.find(branch => branch.order === 0);
+  const pristine = initial?.name === '기본' && !initial.description && question.branches.length === 1
+    && !initial.draft.text && !question.snapshots.length;
+  const incomingSnapshots = [];
+  let branchOrder = Math.max(-1, ...question.branches.map(branch => branch.order)) + 1;
+  let snapshotOrder = Math.max(-1, ...question.snapshots.map(item => item.order)) + 1;
+
+  for (const version of history.versions) {
+    const before = versions[version.id];
+    const sameDefault = initial && version.position === 1 && version.name === '기본';
+    const id = before?.branchId || (sameDefault ? initial.id : versionKey(version.id));
+    versionIds.set(version.id, id);
+    const branch = local.get(id);
+    // 이 단계에서는 버전·스냅샷 관리가 로컬에서도 가능하므로, 이미 지운 기록을 조회할 때 되살리지 않는다.
+    if (before && !branch) continue;
+    if (!branch) {
+      const order = branchOrder++;
+      local.set(id, {id, name: version.name, description: version.description || '', color: colors[order % colors.length],
+        order, createdAt: version.createdAt, snapshotIds: [], fromIds: [], draft: {baseIds: [], text: ''}});
+    }
+    for (const snapshot of version.snapshots) {
+      const sid = snapshotKey(snapshot.id);
+      if (!seen.has(snapshot.id) && !existingSnapshots.has(sid)) {
+        incomingSnapshots.push({snapshot, branchId: id});
+        existingSnapshots.add(sid);
+      }
+      seen.add(snapshot.id);
+    }
+  }
+
+  const snapshots = [...question.snapshots];
+  for (const {snapshot, branchId} of incomingSnapshots.sort((a, b) => a.snapshot.number - b.snapshot.number)) {
+    const id = snapshotKey(snapshot.id);
+    snapshots.push({id, branchId, text: snapshot.body, title: snapshot.title || '스냅샷 ' + snapshot.number,
+      description: snapshot.description || '', label: 'v' + snapshot.number, order: snapshotOrder++,
+      createdAt: snapshot.createdAt, parentIds: snapshot.parentIds.map(snapshotKey).filter(id => existingSnapshots.has(id))});
+    const branch = local.get(branchId);
+    local.set(branchId, {...branch, snapshotIds: [...branch.snapshotIds, id]});
+  }
+
+  for (const version of history.versions) {
+    const id = versionIds.get(version.id);
+    const branch = local.get(id);
+    if (!branch) continue;
+    const remote = version.draft;
+    const before = versions[version.id];
+    if (before && remote.revision < before.revision) continue;
+    const same = branch.draft.text === remote.body;
+    const useRemote = same || (before ? !before.conflict && branch.draft.text === before.body : !branch.draft.text);
+    const remoteChanged = before ? before.conflict || remote.revision !== before.revision
+      : remote.revision !== 0 || remote.body !== '';
+    versions[version.id] = {...remote, branchId: id, conflict: !useRemote && remoteChanged};
+    const origin = snapshotKey(version.fromSnapshotId);
+    local.set(id, {...branch,
+      fromIds: !before && !question.branches.some(item => item.id === id) && existingSnapshots.has(origin) ? [origin] : branch.fromIds,
+      draft: useRemote ? draftFromServer(branch, remote, existingSnapshots) : branch.draft});
+  }
+
+  const active = versionIds.get(history.activeVersionId);
+  if (pristine && local.has(active) && ![...versionIds.values()].includes(initial.id)) local.delete(initial.id);
+  const next = {...question, branches: [...local.values()], snapshots,
+    ...(pristine && local.has(active) ? {activeBranchId: active} : {}),
+    writingServer: {key, versions, seenSnapshots: [...seen]}};
+  const submissionHistory = applySubmission(next, history.submission, versionIds, existingSnapshots);
+  return {...next, submissionHistory};
+}
+
+export function draftWrites(question, key) {
+  const state = serverState(question, key);
+  if (!state) return [];
+  const branches = new Map(question.branches.map(branch => [branch.id, branch]));
+  return Object.entries(state.versions).flatMap(([id, saved]) => {
+    const body = branches.get(saved.branchId)?.draft.text;
+    return body === undefined || body === saved.body || saved.conflict ? []
+      : [{versionId: Number(id), body, revision: saved.revision}];
+  });
+}
+
+function changeSavedDraft(question, state, versionId, values) {
+  return {...question, writingServer: {...state, versions: {...state.versions, [versionId]: values}}};
+}
+
+export function receiveDraft(question, key, versionId, remote, sentText, rejected = false) {
+  const state = serverState(question, key);
+  const saved = state?.versions[versionId];
+  if (!saved || remote.revision < saved.revision) return question;
+  const branch = question.branches.find(item => item.id === saved.branchId);
+  if (!branch) return question;
+  // 서버가 이미 같은 글을 받은 경우에는 응답이 유실된 재시도도 새 수정이나 충돌로 처리하지 않는다.
+  const conflict = rejected && remote.body !== sentText && remote.body !== branch.draft.text;
+  return changeSavedDraft(question, state, versionId, {...remote, branchId: saved.branchId, conflict});
+}
+
+export function resolveDraftConflict(question, key, versionId, choice) {
+  const state = serverState(question, key);
+  const saved = state?.versions[versionId];
+  if (!saved?.conflict) return question;
+  const next = changeSavedDraft(question, state, versionId, {...saved, conflict: false});
+  if (choice === 'local') return next;
+  const ids = new Set(question.snapshots.map(item => item.id));
+  return {...next, branches: next.branches.map(branch => branch.id === saved.branchId
+    ? {...branch, draft: draftFromServer(branch, saved, ids)} : branch)};
+}

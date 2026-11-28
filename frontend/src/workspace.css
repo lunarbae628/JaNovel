@@ -76,6 +76,11 @@
 .editor-page .body-editor { padding: 9px 0 15px; font-size: 15px; line-height: 1.9; }
 .editor-page .version-text { padding-top: 9px; font-size: 15px; line-height: 1.9; }
 .editor-page .chat-panel .panel-toolbar small { color: #586274; }
+.editor-page .draft-sync-status { margin-top: -5px; margin-bottom: 8px; color: #586274; font-size: 12px; }
+.editor-page .draft-sync-notice { display: grid; justify-items: start; gap: 10px; margin-bottom: 12px; }
+.editor-page .draft-sync-notice details p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
+.editor-page .draft-sync-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor-page .draft-sync-notice .button { min-height: 44px; }
 .editor-chat-content:not([hidden]) { display: contents; }
 .editor-page .chat-candidate { display: grid; gap: 9px; margin-top: 10px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .editor-page .chat-candidate-heading { display: flex; align-items: center; gap: 6px; color: #555; font-size: 12px; }

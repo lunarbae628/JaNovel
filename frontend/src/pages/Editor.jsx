@@ -11,6 +11,7 @@ import AIChat from '../components/AIChat.jsx';
 import AIReview from '../components/AIReview.jsx';
 import useWritingChat from '../components/use-writing-chat.js';
 import {draftRequestBranch} from '../ai-review.js';
+import {useWritingSync} from '../use-writing-sync.js';
 import {VersionText,MergeDraft,ChangeCards} from '../components/Diff.jsx';
 import {createMergeState,chooseAllRegions,choiceOf,editMergeText,followRanges,isIntact,toggleCard,draftHighlights} from '../merge-state.js';
 import {differingRanges} from '../comparison.js';
@@ -151,8 +152,36 @@ function QuestionSubmissionDialog({application, currentQuestion, initialKey, onS
  </Modal>;
 }
 
-export default function Editor({application:a,question:q,navigate,onSave,onOpenEssayTemplate,onPreferences,preferences,query,profile,
- essayTemplate,onEditTemplateQuestions,templateReturnPath}){
+function DraftSyncNotice({status}){
+ if(!status)return null;
+ if(status.phase==='conflict')return <div className="notice draft-sync-notice" role="alert">
+  <p>다른 탭이나 기기에서 이 초안을 먼저 저장했어요. 남길 글을 선택해 주세요.</p>
+  <details><summary>서버에 저장된 글 보기</summary><p>{status.serverBody||'빈 글'}</p></details>
+  <div className="draft-sync-actions">
+   <button type="button" className="button" onClick={()=>status.choose('server')}>서버 글 불러오기</button>
+   <button type="button" className="button primary" onClick={()=>status.choose('local')}>내 글 저장</button>
+  </div>
+ </div>;
+ if(status.retry)return <div className="notice draft-sync-notice" role="alert">
+  <p>{status.phase==='load-error'?'서버 이력을 불러오지 못했어요. 이 브라우저에 글을 저장하고 있어요.':'서버에 저장하지 못했어요. 이 브라우저에 글이 남아 있어요.'}</p>
+  <button type="button" className="button" onClick={status.retry}>다시 시도</button>
+ </div>;
+ const label={loading:'서버 이력 불러오는 중',local:'이 브라우저에 저장',pending:'저장 대기 중',saving:'저장 중',saved:'서버에 저장됨'};
+ return <p className="draft-sync-status" role="status">{label[status.phase]}</p>;
+}
+
+export default function Editor({serverQuestionId, ...props}){
+ const question=props.question;
+ const sync=useWritingSync({question,serverQuestionId,profile:props.profile,onSave:props.onSave});
+ const waitForHistory=useRef(serverQuestionId!=null&&!question.writingServer&&question.branches.length===1
+  &&!question.snapshots.length&&!question.branches[0].draft.text);
+ if(waitForHistory.current&&sync.phase==='loading')return <div className="page" role="status">작성 이력을 불러오는 중이에요.</div>;
+ waitForHistory.current=false;
+ return <EditorWorkspace {...props} draftSync={sync}/>;
+}
+
+function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTemplate,onPreferences,preferences,query,profile,
+ essayTemplate,onEditTemplateQuestions,templateReturnPath,draftSync}){
  const valid=key=>{try{resolveRecord(q,key);return true}catch{return false}};
  const view=optionView(q,query),initialBranch=view.branchId,initialKey=view.key,initialRecord=resolveRecord(q,initialKey);
  const[workingId,setWorkingId]=useState(initialBranch);
@@ -425,7 +454,7 @@ export default function Editor({application:a,question:q,navigate,onSave,onOpenE
       <IconButton label="본문 복사" onClick={copyBody}><Copy size={14}/></IconButton>
       {shown.kind==='snapshot'&&<IconButton label={deletable?'스냅샷 삭제':'스냅샷 삭제 · 뒤에 이어진 기록이나 분기를 먼저 삭제하세요'} disabled={!deletable} onClick={()=>setModal('delete-snapshot')}><Trash2 size={15}/></IconButton>}
      </div>}
-    </div>{error&&<Notice type="error">{error}</Notice>}
+    </div><DraftSyncNotice status={draftSync.forBranch(activeId)}/>{error&&<Notice type="error">{error}</Notice>}
      {aiReference?<AIReview key={aiReference.id} message={aiReference} draftText={work.text} limit={limit} canSnapshot={canSnapshotDraft}
       onApply={applyReview} onCancel={()=>setAiReference(null)} onDirtyChange={setReviewDirty}/>:<>
      {comparing&&<p className="comparison-hint">{right.kind==='draft'?'달라진 문장을 누르면 오른쪽 내 본문에 반영되고, 다시 누르면 취소돼요.':'스냅샷끼리 비교 중'}</p>}

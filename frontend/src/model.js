@@ -126,6 +126,14 @@ export function validateStore(data){
   check(list(questions)&&unique(questions.map(q=>q?.id)));
   for(const q of questions){
    check(object(q)&&str(q.id)&&q.id&&str(q.prompt)&&limit(q.limit)&&list(q.branches)&&q.branches.length>0&&list(q.snapshots)&&list(q.messages));
+   if(q.writingServer!==undefined){
+    const state=q.writingServer;
+    check(object(state)&&str(state.key)&&list(state.seenSnapshots)&&state.seenSnapshots.every(Number.isSafeInteger)
+     &&object(state.versions)&&Object.entries(state.versions).every(([id,saved])=>/^\d+$/.test(id)&&object(saved)
+      &&str(saved.branchId)&&str(saved.body)&&Number.isSafeInteger(saved.revision)&&saved.revision>=0
+      &&typeof saved.conflict==='boolean'&&typeof saved.dirty==='boolean'&&timestamp(saved.updatedAt)
+      &&(saved.baseSnapshotId==null||Number.isSafeInteger(saved.baseSnapshotId))));
+   }
    if(q.templateLimit!=null)check(limit(q.templateLimit));
    if(q.submissionHistory!==undefined)check(list(q.submissionHistory)&&unique(q.submissionHistory.map(answer=>answer?.id))&&
     q.submissionHistory.every(answer=>frozenAnswer(answer)&&answer.questionId===q.id&&str(answer.id)&&answer.id&&timestamp(answer.createdAt)));
