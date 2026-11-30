@@ -29,7 +29,7 @@ test('문항별 지정본은 이후 수정과 분리되며 면접 자료에는 �
   const original = '지원 당시 작성안 본문을 그대로 면접 자료에 남깁니다.';
   const updated = '면접 연습 이후 새로운 내용으로 수정합니다.';
   let question = designateQuestionSubmission(updateDraft(first, branch, original), key);
-  assert.match(question.submissionHistory[0].label, /^초안 · /);
+  assert.match(question.submissionHistory[0].label, /^작성 중 · /);
   question = updateDraft(question, branch, updated);
   assert.equal(designatedSubmissionAnswers({...application, questions: [question, second]})[0].text, original);
   question = designateQuestionSubmission(question, key);
@@ -125,7 +125,7 @@ test('스냅샷은 v번호 대신 이름으로 보이고 갈라진 버전과 제
  assert.equal(answer.label, '제출 전');
  assert.doesNotMatch(answer.label, /\bv\d+\b/);
  const drafted = designateQuestionSubmission(q, 'draft:' + main).submissionHistory.at(-1);
- assert.equal(drafted.label, '초안 · 기본');
+ assert.equal(drafted.label, '작성 중 · 기본');
 
  assert.equal(sourceName({recordKey: 'snapshot:' + saved.id, label: 'v1', title: '제출 전'}), '제출 전');
  assert.equal(sourceName({recordKey: 'draft:' + main, label: '작성 중', title: '기본'}), '작성 중');

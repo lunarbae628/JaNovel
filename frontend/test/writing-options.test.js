@@ -53,3 +53,13 @@ test('빈 조합 결과와 손상된 출처를 거부한다',()=>{
  const next=options.combineWritingOptions(updateDraft(q,q.branches[0].id,'원문'),{leftId:key,rightId:key,text:'결과'}).question;
  next.branches.at(-1).sources[0].text=null;assert.throws(()=>validate(next),/INVALID_BACKUP/);
 });
+
+test('서버에 새 버전을 만들 때 이름을 비우면 화면의 버전과 겹치지 않는 이름을 붙인다', () => {
+  let q = createQuestion();
+  assert.equal(options.newVersionName(q, '  '), '새 버전');
+  q = options.createWritingOption(q, '');
+  assert.equal(q.branches.at(-1).name, '새 버전');
+  assert.equal(options.newVersionName(q, ''), '새 버전 2');
+  assert.equal(options.newVersionName(q, ' 지원 동기 '), '지원 동기');
+  assert.throws(() => options.newVersionName(q, '새 버전'), /DUPLICATE_VERSION_NAME/);
+});

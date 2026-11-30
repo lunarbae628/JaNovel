@@ -187,3 +187,21 @@ test('응답을 못 받은 요청이 반영되지 않았으면 다시 열 때 �
   assert.deepEqual(draftWrites(pulled, key), []);
   assert.equal(pulled.writingServer.versions[11].unconfirmed, undefined);
 });
+
+test('스냅샷 요청이 409여도 서버 글이 보낸 글과 같으면 충돌 안내 없이 새 저장 번호를 받는다', () => {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('원문', 1))]), key);
+  const edited = updateDraft(loaded, loaded.branches[0].id, '고친 글');
+  const result = receiveSnapshotConflict(edited, key, 11, draft('고친 글', 2), '고친 글');
+  assert.equal(result.writingServer.versions[11].conflict, false);
+  assert.equal(result.writingServer.versions[11].revision, 2);
+});
+
+test('응답을 못 받은 내 저장이 서버에 있으면 스냅샷 409를 충돌로 보지 않고 지금 글을 새 번호로 보낸다', () => {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('원문', 1))]), key);
+  const id = loaded.branches[0].id;
+  const lost = markUnconfirmed(updateDraft(loaded, id, '먼저 보낸 글'), key, 11, '먼저 보낸 글');
+  const edited = updateDraft(lost, id, '그 뒤에 고친 글');
+  const result = receiveSnapshotConflict(edited, key, 11, draft('먼저 보낸 글', 2), '그 뒤에 고친 글');
+  assert.equal(result.writingServer.versions[11].conflict, false);
+  assert.deepEqual(draftWrites(result, key), [{versionId: 11, body: '그 뒤에 고친 글', revision: 2}]);
+});

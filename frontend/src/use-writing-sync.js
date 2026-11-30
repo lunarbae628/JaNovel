@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {essayTemplateOwner} from './essay-template.js';
 import {serverRequest} from './server-api.js';
-import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
+import {applyWritingHistory, draftWrites, isOwnDraft, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
   receiveVersion, resolveDraftConflict, snapshotKey, versionKey} from './writing-sync.js';
 
 const validDraft = draft => typeof draft?.body === 'string' && Number.isSafeInteger(draft.revision);
@@ -131,7 +131,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     // 작성 중인 글 저장과 스냅샷 생성은 같은 저장 번호를 바꾸므로 한 버전에서 동시에 요청하지 않는다.
     inFlight.current.set(versionId, {snapshot: true});
     setActivity(state => ({...state, [id]: 'saving'}));
-    let snapshotRequested = false;
+    let snapshotRequested = false, revision = saved.revision;
     try {
       // 다른 탭에서 만든 기준 스냅샷을 가져오되, 충돌을 판정하기 전에는 작성 중인 글을 바꾸지 않는다.
       if (saved.baseSnapshotId != null && !question.writingServer.seenSnapshots.includes(saved.baseSnapshotId)) {
@@ -139,8 +139,19 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
         onSave(current => applyWritingHistory(current, history, key, {snapshotsOnly: true}));
       }
       snapshotRequested = true;
-      const {body} = await send('POST', '/api/versions/' + id + '/snapshots',
-        {body: text, revision: saved.revision, title, description});
+      const create = revision => send('POST', '/api/versions/' + id + '/snapshots', {body: text, revision, title, description});
+      let response;
+      try {
+        response = await create(revision);
+      } catch (error) {
+        // 서버 글이 내 글이면 저장 번호만 맞추고 한 번 더 요청한다. 다른 곳의 글이면 아래에서 충돌로 처리한다.
+        const remote = error.code === 'DRAFT_CONFLICT' && error.body?.currentDraft;
+        if (!validDraft(remote) || !isOwnDraft(saved, remote, text)) throw error;
+        onSave(current => receiveSnapshotConflict(current, key, versionId, remote, text));
+        revision = remote.revision;
+        response = await create(revision);
+      }
+      const {body} = response;
       if (!Number.isSafeInteger(body?.snapshot?.id) || !validDraft(body.draft)) throw new Error('INVALID_SNAPSHOT');
       failed.current.delete(versionId);
       onSave(current => receiveSnapshot(current, key, versionId, body));
@@ -148,11 +159,11 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     } catch (error) {
       const conflict = error.code === 'DRAFT_CONFLICT' && error.body?.currentDraft;
       if (validDraft(conflict)) {
-        onSave(current => receiveSnapshotConflict(current, key, versionId, conflict));
+        onSave(current => receiveSnapshotConflict(current, key, versionId, conflict, text));
         return null;
       }
       if (snapshotRequested && (!error.status || error.status >= 500)) {
-        onSave(current => markUnconfirmed(current, key, versionId, text, saved.revision));
+        onSave(current => markUnconfirmed(current, key, versionId, text, revision));
       }
       throw error;
     } finally {

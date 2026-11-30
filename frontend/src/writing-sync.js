@@ -166,11 +166,17 @@ export function receiveSnapshot(question, key, versionId, {snapshot, draft}) {
     : changeSavedDraft(next, next.writingServer, versionId, {...draft, branchId: branch.id, conflict: false});
 }
 
-export function receiveSnapshotConflict(question, key, versionId, remote) {
+// 서버 글이 방금 보낸 글이거나 응답을 못 받은 내 저장이면 다른 곳의 변경이 아니다.
+export function isOwnDraft(saved, remote, sentText) {
+  return remote.body === sentText || (saved?.unconfirmed !== undefined && remote.body === saved.unconfirmed);
+}
+
+export function receiveSnapshotConflict(question, key, versionId, remote, sentText) {
   const state = serverState(question, key);
   const saved = state?.versions[versionId];
   if (!saved || remote.revision < saved.revision) return question;
-  return changeSavedDraft(question, state, versionId, {...remote, branchId: saved.branchId, conflict: true});
+  return changeSavedDraft(question, state, versionId,
+    {...remote, branchId: saved.branchId, conflict: !isOwnDraft(saved, remote, sentText)});
 }
 
 export function receiveDraft(question, key, versionId, remote, sentText, rejected = false) {
