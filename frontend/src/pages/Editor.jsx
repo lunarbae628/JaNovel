@@ -16,7 +16,7 @@ import {VersionText,MergeDraft,ChangeCards} from '../components/Diff.jsx';
 import {createMergeState,chooseAllRegions,choiceOf,editMergeText,followRanges,isIntact,toggleCard,draftHighlights} from '../merge-state.js';
 import {differingRanges} from '../comparison.js';
 import {createHistory,recordText,undoText,redoText} from '../text-history.js';
-import {resolveRecord,updateDraft,snapshot,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,designateQuestionSubmission,reviseQuestionSubmission,recordKey} from '../model.js';
+import {resolveRecord,updateDraft,snapshot,activateBranch,requireFreeName,errorMessage,safeUrl,parseKey,defaultRecordKey,designateQuestionSubmission,reviseQuestionSubmission,recordKey} from '../model.js';
 import {canDeleteSnapshot,deleteSnapshot,deleteBranch} from '../history-actions.js';
 
 const EssayPdf = lazy(() => import('../components/EssayPdf.jsx'));
@@ -170,6 +170,14 @@ function DraftSyncNotice({status}){
  return <p className="draft-sync-status" role="status">{label[status.phase]}</p>;
 }
 
+function recordSaveError(problem){
+ const code=problem.code||problem.message;
+ if(code==='WRITING_HISTORY_UNAVAILABLE')return '서버 이력을 불러온 뒤 다시 시도해 주세요.';
+ if(code==='DRAFT_SAVE_IN_PROGRESS')return '초안을 저장하고 있어요. 저장이 끝나면 다시 시도해 주세요.';
+ if(['DUPLICATE_VERSION_NAME','NO_CHANGES','EMPTY_TEXT'].includes(code))return errorMessage(new Error(code));
+ return problem.body?.message||'서버에 저장하지 못했어요. 다시 시도해 주세요.';
+}
+
 export default function Editor({serverQuestionId, ...props}){
  const question=props.question;
  const sync=useWritingSync({question,serverQuestionId,profile:props.profile,onSave:props.onSave});
@@ -192,9 +200,12 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
  const[compactView,setCompactView]=useState('writing');
  const[modal,setModal]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(''),[copied,setCopied]=useState(false);
- // 버전 만들기·수정 창 안에 보이는 오류. 창을 닫으면 지운다.
+ // 저장 실패 시 창 안에서 입력을 고치거나 그대로 다시 시도할 수 있다.
  const[formError,setFormError]=useState('');
- const closeForm=()=>{setFormError('');setModal('');};
+ const[recordSaving,setRecordSaving]=useState(false);
+ const recordRequest=useRef(false),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ const closeForm=()=>{if(!recordRequest.current){setFormError('');setModal('');}};
  const[deletingBranch,setDeletingBranch]=useState(null),[renamingId,setRenamingId]=useState(null),[sourcePreview,setSourcePreview]=useState(null);
  const activeId=q.branches.some(b=>b.id===workingId)?workingId:q.branches[0].id;
  const work=resolveRecord(q,'draft:'+activeId),activeBranch=q.branches.find(b=>b.id===activeId),sources=optionSources(q,activeId),renaming=q.branches.find(b=>b.id===renamingId);
@@ -280,9 +291,40 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    else{const next=editOptionSnapshot(q,record.id,text);if(next!==q)acceptEdit(next,record.branchId,record.id);}
   }catch(e){if(e.message==='DRAFT_CONFLICT'){setPending(text);setModal('conflict');}else setError(errorMessage(e));}
  }
+ async function saveRecord(save,onError=setFormError){
+  if(recordRequest.current)return;
+  recordRequest.current=true;setRecordSaving(true);onError('');
+  try{await save();}
+  catch(problem){if(mounted.current)onError(recordSaveError(problem));}
+  finally{recordRequest.current=false;if(mounted.current)setRecordSaving(false);}
+ }
+ function openRecord(id,key){
+  rememberRecordUrl(key);setWorkingId(id);setSelected(key);setReferenceKey(key);setTarget('draft:'+id);
+  setMode(key.startsWith('snapshot:')?'read':'write');setAiReference(null);setError('');setModal('');
+ }
  function addOption(name,description){
-  let next;try{next=createWritingOption(q,name,description);}catch(e){setFormError(errorMessage(e));return;}
-  setFormError('');const id=next.activeBranchId;rememberWorkUrl(id,true);onSave(next);setWorkingId(id);setSelected('draft:'+id);setTarget('draft:'+id);setReferenceKey('draft:'+id);setMode('write');setAiReference(null);setModal('');setError('');
+  return saveRecord(async()=>{
+   let id;
+   if(draftSync.phase==='local'){
+    const next=createWritingOption(q,name,description);id=next.activeBranchId;onSave(next);
+   }else{
+    if(name.trim())requireFreeName(q,name);
+    id=await draftSync.createVersion(name,description);
+   }
+   if(mounted.current)openRecord(id,'draft:'+id);
+  });
+ }
+ const usesServerSnapshot=draftSync.phase!=='local'
+  &&(draftSync.phase!=='ready'||draftSync.isServerVersion(activeId));
+ function addSnapshot(name,description){
+  return saveRecord(async()=>{
+   if(!usesServerSnapshot){applyCleanup(snapshot(q,activeId,name,description));return;}
+   const id=await draftSync.saveSnapshot(activeId,work.text,name,description);
+   if(!mounted.current)return;
+   if(!id){setModal('');return;}
+   const key=latestWork.current.text===work.text?'snapshot:'+id:'draft:'+activeId;
+   openRecord(activeId,key);
+  });
  }
  function advancedMerge(){
   if(aiReference)return;
@@ -303,6 +345,20 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const canSnapshotDraft=!!work.text.trim()&&!snapshotTaken;
  // 적용하기 전 본문을 스냅샷으로 남길지는 검토 화면에서 묻는다. 이미 스냅샷과 같은 본문이면 묻지 않고 바로 적용한다.
  function applyReview({text,snapshot:keep}){
+  if(recordRequest.current)return;
+  if(keep&&usesServerSnapshot){
+   return saveRecord(async()=>{
+    const review=aiReference;
+    const id=await draftSync.saveSnapshot(activeId,work.text,review.kind==='draft'?'AI 초안 적용 전':'AI 수정안 적용 전','');
+    if(!id||!mounted.current||reviewing.current!==review)return;
+    historyKind.current='apply';
+    onSave(current=>{
+     const branch=current.branches.find(item=>item.id===activeId);
+     return branch?.draft.text===work.text?activateBranch(updateDraft(current,activeId,text),activeId):current;
+    });
+    setAiReference(null);
+   },setError);
+  }
   try{
    let next=q;
    if(keep)next=snapshot(next,activeId,aiReference.kind==='draft'?'AI 초안 적용 전':'AI 수정안 적용 전');
@@ -383,10 +439,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const branchToDelete=q.branches.find(b=>b.id===deletingBranch);
  function applyCleanup(next){
   const bid=next.branches.some(b=>b.id===activeId)?activeId:next.branches[0].id;
-  const key=defaultRecordKey(next,bid);
-  const [path,search='']=location.hash.slice(1).split('?'),params=new URLSearchParams(search);params.set('record',key);params.delete('compare');
-  history.replaceState(null,'',location.pathname+location.search+'#'+path+'?'+params.toString());
-  onSave(activateBranch(next,bid));setWorkingId(bid);setSelected(key);setReferenceKey(key);setTarget('draft:'+bid);setMode(key.startsWith('snapshot:')?'read':'write');setAiReference(null);setError('');setModal('');
+  onSave(activateBranch(next,bid));openRecord(bid,defaultRecordKey(next,bid));
  }
  function removeSnapshot(){try{applyCleanup(deleteSnapshot(q,shown.id));}catch(e){setError(errorMessage(e));setModal('');}}
  function removeBranch(){try{applyCleanup(deleteBranch(q,deletingBranch));}catch(e){setError(errorMessage(e));setModal('');}}
@@ -420,7 +473,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     <div className="editor-actions">{!essayTemplate&&<button type="button" className="text-button" onClick={()=>guard(onOpenEssayTemplate)}><FileText size={15} aria-hidden="true"/>내 공통 자소서</button>}
      {(comparing||(mode==='read'&&selected!==defaultRecordKey(q,activeId)))&&<button className="text-button return-writing" onClick={returnToWrite}><ArrowLeft size={14}/>작성으로</button>}{!comparing&&!aiReference&&<button className="text-button compare-action" onClick={openCompare}><Columns2 size={16}/>비교하기</button>}
      <IconButton label="새 버전" onClick={()=>{setError('');setModal('option')}}><Plus size={18}/></IconButton><IconButton label="합쳐서 새 버전 만들기" disabled={!!aiReference} onClick={advancedMerge}><MergeIcon size={18} className="downward-icon flow-action-icon"/></IconButton>
-     <button className="button small primary snapshot-action" disabled={!!aiReference||mode==='read'||(comparing&&right.kind!=='draft')||!activeBranch.draft.dirty||!work.text.trim()} onClick={()=>{setError('');setModal('snapshot')}}><Camera size={15}/>스냅샷</button>
+     <button className="button small primary snapshot-action" disabled={!!aiReference||mode==='read'||(comparing&&right.kind!=='draft')||!activeBranch.draft.dirty||!work.text.trim()} onClick={()=>{setError('');setFormError('');setModal('snapshot')}}><Camera size={15}/>스냅샷</button>
     </div></div>
     <div className={'writing-content'+(comparing||aiReference?' is-comparing':'')}>
      <div className="essay-context">
@@ -456,7 +509,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
      </div>}
     </div><DraftSyncNotice status={draftSync.forBranch(activeId)}/>{error&&<Notice type="error">{error}</Notice>}
      {aiReference?<AIReview key={aiReference.id} message={aiReference} draftText={work.text} limit={limit} canSnapshot={canSnapshotDraft}
-      onApply={applyReview} onCancel={()=>setAiReference(null)} onDirtyChange={setReviewDirty}/>:<>
+      onApply={applyReview} applying={recordSaving} onCancel={()=>setAiReference(null)} onDirtyChange={setReviewDirty}/>:<>
      {comparing&&<p className="comparison-hint">{right.kind==='draft'?'달라진 문장을 누르면 오른쪽 내 본문에 반영되고, 다시 누르면 취소돼요.':'스냅샷끼리 비교 중'}</p>}
      {!comparing&&sources.length>0&&<div className="option-sources"><span>참고한 버전</span>{sources.map((item,i)=><button key={i} onClick={()=>setSourcePreview(item)}>{item.optionName} · {sourceName(item)}</button>)}</div>}
      <div className={'body-columns '+(comparing?'comparing':'')}>
@@ -521,8 +574,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     {record.description&&<><dt>설명</dt><dd>{record.description}</dd></>}
    </dl>
   </Modal>}
-  {modal==='snapshot'&&<Modal title="스냅샷" onClose={()=>setModal('')}><p className="snapshot-context">{activeBranch.name} · 현재 초안 {work.text.length.toLocaleString()}자</p><RecordForm title="스냅샷 이름" submitLabel="스냅샷 만들기" onCancel={()=>setModal('')} onSubmit={(name,desc)=>{try{applyCleanup(snapshot(q,activeId,name,desc));}catch(e){setError(errorMessage(e));setModal('')}}}/></Modal>}
-  {modal==='option'&&<Modal title="새 버전" onClose={closeForm}><RecordForm title="예: 데이터 정합성 경험" error={formError} onCancel={closeForm} onSubmit={addOption}/></Modal>}
+  {modal==='snapshot'&&<Modal title="스냅샷" onClose={closeForm}><p className="snapshot-context">{activeBranch.name} · 현재 초안 {work.text.length.toLocaleString()}자</p><RecordForm title="스냅샷 이름" submitLabel="스냅샷 만들기" error={formError} pending={recordSaving} onCancel={closeForm} onSubmit={addSnapshot}/></Modal>}
+  {modal==='option'&&<Modal title="새 버전" onClose={closeForm}><RecordForm title="예: 데이터 정합성 경험" error={formError} pending={recordSaving} onCancel={closeForm} onSubmit={addOption}/></Modal>}
   {modal==='rename-option'&&renaming&&<Modal title="버전 수정" onClose={closeForm}><RecordForm title="버전 이름" defaultName={renaming.name} defaultDescription={renaming.description} submitLabel="수정" error={formError} onCancel={closeForm} onSubmit={(name,description)=>{try{onSave(renameWritingOption(q,renaming.id,name,description));closeForm();}catch(e){setFormError(errorMessage(e));}}}/><button className="text-button option-delete" disabled={q.branches.length===1} onClick={()=>{setDeletingBranch(renaming.id);setModal('delete-branch')}}>버전 삭제</button></Modal>}
 
   {sourcePreview&&<Modal title={sourcePreview.optionName+' · '+sourceName(sourcePreview)} onClose={()=>setSourcePreview(null)}><small className="muted">조합할 때 참고한 본문</small><p className="document-body source-preview">{sourcePreview.text}</p></Modal>}

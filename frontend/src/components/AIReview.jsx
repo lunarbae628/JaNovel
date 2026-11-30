@@ -67,7 +67,7 @@ function SentenceCards({review, active, onToggle}) {
 }
 
 // AI 수정안을 작성 중 본문 위에서 한 곳씩 반영하거나 그대로 둔다. 적용하기 전에는 작성 중 본문을 바꾸지 않는다.
-export default function AIReview({message, draftText, limit, canSnapshot, onApply, onCancel, onDirtyChange}) {
+export default function AIReview({message, draftText, limit, canSnapshot, applying, onApply, onCancel, onDirtyChange}) {
   const [review, setReview] = useState(() => createReview(message.candidate, draftText));
   const [active, setActive] = useState(() => nextPendingChange(review, -1));
   const [view, setView] = useState('inline');
@@ -87,14 +87,17 @@ export default function AIReview({message, draftText, limit, canSnapshot, onAppl
   useEffect(() => () => onDirtyChange?.(false), []);
 
   function decide(decision, id = active) {
-    if (id == null) return;
+    if (id == null || applying) return;
     const next = decideChange(review, id, decision);
     setReview(next);
     setActive(decision === 'undo' ? id : nextPendingChange(next, id) ?? id);
     setConfirming(false);
   }
   function move(step) { setActive(current => stepChange(review, current, step)); }
-  function toggle(ids) { setReview(current => toggleSentence(current, ids)); setActive(ids[0]); setConfirming(false); }
+  function toggle(ids) {
+    if (applying) return;
+    setReview(current => toggleSentence(current, ids)); setActive(ids[0]); setConfirming(false);
+  }
   function toggleOne(id) { decide(changeStatus(review, id) === 'accepted' ? 'undo' : 'accept', id); setActive(id); }
   function apply(snapshot) { onApply({text, snapshot}); }
 
@@ -151,19 +154,19 @@ export default function AIReview({message, draftText, limit, canSnapshot, onAppl
         </div>
         {activeStatus && <ChangeTools status={activeStatus} onDecide={decide}/>}
         <span className="review-spacer"/>
-        <button type="button" className="button small" disabled={!total}
+        <button type="button" className="button small" disabled={!total||applying}
           onClick={() => setReview(current => allAccepted ? revertAllChanges(current) : acceptAllChanges(current))}>
           {allAccepted ? '모두 되돌리기' : '모두 반영'}</button>
-        <button type="button" className="text-button review-cancel" onClick={onCancel}>취소</button>
+        <button type="button" className="text-button review-cancel" disabled={applying} onClick={onCancel}>취소</button>
         <div className="review-apply">
-          <button type="button" className="button small primary" disabled={!changed} aria-expanded={canSnapshot ? confirming : undefined}
+          <button type="button" className="button small primary" disabled={!changed||applying} aria-expanded={canSnapshot ? confirming : undefined}
             onClick={() => canSnapshot ? setConfirming(!confirming) : apply(false)}>적용하기</button>
           {confirming && <div ref={confirmBox} className="review-confirm" role="dialog" aria-label="적용하기">
             <p>적용하기 전 본문을 스냅샷으로 남길까요?</p>
             {pending > 0 && <small>검토하지 않은 {pending}곳은 지금 본문대로 둬요.</small>}
             <div>
-              <button type="button" className="button small" onClick={() => apply(false)}>아니요, 바로 적용</button>
-              <button type="button" className="button small primary" onClick={() => apply(true)}>네, 남기고 적용</button>
+              <button type="button" className="button small" disabled={applying} onClick={() => apply(false)}>아니요, 바로 적용</button>
+              <button type="button" className="button small primary" disabled={applying} onClick={() => apply(true)}>{applying?'저장 중…':'네, 남기고 적용'}</button>
             </div>
           </div>}
         </div>

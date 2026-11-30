@@ -333,7 +333,7 @@ function App() {
         onSave={questions => { changeTemplateQuestions(() => questions); setTemplateQuestionsOpen(false); }}/>
     </Modal>}
     {settings && <Modal title="설정 및 백업" onClose={() => {setSettings(false); setImported(null);}}>
-      <Notice>지원 건, 자소서 문항과 서버에 있는 버전의 초안은 서버에도 저장합니다. 이 브라우저에서 만든 버전·스냅샷, 일정·제출본은 아직 이 브라우저에만 저장하고, 실제 인증은 연결 전입니다.</Notice>
+      <Notice>지원 건과 자소서 문항을 서버에 저장합니다. 연결된 문항의 새 버전과 서버 버전의 초안·스냅샷도 서버에 저장합니다. 기존 로컬 이력과 일정·제출본은 이 브라우저에 남으며, 실제 인증은 연결 전입니다.</Notice>
       {!store.profile?.name && <a className="button full" href="#/login" onClick={() => {setSettings(false); setImported(null);}}>로그인 화면</a>}
       <button className="button full" onClick={() => downloadBackup(store)}>JSON 백업 내려받기</button>
       <Field label="백업 불러오기" hint="첨부 이미지와 답변 녹음은 현재 브라우저에 보관되며 JSON에 포함되지 않습니다.">

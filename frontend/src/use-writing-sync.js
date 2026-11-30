@@ -1,7 +1,16 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {essayTemplateOwner} from './essay-template.js';
 import {serverRequest} from './server-api.js';
-import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, resolveDraftConflict} from './writing-sync.js';
+import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
+  receiveVersion, resolveDraftConflict, snapshotKey, versionKey} from './writing-sync.js';
+
+const validDraft = draft => typeof draft?.body === 'string' && Number.isSafeInteger(draft.revision);
+
+async function readHistory(send, questionId, signal) {
+  const {body} = await send('GET', '/api/questions/' + questionId + '/writing', undefined, undefined, {signal});
+  if (body?.questionId !== questionId || !Array.isArray(body.versions)) throw new Error('INVALID_WRITING_HISTORY');
+  return body;
+}
 
 export function useWritingSync({question, serverQuestionId, profile, onSave}) {
   const key = serverQuestionId == null ? null : JSON.stringify([essayTemplateOwner(profile), serverQuestionId]);
@@ -20,10 +29,9 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     const request = new AbortController();
     // 서버가 응답할 때의 로컬 값에 병합한다. 화면을 열고 나서 적은 글도 그대로 남긴다.
     setLoad({key, phase: 'loading'});
-    send('GET', '/api/questions/' + serverQuestionId + '/writing', undefined, undefined, {signal: request.signal})
-      .then(({body}) => {
+    readHistory(send, serverQuestionId, request.signal)
+      .then(body => {
         if (request.signal.aborted) return;
-        if (body?.questionId !== serverQuestionId || !Array.isArray(body.versions)) throw new Error('INVALID_WRITING_HISTORY');
         latest.current.onSave(current => applyWritingHistory(current, body, key));
         setLoad({key, phase: 'ready'});
       }).catch(() => {
@@ -39,7 +47,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     if (keepalive && state?.key === key) {
       for (const [id, operation] of inFlight.current) {
         const saved = state.versions[id];
-        if (saved && !saved.conflict) {
+        if (saved && !saved.conflict && !operation.snapshot) {
           operation.onLeave = current.question.branches.find(branch => branch.id === saved.branchId)?.draft.text;
         }
       }
@@ -52,7 +60,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
       let acknowledged;
       send('PUT', '/api/versions/' + id + '/draft', draft, undefined, {keepalive: keepConnection})
         .then(({body}) => {
-          if (typeof body?.body !== 'string' || !Number.isSafeInteger(body.revision)) throw new Error('INVALID_DRAFT');
+          if (!validDraft(body)) throw new Error('INVALID_DRAFT');
           acknowledged = body;
           current.onSave(question => receiveDraft(question, key, id, body, draft.body));
           setActivity(state => ({...state, [id]: ''}));
@@ -97,12 +105,69 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     };
   }, [key, flush]);
 
+  function requireHistory() {
+    if (phase !== 'ready') throw new Error('WRITING_HISTORY_UNAVAILABLE');
+  }
+
+  function versionFor(branchId) {
+    if (question.writingServer?.key !== key) return undefined;
+    return Object.entries(question.writingServer.versions).find(([, saved]) => saved.branchId === branchId);
+  }
+
+  async function createVersion(name, description) {
+    requireHistory();
+    const {body} = await send('POST', '/api/questions/' + serverQuestionId + '/versions', {name, description});
+    if (!Number.isSafeInteger(body?.id) || !validDraft(body.draft)) throw new Error('INVALID_VERSION');
+    onSave(current => receiveVersion(current, key, body));
+    return versionKey(body.id);
+  }
+
+  async function saveSnapshot(branchId, text, title, description) {
+    requireHistory();
+    const [id, saved] = versionFor(branchId);
+    if (saved.conflict) return null;
+    const versionId = Number(id);
+    if (inFlight.current.has(versionId)) throw new Error('DRAFT_SAVE_IN_PROGRESS');
+    // 작성 중인 글 저장과 스냅샷 생성은 같은 저장 번호를 바꾸므로 한 버전에서 동시에 요청하지 않는다.
+    inFlight.current.set(versionId, {snapshot: true});
+    setActivity(state => ({...state, [id]: 'saving'}));
+    let snapshotRequested = false;
+    try {
+      // 다른 탭에서 만든 기준 스냅샷을 가져오되, 충돌을 판정하기 전에는 작성 중인 글을 바꾸지 않는다.
+      if (saved.baseSnapshotId != null && !question.writingServer.seenSnapshots.includes(saved.baseSnapshotId)) {
+        const history = await readHistory(send, serverQuestionId);
+        onSave(current => applyWritingHistory(current, history, key, {snapshotsOnly: true}));
+      }
+      snapshotRequested = true;
+      const {body} = await send('POST', '/api/versions/' + id + '/snapshots',
+        {body: text, revision: saved.revision, title, description});
+      if (!Number.isSafeInteger(body?.snapshot?.id) || !validDraft(body.draft)) throw new Error('INVALID_SNAPSHOT');
+      failed.current.delete(versionId);
+      onSave(current => receiveSnapshot(current, key, versionId, body));
+      return snapshotKey(body.snapshot.id);
+    } catch (error) {
+      const conflict = error.code === 'DRAFT_CONFLICT' && error.body?.currentDraft;
+      if (validDraft(conflict)) {
+        onSave(current => receiveSnapshotConflict(current, key, versionId, conflict));
+        return null;
+      }
+      if (snapshotRequested && (!error.status || error.status >= 500)) {
+        onSave(current => markUnconfirmed(current, key, versionId, text, saved.revision));
+      }
+      throw error;
+    } finally {
+      inFlight.current.delete(versionId);
+      // 잠금 중 건너뛴 자동 저장은 요청이 끝난 뒤 다시 예약한다.
+      const status = failed.current.has(versionId) ? 'save-error' : '';
+      setActivity(state => ({...state, [id]: status}));
+    }
+  }
+
   function forBranch(branchId) {
     if (phase === 'local') return null;
     if (phase === 'load-error') return {phase, retry: () => setRetry(attempt => attempt + 1)};
     if (phase === 'loading') return {phase};
-    const versions = question.writingServer?.key === key ? question.writingServer.versions : {};
-    const match = Object.entries(versions).find(([, saved]) => saved.branchId === branchId);
+    const match = versionFor(branchId);
     if (!match) return {phase: 'local'};
     const [id, saved] = match;
     const branch = question.branches.find(item => item.id === branchId);
@@ -115,5 +180,5 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     return {phase: branch.draft.text === saved.body && saved.unconfirmed === undefined ? 'saved' : 'pending'};
   }
 
-  return {phase, forBranch};
+  return {phase, forBranch, createVersion, saveSnapshot, isServerVersion: branchId => Boolean(versionFor(branchId))};
 }

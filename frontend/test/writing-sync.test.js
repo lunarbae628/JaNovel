@@ -1,13 +1,78 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createQuestion, graphRecords, snapshot, updateDraft} from '../src/model.js';
-import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, resolveDraftConflict} from '../src/writing-sync.js';
+import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
+  receiveVersion, resolveDraftConflict} from '../src/writing-sync.js';
 
 const key = 'preview:12';
 const draft = (body, revision, baseSnapshotId = null) => ({body, revision, baseSnapshotId, dirty: !!body, updatedAt: '2026-11-28T00:00:00Z'});
 const version = (id, record, fields = {}) => ({id, name: '기본', position: 1, createdAt: record.updatedAt,
   fromSnapshotId: null, draft: record, snapshots: [], ...fields});
 const history = (versions, activeVersionId = versions[0].id, submission = null) => ({questionId: 12, versions, activeVersionId, submission});
+
+test('새 서버 버전을 열고 처음 쓴 글을 그 버전의 저장 번호로 보낸다', () => {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('기본 본문', 1))]), key);
+  const created = receiveVersion(loaded, key, version(12, draft('', 0), {name: '두 번째 안', position: 2}));
+  assert.equal(created.activeBranchId, 'server-version-12');
+  assert.equal(created.branches[0].draft.text, '기본 본문');
+  const edited = updateDraft(created, created.activeBranchId, '새 버전의 초안');
+  assert.deepEqual(draftWrites(edited, key), [{versionId: 12, body: '새 버전의 초안', revision: 0}]);
+});
+
+const snapshotSaved = {
+  snapshot: {id: 32, number: 2, title: '두 번째 기록', description: '설명', body: '보관할 글',
+    createdAt: '2026-11-28T00:00:00Z', parentIds: [31]},
+  draft: {...draft('보관할 글', 3, 32), dirty: false},
+};
+const previousSnapshot = {id: 31, number: 1, title: '첫 기록', description: null, body: '첫 글',
+  createdAt: snapshotSaved.snapshot.createdAt, parentIds: []};
+
+test('서버 스냅샷을 이어 붙이고 다시 불러와도 한 건만 표시한다', () => {
+  const first = version(11, draft('보관할 글', 2, 31), {snapshots: [previousSnapshot]});
+  const loaded = applyWritingHistory(createQuestion(), history([first]), key);
+  const saved = receiveSnapshot(loaded, key, 11, snapshotSaved);
+  assert.deepEqual(saved.branches[0].draft.baseIds, ['server-snapshot-32']);
+  assert.equal(saved.branches[0].draft.dirty, false);
+  assert.deepEqual(saved.snapshots.at(-1).parentIds, ['server-snapshot-31']);
+  const reloaded = applyWritingHistory(saved, history([{...first, draft: snapshotSaved.draft,
+    snapshots: [previousSnapshot, snapshotSaved.snapshot]}]), key);
+  assert.equal(reloaded.snapshots.length, 2);
+  assert.doesNotThrow(() => graphRecords(reloaded));
+});
+
+test('스냅샷 응답을 기다리는 사이에 쓴 글은 새 스냅샷을 기준으로 다시 저장한다', () => {
+  const first = version(11, draft('보관할 글', 2, 31), {snapshots: [previousSnapshot]});
+  const loaded = applyWritingHistory(createQuestion(), history([first]), key);
+  const edited = updateDraft(loaded, loaded.branches[0].id, '그 뒤에 쓴 글');
+  const saved = receiveSnapshot(edited, key, 11, snapshotSaved);
+  assert.equal(saved.snapshots.at(-1).text, '보관할 글');
+  assert.deepEqual(saved.branches[0].draft.baseIds, ['server-snapshot-32']);
+  assert.deepEqual(draftWrites(saved, key), [{versionId: 11, body: '그 뒤에 쓴 글', revision: 3}]);
+});
+
+test('스냅샷 생성이 충돌하면 내 글과 서버 글을 기존 충돌 처리에 넘긴다', () => {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('원문', 1))]), key);
+  const edited = updateDraft(loaded, loaded.branches[0].id, '내 기록');
+  const result = receiveSnapshotConflict(edited, key, 11, draft('다른 탭의 글', 2));
+  assert.deepEqual(result.snapshots, []);
+  assert.deepEqual(draftWrites(result, key), []);
+  assert.equal(result.branches[0].draft.text, '내 기록');
+  assert.equal(resolveDraftConflict(result, key, 11, 'server').branches[0].draft.text, '다른 탭의 글');
+});
+
+test('스냅샷을 남기기 전 조회는 빠진 기록만 가져와 충돌 뒤에도 내 글을 저장할 수 있다', () => {
+  const saved = applyWritingHistory(createQuestion(), history([version(11, draft('내 글', 3, 31))]), key);
+  const remote = draft('다른 탭에서 다시 고친 글', 4, 31);
+  const recent = history([version(11, remote, {snapshots: [previousSnapshot]})]);
+  const loaded = applyWritingHistory(saved, recent, key, {snapshotsOnly: true});
+  assert.equal(loaded.branches[0].draft.text, '내 글');
+  assert.equal(loaded.writingServer.versions[11].revision, 3);
+  assert.deepEqual(loaded.branches[0].snapshotIds, ['server-snapshot-31']);
+
+  const conflict = receiveSnapshotConflict(loaded, key, 11, remote);
+  assert.deepEqual(draftWrites(resolveDraftConflict(conflict, key, 11, 'local'), key),
+    [{versionId: 11, body: '내 글', revision: 4}]);
+});
 
 test('서버 버전과 스냅샷, 제출본을 작성 화면의 이력으로 읽는다', () => {
   const original = createQuestion();
