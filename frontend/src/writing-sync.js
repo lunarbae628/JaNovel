@@ -1,4 +1,5 @@
 import {colors} from './model.js';
+import {canDeleteSnapshot, deleteBranch, deleteSnapshot} from './history-actions.js';
 
 export const snapshotKey = id => 'server-snapshot-' + id;
 export const versionKey = id => 'server-version-' + id;
@@ -97,7 +98,8 @@ export function applyWritingHistory(question, history, key, {snapshotsOnly = fal
     const unconfirmed = before?.unconfirmed;
     const useRemote = same || (unconfirmed === undefined
       && (before ? !before.conflict && branch.draft.text === before.body : !branch.draft.text));
-    const remoteChanged = before ? before.conflict || remote.revision !== before.revision
+    // 서버 본문이 마지막으로 확인한 본문과 같으면 기준 스냅샷만 바뀐 것이라 쓰던 글을 새 번호로 보내면 된다.
+    const remoteChanged = before ? before.conflict || (remote.revision !== before.revision && remote.body !== before.body)
       : remote.revision !== 0 || remote.body !== '';
     versions[version.id] = {...remote, branchId: id, conflict: !useRemote && remoteChanged && remote.body !== unconfirmed};
     const origin = snapshotKey(version.fromSnapshotId);
@@ -166,9 +168,10 @@ export function receiveSnapshot(question, key, versionId, {snapshot, draft}) {
     : changeSavedDraft(next, next.writingServer, versionId, {...draft, branchId: branch.id, conflict: false});
 }
 
-// 서버 글이 방금 보낸 글이거나 응답을 못 받은 내 저장이면 다른 곳의 변경이 아니다.
-export function isOwnDraft(saved, remote, sentText) {
-  return remote.body === sentText || (saved?.unconfirmed !== undefined && remote.body === saved.unconfirmed);
+// 서버 글이 방금 보낸 글, 응답을 못 받은 내 저장, 마지막으로 확인한 글 중 하나면 다른 곳에서 본문을 바꾼 것이 아니다.
+export function unchangedElsewhere(saved, remote, sentText) {
+  return remote.body === sentText || remote.body === saved?.body
+    || (saved?.unconfirmed !== undefined && remote.body === saved.unconfirmed);
 }
 
 export function receiveSnapshotConflict(question, key, versionId, remote, sentText) {
@@ -176,7 +179,7 @@ export function receiveSnapshotConflict(question, key, versionId, remote, sentTe
   const saved = state?.versions[versionId];
   if (!saved || remote.revision < saved.revision) return question;
   return changeSavedDraft(question, state, versionId,
-    {...remote, branchId: saved.branchId, conflict: !isOwnDraft(saved, remote, sentText)});
+    {...remote, branchId: saved.branchId, conflict: !unchangedElsewhere(saved, remote, sentText)});
 }
 
 export function receiveDraft(question, key, versionId, remote, sentText, rejected = false) {
@@ -186,7 +189,7 @@ export function receiveDraft(question, key, versionId, remote, sentText, rejecte
   const branch = question.branches.find(item => item.id === saved.branchId);
   if (!branch) return question;
   // 서버가 이미 같은 글을 받은 경우에는 응답이 유실된 재시도도 새 수정이나 충돌로 처리하지 않는다.
-  const conflict = rejected && remote.body !== sentText && remote.body !== branch.draft.text && remote.body !== saved.unconfirmed;
+  const conflict = rejected && !unchangedElsewhere(saved, remote, sentText) && remote.body !== branch.draft.text;
   return changeSavedDraft(question, state, versionId, {...remote, branchId: saved.branchId, conflict});
 }
 
@@ -207,4 +210,22 @@ export function resolveDraftConflict(question, key, versionId, choice) {
   const ids = new Set(question.snapshots.map(item => item.id));
   return {...next, branches: next.branches.map(branch => branch.id === saved.branchId
     ? {...branch, draft: draftFromServer(branch, saved, ids)} : branch)};
+}
+
+// 서버에서 지운 스냅샷을 화면에서도 지우고, 삭제로 바뀐 기준과 저장 번호를 서버 이력에서 받는다.
+export function removeServerSnapshot(question, key, snapshotId, history) {
+  const next = canDeleteSnapshot(question, snapshotId) ? deleteSnapshot(question, snapshotId) : question;
+  return applyWritingHistory(next, history, key);
+}
+
+// 서버에서 지운 버전을 화면에서도 지운다. 남은 기록의 연결은 서버와 같은 규칙으로 다시 잇는다.
+export function removeServerVersion(question, key, branchId, history) {
+  const exists = question.branches.some(branch => branch.id === branchId);
+  const next = exists && question.branches.length > 1 ? deleteBranch(question, branchId) : question;
+  return applyWritingHistory(next, history, key);
+}
+
+export function renameServerVersion(question, branchId, {name, description}) {
+  return {...question, branches: question.branches.map(branch => branch.id === branchId
+    ? {...branch, name, description: description || ''} : branch)};
 }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createQuestion, graphRecords, snapshot, updateDraft} from '../src/model.js';
 import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
-  receiveVersion, resolveDraftConflict} from '../src/writing-sync.js';
+  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict} from '../src/writing-sync.js';
 
 const key = 'preview:12';
 const draft = (body, revision, baseSnapshotId = null) => ({body, revision, baseSnapshotId, dirty: !!body, updatedAt: '2026-11-28T00:00:00Z'});
@@ -204,4 +204,50 @@ test('응답을 못 받은 내 저장이 서버에 있으면 스냅샷 409를 �
   const result = receiveSnapshotConflict(edited, key, 11, draft('먼저 보낸 글', 2), '그 뒤에 고친 글');
   assert.equal(result.writingServer.versions[11].conflict, false);
   assert.deepEqual(draftWrites(result, key), [{versionId: 11, body: '그 뒤에 고친 글', revision: 2}]);
+});
+
+const shot = (id, number, body, parentIds = []) => ({id, number, title: null, description: null, body, createdAt: '2026-11-28T00:00:00Z', parentIds});
+
+test('스냅샷을 지워 기준만 바뀐 버전은 쓰던 글을 충돌 없이 새 저장 번호로 보낸다', () => {
+  const loaded = applyWritingHistory(createQuestion(),
+    history([version(11, draft('둘째 기록', 2, 32), {snapshots: [shot(31, 1, '첫 기록'), shot(32, 2, '둘째 기록', [31])]})]), key);
+  const edited = updateDraft(loaded, loaded.branches[0].id, '이어서 쓰던 글');
+  const after = history([version(11, draft('둘째 기록', 3, 31), {snapshots: [shot(31, 1, '첫 기록')]})]);
+  const removed = removeServerSnapshot(edited, key, 'server-snapshot-32', after);
+  assert.deepEqual(removed.snapshots.map(item => item.id), ['server-snapshot-31']);
+  assert.deepEqual(removed.branches[0].draft.baseIds, ['server-snapshot-31']);
+  assert.equal(removed.branches[0].draft.text, '이어서 쓰던 글');
+  assert.equal(removed.writingServer.versions[11].conflict, false);
+  assert.deepEqual(draftWrites(removed, key), [{versionId: 11, body: '이어서 쓰던 글', revision: 3}]);
+  assert.deepEqual(applyWritingHistory(removed, after, key).snapshots.map(item => item.id), ['server-snapshot-31']);
+});
+
+test('서버 버전을 지우면 그 버전과 기록이 사라지고 남은 버전의 기록 연결은 서버와 같게 남는다', () => {
+  const base = version(11, draft('기본 글', 2, 31), {snapshots: [shot(31, 1, '기본 기록')]});
+  const branch = version(12, draft('갈래 글', 2, 32), {name: '갈래', position: 2, fromSnapshotId: 31, snapshots: [shot(32, 2, '갈래 기록', [31])]});
+  const child = version(13, draft('손자 글', 1, 33), {name: '손자', position: 3, fromSnapshotId: 32, snapshots: [shot(33, 3, '손자 기록', [32])]});
+  const loaded = applyWritingHistory(createQuestion(), history([base, branch, child]), key);
+  const after = history([base, version(13, draft('손자 글', 1, 33), {name: '손자', position: 3, fromSnapshotId: 31,
+    snapshots: [shot(33, 3, '손자 기록', [31])]})]);
+  const removed = removeServerVersion(loaded, key, 'server-version-12', after);
+  assert.deepEqual(removed.branches.map(item => item.name), ['기본', '손자']);
+  assert.deepEqual(Object.keys(removed.writingServer.versions), ['11', '13']);
+  assert.deepEqual(removed.snapshots.find(item => item.id === 'server-snapshot-33').parentIds, ['server-snapshot-31']);
+  assert.deepEqual(applyWritingHistory(removed, after, key).branches.map(item => item.name), ['기본', '손자']);
+  assert.deepEqual(draftWrites(removed, key), []);
+});
+
+test('서버가 돌려준 버전 이름과 설명으로 바꾼다', () => {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('글', 1))]), key);
+  const renamed = renameServerVersion(loaded, loaded.branches[0].id, {id: 11, name: '지원 동기', description: null});
+  assert.equal(renamed.branches[0].name, '지원 동기');
+  assert.equal(renamed.branches[0].description, '');
+});
+
+test('다른 곳에서 기준만 바뀌어 저장이 409로 거절되면 충돌 안내 없이 새 번호로 다시 보낸다', () => {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('확인한 글', 2, 31), {snapshots: [shot(31, 1, '확인한 글')]})]), key);
+  const edited = updateDraft(loaded, loaded.branches[0].id, '고친 글');
+  const rejected = receiveDraft(edited, key, 11, draft('확인한 글', 3, null), '고친 글', true);
+  assert.equal(rejected.writingServer.versions[11].conflict, false);
+  assert.deepEqual(draftWrites(rejected, key), [{versionId: 11, body: '고친 글', revision: 3}]);
 });

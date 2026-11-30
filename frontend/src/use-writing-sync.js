@@ -1,15 +1,21 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {essayTemplateOwner} from './essay-template.js';
 import {serverRequest} from './server-api.js';
-import {applyWritingHistory, draftWrites, isOwnDraft, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
-  receiveVersion, resolveDraftConflict, snapshotKey, versionKey} from './writing-sync.js';
+import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
+  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict, snapshotKey,
+  unchangedElsewhere, versionKey} from './writing-sync.js';
 
 const validDraft = draft => typeof draft?.body === 'string' && Number.isSafeInteger(draft.revision);
+const SNAPSHOT_PREFIX = 'server-snapshot-';
+
+function requireValidHistory(body, questionId) {
+  if (body?.questionId !== questionId || !Array.isArray(body.versions)) throw new Error('INVALID_WRITING_HISTORY');
+  return body;
+}
 
 async function readHistory(send, questionId, signal) {
   const {body} = await send('GET', '/api/questions/' + questionId + '/writing', undefined, undefined, {signal});
-  if (body?.questionId !== questionId || !Array.isArray(body.versions)) throw new Error('INVALID_WRITING_HISTORY');
-  return body;
+  return requireValidHistory(body, questionId);
 }
 
 export function useWritingSync({question, serverQuestionId, profile, onSave}) {
@@ -47,7 +53,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     if (keepalive && state?.key === key) {
       for (const [id, operation] of inFlight.current) {
         const saved = state.versions[id];
-        if (saved && !saved.conflict && !operation.snapshot) {
+        if (saved && !saved.conflict && !operation.exclusive) {
           operation.onLeave = current.question.branches.find(branch => branch.id === saved.branchId)?.draft.text;
         }
       }
@@ -129,7 +135,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     const versionId = Number(id);
     if (inFlight.current.has(versionId)) throw new Error('DRAFT_SAVE_IN_PROGRESS');
     // 작성 중인 글 저장과 스냅샷 생성은 같은 저장 번호를 바꾸므로 한 버전에서 동시에 요청하지 않는다.
-    inFlight.current.set(versionId, {snapshot: true});
+    inFlight.current.set(versionId, {exclusive: true});
     setActivity(state => ({...state, [id]: 'saving'}));
     let snapshotRequested = false, revision = saved.revision;
     try {
@@ -146,7 +152,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
       } catch (error) {
         // 서버 글이 내 글이면 저장 번호만 맞추고 한 번 더 요청한다. 다른 곳의 글이면 아래에서 충돌로 처리한다.
         const remote = error.code === 'DRAFT_CONFLICT' && error.body?.currentDraft;
-        if (!validDraft(remote) || !isOwnDraft(saved, remote, text)) throw error;
+        if (!validDraft(remote) || !unchangedElsewhere(saved, remote, text)) throw error;
         onSave(current => receiveSnapshotConflict(current, key, versionId, remote, text));
         revision = remote.revision;
         response = await create(revision);
@@ -174,6 +180,60 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     }
   }
 
+  // 버전의 저장 번호를 바꿀 수 있는 요청 동안 같은 버전의 자동 저장과 스냅샷 요청을 막는다.
+  async function exclusively(versionId, run) {
+    if (inFlight.current.has(versionId)) throw new Error('DRAFT_SAVE_IN_PROGRESS');
+    inFlight.current.set(versionId, {exclusive: true});
+    setActivity(state => ({...state, [versionId]: 'saving'}));
+    try {
+      return await run();
+    } finally {
+      inFlight.current.delete(versionId);
+      const status = failed.current.has(versionId) ? 'save-error' : '';
+      setActivity(state => ({...state, [versionId]: status}));
+    }
+  }
+
+  // 지울 기록이 다른 곳에서 이미 지워졌으면 지금 이력을 받아 화면에서도 지운다.
+  async function deleted(path) {
+    try {
+      const {body} = await send('DELETE', path);
+      return requireValidHistory(body, serverQuestionId);
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      return readHistory(send, serverQuestionId);
+    }
+  }
+
+  async function renameVersion(branchId, name, description) {
+    requireHistory();
+    const [id] = versionFor(branchId);
+    const {body} = await send('PATCH', '/api/versions/' + id, {name, description});
+    if (typeof body?.name !== 'string') throw new Error('INVALID_VERSION');
+    onSave(current => renameServerVersion(current, branchId, body));
+  }
+
+  async function deleteVersion(branchId) {
+    requireHistory();
+    const versionId = Number(versionFor(branchId)[0]);
+    await exclusively(versionId, async () => {
+      const history = await deleted('/api/versions/' + versionId);
+      failed.current.delete(versionId);
+      onSave(current => removeServerVersion(current, key, branchId, history));
+    });
+  }
+
+  async function deleteSnapshot(snapshotId) {
+    requireHistory();
+    const branchId = question.snapshots.find(item => item.id === snapshotId)?.branchId;
+    const versionId = Number(versionFor(branchId)?.[0]);
+    const remove = async () => {
+      const history = await deleted('/api/snapshots/' + snapshotId.slice(SNAPSHOT_PREFIX.length));
+      onSave(current => removeServerSnapshot(current, key, snapshotId, history));
+    };
+    await (Number.isSafeInteger(versionId) ? exclusively(versionId, remove) : remove());
+  }
+
   function forBranch(branchId) {
     if (phase === 'local') return null;
     if (phase === 'load-error') return {phase, retry: () => setRetry(attempt => attempt + 1)};
@@ -191,5 +251,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     return {phase: branch.draft.text === saved.body && saved.unconfirmed === undefined ? 'saved' : 'pending'};
   }
 
-  return {phase, forBranch, createVersion, saveSnapshot, isServerVersion: branchId => Boolean(versionFor(branchId))};
+  return {phase, forBranch, createVersion, saveSnapshot, renameVersion, deleteVersion, deleteSnapshot,
+    isServerVersion: branchId => Boolean(versionFor(branchId)),
+    isServerSnapshot: snapshotId => phase !== 'local' && snapshotId.startsWith(SNAPSHOT_PREFIX)};
 }
