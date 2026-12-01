@@ -16,7 +16,7 @@ import {InlineComparison,MergeDraft,ChangeCards} from '../components/Diff.jsx';
 import {createMergeState,chooseAllRegions,choiceOf,editMergeText,followRanges,isIntact,toggleCard,draftHighlights} from '../merge-state.js';
 import {differingRanges} from '../comparison.js';
 import {createHistory,recordText,undoText,redoText} from '../text-history.js';
-import {resolveRecord,updateDraft,snapshot,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,designateQuestionSubmission,reviseQuestionSubmission,recordKey,uniqueBranchName} from '../model.js';
+import {resolveRecord,updateDraft,snapshot,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,designateQuestionSubmission,reviseQuestionSubmission,recordKey} from '../model.js';
 import {canDeleteSnapshot,deleteSnapshot,deleteBranch} from '../history-actions.js';
 
 const EssayPdf = lazy(() => import('../components/EssayPdf.jsx'));
@@ -320,7 +320,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    if(asNew&&draftSync.phase!=='local'){continueAsServerVersion(text);return;}
    if(asNew){let next=createWritingOption(q,activeBranch.name+' 다른 안','',{auto:true});const id=next.activeBranchId;next=updateDraft(next,id,text);acceptEdit(next,id);setModal('');}
    else{const next=editOptionSnapshot(q,record.id,text);if(next!==q)acceptEdit(next,record.branchId,record.id);}
-  }catch(e){if(e.message==='DRAFT_CONFLICT'){setPending(text);setModal('conflict');}else setError(errorMessage(e));}
+  }catch(e){if(e.message==='DRAFT_CONFLICT'){setPending(text);setError('');setModal('conflict');}else setError(errorMessage(e));}
  }
  function continueComparisonSnapshot(){
   if(draftSync.phase!=='local'){continueAsServerVersion(snapshotCompareText,openComparisonDraft);return;}
@@ -330,7 +330,13 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  // 서버와 연결된 문항은 고친 글을 이어 쓸 새 버전을 서버에 만들고, 그 글은 자동 저장으로 올린다. 실패하면 창을 남겨 고친 글을 잃지 않는다.
  function continueAsServerVersion(text,openVersion=id=>openRecord(id,'draft:'+id)){
   saveRecord(async()=>{
-   const id=await draftSync.createVersion(uniqueBranchName(q,activeBranch.name+' 다른 안'),'');
+   // 자동 이름은 사용자가 바꿀 수 없으므로 다른 곳에서 먼저 같은 이름을 만들었으면 다음 번호로 다시 보낸다.
+   const tried=[];let id;
+   while(id==null){
+    const name=newVersionName(q,'',activeBranch.name+' 다른 안',tried);
+    try{id=await draftSync.createVersion(name,'');}
+    catch(problem){if(problem.code!=='DUPLICATE_VERSION_NAME'||tried.length>=4)throw problem;tried.push(name);}
+   }
    onSave(current=>current.branches.some(b=>b.id===id)?activateBranch(updateDraft(current,id,text),id):current);
    if(mounted.current)openVersion(id);
   },setError);
@@ -685,7 +691,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
 
   {sourcePreview&&<Modal title={sourcePreview.optionName+' · '+sourceName(sourcePreview)} onClose={()=>setSourcePreview(null)}><small className="muted">조합할 때 참고한 본문</small><p className="document-body source-preview">{sourcePreview.text}</p></Modal>}
 
-  {modal==='conflict'&&<Modal title="작성 중인 글이 있어요" onClose={()=>{if(!recordRequest.current)setModal('')}}><p>작성 중인 글을 이어 쓰거나, 방금 수정한 내용을 새 버전으로 남길 수 있어요.</p>{error&&<Notice type="error">{error}</Notice>}<div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>{setModal('');setError('');chooseBranch(record.branchId)}}>작성 중인 글 열기</button><button className="button primary" disabled={recordSaving} onClick={()=>editRecord(pending,true)}>{recordSaving?'저장 중…':'새 버전으로 이어 쓰기'}</button></div></Modal>}
+  {modal==='conflict'&&<Modal title="작성 중인 글이 있어요" onClose={()=>{if(!recordRequest.current)setModal('')}}><p>작성 중인 글을 이어 쓰거나, 방금 수정한 내용을 새 버전으로 남길 수 있어요.</p>{error&&<Notice type="error">{error}</Notice>}
+   {(draftSync.phase==='load-error'||draftSync.phase==='loading')&&<button type="button" className="text-button" disabled={draftSync.phase==='loading'} onClick={()=>{setError('');draftSync.reload();}}>{draftSync.phase==='loading'?'서버 이력을 불러오는 중…':'서버 이력 다시 불러오기'}</button>}<div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>{setModal('');setError('');chooseBranch(record.branchId)}}>작성 중인 글 열기</button><button className="button primary" disabled={recordSaving} onClick={()=>editRecord(pending,true)}>{recordSaving?'저장 중…':'새 버전으로 이어 쓰기'}</button></div></Modal>}
   {confirmingComparisonSnapshot&&<Modal
    title={activeBranch.draft.dirty?'작성 중인 글이 있어요':'스냅샷에서 이어 쓰기'}
    onClose={dismissComparisonSnapshot}>

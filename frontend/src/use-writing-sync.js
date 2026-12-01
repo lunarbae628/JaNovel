@@ -251,6 +251,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
   }
 
   return {phase, forBranch, createVersion, saveSnapshot, renameVersion, deleteVersion, deleteSnapshot,
+    reload: () => setRetry(attempt => attempt + 1),
     // 서버 이력을 아직 못 받았어도 이전 동기화 기록에 없는 버전은 브라우저 전용으로 본다. 기록이 없으면 서버 요청으로 보내 이력부터 불러오게 한다.
     usesServer: branchId => phase !== 'local' && (isServerBranch(question, key, branchId) ?? true),
     isServerSnapshot: snapshotId => phase !== 'local' && serverSnapshotId(snapshotId) != null};

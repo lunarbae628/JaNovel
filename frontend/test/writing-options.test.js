@@ -70,3 +70,18 @@ test('자동으로 붙이는 버전 이름은 정한 기본 이름에서 겹치�
   q = options.createWritingOption(q, '기본 다른 안');
   assert.equal(options.newVersionName(q, '', '기본 다른 안'), '기본 다른 안 2');
 });
+
+test('자동 이름은 이모지를 반으로 자르지 않고 서버 길이 제한 안에서 줄인다', () => {
+  let q = createQuestion();
+  const long = '가'.repeat(89) + '😀끝';
+  const name = options.newVersionName(q, '', long);
+  assert.equal(name, '가'.repeat(89));
+  assert.doesNotMatch(name, /[\uD800-\uDFFF]/);
+  assert.ok(name.length <= 90);
+});
+
+test('자동 이름이 서버에서 겹치면 이미 시도한 이름을 피해 다음 번호를 붙인다', () => {
+  const q = createQuestion();
+  assert.equal(options.newVersionName(q, '', '기본 다른 안', ['기본 다른 안']), '기본 다른 안 2');
+  assert.equal(options.newVersionName(q, '', '기본 다른 안', ['기본 다른 안', '기본 다른 안 2']), '기본 다른 안 3');
+});
