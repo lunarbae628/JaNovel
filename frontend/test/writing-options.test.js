@@ -63,3 +63,10 @@ test('서버에 새 버전을 만들 때 이름을 비우면 화면의 버전과
   assert.equal(options.newVersionName(q, ' 지원 동기 '), '지원 동기');
   assert.throws(() => options.newVersionName(q, '새 버전'), /DUPLICATE_VERSION_NAME/);
 });
+
+test('자동으로 붙이는 버전 이름은 정한 기본 이름에서 겹치지 않게 만든다', () => {
+  let q = createQuestion();
+  assert.equal(options.newVersionName(q, '', '기본 다른 안'), '기본 다른 안');
+  q = options.createWritingOption(q, '기본 다른 안');
+  assert.equal(options.newVersionName(q, '', '기본 다른 안'), '기본 다른 안 2');
+});

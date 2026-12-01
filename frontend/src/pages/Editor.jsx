@@ -317,7 +317,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  function editRecord(text,asNew=false){
   try{
-   if(asNew){let next=createWritingOption(q,activeBranch.name+' 다른 안','',{auto:true});const id=next.activeBranchId;next=updateDraft(next,id,text);acceptEdit(next,id);}
+   if(asNew&&draftSync.phase!=='local'){continueAsServerVersion(text);return;}
+   if(asNew){let next=createWritingOption(q,activeBranch.name+' 다른 안','',{auto:true});const id=next.activeBranchId;next=updateDraft(next,id,text);acceptEdit(next,id);setModal('');}
    else{const next=editOptionSnapshot(q,record.id,text);if(next!==q)acceptEdit(next,record.branchId,record.id);}
   }catch(e){if(e.message==='DRAFT_CONFLICT'){setPending(text);setModal('conflict');}else setError(errorMessage(e));}
  }
@@ -327,7 +328,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   onSave(updateDraft(next,id,snapshotCompareText));openComparisonDraft(id);
  }
  // 서버와 연결된 문항은 고친 글을 이어 쓸 새 버전을 서버에 만들고, 그 글은 자동 저장으로 올린다. 실패하면 창을 남겨 고친 글을 잃지 않는다.
- function continueAsServerVersion(text,openVersion){
+ function continueAsServerVersion(text,openVersion=id=>openRecord(id,'draft:'+id)){
   saveRecord(async()=>{
    const id=await draftSync.createVersion(uniqueBranchName(q,activeBranch.name+' 다른 안'),'');
    onSave(current=>current.branches.some(b=>b.id===id)?activateBranch(updateDraft(current,id,text),id):current);
@@ -684,7 +685,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
 
   {sourcePreview&&<Modal title={sourcePreview.optionName+' · '+sourceName(sourcePreview)} onClose={()=>setSourcePreview(null)}><small className="muted">조합할 때 참고한 본문</small><p className="document-body source-preview">{sourcePreview.text}</p></Modal>}
 
-  {modal==='conflict'&&<Modal title="작성 중인 글이 있어요" onClose={()=>setModal('')}><p>작성 중인 글을 이어 쓰거나, 방금 수정한 내용을 새 버전으로 남길 수 있어요.</p><div className="form-actions"><button className="button" onClick={()=>{setModal('');chooseBranch(record.branchId)}}>작성 중인 글 열기</button><button className="button primary" onClick={()=>{editRecord(pending,true);setModal('')}}>새 버전으로 이어 쓰기</button></div></Modal>}
+  {modal==='conflict'&&<Modal title="작성 중인 글이 있어요" onClose={()=>{if(!recordRequest.current)setModal('')}}><p>작성 중인 글을 이어 쓰거나, 방금 수정한 내용을 새 버전으로 남길 수 있어요.</p>{error&&<Notice type="error">{error}</Notice>}<div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>{setModal('');setError('');chooseBranch(record.branchId)}}>작성 중인 글 열기</button><button className="button primary" disabled={recordSaving} onClick={()=>editRecord(pending,true)}>{recordSaving?'저장 중…':'새 버전으로 이어 쓰기'}</button></div></Modal>}
   {confirmingComparisonSnapshot&&<Modal
    title={activeBranch.draft.dirty?'작성 중인 글이 있어요':'스냅샷에서 이어 쓰기'}
    onClose={dismissComparisonSnapshot}>

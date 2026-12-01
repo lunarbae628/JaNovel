@@ -1,12 +1,15 @@
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {BackLink,Field,Notice,Modal} from '../components/UI.jsx';
 import {RecordSelect} from './Editor.jsx';
 import {createMergeState,chooseMergeRegion,chooseAllRegions,editMergeText,mergeHighlights} from '../merge-state.js';
 import {VersionText,MergeDraft} from '../components/Diff.jsx';
 import {resolveRecord,errorMessage} from '../model.js';
-import {combineWritingOptions} from '../writing-options.js';
+import {combineWritingOptions,newVersionName} from '../writing-options.js';
+import {serverRequest} from '../server-api.js';
+import {writingKey} from '../use-writing-sync.js';
+import {receiveVersion,snapshotKey} from '../writing-sync.js';
 
-export default function Merge({application:a,question:q,query,navigate,onSave,essayTemplate}){
+export default function Merge({application:a,question:q,query,navigate,onSave,essayTemplate,serverQuestionId,profile}){
  const limit=essayTemplate ? q.templateLimit : q.limit;
  const first='draft:'+q.branches[0].id;
  const valid=key=>{try{resolveRecord(q,key);return key}catch{return first}};
@@ -15,7 +18,9 @@ export default function Merge({application:a,question:q,query,navigate,onSave,es
  const l=resolveRecord(q,left),r=resolveRecord(q,right);
  const[session,setSession]=useState(()=>createMergeState(l.text,r.text));
  const[name,setName]=useState('합친 버전'),[description,setDescription]=useState(''),[nameError,setNameError]=useState('');
- const[error,setError]=useState(''),[confirm,setConfirm]=useState(false),[pending,setPending]=useState(null);
+ const[error,setError]=useState(''),[confirm,setConfirm]=useState(false),[pending,setPending]=useState(null),[saving,setSaving]=useState(false);
+ const mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  function changeSource(side,key){
   if((side==='left'?left:right)===key)return;
   if(session.manual||Object.values(session.choices).some(Boolean)){setPending({side,key});return;}
@@ -25,7 +30,26 @@ export default function Merge({application:a,question:q,query,navigate,onSave,es
   const nextLeft=side==='left'?key:left,nextRight=side==='right'?key:right;
   setLeft(nextLeft);setRight(nextRight);setSession(createMergeState(resolveRecord(q,nextLeft).text,resolveRecord(q,nextRight).text));setPending(null);setError('');
  }
+ // 서버와 연결된 문항은 조합 결과를 서버에 만든다. 브라우저에만 버전이 생기지 않게 한다.
+ async function finishOnServer(){
+  let versionName;
+  try{versionName=newVersionName(q,name,'합친 버전');}catch(e){setNameError(errorMessage(e));return;}
+  setSaving(true);
+  try{
+   const {body}=await serverRequest(profile)('POST','/api/questions/'+serverQuestionId+'/combinations',{body:session.text,name:versionName,description});
+   const first=body?.snapshots?.[0];
+   if(!Number.isSafeInteger(body?.id)||!Number.isSafeInteger(first?.id))throw new Error('INVALID_VERSION');
+   onSave(current=>receiveVersion(current,writingKey(profile,serverQuestionId),body));
+   navigate(`/write/${a.id}/${q.id}?record=${encodeURIComponent('snapshot:'+snapshotKey(first.id))}`);
+  }catch(e){
+   if(!mounted.current)return;
+   if(e.code==='DUPLICATE_VERSION_NAME'){setNameError(errorMessage(new Error(e.code)));return;}
+   setError(e.body?.message||'서버에 저장하지 못했어요. 다시 시도해 주세요.');setConfirm(false);
+  }finally{if(mounted.current)setSaving(false);}
+ }
  function finish(){
+  if(saving)return;
+  if(serverQuestionId!=null){finishOnServer();return;}
   try{
    const result=combineWritingOptions(q,{leftId:left,rightId:right,text:session.text,name,description});
    onSave(result.question);navigate(`/write/${a.id}/${q.id}?record=${encodeURIComponent('snapshot:'+result.snapshotId)}`);
@@ -51,7 +75,7 @@ export default function Merge({application:a,question:q,query,navigate,onSave,es
     <section aria-label="오른쪽 본문"><div className="record-heading"><RecordSelect question={q} value={right} onChange={key=>changeSource('right',key)} label="함께 참고할 기록"/><small>{r.text.length.toLocaleString()}자</small></div><div className="merge-pane-body"><VersionText state={session} side="right" onChoose={choose('right')}/></div></section>
    </div>
   </main>
-  {confirm&&<Modal title="합쳐서 새 버전 만들기" onClose={()=>setConfirm(false)}><form onSubmit={e=>{e.preventDefault();finish()}}><Field label="버전 이름"><input aria-label="새 버전 이름" value={name} onChange={e=>{setName(e.target.value);setNameError('');}} maxLength={100}/></Field>{nameError&&<Notice type="error">{nameError}</Notice>}<Field label="설명 · 선택"><textarea aria-label="버전 설명" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={3}/></Field><Notice>원본 두 본문은 그대로 두고 새 버전과 첫 스냅샷을 만듭니다.</Notice><div className="form-actions"><button className="button" type="button" onClick={()=>setConfirm(false)}>취소</button><button className="button primary" type="submit">새 버전 만들기</button></div></form></Modal>}
+  {confirm&&<Modal title="합쳐서 새 버전 만들기" onClose={()=>{if(!saving)setConfirm(false)}}><form onSubmit={e=>{e.preventDefault();finish()}}><Field label="버전 이름"><input aria-label="새 버전 이름" value={name} onChange={e=>{setName(e.target.value);setNameError('');}} maxLength={100}/></Field>{nameError&&<Notice type="error">{nameError}</Notice>}<Field label="설명 · 선택"><textarea aria-label="버전 설명" value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} rows={3}/></Field><Notice>원본 두 본문은 그대로 두고 새 버전과 첫 스냅샷을 만듭니다.</Notice><div className="form-actions"><button className="button" type="button" disabled={saving} onClick={()=>setConfirm(false)}>취소</button><button className="button primary" type="submit" disabled={saving}>{saving?'저장 중…':'새 버전 만들기'}</button></div></form></Modal>}
   {pending&&<Modal title="비교할 버전 변경" onClose={()=>setPending(null)}><p>선택한 구절과 직접 수정한 결과를 초기화하고 새 버전을 비교합니다.</p><div className="form-actions"><button className="button" onClick={()=>setPending(null)}>계속 편집</button><button className="button primary" onClick={()=>resetSource(pending.side,pending.key)}>버전 변경</button></div></Modal>}
  </>;
 }

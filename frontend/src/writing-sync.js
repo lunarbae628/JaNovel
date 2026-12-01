@@ -162,11 +162,20 @@ export function receiveVersion(question, key, version) {
   const id = versionKey(version.id);
   if (question.branches.some(branch => branch.id === id)) return {...question, activeBranchId: id};
   const order = Math.max(-1, ...question.branches.map(branch => branch.order)) + 1;
-  const branch = serverBranch(version, id, order);
   const known = new Set(question.snapshots.map(item => item.id));
-  const next = {...question, activeBranchId: id,
+  // 조합으로 만든 버전은 첫 스냅샷과 함께 온다.
+  let snapshotOrder = Math.max(-1, ...question.snapshots.map(item => item.order)) + 1;
+  const added = (version.snapshots || []).filter(item => !known.has(snapshotKey(item.id)) && !state.seenSnapshots.includes(item.id))
+    .map(item => {
+      const snapshot = serverSnapshot(item, id, snapshotOrder++, known);
+      known.add(snapshot.id);
+      return snapshot;
+    });
+  const branch = {...serverBranch(version, id, order), snapshotIds: added.map(item => item.id)};
+  const writingServer = {...state, seenSnapshots: [...state.seenSnapshots, ...added.map(item => serverSnapshotId(item.id))]};
+  const next = {...question, activeBranchId: id, snapshots: [...question.snapshots, ...added], writingServer,
     branches: [...question.branches, {...branch, draft: draftFromServer(branch, version.draft, known)}]};
-  return changeSavedDraft(next, state, version.id, {...version.draft, branchId: id, conflict: false});
+  return changeSavedDraft(next, writingServer, version.id, {...version.draft, branchId: id, conflict: false});
 }
 
 export function receiveSnapshot(question, key, versionId, {snapshot, draft}) {

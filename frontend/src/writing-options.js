@@ -6,8 +6,8 @@ export function createWritingOption(question,name='',description='',{auto=false}
  q.branches.push({id,name:auto||!name.trim()?uniqueBranchName(q,name.trim()||'새 버전'):requireFreeName(q,name),description:description.trim(),color:colors[order%colors.length],order,createdAt:time,snapshotIds:[],fromIds:[],draft:{text:'',baseIds:[],dirty:false,closed:true,updatedAt:time}});
  q.activeBranchId=id;return q;
 }
-// 서버에 만들 버전의 이름. 비우면 서버가 모르는 브라우저 전용 버전까지 피해 이름을 붙여 보낸다.
-export function newVersionName(question,name){return name.trim()?requireFreeName(question,name):uniqueBranchName(question,'새 버전');}
+// 서버에 만들 버전의 이름. 비우면 기본 이름에 서버가 모르는 브라우저 전용 버전까지 피해 번호를 붙여 보낸다.
+export function newVersionName(question,name,fallback='새 버전'){return name.trim()?requireFreeName(question,name):uniqueBranchName(question,fallback);}
 export function renameWritingOption(question,id,name,description=''){
  const q=structuredClone(question),b=q.branches.find(b=>b.id===id);if(!b)throw Error('BRANCH_NOT_FOUND');
  if(name.trim())b.name=requireFreeName(q,name,id);b.description=description.trim();return q;

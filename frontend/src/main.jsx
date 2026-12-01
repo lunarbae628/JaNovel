@@ -308,7 +308,8 @@ function App() {
         onPreferences={preferences => setStore(previous => ({...previous, preferences: {...previous.preferences, ...preferences}}))}/>;
     } else if (question && kind === 'merge') {
       content = <Merge key={aid + question.id + search} application={application} question={question} query={query}
-        essayTemplate={templateRoute} navigate={navigate} onSave={saveQuestion}/>;
+        serverQuestionId={saveBlocked || templateRoute || application.example ? null : application.server?.questions[question.id]}
+        profile={store.profile} essayTemplate={templateRoute} navigate={navigate} onSave={saveQuestion}/>;
     }
   }
 

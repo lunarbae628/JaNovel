@@ -278,3 +278,19 @@ test('스냅샷 키에서 서버 번호를 읽는다', () => {
   assert.equal(serverSnapshotId('server-snapshot-302'), 302);
   assert.equal(serverSnapshotId('snapshot-local'), null);
 });
+
+test('조합으로 만든 서버 버전은 첫 스냅샷과 함께 열고 그 스냅샷을 기준으로 둔다', () => {
+  const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('기본 글', 1))]), key);
+  const combined = version(12, {...draft('합친 글', 1, 41), dirty: false}, {name: '합친 버전', position: 2, snapshots: [shot(41, 1, '합친 글')]});
+  const received = receiveVersion(loaded, key, combined);
+  const branch = received.branches.find(item => item.id === 'server-version-12');
+  assert.equal(received.activeBranchId, 'server-version-12');
+  assert.deepEqual(branch.snapshotIds, ['server-snapshot-41']);
+  assert.deepEqual(branch.draft.baseIds, ['server-snapshot-41']);
+  assert.equal(branch.draft.text, '합친 글');
+  assert.equal(branch.draft.dirty, false);
+  assert.deepEqual(draftWrites(received, key), []);
+  const reloaded = applyWritingHistory(received, history([version(11, draft('기본 글', 1)), combined]), key);
+  assert.deepEqual(reloaded.snapshots.map(item => item.id), ['server-snapshot-41']);
+  assert.equal(reloaded.branches.length, 2);
+});
