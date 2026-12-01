@@ -16,3 +16,14 @@ test('잘못된 주소는 현재 작성안을 안전하게 열고 기존 스냅�
  assert.equal(route.optionView(q,new URLSearchParams('record=missing')).key,key);
  assert.equal(route.optionView(q,new URLSearchParams({record:key})).key,key);
 });
+test('본문에서 비교를 시작하면 그 기록을 빼고 같은 버전의 이전 스냅샷을 우선 고른다',()=>{
+ let q=createQuestion();const id=q.branches[0].id,draft='draft:'+id;
+ assert.equal(route.comparisonReference(q,draft),null);
+ q=snapshot(updateDraft(q,id,'첫 글'),id,'처음');const first='snapshot:'+q.snapshots.at(-1).id;
+ q=snapshot(updateDraft(q,id,'둘째 글'),id,'둘째');const second='snapshot:'+q.snapshots.at(-1).id;
+ q=updateDraft(q,id,'쓰고 있는 글');
+ assert.equal(route.comparisonReference(q,draft),second);
+ assert.equal(route.comparisonReference(q,second),first);
+ const state=route.optionView(q,new URLSearchParams(route.comparisonSearch('',second,second)));
+ assert.equal(state.target,second);assert.equal(state.key,first);assert.equal(state.branchId,id);
+});

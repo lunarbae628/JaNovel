@@ -96,6 +96,71 @@ export function compareRows(leftText,rightText){
  });
 }
 
+// 본문 보기에서만 빠진 문단과 새 문단을 한 자리로 묶는다. 문장 반영에 쓰는 조각은 그대로 둔다.
+export function inlineComparisonRows(rows){
+ const result=[];
+ let unmatched=null;
+ for(const row of rows){
+  if(row.status==='added'||row.status==='deleted'){
+   if(!unmatched){
+    unmatched={key:row.key,status:'rewrite',removed:[],added:[]};
+    result.push(unmatched);
+   }
+   if(row.left)unmatched.removed.push(row.left);
+   if(row.right)unmatched.added.push(row.right);
+   continue;
+  }
+  unmatched=null;
+  if(row.status==='same'){result.push(row);continue;}
+
+  const common=row.pieces.reduce((length,piece)=>length+(piece.type==='equal'?compact(piece.text).length:0),0);
+  if(common*2<Math.min(compact(row.left.text).length,compact(row.right.text).length)){
+   result.push({key:row.key,status:'rewrite',removed:[row.left],added:[row.right]});
+   continue;
+  }
+
+  const pieces=[];
+  for(const piece of row.pieces){
+   const previous=pieces.at(-1);
+   if(piece.type==='change'&&previous?.type==='change'&&!previous.right&&!piece.left){
+    pieces[pieces.length-1]={...previous,right:piece.right};
+   }else pieces.push(piece);
+  }
+  result.push({...row,pieces});
+ }
+ return result;
+}
+
+export const shortComparisonReplacement=(left,right)=>left.length<=14&&right.length<=14&&left.trim()===left&&right.trim()===right;
+export const comparisonBlockText=blocks=>blocks.map((block,index)=>(index?block.sep:'')+block.text).join('');
+
+// 이전 글은 본문에 섞지 않고 현재 글의 시작·끝 위치에 연결한다.
+export function comparisonAnnotations(before,after){
+ if(compact(before)===compact(after))return [];
+ const annotations=[];
+ let nextStart=after.length;
+ for(const row of inlineComparisonRows(compareRows(before,after)).reverse()){
+  if(row.status==='rewrite'){
+   const start=row.added[0]?.start??nextStart;
+   annotations.push({start,end:row.added.at(-1)?.end??start,previous:comparisonBlockText(row.removed),kind:'stacked'});
+   nextStart=start;
+   continue;
+  }
+  nextStart=row.right.start;
+  let offset=nextStart;
+  for(const piece of row.pieces??[]){
+   if(piece.type==='equal'){offset+=piece.text.length;continue;}
+   const previous=piece.left.trim(),added=piece.right.trim();
+   const start=added?offset+piece.right.length-piece.right.trimStart().length:offset;
+   const end=added?offset+piece.right.trimEnd().length:start;
+   const kind=!added?'plain':shortComparisonReplacement(piece.left,piece.right)?'short':'stacked';
+   if(previous||added)annotations.push({start,end,previous,kind});
+   offset+=piece.right.length;
+  }
+ }
+ return annotations;
+}
+
 // 오른쪽 본문에서 왼쪽과 다른 구간. 편집 칸 뒤 층에 칠한다. 한쪽에만 있는 문단은 문단 전체를 칠한다.
 export function differingRanges(leftText,rightText){
  const ranges=[];

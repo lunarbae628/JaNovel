@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compareRows,paragraphs,differingRanges} from '../src/comparison.js';
+import {compareRows,paragraphs,differingRanges,inlineComparisonRows,comparisonAnnotations} from '../src/comparison.js';
 import {createMergeState,chooseMergeRegion,chooseAllRegions,editMergeText,mergeHighlights,changeCards,toggleCard,followRanges,draftHighlights} from '../src/merge-state.js';
 import {firstDraft,polished,revised,aiSuggestion,shortened,addComparisonSample} from '../src/comparison-sample.js';
 import {createQuestion,updateDraft,snapshot,branchFrom,graphRecords,visibleGraphRecords,activateBranch,validateStore} from '../src/model.js';
@@ -76,6 +76,31 @@ test('오른쪽 칸에는 반영한 부분과 원래 달랐던 부분을 출처�
 test('같은 문단은 달라진 부분으로 표시하지 않는다',()=>{
  const rows=compareRows(revised,polished);assert.equal(rows[0].status,'same');
  assert.ok(rows.every(r=>r.status!=='same'||r.left.text===r.right.text));
+});
+test('본문 비교에서 새 문단과 바뀌기 전의 문단을 한 자리로 묶는다',()=>{
+ const rows=inlineComparisonRows(compareRows(firstDraft,revised));
+ assert.deepEqual(rows.map(row=>row.status),['rewrite','modified','rewrite']);
+ assert.equal(rows[0].removed[0].text,paragraphs(firstDraft)[0].text);
+ assert.equal(rows[0].added[0].text,paragraphs(revised)[0].text);
+ assert.deepEqual(inlineComparisonRows(compareRows('앞 문단.\n빠진 문단.\n마지막 문단.','앞 문단.\n마지막 문단.'))[1].added,[]);
+});
+test('본문 비교에서 문장째 교체는 한 쌍으로 묶고 짧은 표현 변경을 유지한다',()=>{
+ const pieces=inlineComparisonRows(compareRows(polished,revised)).at(-1).pieces;
+ assert.ok(pieces.some(piece=>piece.left?.includes('열심히 배우며')&&piece.right?.includes('먼저 모니터링')));
+ const phrase=inlineComparisonRows(compareRows(aiSuggestion,revised))[1].pieces;
+ assert.ok(phrase.some(piece=>piece.left==='확인해'&&piece.right==='분석해'));
+});
+test('편집용 비교 표시는 이전 글을 새 글 위치에 연결하되 본문에 넣지 않는다',()=>{
+ const phrase=comparisonAnnotations(aiSuggestion,revised).find(change=>change.previous==='확인해');
+ assert.equal(phrase.kind,'short');
+ assert.equal(revised.slice(phrase.start,phrase.end),'분석해');
+ const sentence=comparisonAnnotations(polished,revised).find(change=>change.previous.includes('열심히 배우며'));
+ assert.equal(sentence.kind,'stacked');
+ assert.match(revised.slice(sentence.start,sentence.end),/^먼저 모니터링/);
+ const previous='첫 문단.\n삭제할 문단.\n마지막 문단.',current='첫 문단.\n마지막 문단.';
+ assert.deepEqual(comparisonAnnotations(previous,current),[
+  {start:current.indexOf('마지막'),end:current.indexOf('마지막'),previous:'삭제할 문단.',kind:'stacked'},
+ ]);
 });
 const sentence=parts=>parts.map(part=>part.text).join('');
 test('부분 수정 카드는 달라진 문장마다 지금 문장과 참고본 문장을 한 쌍으로 보여 준다',()=>{
