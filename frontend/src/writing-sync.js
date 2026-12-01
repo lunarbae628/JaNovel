@@ -1,9 +1,32 @@
 import {colors} from './model.js';
 import {canDeleteSnapshot, deleteBranch, deleteSnapshot} from './history-actions.js';
 
-export const snapshotKey = id => 'server-snapshot-' + id;
+const SNAPSHOT_PREFIX = 'server-snapshot-';
+export const snapshotKey = id => SNAPSHOT_PREFIX + id;
 export const versionKey = id => 'server-version-' + id;
+// 서버 스냅샷의 화면 키에서 서버 번호를 읽는다. 브라우저 전용 스냅샷이면 null이다.
+export function serverSnapshotId(key) {
+  return key.startsWith(SNAPSHOT_PREFIX) ? Number(key.slice(SNAPSHOT_PREFIX.length)) : null;
+}
 const serverState = (question, key) => question?.writingServer?.key === key ? question.writingServer : null;
+
+// 이전 동기화 기록으로 서버 버전인지 판단한다. 기록에 없는 버전은 브라우저 전용이고, 동기화한 적이 없으면 알 수 없어 null이다.
+export function isServerBranch(question, key, branchId) {
+  const state = serverState(question, key);
+  return state ? Object.values(state.versions).some(saved => saved.branchId === branchId) : null;
+}
+
+// 다른 곳에서 기준 스냅샷만 바뀌었으면 쓰던 글은 두고 기준을 서버와 맞춘다. 화면이 서버 기준을 따르고 있을 때만 바꾼다.
+function followServerBase(branch, beforeBase, remote, snapshots) {
+  const draft = branch.draft;
+  if (beforeBase === undefined || remote.baseSnapshotId === beforeBase) return draft;
+  const followed = beforeBase == null ? [] : [snapshotKey(beforeBase)];
+  if (draft.baseIds.length !== followed.length || draft.baseIds.some((id, index) => id !== followed[index])) return draft;
+  const base = remote.baseSnapshotId == null ? null : snapshots.find(item => item.id === snapshotKey(remote.baseSnapshotId));
+  if (remote.baseSnapshotId != null && !base) return draft;
+  const dirty = draft.text !== (base?.text || '') || (branch.snapshotIds.length > 0 && branch.snapshotIds.at(-1) !== base?.id);
+  return {...draft, baseIds: base ? [base.id] : [], dirty, closed: !dirty};
+}
 
 function serverBranch(version, id, order) {
   return {id, name: version.name, description: version.description || '', color: colors[order % colors.length],
@@ -105,7 +128,8 @@ export function applyWritingHistory(question, history, key, {snapshotsOnly = fal
     const origin = snapshotKey(version.fromSnapshotId);
     local.set(id, {...branch,
       fromIds: !before && !question.branches.some(item => item.id === id) && existingSnapshots.has(origin) ? [origin] : branch.fromIds,
-      draft: useRemote ? draftFromServer(branch, remote, existingSnapshots) : branch.draft});
+      draft: useRemote ? draftFromServer(branch, remote, existingSnapshots)
+        : before && remote.body === before.body ? followServerBase(branch, before.baseSnapshotId, remote, snapshots) : branch.draft});
   }
 
   const active = versionIds.get(history.activeVersionId);
@@ -190,7 +214,10 @@ export function receiveDraft(question, key, versionId, remote, sentText, rejecte
   if (!branch) return question;
   // 서버가 이미 같은 글을 받은 경우에는 응답이 유실된 재시도도 새 수정이나 충돌로 처리하지 않는다.
   const conflict = rejected && !unchangedElsewhere(saved, remote, sentText) && remote.body !== branch.draft.text;
-  return changeSavedDraft(question, state, versionId, {...remote, branchId: saved.branchId, conflict});
+  const draft = conflict ? branch.draft : followServerBase(branch, saved.baseSnapshotId, remote, question.snapshots);
+  const next = draft === branch.draft ? question
+    : {...question, branches: question.branches.map(item => item === branch ? {...branch, draft} : item)};
+  return changeSavedDraft(next, state, versionId, {...remote, branchId: saved.branchId, conflict});
 }
 
 // 응답을 받지 못한 요청은 서버에 반영됐을 수 있다. 서버가 확인할 때까지 본문이 같아 보여도 다시 보낸다.

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createQuestion, graphRecords, snapshot, updateDraft} from '../src/model.js';
 import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
-  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict} from '../src/writing-sync.js';
+  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict, isServerBranch,
+  serverSnapshotId} from '../src/writing-sync.js';
 
 const key = 'preview:12';
 const draft = (body, revision, baseSnapshotId = null) => ({body, revision, baseSnapshotId, dirty: !!body, updatedAt: '2026-11-28T00:00:00Z'});
@@ -250,4 +251,30 @@ test('다른 곳에서 기준만 바뀌어 저장이 409로 거절되면 충돌 
   const rejected = receiveDraft(edited, key, 11, draft('확인한 글', 3, null), '고친 글', true);
   assert.equal(rejected.writingServer.versions[11].conflict, false);
   assert.deepEqual(draftWrites(rejected, key), [{versionId: 11, body: '고친 글', revision: 3}]);
+});
+
+test('이전 동기화 기록에 없는 버전은 서버 이력을 못 받아도 브라우저 전용으로 본다', () => {
+  let local = createQuestion();
+  const loaded = applyWritingHistory(local, history([version(11, draft('글', 1))]), key);
+  const withLocal = {...loaded, branches: [...loaded.branches, {...loaded.branches[0], id: 'branch-local', name: '예전 버전'}]};
+  assert.equal(isServerBranch(withLocal, key, loaded.branches[0].id), true);
+  assert.equal(isServerBranch(withLocal, key, 'branch-local'), false);
+  assert.equal(isServerBranch(local, key, local.branches[0].id), null);
+});
+
+test('다른 기기에서 기준 스냅샷만 바뀌면 쓰던 글은 두고 기준을 서버와 맞춘다', () => {
+  const loaded = applyWritingHistory(createQuestion(),
+    history([version(11, draft('둘째 기록', 2, 32), {snapshots: [shot(31, 1, '첫 기록'), shot(32, 2, '둘째 기록', [31])]})]), key);
+  const edited = updateDraft(loaded, loaded.branches[0].id, '이어 쓰던 글');
+  const pulled = applyWritingHistory(edited, history([version(11, draft('둘째 기록', 3, 31), {snapshots: [shot(31, 1, '첫 기록')]})]), key);
+  assert.equal(pulled.branches[0].draft.text, '이어 쓰던 글');
+  assert.deepEqual(pulled.branches[0].draft.baseIds, ['server-snapshot-31']);
+  const rejected = receiveDraft(edited, key, 11, draft('둘째 기록', 3, 31), '이어 쓰던 글', true);
+  assert.deepEqual(rejected.branches[0].draft.baseIds, ['server-snapshot-31']);
+  assert.equal(rejected.writingServer.versions[11].conflict, false);
+});
+
+test('스냅샷 키에서 서버 번호를 읽는다', () => {
+  assert.equal(serverSnapshotId('server-snapshot-302'), 302);
+  assert.equal(serverSnapshotId('snapshot-local'), null);
 });

@@ -174,8 +174,11 @@ function recordSaveError(problem){
  const code=problem.code||problem.message;
  if(code==='WRITING_HISTORY_UNAVAILABLE')return '서버 이력을 불러온 뒤 다시 시도해 주세요.';
  if(code==='DRAFT_SAVE_IN_PROGRESS')return '작성 중인 글을 저장하고 있어요. 저장이 끝나면 다시 시도해 주세요.';
- if(code==='LAST_VERSION')return errorMessage(new Error('LAST_BRANCH'));
- if(['DUPLICATE_VERSION_NAME','NO_CHANGES','EMPTY_TEXT','SNAPSHOT_IN_USE'].includes(code))return errorMessage(new Error(code));
+ // 화면의 버전 수에는 서버가 모르는 브라우저 전용 버전도 들어가므로 서버의 마지막 버전임을 따로 알린다.
+ if(code==='LAST_VERSION')return '서버에 남은 마지막 버전이라 지울 수 없어요. 브라우저에만 있는 버전은 서버에 저장되지 않아요.';
+ // 브라우저에서 확인한 규칙 위반은 그 이유를, 서버 오류와 연결 실패는 저장 실패를 알린다.
+ const known=errorMessage(new Error(code));
+ if(known!==errorMessage(new Error('')))return known;
  return problem.body?.message||'서버에 저장하지 못했어요. 다시 시도해 주세요.';
 }
 
@@ -316,8 +319,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    if(mounted.current)openRecord(id,'draft:'+id);
   });
  }
- // 서버 이력을 아직 못 받았으면 브라우저 전용인지 알 수 없어 서버 요청으로 보내고, 요청 전에 이력을 불러오라고 안내한다.
- const usesServerVersion=id=>draftSync.phase!=='local'&&(draftSync.phase!=='ready'||draftSync.isServerVersion(id));
+ const usesServerVersion=draftSync.usesServer;
  const usesServerSnapshot=usesServerVersion(activeId);
  function renameOption(name,description){
   const id=renaming.id;
@@ -610,12 +612,12 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   {modal==='snapshot'&&<Modal title="스냅샷" onClose={closeForm}><p className="snapshot-context">{activeBranch.name} · 작성 중인 글 {work.text.length.toLocaleString()}자</p><RecordForm title="스냅샷 이름" submitLabel="스냅샷 만들기" error={formError}
    defaultName={snapshotInput?.branchId===activeId?snapshotInput.name:''} defaultDescription={snapshotInput?.branchId===activeId?snapshotInput.description:''} pending={recordSaving} onCancel={closeForm} onSubmit={addSnapshot}/></Modal>}
   {modal==='option'&&<Modal title="새 버전" onClose={closeForm}><RecordForm title="예: 데이터 정합성 경험" error={formError} pending={recordSaving} onCancel={closeForm} onSubmit={addOption}/></Modal>}
-  {modal==='rename-option'&&renaming&&<Modal title="버전 수정" onClose={closeForm}><RecordForm title="버전 이름" defaultName={renaming.name} defaultDescription={renaming.description} submitLabel="수정" error={formError} pending={recordSaving} onCancel={closeForm} onSubmit={renameOption}/><button className="text-button option-delete" disabled={q.branches.length===1} onClick={()=>{setDeletingBranch(renaming.id);setModal('delete-branch')}}>버전 삭제</button></Modal>}
+  {modal==='rename-option'&&renaming&&<Modal title="버전 수정" onClose={closeForm}><RecordForm title="버전 이름" defaultName={renaming.name} defaultDescription={renaming.description} submitLabel="수정" error={formError} pending={recordSaving} onCancel={closeForm} onSubmit={renameOption}/><button className="text-button option-delete" disabled={q.branches.length===1||recordSaving} onClick={()=>{setDeletingBranch(renaming.id);setModal('delete-branch')}}>버전 삭제</button></Modal>}
 
   {sourcePreview&&<Modal title={sourcePreview.optionName+' · '+sourceName(sourcePreview)} onClose={()=>setSourcePreview(null)}><small className="muted">조합할 때 참고한 본문</small><p className="document-body source-preview">{sourcePreview.text}</p></Modal>}
 
   {modal==='conflict'&&<Modal title="작성 중인 글이 있어요" onClose={()=>setModal('')}><p>작성 중인 글을 이어 쓰거나, 방금 수정한 내용을 새 버전으로 남길 수 있어요.</p><div className="form-actions"><button className="button" onClick={()=>{setModal('');chooseBranch(record.branchId)}}>작성 중인 글 열기</button><button className="button primary" onClick={()=>{editRecord(pending,true);setModal('')}}>새 버전으로 이어 쓰기</button></div></Modal>}
-  {modal==='delete-snapshot'&&<Modal title="스냅샷 삭제" onClose={()=>setModal('')}><p>{shown.title}</p><Notice>이 스냅샷을 삭제합니다. 작성 중인 글은 남으며 삭제한 스냅샷은 복구할 수 없습니다.</Notice><div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>setModal('')}>취소</button><button className="button danger" disabled={recordSaving} onClick={removeSnapshot}>{recordSaving?'삭제 중…':'스냅샷 삭제'}</button></div></Modal>}
-  {modal==='delete-branch'&&branchToDelete&&<Modal title="버전 삭제" onClose={()=>setModal('rename-option')}><p><strong>{branchToDelete.name}</strong> 버전의 스냅샷 {branchToDelete.snapshotIds.length}개와 {branchToDelete.draft.closed?'보관된 마지막 본문':'작성 중인 글'}을 삭제합니다.</p><Notice>복구할 수 없습니다. 다른 버전의 본문과 제출본은 유지됩니다. 합칠 때 보관한 참고 본문도 남습니다.</Notice><div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>setModal('rename-option')}>취소</button><button className="button danger" disabled={recordSaving} onClick={removeBranch}>{recordSaving?'삭제 중…':'버전 삭제'}</button></div></Modal>}
+  {modal==='delete-snapshot'&&<Modal title="스냅샷 삭제" onClose={()=>{if(!recordRequest.current)setModal('')}}><p>{shown.title}</p><Notice>이 스냅샷을 삭제합니다. 작성 중인 글은 남으며 삭제한 스냅샷은 복구할 수 없습니다.</Notice><div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>setModal('')}>취소</button><button className="button danger" disabled={recordSaving} onClick={removeSnapshot}>{recordSaving?'삭제 중…':'스냅샷 삭제'}</button></div></Modal>}
+  {modal==='delete-branch'&&branchToDelete&&<Modal title="버전 삭제" onClose={()=>{if(!recordRequest.current)setModal('rename-option')}}><p><strong>{branchToDelete.name}</strong> 버전의 스냅샷 {branchToDelete.snapshotIds.length}개와 {branchToDelete.draft.closed?'보관된 마지막 본문':'작성 중인 글'}을 삭제합니다.</p><Notice>복구할 수 없습니다. 다른 버전의 본문과 제출본은 유지됩니다. 합칠 때 보관한 참고 본문도 남습니다.</Notice><div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>setModal('rename-option')}>취소</button><button className="button danger" disabled={recordSaving} onClick={removeBranch}>{recordSaving?'삭제 중…':'버전 삭제'}</button></div></Modal>}
  </div>;
 }

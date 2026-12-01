@@ -1,12 +1,11 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {essayTemplateOwner} from './essay-template.js';
 import {serverRequest} from './server-api.js';
-import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
-  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict, snapshotKey,
-  unchangedElsewhere, versionKey} from './writing-sync.js';
+import {applyWritingHistory, draftWrites, isServerBranch, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
+  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict, serverSnapshotId,
+  snapshotKey, unchangedElsewhere, versionKey} from './writing-sync.js';
 
 const validDraft = draft => typeof draft?.body === 'string' && Number.isSafeInteger(draft.revision);
-const SNAPSHOT_PREFIX = 'server-snapshot-';
 
 function requireValidHistory(body, questionId) {
   if (body?.questionId !== questionId || !Array.isArray(body.versions)) throw new Error('INVALID_WRITING_HISTORY');
@@ -133,10 +132,11 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     const [id, saved] = versionFor(branchId);
     if (saved.conflict) return null;
     const versionId = Number(id);
-    if (inFlight.current.has(versionId)) throw new Error('DRAFT_SAVE_IN_PROGRESS');
     // 작성 중인 글 저장과 스냅샷 생성은 같은 저장 번호를 바꾸므로 한 버전에서 동시에 요청하지 않는다.
-    inFlight.current.set(versionId, {exclusive: true});
-    setActivity(state => ({...state, [id]: 'saving'}));
+    return exclusively(versionId, () => createSnapshot(id, versionId, saved, text, title, description));
+  }
+
+  async function createSnapshot(id, versionId, saved, text, title, description) {
     let snapshotRequested = false, revision = saved.revision;
     try {
       // 다른 탭에서 만든 기준 스냅샷을 가져오되, 충돌을 판정하기 전에는 작성 중인 글을 바꾸지 않는다.
@@ -172,11 +172,6 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
         onSave(current => markUnconfirmed(current, key, versionId, text, revision));
       }
       throw error;
-    } finally {
-      inFlight.current.delete(versionId);
-      // 잠금 중 건너뛴 자동 저장은 요청이 끝난 뒤 다시 예약한다.
-      const status = failed.current.has(versionId) ? 'save-error' : '';
-      setActivity(state => ({...state, [id]: status}));
     }
   }
 
@@ -189,6 +184,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
       return await run();
     } finally {
       inFlight.current.delete(versionId);
+      // 잠금 중 건너뛴 자동 저장은 요청이 끝난 뒤 다시 예약한다.
       const status = failed.current.has(versionId) ? 'save-error' : '';
       setActivity(state => ({...state, [versionId]: status}));
     }
@@ -228,7 +224,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     const branchId = question.snapshots.find(item => item.id === snapshotId)?.branchId;
     const versionId = Number(versionFor(branchId)?.[0]);
     const remove = async () => {
-      const history = await deleted('/api/snapshots/' + snapshotId.slice(SNAPSHOT_PREFIX.length));
+      const history = await deleted('/api/snapshots/' + serverSnapshotId(snapshotId));
       onSave(current => removeServerSnapshot(current, key, snapshotId, history));
     };
     await (Number.isSafeInteger(versionId) ? exclusively(versionId, remove) : remove());
@@ -252,6 +248,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
   }
 
   return {phase, forBranch, createVersion, saveSnapshot, renameVersion, deleteVersion, deleteSnapshot,
-    isServerVersion: branchId => Boolean(versionFor(branchId)),
-    isServerSnapshot: snapshotId => phase !== 'local' && snapshotId.startsWith(SNAPSHOT_PREFIX)};
+    // 서버 이력을 아직 못 받았어도 이전 동기화 기록에 없는 버전은 브라우저 전용으로 본다. 기록이 없으면 서버 요청으로 보내 이력부터 불러오게 한다.
+    usesServer: branchId => phase !== 'local' && (isServerBranch(question, key, branchId) ?? true),
+    isServerSnapshot: snapshotId => phase !== 'local' && serverSnapshotId(snapshotId) != null};
 }
