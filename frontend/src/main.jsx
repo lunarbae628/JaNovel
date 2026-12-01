@@ -18,7 +18,8 @@ import {BackLink, Modal, Field, Notice, Empty, useHashRoute} from './components/
 import {loadStore, saveStore, downloadBackup, STORE_KEY, storeFromOtherTab} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
 import {useServerSync} from './use-server-sync.js';
-import {addComparisonSample} from './comparison-sample.js';
+import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
+import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
 import {validateStore, errorMessage, updateQuestion} from './model.js';
 import {usePreviewState} from './community-preview.js';
 import {initialSocial} from './social-preview.js';
@@ -56,9 +57,12 @@ class ErrorBoundary extends React.Component {
 
 function App() {
   const [initial] = useState(loadStore);
-  // 개발 서버에서 ?sample=comparison으로 열면 비교 연습용 지원 건을 추가하고 그 문항을 연다.
-  const [sample] = useState(() => import.meta.env.DEV && !initial.error
-    && new URLSearchParams(location.search).get('sample') === 'comparison' ? addComparisonSample(initial.data) : null);
+  const [sample] = useState(() => {
+    if (!import.meta.env.DEV) return null;
+    const name = new URLSearchParams(location.search).get('sample');
+    if (name === MONOLAB_COMPARISON_SAMPLE) return addMonolabComparisonSample(initial.data);
+    return !initial.error && name === 'comparison' ? addComparisonSample(initial.data) : null;
+  });
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
   const [store, setStore] = useState(sample ? sample.store : initial.data);
 
@@ -79,9 +83,10 @@ function App() {
   const [route, navigate] = useHashRoute();
   useEffect(() => {
     if (!sample) return;
-    history.replaceState(null, '', location.pathname + location.hash);
+    // 저장할 수 없는 예시는 새로고침할 때 다시 열 수 있게 연습 주소를 남긴다.
+    if (!initial.error) history.replaceState(null, '', location.pathname + location.hash);
     navigate('/write/' + sample.applicationId + '/' + sample.questionId);
-  }, [sample]);
+  }, [initial.error, sample]);
   const [originalPath, originalSearch] = route.split('?');
   const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
   const pageRoute = legacySocialRoute ? '/friends' +

@@ -2,6 +2,7 @@
 // 실제 자소서처럼 버전마다 단어·수치·문장 하나씩 조금씩 바뀐다.
 import {createQuestion,updateDraft,snapshot,branchFrom,uid} from './model.js';
 import {createApplication} from './seed.js';
+import {createMonolabComparisonQuestion,MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
 export const prompt='루트페이에 지원한 동기와 입사 후 목표를 작성해 주세요.';
 
 // v1 첫 초안: 표현이 막연하고 수치가 없다.
@@ -46,4 +47,19 @@ export function addComparisonSample(store){
  q.messages=[{id:uid('message'),role:'assistant',text:'전체 흐름은 좋습니다. 지원 동기에 본인이 맡고 싶은 역할을 드러내고, 개선 효과를 비율로도 적어 보세요. 마지막 목표에는 기간을 넣으면 더 구체적입니다.',candidate:aiSuggestion,baseText:revised,createdAt:new Date().toISOString()}];
  const application={...createApplication({company:'루트페이',role:'결제 플랫폼 개발 · 비교 연습',status:'관심'}),questions:[q],example:true,sample:SAMPLE};
  return {store:{...store,applications:[...store.applications,application]},applicationId:application.id,questionId:q.id};
+}
+
+export function addMonolabComparisonSample(store){
+ const existing=store.applications.find(item=>item.company==='모노랩'&&item.example===true&&!item.server);
+ const saved=existing?.questions.find(question=>question.sample===MONOLAB_COMPARISON_SAMPLE);
+ if(saved)return {store,applicationId:existing.id,questionId:saved.id};
+
+ const question=createMonolabComparisonQuestion();
+ const application=existing
+  ?{...existing,questions:[...existing.questions,question]}
+  :{...createApplication({company:'모노랩',role:'Java / Spring 백엔드',status:'서류 전형'}),example:true,questions:[question]};
+ const applications=existing
+  ?store.applications.map(item=>item===existing?application:item)
+  :[...store.applications,application];
+ return {store:{...store,applications},applicationId:application.id,questionId:question.id};
 }

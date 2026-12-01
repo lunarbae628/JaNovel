@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compareRows,paragraphs,differingRanges,inlineComparisonRows,comparisonAnnotations} from '../src/comparison.js';
 import {createMergeState,chooseMergeRegion,chooseAllRegions,editMergeText,mergeHighlights,changeCards,toggleCard,followRanges,draftHighlights} from '../src/merge-state.js';
-import {firstDraft,polished,revised,aiSuggestion,shortened,addComparisonSample} from '../src/comparison-sample.js';
+import {firstDraft,polished,revised,aiSuggestion,shortened,addComparisonSample,addMonolabComparisonSample} from '../src/comparison-sample.js';
 import {createQuestion,updateDraft,snapshot,branchFrom,graphRecords,visibleGraphRecords,activateBranch,validateStore} from '../src/model.js';
 import {seedStore} from '../src/seed.js';
 test('기본 그래프와 전체보기 모두 분기별 초안을 표시하며 원문을 보존한다',()=>{let q=createQuestion();const main=q.branches[0].id;q=snapshot(updateDraft(q,main,'첫 본문'),main,'기록');q=branchFrom(q,q.snapshots[0].id,'다른 안');const other=q.branches[1].id;q=updateDraft(q,other,'다른 초안');q=updateDraft(q,main,'기본 미저장 초안');const before=structuredClone(q);const basic=visibleGraphRecords(q,other),all=visibleGraphRecords(q,other,true);assert.equal(basic.filter(r=>r.kind==='draft').length,2);assert.deepEqual(new Set(basic.filter(r=>r.kind==='draft').map(r=>r.branchId)),new Set([main,other]));assert.equal(all.filter(r=>r.kind==='draft').length,2);assert.equal(basic.filter(r=>r.kind==='snapshot').length,q.snapshots.length);assert.equal(graphRecords(q).filter(r=>r.kind==='draft').length,2);assert.deepEqual(q,before);});
@@ -178,6 +178,32 @@ test('비교 연습 데이터는 기존 지원 건을 지우지 않고 한 번�
  assert.deepEqual(q.branches.map(b=>b.draft.text),[revised,aiSuggestion,shortened]);
  assert.deepEqual(q.snapshots.filter(n=>n.branchId===q.branches[0].id).map(n=>n.text),[firstDraft,polished,revised]);
  assert.equal(validateStore(structuredClone(first.store)).applications.length,before.length+1);
+});
+test('모노랩 비교 문항에는 500자가 넘는 원문과 표현·문장·문단 변경 스냅샷이 있다',()=>{
+ const seeded=seedStore(),application=seeded.applications.find(item=>item.company==='모노랩');
+ const sample=addMonolabComparisonSample(seeded);
+ assert.equal(sample.store,seeded);
+ const question=application.questions.find(item=>item.id===sample.questionId);
+ const [original,phrase,sentence,paragraph]=question.snapshots;
+ assert.deepEqual(question.snapshots.map(item=>item.title),['원문','표현 일부 변경','문장 변경','문단 변경']);
+ assert.ok(question.snapshots.every(item=>item.text.length>=500&&item.text.length<=question.limit));
+ assert.deepEqual(question.snapshots.slice(1).map(item=>item.parentIds[0]),question.snapshots.slice(0,-1).map(item=>item.id));
+ assert.equal(compareRows(original.text,phrase.text).filter(row=>row.status!=='same').length,1);
+ assert.equal(compareRows(phrase.text,sentence.text).filter(row=>row.status!=='same').length,1);
+ assert.equal(inlineComparisonRows(compareRows(sentence.text,paragraph.text)).filter(row=>row.status==='rewrite').length,1);
+});
+test('예전 모노랩 예시에는 비교 문항만 한 번 추가하고 이름이 같은 실제 지원 건은 보존한다',()=>{
+ const store=seedStore(),application=store.applications[0];
+ application.questions=application.questions.filter(question=>question.sample!=='monolab-comparison');
+ const originalQuestions=structuredClone(application.questions);
+ const actual={...structuredClone(application),id:'actual-monolab',example:false};
+ store.applications.unshift(actual);
+ const first=addMonolabComparisonSample(store),again=addMonolabComparisonSample(validateStore(structuredClone(first.store)));
+ assert.equal(first.applicationId,application.id);
+ assert.deepEqual(first.store.applications[0],actual);
+ assert.deepEqual(first.store.applications[1].questions.slice(0,-1),originalQuestions);
+ assert.equal(again.questionId,first.questionId);
+ assert.equal(again.store.applications[1].questions.length,originalQuestions.length+1);
 });
 
 
