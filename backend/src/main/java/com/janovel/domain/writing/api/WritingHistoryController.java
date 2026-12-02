@@ -195,7 +195,7 @@ public class WritingHistoryController {
     }
 
     @Operation(summary = "제출본 지정·교체·직접 수정",
-            description = "`snapshotId`나 `versionId`를 보내면 그 본문을 복사해 문항의 제출본으로 지정하거나 교체한다. `body`를 보내면 지정된 제출본의 본문만 고치고 이름이 `직접 수정`이 된다. 원본 버전을 고쳐도 제출본은 바뀌지 않는다.")
+            description = "`snapshotId`나 `versionId`를 보내면 그 본문을 복사해 문항의 제출본으로 지정하거나 교체한다. `versionId`와 `versionBody`를 함께 보내면 화면에서 선택한 본문을 복사한다. `body`를 보내면 지정된 제출본의 본문만 고치고 이름이 `직접 수정`이 된다. 원본 버전을 고쳐도 제출본은 바뀌지 않는다.")
     @ApiResponse(responseCode = "200", description = "제출본")
     @ApiResponse(responseCode = "400", description = "`EMPTY_TEXT`: 빈 본문. `SNAPSHOT_MISMATCH`·`VERSION_MISMATCH`: 이 문항의 기록이 아니다. `INVALID_REQUEST`: 셋 중 하나만 보내지 않았거나 형식 오류")
     @ApiResponse(responseCode = "401", description = "`APPLICATION_UNAUTHORIZED`: 접근 키 누락 또는 형식 오류")

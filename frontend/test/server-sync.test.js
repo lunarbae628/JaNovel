@@ -44,6 +44,16 @@ function fakeServer() {
 const application = () => createApplication({company: '예시 회사', role: '백엔드', deadline: '2026-12-16', deadlineTime: '23:59',
   stages: ['서류 전형', '면접'], status: '관심', questions: [{prompt: '지원 동기', limit: 500}, {prompt: '협업 경험', limit: 700}]});
 
+test('지원 건 버전이 그대로여도 서버 목록에서 마지막으로 연 문항을 반영한다', async () => {
+  const server = fakeServer();
+  const local = application();
+  local.server = await pushApplication(local, server.send);
+  const second = local.questions[1].id;
+  const summary = {id: local.server.id, version: local.server.version, lastQuestionId: local.server.questions[second]};
+  const result = mergeServerList([local], [summary], new Map());
+  assert.equal(result.applications[0].lastQuestionId, second);
+});
+
 test('처음 올리는 지원 건은 한 번에 등록하고 문항 번호를 짝지어 둔다', async () => {
   const server = fakeServer();
   const local = application();

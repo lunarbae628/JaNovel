@@ -11,6 +11,20 @@ const version = (id, record, fields = {}) => ({id, name: '기본', position: 1, 
   fromSnapshotId: null, draft: record, snapshots: [], ...fields});
 const history = (versions, activeVersionId = versions[0].id, submission = null) => ({questionId: 12, versions, activeVersionId, submission});
 
+test('작성 화면을 다시 열면 캐시와 달라도 서버에서 마지막으로 연 버전을 고른다', () => {
+  const versions = [version(11, draft('첫 글', 1)), version(12, draft('두 번째 글', 1), {name: '다른 안', position: 2})];
+  const cached = applyWritingHistory(createQuestion(), history(versions), key);
+  const reopened = applyWritingHistory(cached, history(versions, 12), key, {preferActive: true});
+  assert.equal(reopened.activeBranchId, 'server-version-12');
+});
+
+test('서버에서 확정한 제출본이 브라우저에만 남은 이전 제출본을 대신한다', () => {
+  const question = {...createQuestion(), submissionHistory: [{id: 'old-submission', text: '이전 브라우저 글'}]};
+  const remote = {body: '서버에서 확정한 글', sourceVersionId: 11, sourceSnapshotId: null, updatedAt: '2026-11-28T00:00:00Z'};
+  const loaded = applyWritingHistory(question, history([version(11, draft('쓰던 글', 1))], 11, remote), key);
+  assert.equal(loaded.submissionHistory.at(-1).text, remote.body);
+});
+
 test('새 서버 버전을 열고 처음 쓴 글을 그 버전의 저장 번호로 보낸다', () => {
   const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('기본 본문', 1))]), key);
   const created = receiveVersion(loaded, key, version(12, draft('', 0), {name: '두 번째 안', position: 2}));

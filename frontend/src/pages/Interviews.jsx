@@ -7,6 +7,7 @@ import InterviewSetup from '../components/InterviewSetup.jsx';
 import {deleteAttachment} from '../storage.js';
 import {interviewFor, patchInterviewQuestion, practiceModeLabels, timecode} from '../interview.js';
 import {designatedSubmissionAnswers, uid, writingPath, answerLabel} from '../model.js';
+import {useApplicationSubmissionHistory} from '../submission-sync.js';
 import {saveApplicationEvent, todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
 
@@ -179,7 +180,7 @@ function Materials({application, designated, source, onChange, onClose, navigate
   </Modal>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion}) {
   const interview = interviewFor(application);
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
@@ -190,6 +191,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const recordsPath = root + '?tab=records';
   const [dialog, setDialog] = useState('');
   const [error, setError] = useState('');
+  const submissions = useApplicationSubmissionHistory({application, profile, onSave: onSaveQuestion});
 
   function select(id) { navigate(root + '?question=' + encodeURIComponent(id)); }
   function updateQuestion(patch) {
@@ -227,9 +229,13 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         {tab !== 'practice' && <button className="career-button near-action" onClick={() => setDialog('materials')}>자료</button>}
       </div>
       {error && <Notice type="error">{error}</Notice>}
+      {submissions.phase === 'load-error' && <Notice type="error">서버 제출본을 불러오지 못했어요.{' '}
+        <button type="button" className="text-button" onClick={submissions.retry}>다시 불러오기</button>
+      </Notice>}
       {record ? <InterviewRecord key={record.id} record={record} application={application} backPath={recordsPath} onChange={onChange}/> :
         tab === 'records' ? <InterviewRecords records={interview.records.map(record => ({record, application}))}
-        onOpen={(_, id) => navigate(root + '/' + id)}/> : tab === 'practice' ?
+        onOpen={(_, id) => navigate(root + '/' + id)}/> : tab === 'practice' && submissions.phase === 'loading' ?
+        <Notice>서버 제출본을 불러오는 중이에요.</Notice> : tab === 'practice' ?
         <InterviewSetup key={practiceMode} application={application} source={selectedSource} designated={designated} questions={interview.questions}
           initialMode={practiceMode === 'materials' ? 'materials' : 'expected'} expired={query.has('expired')}
           questionsPath={questionsPath} onStart={onPracticeStart}/> :

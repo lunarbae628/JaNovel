@@ -2,7 +2,7 @@ import {createQuestion, postingSections, uid} from './model.js';
 import {createApplication} from './seed.js';
 
 // 지원 건과 자소서 문항을 서버에 맞춘다. 화면은 지금처럼 브라우저에 둔 지원 건으로 바로 그리고,
-// 서버가 저장하는 부분만 바뀌면 이 모듈이 요청을 정해 보낸다. 작성 이력은 writing-sync.js가 맡고, 일정·제출본·면접 기록은 아직 브라우저에만 있다.
+// 서버가 저장하는 부분만 바뀌면 이 모듈이 요청을 정해 보낸다. 작성 이력과 제출본은 별도로 동기화한다.
 //
 // 지원 건의 server에는 서버와 마지막으로 맞춘 상태를 둔다.
 //   {id, version, stageIds, questions:{로컬 문항 id: 서버 문항 id}, synced:serverFields 결과}
@@ -61,6 +61,16 @@ function localStatus(detail, local) {
   return detail.stages.find(stage => stage.id === detail.currentStageId)?.name || '작성 중';
 }
 
+function withLastQuestion(application, serverQuestionId) {
+  if (serverQuestionId === undefined) return application;
+  const localId = application.questions.find(question => application.server.questions[question.id] === serverQuestionId)?.id;
+  if (application.lastQuestionId === localId) return application;
+  const next = {...application};
+  if (localId) next.lastQuestionId = localId;
+  else delete next.lastQuestionId;
+  return next;
+}
+
 // 서버 지원 건 상세를 브라우저 지원 건에 덮는다. 서버가 저장하지 않는 일정·작성 이력·면접 기록은 그대로 둔다.
 export function applyServerDetail(detail, local) {
   const base = local || createApplication({company: detail.company, role: detail.role});
@@ -91,8 +101,8 @@ export function applyServerDetail(detail, local) {
     questions,
   };
   if (!fixed) delete application.deadlineDetails;
-  return {...application, server: {id: detail.id, version: detail.version, stageIds: detail.stages.map(stage => stage.id),
-    questions: questionIds, synced: serverFields(application)}};
+  return withLastQuestion({...application, server: {id: detail.id, version: detail.version,
+    stageIds: detail.stages.map(stage => stage.id), questions: questionIds, synced: serverFields(application)}}, detail.lastQuestionId);
 }
 
 export class SyncError extends Error {
@@ -199,7 +209,7 @@ export function mergeServerList(applications, summaries, details) {
       if (needsPush(application)) next.push({...application, server: undefined});
       continue;
     }
-    if (summary.version === application.server.version) { next.push(application); continue; }
+    if (summary.version === application.server.version) { next.push(withLastQuestion(application, summary.lastQuestionId)); continue; }
     if (needsPush(application)) { conflicts.push(application.id); next.push(application); continue; }
     next.push(details.has(serverId) ? applyServerDetail(details.get(serverId), application) : application);
   }

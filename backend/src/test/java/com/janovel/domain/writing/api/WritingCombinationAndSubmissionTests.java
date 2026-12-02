@@ -121,12 +121,32 @@ class WritingCombinationAndSubmissionTests {
         submit(entry, "{\"versionId\":" + version + "}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.body").value("고친 초안"))
                 .andExpect(jsonPath("$.sourceSnapshotId").value(nullValue()))
-                .andExpect(jsonPath("$.label").value("초안 · 기본"));
+                .andExpect(jsonPath("$.label").value("작성 중 · 기본"));
         submit(entry, "{\"body\":\"제출 직전에 고친 답변\"}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.body").value("제출 직전에 고친 답변"))
                 .andExpect(jsonPath("$.sourceVersionId").value(version))
                 .andExpect(jsonPath("$.label").value("직접 수정"));
         history(entry, entry.first()).andExpect(jsonPath("$.submission.label").value("직접 수정"));
+    }
+
+    @Test
+    @DisplayName("자동 저장 전 화면 본문을 버전 출처와 함께 제출본으로 남기고 버전 본문은 그대로 둔다")
+    void designatesVisibleVersionBody() throws Exception {
+        var entry = register();
+        long version = activeVersion(entry, entry.first());
+        send(put("/api/versions/{id}/draft", version), entry.key(), "{\"body\":\"서버에 먼저 저장한 답변\",\"revision\":0}")
+                .andExpect(status().isOk());
+
+        submit(entry, "{\"versionId\":" + version + ",\"versionBody\":\"화면에서 방금 고친 제 답변\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.body").value("화면에서 방금 고친 제 답변"))
+                .andExpect(jsonPath("$.sourceVersionId").value(version));
+        history(entry, entry.first()).andExpect(jsonPath("$.versions[0].draft.body").value("서버에 먼저 저장한 답변"));
+
+        submit(entry, "{\"versionBody\":\"출처 없는 답변\"}").andExpect(status().isBadRequest());
+        submit(entry, "{\"versionId\":" + version + ",\"versionBody\":12}").andExpect(status().isBadRequest());
+        submit(entry, "{\"versionId\":" + activeVersion(entry, entry.second()) + ",\"versionBody\":\"다른 문항\"}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VERSION_MISMATCH"));
     }
 
     @Test

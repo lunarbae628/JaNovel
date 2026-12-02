@@ -12,7 +12,7 @@ function requireValidHistory(body, questionId) {
   return body;
 }
 
-async function readHistory(send, questionId, signal) {
+export async function readHistory(send, questionId, signal) {
   const {body} = await send('GET', '/api/questions/' + questionId + '/writing', undefined, undefined, {signal});
   return requireValidHistory(body, questionId);
 }
@@ -29,6 +29,7 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
   const inFlight = useRef(new Map());
   const failed = useRef(new Map());
   const latest = useRef(null);
+  const openedKey = useRef(null);
   const phase = key ? (load?.key === key ? load.phase : 'loading') : 'local';
   latest.current = {question, onSave, key, phase};
 
@@ -40,7 +41,9 @@ export function useWritingSync({question, serverQuestionId, profile, onSave}) {
     readHistory(send, serverQuestionId, request.signal)
       .then(body => {
         if (request.signal.aborted) return;
-        latest.current.onSave(current => applyWritingHistory(current, body, key));
+        const preferActive = openedKey.current !== key;
+        openedKey.current = key;
+        latest.current.onSave(current => applyWritingHistory(current, body, key, {preferActive}));
         setLoad({key, phase: 'ready'});
       }).catch(() => {
         if (!request.signal.aborted) setLoad({key, phase: 'load-error'});

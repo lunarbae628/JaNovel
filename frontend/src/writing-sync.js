@@ -10,6 +10,11 @@ export function serverSnapshotId(key) {
 }
 const serverState = (question, key) => question?.writingServer?.key === key ? question.writingServer : null;
 
+export function writingVersionId(question, branchId) {
+  const entry = Object.entries(question.writingServer?.versions ?? {}).find(([, version]) => version.branchId === branchId);
+  return entry ? Number(entry[0]) : null;
+}
+
 // 다른 곳에서 기준 스냅샷만 바뀌었으면 쓰던 글은 두고 기준을 서버와 맞춘다. 화면이 서버 기준을 따르고 있을 때만 바꾼다.
 function followServerBase(branch, beforeBase, remote, snapshots) {
   const draft = branch.draft;
@@ -42,19 +47,21 @@ function draftFromServer(branch, remote, snapshotIds) {
     closed: !remote.dirty, updatedAt: remote.updatedAt};
 }
 
-function applySubmission(question, submission, versionIds, snapshotIds) {
+export function receiveSubmission(question, submission) {
   const existing = question.submissionHistory || [];
-  if (existing.some(item => !item.id.startsWith('server-submission-'))) return existing;
-  if (!submission) return [];
+  const id = 'server-submission-' + question.id;
+  const previous = existing.at(-1);
+  if (!submission) return previous?.id === id ? {...question, submissionHistory: []} : question;
+  if (previous?.id === id && Date.parse(previous.createdAt) > Date.parse(submission.updatedAt)) return question;
   const snapshot = snapshotKey(submission.sourceSnapshotId);
-  const source = snapshotIds.has(snapshot) ? {kind: 'snapshot', id: snapshot}
-    : {kind: 'draft', id: versionIds.get(submission.sourceVersionId) || question.activeBranchId || question.branches[0].id};
-  return [{id: 'server-submission-' + question.id, questionId: question.id, prompt: question.prompt, limit: question.limit,
-    label: submission.label || '제출본', text: submission.body, source, createdAt: submission.updatedAt}];
+  const source = submission.sourceSnapshotId != null ? {kind: 'snapshot', id: snapshot}
+    : {kind: 'draft', id: question.writingServer?.versions[submission.sourceVersionId]?.branchId || ''};
+  return {...question, submissionHistory: [{id, questionId: question.id, prompt: question.prompt, limit: question.limit,
+    label: submission.label || '제출본', text: submission.body, source, createdAt: submission.updatedAt}]};
 }
 
-// 서버 목록을 처음 읽을 때 같은 기본 버전의 브라우저 ID를 이어 쓴다. 로컬에서 만든 기록과 고친 초안은 보존한다.
-export function applyWritingHistory(question, history, key, {snapshotsOnly = false} = {}) {
+// 서버 목록을 처음 읽을 때 같은 기본 버전의 브라우저 ID를 이어 쓴다.
+export function applyWritingHistory(question, history, key, {snapshotsOnly = false, preferActive = false} = {}) {
   const previous = serverState(question, key);
   if (snapshotsOnly && !previous) return question;
   const local = new Map(question.branches.map(branch => [branch.id, branch]));
@@ -129,11 +136,10 @@ export function applyWritingHistory(question, history, key, {snapshotsOnly = fal
   const active = versionIds.get(history.activeVersionId);
   if (pristine && local.has(active) && ![...versionIds.values()].includes(initial.id)) local.delete(initial.id);
   const next = {...question, branches: [...local.values()], snapshots,
-    ...(pristine && local.has(active) ? {activeBranchId: active} : {}),
+    ...((pristine || preferActive) && local.has(active) ? {activeBranchId: active} : {}),
     writingServer: {key, versions, seenSnapshots: [...seen]}};
-  const submissionHistory = applySubmission(next, history.submission, versionIds, existingSnapshots);
   // 서버 문항에는 서버 기록만 둔다. 서버에 없는 버전과 스냅샷은 이력을 받을 때 지운다.
-  const merged = {...next, submissionHistory};
+  const merged = receiveSubmission(next, history.submission);
   return dropBrowserOnlyRecords(merged, key)?.question ?? merged;
 }
 

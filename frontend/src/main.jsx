@@ -1,4 +1,4 @@
-import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
+import React, {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import Auth from './pages/Auth.jsx';
 import Schedule from './pages/Schedule.jsx';
@@ -17,6 +17,7 @@ import {
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
 import {loadStore, saveStore, storeFromOtherTab} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
+import {serverRequest} from './server-api.js';
 import {useServerSync} from './use-server-sync.js';
 import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
 import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
@@ -91,6 +92,13 @@ function App() {
   const query = new URLSearchParams(search);
   const templateRoute = kind === 'essay-template' || (aid === ESSAY_TEMPLATE_ID && ['write', 'merge'].includes(kind));
   const templateOwner = essayTemplateOwner(store.profile);
+  const openedVersion = useRef(Promise.resolve());
+  const rememberVersion = useCallback((questionId, versionId) => {
+    const send = serverRequest({email: templateOwner});
+    // 문항을 빠르게 바꿔도 이전 요청이 뒤늦게 끝나 마지막 문항을 바꾸지 않게 한다.
+    openedVersion.current = openedVersion.current.then(() => send('PUT', '/api/questions/' + questionId + '/active-version',
+      {versionId}, undefined, {keepalive: true})).catch(() => {});
+  }, [templateOwner]);
   const templateQuestions = getEssayTemplateQuestions(store);
   const templatePayload = templateQuestions && JSON.stringify(essayTemplateItems(templateQuestions));
   const application = templateRoute ? (templateQuestions && {
@@ -255,7 +263,7 @@ function App() {
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
-        application ? <InterviewDetail key={aid} application={application} navigate={navigate}
+        application ? <InterviewDetail key={aid} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
           record={interviewRecord} onChange={action => updateInterview(aid, action)} storageError={storageError}
           onPracticeStart={session => {
@@ -290,13 +298,13 @@ function App() {
           return {...previous, applications: previous.applications.filter(item => item.id !== id),
             ...(removed?.server ? {serverDeletes: [...(previous.serverDeletes || []), removed.server.id]} : {})};
         })}
-        onSaveQuestion={saveQuestion}/>;
+        profile={store.profile} onSaveQuestion={saveQuestion}/>;
     } else if (kind === 'submissions') {
       content = <Submissions key={aid} application={application} onSave={saveApplication}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + question.id + search} application={application} question={question} query={query} profile={store.profile}
         serverQuestionId={templateRoute || application.example ? null : application.server?.questions[question.id]}
-        navigate={navigate} onSave={saveQuestion} onOpenEssayTemplate={openEssayTemplate} preferences={store.preferences || {}}
+        navigate={navigate} onSave={saveQuestion} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={store.preferences || {}}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
         onPreferences={preferences => setStore(previous => ({...previous, preferences: {...previous.preferences, ...preferences}}))}/>;
     } else if (question && kind === 'merge') {

@@ -301,10 +301,10 @@ public class WritingHistory {
             var version = versionRepository.findById(request.versionId())
                     .filter(candidate -> candidate.getQuestion().getId() == questionId)
                     .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_MISMATCH));
-            body = version.getDraftBody();
+            body = request.versionBody() == null ? version.getDraftBody() : request.versionBody();
             sourceVersionId = version.getId();
             sourceSnapshotId = null;
-            label = "초안 · " + version.getName();
+            label = "작성 중 · " + version.getName();
         } else {
             var current = existing.orElseThrow(() -> new CustomException(WritingErrorCode.SUBMISSION_REQUIRED));
             if (current.getBody().equals(request.body())) {
