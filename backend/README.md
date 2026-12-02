@@ -51,7 +51,7 @@ Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migratio
 
 지원 건 수정 API(기본 정보·상태·항목·전형·문항·삭제)는 낙관적 잠금을 쓴다. 목록과 상세 응답의 `version`이나 상세 응답의 `ETag`를 `If-Match`로 보내면, 그 사이 다른 곳에서 바뀐 지원 건은 `409 APPLICATION_CONFLICT`로 거절한다. 성공 응답의 `ETag`가 새 버전이며 지원 건 삭제 응답에는 `ETag`가 없다. `If-Match`를 생략하면 확인하지 않는다. 마지막으로 연 문항 기억은 버전을 올리지 않는다. [버전 확인](src/main/java/com/janovel/domain/application/app/ApplicationChanges.java)
 
-새 API는 컨트롤러에 `@Tag`, `@Operation`, 성공·오류 `@ApiResponse`를 달고 요청·응답 DTO에 `@Schema`로 설명을 적는다. 일반 오류는 자동으로 `ErrorResponse` 형식으로 표시된다. 초안 저장 충돌은 최신 초안이 포함된 `DraftConflictResponse`로 표시된다. 이름이 같은 중첩 DTO는 `@Schema(name = ...)`로 구분한다. Swagger는 업무 API의 인증 방식으로 `bearerJwt`를 표시한다. 배포 서버에는 RSA PKCS#8 서명 키를 `JANOVEL_AUTH_SIGNING_KEY`로 설정한다. 로컬에서 키가 비어 있으면 임시 서명 키를 사용한다. 배포하기 전에 Swagger UI를 끄도록 설정한다.
+새 API는 컨트롤러에 `@Tag`, `@Operation`, 성공·오류 `@ApiResponse`를 달고 요청·응답 DTO에 `@Schema`로 설명을 적는다. 일반 오류는 자동으로 `ErrorResponse` 형식으로 표시된다. 작성 중인 글 저장 충돌은 서버의 최신 글(`currentDraft`)이 포함된 `DraftConflictResponse`로 표시된다. 이름이 같은 중첩 DTO는 `@Schema(name = ...)`로 구분한다. Swagger는 업무 API의 인증 방식으로 `bearerJwt`를 표시한다. 배포 서버에는 RSA PKCS#8 서명 키를 `JANOVEL_AUTH_SIGNING_KEY`로 설정한다. 로컬에서 키가 비어 있으면 임시 서명 키를 사용한다. 배포하기 전에 Swagger UI를 끄도록 설정한다.
 
 파일 업로드가 아닌 요청 본문은 2MB로 제한한다. 넘으면 인증 검사와 JSON 파싱 전에 `413 REQUEST_TOO_LARGE`로 거절한다. 파일 업로드는 11MB 제한을 따른다. [요청 크기 제한](src/main/java/com/janovel/global/web/RequestSizeLimitFilter.java)
 
@@ -59,10 +59,11 @@ Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migratio
 
 컨트롤러의 요청과 응답은 `src/test/java/com/janovel/domain/*/api`의 `MockMvc` 테스트로 검증하며 `./gradlew test`로 실행한다. 새 API를 만들면 성공 응답, 주요 오류 응답과 사용자별 접근 차단을 같은 방식으로 추가한다. 외부 사이트나 모델에 의존하는 부분은 클라이언트를 목으로 바꿔 검증한다.
 
-서버를 띄운 뒤 터미널에서 직접 호출해 볼 수도 있다.
+서버를 띄운 뒤 터미널에서 직접 호출해 볼 수도 있다. 업무 API에는 액세스 토큰이 필요하다. 로컬에서는 브라우저 개발자 도구에서 `/api/auth/refresh` 응답의 `accessToken`을 복사해 `ACCESS_TOKEN`에 넣는다.
 
 ```sh
 curl --request POST 'http://127.0.0.1:8080/api/postings/import' \
+  --header "Authorization: Bearer $ACCESS_TOKEN" \
   --header 'Content-Type: application/json' \
   --data-raw '{"url":"https://recruit.wanted.co.kr/wd/391542"}'
 ```
