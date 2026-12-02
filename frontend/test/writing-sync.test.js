@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createQuestion, graphRecords, snapshot, updateDraft} from '../src/model.js';
 import {applyWritingHistory, draftWrites, markUnconfirmed, receiveDraft, receiveSnapshot, receiveSnapshotConflict,
-  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict, isServerBranch,
+  receiveVersion, removeServerSnapshot, removeServerVersion, renameServerVersion, resolveDraftConflict,
   serverSnapshotId} from '../src/writing-sync.js';
 
 const key = 'preview:12';
@@ -251,15 +251,6 @@ test('다른 곳에서 기준만 바뀌어 저장이 409로 거절되면 충돌 
   const rejected = receiveDraft(edited, key, 11, draft('확인한 글', 3, null), '고친 글', true);
   assert.equal(rejected.writingServer.versions[11].conflict, false);
   assert.deepEqual(draftWrites(rejected, key), [{versionId: 11, body: '고친 글', revision: 3}]);
-});
-
-test('이전 동기화 기록에 없는 버전은 서버 이력을 못 받아도 브라우저 전용으로 본다', () => {
-  let local = createQuestion();
-  const loaded = applyWritingHistory(local, history([version(11, draft('글', 1))]), key);
-  const withLocal = {...loaded, branches: [...loaded.branches, {...loaded.branches[0], id: 'branch-local', name: '예전 버전'}]};
-  assert.equal(isServerBranch(withLocal, key, loaded.branches[0].id), true);
-  assert.equal(isServerBranch(withLocal, key, 'branch-local'), false);
-  assert.equal(isServerBranch(local, key, local.branches[0].id), null);
 });
 
 test('다른 기기에서 기준 스냅샷만 바뀌면 쓰던 글은 두고 기준을 서버와 맞춘다', () => {

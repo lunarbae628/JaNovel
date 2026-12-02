@@ -244,7 +244,7 @@ export function importPostingText(text){
  return result;
 }
 export function safeUrl(value){try{const u=new URL(value);return['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
-export function errorMessage(error){return({DUPLICATE_VERSION_NAME:'같은 이름의 버전이 있어요. 다른 이름을 입력해 주세요.',SNAPSHOT_IN_USE:'이 기록 뒤에 이어진 기록이나 분기가 있어요. 끝 기록부터 삭제해 주세요.',LAST_BRANCH:'마지막 분기는 삭제할 수 없어요.',DRAFT_CONFLICT:'이미 작성 중인 글이 있어요.',EMPTY_TEXT:'본문을 입력해 주세요.',NO_CHANGES:'이전 스냅샷과 달라진 내용이 없어요.',SELECTION_REQUIRED:'문항별 버전을 선택해 주세요.',INVALID_BACKUP:'지원하는 백업 형식이 아니거나 기록 연결이 손상됐어요.',INVALID_GRAPH:'기록 연결을 확인할 수 없어요.',BRANCH_NOT_FOUND:'분기를 찾을 수 없어요.',SNAPSHOT_NOT_FOUND:'기록을 찾을 수 없어요.'})[error.message]||'처리하지 못했어요. 입력한 내용을 확인해 주세요.';}
+export function errorMessage(error){return({DUPLICATE_VERSION_NAME:'같은 이름의 버전이 있어요. 다른 이름을 입력해 주세요.',SNAPSHOT_IN_USE:'이 기록 뒤에 이어진 기록이나 분기가 있어요. 끝 기록부터 삭제해 주세요.',LAST_BRANCH:'마지막 버전은 삭제할 수 없어요.',DRAFT_CONFLICT:'이미 작성 중인 글이 있어요.',EMPTY_TEXT:'본문을 입력해 주세요.',NO_CHANGES:'이전 스냅샷과 달라진 내용이 없어요.',SELECTION_REQUIRED:'문항별 버전을 선택해 주세요.',INVALID_BACKUP:'지원하는 백업 형식이 아니거나 기록 연결이 손상됐어요.',INVALID_GRAPH:'기록 연결을 확인할 수 없어요.',BRANCH_NOT_FOUND:'분기를 찾을 수 없어요.',SNAPSHOT_NOT_FOUND:'기록을 찾을 수 없어요.'})[error.message]||'처리하지 못했어요. 입력한 내용을 확인해 주세요.';}
 export function updateQuestion(store,applicationId,questionId,update){return{...store,applications:store.applications.map(a=>a.id===applicationId?{...a,questions:a.questions.map(q=>q.id===questionId?(typeof update==='function'?update(q):update):q)}:a)};}
 export function activateBranch(question,branchId){branch(question,branchId);return {...question,activeBranchId:branchId};}
 export function visibleGraphRecords(question){return graphRecords(question).filter(r=>r.kind!=='draft'||(r.dirty&&!r.closed));}

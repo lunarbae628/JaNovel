@@ -4,17 +4,11 @@ import {canDeleteSnapshot, deleteBranch, deleteSnapshot} from './history-actions
 const SNAPSHOT_PREFIX = 'server-snapshot-';
 export const snapshotKey = id => SNAPSHOT_PREFIX + id;
 export const versionKey = id => 'server-version-' + id;
-// 서버 스냅샷의 화면 키에서 서버 번호를 읽는다. 브라우저 전용 스냅샷이면 null이다.
+// 서버 스냅샷의 화면 키에서 서버 번호를 읽는다. 서버 번호가 없는 스냅샷이면 null이다.
 export function serverSnapshotId(key) {
   return key.startsWith(SNAPSHOT_PREFIX) ? Number(key.slice(SNAPSHOT_PREFIX.length)) : null;
 }
 const serverState = (question, key) => question?.writingServer?.key === key ? question.writingServer : null;
-
-// 이전 동기화 기록으로 서버 버전인지 판단한다. 기록에 없는 버전은 브라우저 전용이고, 동기화한 적이 없으면 알 수 없어 null이다.
-export function isServerBranch(question, key, branchId) {
-  const state = serverState(question, key);
-  return state ? Object.values(state.versions).some(saved => saved.branchId === branchId) : null;
-}
 
 // 다른 곳에서 기준 스냅샷만 바뀌었으면 쓰던 글은 두고 기준을 서버와 맞춘다. 화면이 서버 기준을 따르고 있을 때만 바꾼다.
 function followServerBase(branch, beforeBase, remote, snapshots) {
@@ -83,7 +77,7 @@ export function applyWritingHistory(question, history, key, {snapshotsOnly = fal
     const id = before?.branchId || (sameDefault ? initial.id : versionKey(version.id));
     versionIds.set(version.id, id);
     const branch = local.get(id);
-    // 이 단계에서는 버전·스냅샷 관리가 로컬에서도 가능하므로, 이미 지운 기록을 조회할 때 되살리지 않는다.
+    // 지운 직후 늦게 도착한 이력 응답이 지운 버전을 되살리지 않게 한다.
     if (before && !branch) continue;
     if (!branch) local.set(id, serverBranch(version, id, branchOrder++));
     for (const snapshot of version.snapshots) {
@@ -269,7 +263,7 @@ export function renameServerVersion(question, branchId, {name, description}) {
 }
 
 // 서버와 연결된 문항에서 서버에 없는 버전과 스냅샷을 지우고 지운 개수를 돌려준다.
-// 서버 이력을 받은 적이 없으면 무엇이 브라우저 전용인지 알 수 없어 null이다.
+// 서버 이력을 받은 적이 없으면 어느 기록이 서버에 있는지 알 수 없어 null이다.
 export function dropBrowserOnlyRecords(question, key) {
   const state = serverState(question, key);
   if (!state) return null;

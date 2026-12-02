@@ -176,8 +176,8 @@ function recordSaveError(problem){
  const code=problem.code||problem.message;
  if(code==='WRITING_HISTORY_UNAVAILABLE')return '서버 이력을 불러온 뒤 다시 시도해 주세요.';
  if(code==='DRAFT_SAVE_IN_PROGRESS')return '작성 중인 글을 저장하고 있어요. 저장이 끝나면 다시 시도해 주세요.';
- // 화면의 버전 수에는 서버가 모르는 브라우저 전용 버전도 들어가므로 서버의 마지막 버전임을 따로 알린다.
- if(code==='LAST_VERSION')return '서버에 남은 마지막 버전이라 지울 수 없어요. 브라우저에만 있는 버전은 서버에 저장되지 않아요.';
+ // 다른 곳에서 다른 버전을 먼저 지워 화면의 목록이 오래됐을 때 생긴다.
+ if(code==='LAST_VERSION')return '서버에 남은 마지막 버전이라 지울 수 없어요. 새로고침하면 최신 목록을 볼 수 있어요.';
  // 브라우저에서 확인한 규칙 위반은 그 이유를, 서버 오류와 연결 실패는 저장 실패를 알린다.
  const known=errorMessage(new Error(code));
  if(known!==errorMessage(new Error('')))return known;
@@ -363,17 +363,17 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    if(mounted.current)openRecord(id,'draft:'+id);
   });
  }
- const usesServerVersion=draftSync.usesServer;
- const usesServerSnapshot=usesServerVersion(activeId);
+ // 서버와 연결된 문항의 기록은 모두 서버에 있으므로 만들고 고치고 지우는 일은 서버에 요청한다.
+ const onServer=draftSync.phase!=='local';
  function renameOption(name,description){
   const id=renaming.id;
   return saveRecord(async()=>{
    const next=renameWritingOption(q,id,name,description);
-   if(usesServerVersion(id))await draftSync.renameVersion(id,name,description);else onSave(next);
+   if(onServer)await draftSync.renameVersion(id,name,description);else onSave(next);
    if(mounted.current)setModal('');
   });
  }
- // 서버 기록은 브라우저 규칙으로 먼저 확인한다. 브라우저에만 있는 뒤 기록을 서버는 모르기 때문이다.
+ // 삭제 규칙은 화면에서 먼저 확인해 요청 전에 이유를 알린다.
  function removeRecord(preview,onServer){
   const bid=preview.branches.some(b=>b.id===activeId)?activeId:preview.branches[0].id;
   if(!onServer){applyCleanup(preview);return;}
@@ -386,7 +386,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  function addSnapshot(name,description){
   return saveRecord(async()=>{
-   if(!usesServerSnapshot){applyCleanup(snapshot(q,activeId,name,description));return;}
+   if(!onServer){applyCleanup(snapshot(q,activeId,name,description));return;}
    const id=await draftSync.saveSnapshot(activeId,work.text,name,description);
    if(!mounted.current)return;
    if(!id){setSnapshotInput({branchId:activeId,name,description});setModal('');return;}
@@ -415,7 +415,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  // 적용하기 전 본문을 스냅샷으로 남길지는 검토 화면에서 묻는다. 이미 스냅샷과 같은 본문이면 묻지 않고 바로 적용한다.
  function applyReview({text,snapshot:keep}){
   if(recordRequest.current)return;
-  if(keep&&usesServerSnapshot){
+  if(keep&&onServer){
    return saveRecord(async()=>{
     const review=aiReference;
     const id=await draftSync.saveSnapshot(activeId,work.text,review.kind==='draft'?'AI 초안 적용 전':'AI 수정안 적용 전','');
@@ -521,12 +521,12 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  function removeSnapshot(){
   const id=shown.id;let preview;
   try{preview=deleteSnapshot(q,id);}catch(e){setError(errorMessage(e));setModal('');return;}
-  removeRecord(preview,draftSync.isServerSnapshot(id)&&(()=>draftSync.deleteSnapshot(id)));
+  removeRecord(preview,onServer&&(()=>draftSync.deleteSnapshot(id)));
  }
  function removeBranch(){
   const id=deletingBranch;let preview;
   try{preview=deleteBranch(q,id);}catch(e){setError(errorMessage(e));setModal('');return;}
-  removeRecord(preview,usesServerVersion(id)&&(()=>draftSync.deleteVersion(id)));
+  removeRecord(preview,onServer&&(()=>draftSync.deleteVersion(id)));
  }
  // 본문을 쓰기 시작한 뒤의 경험으로 초안 받기는 AI 채팅 입력 칸 옆에 둔다. 빈 문항은 본문 자리의 경험 고르기를 쓴다.
  const draftAction=starterAvailable&&mode==='write'&&!showStarter&&<button type="button" className="text-button chat-draft-action" disabled={drafting}
