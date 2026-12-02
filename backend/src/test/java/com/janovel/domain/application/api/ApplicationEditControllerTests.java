@@ -10,11 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +30,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -50,13 +49,10 @@ class ApplicationEditControllerTests {
     private MockMvc mvc;
 
     @Autowired
-    private JdbcClient jdbc;
+    private TestUsers testUsers;
 
-    private static String newKey() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return "Bearer " + HexFormat.of().formatHex(bytes);
-    }
+    @Autowired
+    private JdbcClient jdbc;
 
     private static String body(MvcResult result) throws Exception {
         return result.getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -86,7 +82,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("기본 정보를 수정하면 보낸 값으로 바뀌고 생략한 마감·주소·원문은 지워지며 항목·전형·문항은 그대로다")
     void updatesBasicInfo() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
 
         mvc.perform(json(put("/api/applications/" + id), key,
@@ -116,7 +112,7 @@ class ApplicationEditControllerTests {
             "{\"company\":\"회사\",\"role\":\"백엔드\",\"deadline\":{\"kind\":\"rolling\",\"date\":\"2026-12-01\"}}"})
     @DisplayName("기본 정보 수정에 회사명·직무가 비었거나 마감 조합이 틀리면 400 INVALID_REQUEST다")
     void rejectsInvalidUpdate(String request) throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
 
         mvc.perform(json(put("/api/applications/" + id), key, request))
@@ -128,7 +124,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("상태와 현재 전형을 바꾸고 종료하면 그때의 전형 이름을 남기며 종료를 풀면 지운다")
     void changesProgress() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
         var stages = stageIds(key, id);
 
@@ -160,7 +156,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("다른 지원 건의 전형을 현재 전형으로 고르면 400 STAGE_MISMATCH이고 상태가 틀리면 400 INVALID_REQUEST다")
     void rejectsInvalidProgress() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
         long otherStage = stageIds(key, register(key)).get(0);
 
@@ -178,7 +174,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("공고 항목을 교체하면 보낸 목록만 보낸 순서로 남고 빈 목록이면 모두 지워진다")
     void replacesSections() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
 
         mvc.perform(json(put("/api/applications/" + id + "/sections"), key,
@@ -201,7 +197,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("전형을 수정하면 번호가 있는 전형은 이름·순서만 바뀌고 새 전형은 추가되며 빠진 전형은 지워진다")
     void updatesStages() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
         var stages = stageIds(key, id);
 
@@ -229,7 +225,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("현재 전형을 지우면 현재 전형 선택이 비워진다")
     void clearsCurrentStageWhenDeleted() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
         var stages = stageIds(key, id);
         mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("in_progress", stages.get(1))))
@@ -248,7 +244,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("전형 수정에 모르는 번호·겹치는 번호·다른 지원 건의 번호가 있으면 400 STAGE_MISMATCH이고 바뀌지 않는다")
     void rejectsMismatchedStages() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
         var stages = stageIds(key, id);
         long otherStage = stageIds(key, register(key)).get(0);
@@ -270,7 +266,7 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("지원 건을 삭제하면 상세·목록에서 사라지고 항목·전형·문항도 함께 지워진다")
     void deletesApplication() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key);
         var stages = stageIds(key, id);
         mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("in_progress", stages.get(0))))
@@ -291,8 +287,8 @@ class ApplicationEditControllerTests {
     @Test
     @DisplayName("다른 사용자의 지원 건은 수정·상태 변경·항목·전형·삭제 모두 404이고 바뀌지 않는다")
     void blocksOtherUsers() throws Exception {
-        var owner = newKey();
-        var other = newKey();
+        var owner = testUsers.bearer();
+        var other = testUsers.bearer();
         long id = register(owner);
         var stages = stageIds(owner, id);
         var base = "/api/applications/" + id;
@@ -312,11 +308,11 @@ class ApplicationEditControllerTests {
     }
 
     @Test
-    @DisplayName("접근 키가 없으면 수정과 삭제가 401 APPLICATION_UNAUTHORIZED다")
+    @DisplayName("로그인 토큰가 없으면 수정과 삭제가 401 AUTH_REQUIRED다")
     void rejectsMissingKey() throws Exception {
         mvc.perform(put("/api/applications/1").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"company\":\"회사\",\"role\":\"백엔드\"}"))
-                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("APPLICATION_UNAUTHORIZED"));
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
         mvc.perform(delete("/api/applications/1")).andExpect(status().isUnauthorized());
     }
 }

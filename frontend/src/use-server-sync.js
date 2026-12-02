@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {serverRequest} from './server-api.js';
 import {applyServerDetail, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
 
@@ -6,7 +6,8 @@ const PUSH_DELAY = 700;
 
 // 지원 건과 문항을 서버와 맞춘다. 처음에 서버 목록을 받아 합치고, 그 뒤에는 바뀐 지원 건을 입력이 멈춘 뒤 보낸다.
 // 예시 지원 건은 올리지 않는다. 서버에 못 붙으면 브라우저 저장은 그대로 하고 다시 시도할 수 있게 한다.
-export function useServerSync({store, setStore, enabled}) {
+export function useServerSync({store, setStore, enabled, workspace}) {
+  const send = useMemo(serverRequest, [enabled]);
   const [sync, setSync] = useState({phase: 'loading', conflicts: [], error: ''});
   const storeRef = useRef(store);
   storeRef.current = store;
@@ -19,10 +20,10 @@ export function useServerSync({store, setStore, enabled}) {
   const leadingRef = useRef(leading);
   leadingRef.current = leading;
   useEffect(() => {
-    if (!globalThis.navigator?.locks) return;
+    if (!enabled || !globalThis.navigator?.locks) return;
     const request = new AbortController();
     let release;
-    navigator.locks.request('janovel-server-sync', {signal: request.signal}, () => {
+    navigator.locks.request('janovel-server-sync:' + workspace, {signal: request.signal}, () => {
       setLeading(true);
       return new Promise(resolve => { release = resolve; });
     }).catch(() => {});
@@ -31,7 +32,7 @@ export function useServerSync({store, setStore, enabled}) {
       release?.();
       setLeading(false);
     };
-  }, []);
+  }, [enabled, workspace]);
 
   // 화면 상태와 진행 중인 동기화가 같은 값을 보도록 storeRef에도 바로 반영한다.
   const update = useCallback(change => {
@@ -111,7 +112,6 @@ export function useServerSync({store, setStore, enabled}) {
         const work = wanted.current;
         wanted.current = {reload: false, pull: false};
         again.current = false;
-        const send = serverRequest(storeRef.current.profile);
         try {
           if (work.reload) await reload(send);
           if (work.pull) await pull(send);
@@ -125,7 +125,7 @@ export function useServerSync({store, setStore, enabled}) {
     } finally {
       running.current = false;
     }
-  }, [pull, push, reload]);
+  }, [pull, push, reload, send]);
 
   const ready = sync.phase === 'ready';
   useEffect(() => { if (enabled) run({pull: true}); }, [enabled, run]);

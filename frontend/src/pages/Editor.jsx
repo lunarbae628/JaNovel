@@ -245,7 +245,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const basisKey=recordKey(right);
  const otherKey=comparing&&(!valid(referenceKey)||referenceKey===basisKey)?comparisonReference(q,basisKey):referenceKey;
  const source=otherKey&&valid(otherKey)?resolveRecord(q,otherKey):record;
- const chat=useWritingChat({question:q,application:a,record:mode==='read'?record:work,profile,onSave});
+ const chat=useWritingChat({question:q,application:a,record:mode==='read'?record:work,onSave});
  // 비교 상태: 왼쪽에서 고른 구절과 오른쪽 본문 안 위치. 비교 대상이 바뀌거나 본문이 밖에서 바뀌면 새로 시작한다.
  const compareScope=otherKey+'|'+basisKey;
  const[compareSession,setCompareSession]=useState(null),[compareTab,setCompareTab]=useState('all');

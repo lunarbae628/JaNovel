@@ -17,12 +17,12 @@ export async function readHistory(send, questionId, signal) {
   return requireValidHistory(body, questionId);
 }
 
-// 작성 이력 동기화 상태를 구분하는 키. 미리보기 사용자와 서버 문항이 같아야 같은 이력이다.
+// 작성 이력 동기화 상태를 구분하는 키. 사용자와 서버 문항이 같아야 같은 이력이다.
 export const writingKey = (profile, serverQuestionId) => JSON.stringify([essayTemplateOwner(profile), serverQuestionId]);
 
 export function useWritingSync({question, serverQuestionId, profile, onSave}) {
   const key = serverQuestionId == null ? null : writingKey(profile, serverQuestionId);
-  const send = useMemo(() => serverRequest(profile), [profile]);
+  const send = useMemo(serverRequest, [key]);
   const [load, setLoad] = useState(null);
   const [retry, setRetry] = useState(0);
   const [activity, setActivity] = useState({});

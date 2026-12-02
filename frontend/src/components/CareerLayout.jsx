@@ -1,5 +1,6 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, UserRound, UsersRound} from 'lucide-react';
+import {auth} from '../auth.js';
 import {writingPath} from '../model.js';
 
 const links = [
@@ -18,8 +19,22 @@ export function recentApplications(store) {
     application.questions.some(question => question.branches.some(branch => branch.draft.text))).slice(0, 2);
 }
 
-export function CareerLayout({section, store, unreadCount, inboxOpen, onOpenInbox, children}) {
+export function CareerLayout({section, store, user, unreadCount, inboxOpen, onOpenInbox, children}) {
   const recent = recentApplications(store);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+
+  async function logout() {
+    setSigningOut(true);
+    setLogoutError('');
+    try {
+      await auth.logout();
+    } catch (error) {
+      setLogoutError(error.message);
+    } finally {
+      setSigningOut(false);
+    }
+  }
   return <div className="career-layout">
     <aside className="career-sidebar">
       <div className="career-brand">
@@ -43,7 +58,13 @@ export function CareerLayout({section, store, unreadCount, inboxOpen, onOpenInbo
           <Bell size={18} strokeWidth={1.5} aria-hidden="true"/><span>수신함</span>
           {unreadCount > 0 && <small aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</small>}
         </button>
-        {store.profile?.name ? <span>{store.profile.name}</span> : <a href="#/login">로그인</a>}
+        {user ? <details className="career-account-menu">
+          <summary><span>{user.name || '계정'}</span></summary>
+          <div className="career-account-actions">
+            <button type="button" disabled={signingOut} onClick={logout}>로그아웃</button>
+            {logoutError && <p role="alert">{logoutError}</p>}
+          </div>
+        </details> : <a href={'#/login?return=' + encodeURIComponent(section)}>로그인</a>}
       </footer>
     </aside>
     <main className="career-main">{children}</main>

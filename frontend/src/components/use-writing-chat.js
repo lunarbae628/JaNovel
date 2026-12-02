@@ -1,15 +1,15 @@
 import {useRef, useState} from 'react';
-import {essayTemplateAccessKey} from '../essay-template.js';
+import {authorizedFetch} from '../auth.js';
 import {postingSections, uid} from '../model.js';
 import {previewAnswer} from '../writing-chat-preview.js';
 
 // 실제 AI는 VITE_WRITING_AI=live로 켠다. 기본은 서버에 요청하지 않고 예시 응답으로 흐름만 보여 준다.
 const LIVE = import.meta.env.VITE_WRITING_AI === 'live';
 
-async function liveAnswer(payload, profile) {
-  const response = await fetch('/api/me/writing-chat', {
+async function liveAnswer(payload) {
+  const response = await authorizedFetch('/api/me/writing-chat', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + essayTemplateAccessKey(profile)},
+    headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(65_000),
   });
@@ -39,7 +39,7 @@ function writingContext(application, question) {
 
 // 문항별 AI 채팅 요청. 본문 자리의 초안 만들기와 오른쪽 채팅이 같은 요청 상태를 함께 쓴다.
 // 성공하면 요청과 응답을 문항 대화에 남기고 응답 메시지를 돌려준다. 실패하면 null을 돌려주고 failure에 남긴다.
-export default function useWritingChat({question, application, record, profile, onSave}) {
+export default function useWritingChat({question, application, record, onSave}) {
   const [pending, setPending] = useState(null);
   const [failure, setFailure] = useState(null);
   const inFlight = useRef(false);
@@ -50,7 +50,7 @@ export default function useWritingChat({question, application, record, profile, 
     setFailure(null);
     setPending(request);
     try {
-      const result = LIVE ? await liveAnswer(request.payload, profile) : await previewResult(request);
+      const result = LIVE ? await liveAnswer(request.payload) : await previewResult(request);
       const assistant = {
         id: uid('message'), role: 'assistant', kind: request.payload.kind,
         text: result.reply, candidate: result.candidate, baseText: request.baseText,

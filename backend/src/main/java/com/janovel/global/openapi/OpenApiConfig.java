@@ -10,6 +10,8 @@ import io.swagger.v3.oas.models.SpecVersion;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -17,12 +19,12 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @OpenAPIDefinition(info = @Info(title = "JaNovel API",
-        description = "공고 가져오기, 지원 건, 자소서 문항 공유와 공통 자소서 API. 서버 인증 연결 전에는 미리보기 접근 키로 사용자를 구분한다."))
-@SecurityScheme(name = OpenApiConfig.PREVIEW_KEY, type = SecuritySchemeType.HTTP, scheme = "bearer",
-        description = "미리보기 프로필의 접근 키. 소문자 16진수 64자이며 `Authorization: Bearer <키>`로 보낸다.")
+        description = "공고 가져오기, 지원 건, 자소서 문항 공유와 공통 자소서 API. 로그인이 필요한 API에는 JaNovel 액세스 토큰을 보낸다."))
+@SecurityScheme(name = OpenApiConfig.BEARER_JWT, type = SecuritySchemeType.HTTP, scheme = "bearer",
+        bearerFormat = "JWT", description = "JaNovel이 발급한 액세스 토큰")
 public class OpenApiConfig {
 
-    public static final String PREVIEW_KEY = "previewKey";
+    public static final String BEARER_JWT = "bearerJwt";
 
     @Bean
     OpenApiCustomizer errorResponseSchema() {
@@ -31,16 +33,22 @@ public class OpenApiConfig {
                     || !openApi.getComponents().getSchemas().containsKey("ErrorResponse")) {
                 ModelConverters.getInstance().readAll(ErrorResponse.class).forEach(openApi.getComponents()::addSchemas);
             }
+            openApi.addSecurityItem(new SecurityRequirement().addList(BEARER_JWT));
             if (openApi.getSpecVersion() == SpecVersion.V31) {
                 allowNullSubmission(openApi.getComponents().getSchemas().get("WritingHistoryDetail"));
             }
-            openApi.getPaths().values().forEach(path -> path.readOperations().forEach(operation ->
-                    operation.getResponses().forEach((code, response) -> {
-                        if ((code.startsWith("4") || code.startsWith("5")) && !hasDraftConflictSchema(response.getContent())) {
-                            response.setContent(new Content().addMediaType("application/json",
-                                    new MediaType().schema(new Schema<>().$ref("#/components/schemas/ErrorResponse"))));
-                        }
-                    })));
+            openApi.getPaths().values().forEach(path -> path.readOperations().forEach(operation -> {
+                if (operation.getSecurity() == null || !operation.getSecurity().isEmpty()) {
+                    operation.getResponses().putIfAbsent("401", new ApiResponse()
+                            .description("`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료"));
+                }
+                operation.getResponses().forEach((code, response) -> {
+                    if ((code.startsWith("4") || code.startsWith("5")) && !hasDraftConflictSchema(response.getContent())) {
+                        response.setContent(new Content().addMediaType("application/json",
+                                new MediaType().schema(new Schema<>().$ref("#/components/schemas/ErrorResponse"))));
+                    }
+                });
+            }));
         };
     }
 

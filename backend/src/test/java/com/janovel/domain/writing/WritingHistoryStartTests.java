@@ -5,12 +5,11 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +23,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -34,16 +33,13 @@ class WritingHistoryStartTests {
     private MockMvc mvc;
 
     @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
     private JdbcClient jdbc;
 
     @Autowired
     private EntityManager entityManager;
-
-    private static String newKey() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return "Bearer " + HexFormat.of().formatHex(bytes);
-    }
 
     private List<Map<String, Object>> histories(long applicationId) {
         entityManager.flush();
@@ -58,7 +54,7 @@ class WritingHistoryStartTests {
     @Test
     @DisplayName("지원 건 등록과 문항 추가로 만든 문항마다 빈 기본 버전이 하나 생기고 현재 버전으로 지정된다")
     void startsDefaultVersionForEveryNewQuestion() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"company\":\"예시 회사\",\"role\":\"백엔드\",\"questions\":[{\"prompt\":\"지원 동기\"},{\"prompt\":\"협업 경험\"}]}"))
@@ -84,7 +80,7 @@ class WritingHistoryStartTests {
     @Test
     @DisplayName("문항이 없는 지원 건은 버전을 만들지 않는다")
     void startsNothingWithoutQuestions() throws Exception {
-        var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, newKey())
+        var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, testUsers.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"company\":\"예시 회사\",\"role\":\"백엔드\"}"))
                 .andExpect(status().isCreated()).andReturn();
         long applicationId = ((Number) JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.id")).longValue();

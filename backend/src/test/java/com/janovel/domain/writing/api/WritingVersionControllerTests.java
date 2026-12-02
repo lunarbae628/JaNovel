@@ -12,11 +12,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.util.HexFormat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,13 +28,16 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 class WritingVersionControllerTests {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private TestUsers testUsers;
 
     @Test
     @DisplayName("빈 버전은 맨 뒤에 붙고 현재 버전이 되며 기본 이름끼리는 번호를 붙이고 입력한 이름이 겹치면 409 DUPLICATE_VERSION_NAME이다")
@@ -314,7 +317,7 @@ class WritingVersionControllerTests {
     private Entry createQuestion() throws Exception {
         var bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
-        return createQuestion("Bearer " + HexFormat.of().formatHex(bytes));
+        return createQuestion(testUsers.bearer());
     }
 
     private Entry createQuestion(String key) throws Exception {

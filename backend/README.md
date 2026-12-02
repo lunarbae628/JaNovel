@@ -1,6 +1,14 @@
 # JaNovel 백엔드
 
-Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고 가져오기와 지원 건·문항 저장 API가 구현되어 있다. 지원 건과 문항은 프론트와 동기화하며, 서버 인증은 다음 단계다. [제품 기획과 저장 설계](../docs/planning/01-product-plan.md)
+Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고 가져오기와 지원 건·문항 저장 API가 구현되어 있다. 업무 API는 JaNovel이 발급한 JWT를 요구한다. 프론트는 Google 로그인 또는 로컬 개발 로그인으로 토큰을 받아 API에 보낸다. [제품 기획과 저장 설계](../docs/planning/01-product-plan.md)
+
+## Google 로그인
+
+Google OAuth 클라이언트 설정은 `backend/.env`의 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`에서 읽는다. 로컬의 승인된 리디렉션 URI는 `http://localhost:5173/login/oauth2/code/google`이다.
+
+로컬 백엔드에서 `POST /api/auth/dev-login`을 호출하면 고정된 개발 계정으로 로그인한다. 로그인 유지와 종료는 각각 `POST /api/auth/refresh`, `POST /api/auth/logout`을 쓴다. 이 세 API는 허용된 `Origin`을 요구한다. 로컬 기본 출처는 `http://localhost:5173`이며 배포 환경에서는 `JANOVEL_AUTH_ALLOWED_ORIGINS`에 서비스 출처를 설정한다. [인증과 계정 기획](../docs/planning/10-authentication-plan.md)
+
+OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시간은 5분이다. 상한은 `JANOVEL_AUTH_MAX_OAUTH_SESSIONS`로 조정한다. 계정 UUID와 만료 토큰 조회 인덱스는 통합 V1에 포함한다.
 
 ## 공고 링크 가져오기
 
@@ -20,7 +28,7 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 ## 자소서 문항 자동 채움 미리보기
 
-`backend/`에서 `./gradlew bootRun`을 실행하면 기본값으로 `local` 프로필을 사용한다. 백엔드를 `127.0.0.1`에 바인딩하고 공고 문항 저장과 내 공통 자소서 API를 활성화한다. 서버 인증 연결 전에는 내 공통 자소서를 브라우저의 미리보기 프로필별로 저장한다. [공고 문항 저장 API](#api-문서) · [내 공통 자소서 API](#api-문서)
+`backend/`에서 `./gradlew bootRun`을 실행하면 기본값으로 `local` 프로필을 사용한다. 백엔드를 `127.0.0.1`에 바인딩하고 공고 문항 저장과 내 공통 자소서 API를 활성화한다. 내 공통 자소서는 검증된 JWT의 사용자 ID로 구분한다. [공고 문항 저장 API](#api-문서) · [내 공통 자소서 API](#api-문서)
 
 ## 작성 화면 AI 채팅 미리보기
 
@@ -43,9 +51,9 @@ Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migratio
 
 지원 건 수정 API(기본 정보·상태·항목·전형·문항·삭제)는 낙관적 잠금을 쓴다. 목록과 상세 응답의 `version`이나 상세 응답의 `ETag`를 `If-Match`로 보내면, 그 사이 다른 곳에서 바뀐 지원 건은 `409 APPLICATION_CONFLICT`로 거절한다. 성공 응답의 `ETag`가 새 버전이며 지원 건 삭제 응답에는 `ETag`가 없다. `If-Match`를 생략하면 확인하지 않는다. 마지막으로 연 문항 기억은 버전을 올리지 않는다. [버전 확인](src/main/java/com/janovel/domain/application/app/ApplicationChanges.java)
 
-새 API는 컨트롤러에 `@Tag`, `@Operation`, 성공·오류 `@ApiResponse`를 달고 요청·응답 DTO에 `@Schema`로 설명을 적는다. 일반 오류는 자동으로 `ErrorResponse` 형식으로 표시된다. 초안 저장 충돌은 최신 초안이 포함된 `DraftConflictResponse`로 표시된다. 이름이 같은 중첩 DTO는 `@Schema(name = ...)`로 구분한다. 접근 키가 필요한 API는 `@SecurityRequirement(name = OpenApiConfig.PREVIEW_KEY)`를 단다. 배포하기 전에 Swagger UI를 끄도록 설정한다.
+새 API는 컨트롤러에 `@Tag`, `@Operation`, 성공·오류 `@ApiResponse`를 달고 요청·응답 DTO에 `@Schema`로 설명을 적는다. 일반 오류는 자동으로 `ErrorResponse` 형식으로 표시된다. 초안 저장 충돌은 최신 초안이 포함된 `DraftConflictResponse`로 표시된다. 이름이 같은 중첩 DTO는 `@Schema(name = ...)`로 구분한다. Swagger는 업무 API의 인증 방식으로 `bearerJwt`를 표시한다. 배포 서버에는 RSA PKCS#8 서명 키를 `JANOVEL_AUTH_SIGNING_KEY`로 설정한다. 로컬에서 키가 비어 있으면 임시 서명 키를 사용한다. 배포하기 전에 Swagger UI를 끄도록 설정한다.
 
-파일 업로드가 아닌 요청 본문은 2MB로 제한한다. 넘으면 접근 키 검사와 JSON 파싱 전에 `413 REQUEST_TOO_LARGE`로 거절한다. 파일 업로드는 11MB 제한을 따른다. [요청 크기 제한](src/main/java/com/janovel/global/web/RequestSizeLimitFilter.java)
+파일 업로드가 아닌 요청 본문은 2MB로 제한한다. 넘으면 인증 검사와 JSON 파싱 전에 `413 REQUEST_TOO_LARGE`로 거절한다. 파일 업로드는 11MB 제한을 따른다. [요청 크기 제한](src/main/java/com/janovel/global/web/RequestSizeLimitFilter.java)
 
 ### 요청 확인
 

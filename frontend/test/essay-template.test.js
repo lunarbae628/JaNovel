@@ -1,19 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {appendEssayTemplate, createEssayTemplateQuestion, essayTemplateAccessKey, essayTemplateItems} from '../src/essay-template.js';
+import {appendEssayTemplate, createEssayTemplateQuestion, essayTemplateItems} from '../src/essay-template.js';
 import {createPostingQuestion, snapshot, updateDraft, validateStore} from '../src/model.js';
 import {questionPublication} from '../src/posting-questions.js';
 import {createWritingOption} from '../src/writing-options.js';
-
-test('같은 미리보기 프로필은 접근 키를 재사용하고 다른 프로필의 키는 분리한다', () => {
-  const values = new Map();
-  const storage = {getItem: key => values.get(key), setItem: (key, value) => values.set(key, value)};
-  const first = essayTemplateAccessKey({email:'first@example.test'}, storage);
-  assert.match(first, /^[0-9a-f]{64}$/);
-  assert.equal(essayTemplateAccessKey({email:'FIRST@example.test'}, storage), first);
-  assert.notEqual(essayTemplateAccessKey({email:'second@example.test'}, storage), first);
-  assert.notEqual(essayTemplateAccessKey({}, storage), first);
-});
 
 test('공통 자소서 초안은 지원 건마다 독립된 첫 작성안으로 복사한다', () => {
   const template = {prompt:'지원 동기', limit:700, draftBody:'내 공통 초안'};

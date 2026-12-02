@@ -11,11 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -52,11 +51,8 @@ class ApplicationControllerTests {
     @Autowired
     private MockMvc mvc;
 
-    private static String newKey() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return "Bearer " + HexFormat.of().formatHex(bytes);
-    }
+    @Autowired
+    private TestUsers testUsers;
 
     private long register(String key, String body) throws Exception {
         var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
@@ -67,7 +63,7 @@ class ApplicationControllerTests {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "Bearer invalid", "Basic abcdef"})
-    @DisplayName("접근 키가 없거나 형식이 틀리면 목록 조회와 등록이 401 APPLICATION_UNAUTHORIZED로 거부된다")
+    @DisplayName("로그인 토큰가 없거나 형식이 틀리면 목록 조회와 등록이 401 AUTH_REQUIRED로 거부된다")
     void rejectsMissingOrMalformedKey(String header) throws Exception {
         var list = get("/api/applications");
         var create = post("/api/applications").contentType(MediaType.APPLICATION_JSON)
@@ -78,15 +74,15 @@ class ApplicationControllerTests {
         }
 
         mvc.perform(list).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("APPLICATION_UNAUTHORIZED"));
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
         mvc.perform(create).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("APPLICATION_UNAUTHORIZED"));
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
     }
 
     @Test
-    @DisplayName("처음 조회하는 접근 키는 캐시하지 않는 빈 목록을 받는다")
+    @DisplayName("처음 조회하는 로그인 토큰는 캐시하지 않는 빈 목록을 받는다")
     void listsNothingForNewKey() throws Exception {
-        mvc.perform(get("/api/applications").header(AUTHORIZATION, newKey()))
+        mvc.perform(get("/api/applications").header(AUTHORIZATION, testUsers.bearer()))
                 .andExpect(status().isOk())
                 .andExpect(header().string(CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.length()").value(0));
@@ -95,7 +91,7 @@ class ApplicationControllerTests {
     @Test
     @DisplayName("마감·원문·항목·전형을 함께 등록하고 같은 값을 상세 조회한다")
     void registersAndFindsFullApplication() throws Exception {
-        String key = newKey();
+        String key = testUsers.bearer();
 
         var created = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
                         .contentType(MediaType.APPLICATION_JSON).content(FULL_REQUEST))
@@ -132,7 +128,7 @@ class ApplicationControllerTests {
     @Test
     @DisplayName("회사와 직무만 등록하면 마감은 null이고 항목·전형·문항은 빈 배열이다")
     void registersMinimalApplication() throws Exception {
-        mvc.perform(post("/api/applications").header(AUTHORIZATION, newKey())
+        mvc.perform(post("/api/applications").header(AUTHORIZATION, testUsers.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"company\":\"두 번째 회사\",\"role\":\"디자이너\"}"))
                 .andExpect(status().isCreated())
@@ -143,10 +139,10 @@ class ApplicationControllerTests {
     }
 
     @Test
-    @DisplayName("목록은 최근에 등록한 순서이고 다른 접근 키에는 보이지 않으며 상세 조회는 404다")
+    @DisplayName("목록은 최근에 등록한 순서이고 다른 로그인 토큰에는 보이지 않으며 상세 조회는 404다")
     void separatesOwners() throws Exception {
-        String owner = newKey();
-        String other = newKey();
+        String owner = testUsers.bearer();
+        String other = testUsers.bearer();
         long first = register(owner, FULL_REQUEST);
         register(owner, "{\"company\":\"두 번째 회사\",\"role\":\"디자이너\"}");
 
@@ -165,7 +161,7 @@ class ApplicationControllerTests {
     @Test
     @DisplayName("없는 지원 건 상세 조회는 404 APPLICATION_NOT_FOUND다")
     void returnsNotFoundForMissingApplication() throws Exception {
-        mvc.perform(get("/api/applications/999999999").header(AUTHORIZATION, newKey()))
+        mvc.perform(get("/api/applications/999999999").header(AUTHORIZATION, testUsers.bearer()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
     }
@@ -184,7 +180,7 @@ class ApplicationControllerTests {
     })
     @DisplayName("회사명이 공백이거나 마감 조합·종류가 틀리거나 전형이 20개를 넘거나 문항이 잘못되면 400 INVALID_REQUEST다")
     void rejectsInvalidRequest(String body) throws Exception {
-        mvc.perform(post("/api/applications").header(AUTHORIZATION, newKey())
+        mvc.perform(post("/api/applications").header(AUTHORIZATION, testUsers.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
@@ -196,7 +192,7 @@ class ApplicationControllerTests {
         String questions = IntStream.range(0, 31).mapToObj(index -> "{\"prompt\":\"문항 " + index + "\"}")
                 .collect(Collectors.joining(","));
 
-        mvc.perform(post("/api/applications").header(AUTHORIZATION, newKey())
+        mvc.perform(post("/api/applications").header(AUTHORIZATION, testUsers.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"company\":\"예시 회사\",\"role\":\"백엔드\",\"questions\":[" + questions + "]}"))
                 .andExpect(status().isBadRequest())

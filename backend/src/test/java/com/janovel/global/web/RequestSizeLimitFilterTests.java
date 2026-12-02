@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.global.exception.GlobalExceptionHandler;
 import java.nio.charset.StandardCharsets;
@@ -30,22 +31,24 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 class RequestSizeLimitFilterTests {
 
     private static final int LIMIT = (int) RequestSizeLimitFilter.MAX_BODY_BYTES;
-    private static final String KEY = "Bearer " + "a".repeat(64);
 
     @Autowired
     private MockMvc mvc;
 
     @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
     private JsonMapper json;
 
     @Test
-    @DisplayName("2MB를 넘는 JSON 본문은 접근 키 검사와 파싱 전에 413 REQUEST_TOO_LARGE로 거절한다")
+    @DisplayName("2MB를 넘는 JSON 본문은 로그인 토큰 검사와 파싱 전에 413 REQUEST_TOO_LARGE로 거절한다")
     void rejectsOversizedJsonBeforeAuthentication() throws Exception {
         byte[] body = new byte[LIMIT + 1];
         Arrays.fill(body, (byte) ' ');
@@ -61,7 +64,7 @@ class RequestSizeLimitFilterTests {
         String company = "가".repeat((LIMIT - 100) / 3);
         byte[] body = ("{\"company\":\"" + company + "\",\"role\":\"백엔드\"}").getBytes(StandardCharsets.UTF_8);
 
-        mvc.perform(post("/api/applications").header(AUTHORIZATION, KEY)
+        mvc.perform(post("/api/applications").header(AUTHORIZATION, testUsers.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
@@ -72,7 +75,8 @@ class RequestSizeLimitFilterTests {
     void leavesMultipartToUploadLimit() throws Exception {
         var image = new MockMultipartFile("image", "posting.png", "image/png", new byte[LIMIT + 1]);
 
-        var result = mvc.perform(multipart("/api/postings/import-image").file(image)).andReturn();
+        var result = mvc.perform(multipart("/api/postings/import-image").file(image)
+                .header(AUTHORIZATION, testUsers.bearer())).andReturn();
 
         assertNotEquals(413, result.getResponse().getStatus());
     }

@@ -38,7 +38,7 @@ export default function Merge({application:a,question:q,query,navigate,onSave,es
   try{versionName=newVersionName(q,name,'합친 버전');}catch(e){setNameError(errorMessage(e));return;}
   setSaving(true);
   try{
-   const {body}=await serverRequest(profile)('POST','/api/questions/'+serverQuestionId+'/combinations',{body:session.text,name:versionName,description});
+   const {body}=await serverRequest()('POST','/api/questions/'+serverQuestionId+'/combinations',{body:session.text,name:versionName,description});
    const first=body?.snapshots?.[0];
    if(!Number.isSafeInteger(body?.id)||!Number.isSafeInteger(first?.id))throw new Error('INVALID_VERSION');
    onSave(current=>receiveVersion(current,writingKey(profile,serverQuestionId),body));

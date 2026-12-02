@@ -10,11 +10,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -29,13 +29,16 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 class WritingHistoryControllerTests {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private TestUsers testUsers;
 
     @Test
     @DisplayName("새 문항의 작성 이력에서 현재 버전과 빈 초안을 읽는다")
@@ -247,7 +250,7 @@ class WritingHistoryControllerTests {
     private Entry createQuestion() throws Exception {
         var bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
-        String key = "Bearer " + HexFormat.of().formatHex(bytes);
+        String key = testUsers.bearer();
         var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"company":"예시 회사","role":"백엔드","questions":[{"prompt":"지원 동기"}]}

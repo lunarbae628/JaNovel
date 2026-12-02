@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -25,7 +26,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
@@ -33,7 +34,6 @@ class WritingChatControllerTests {
 
     private static final AtomicReference<String> MODEL_REQUEST = new AtomicReference<>();
     private static final HttpServer MODEL = startModel();
-    private static final String KEY = "Bearer " + "a".repeat(64);
     private static final String REQUEST = """
             {"kind":"draft","context":"공고와 선택한 경험 원문","request":"AI 초안을 작성해 주세요.",
              "history":[{"role":"assistant","text":"이전 대화"}]}
@@ -41,6 +41,9 @@ class WritingChatControllerTests {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private TestUsers testUsers;
 
     @DynamicPropertySource
     static void modelProperties(DynamicPropertyRegistry registry) {
@@ -57,7 +60,7 @@ class WritingChatControllerTests {
     @Test
     @DisplayName("선택 경험과 이전 대화를 모델에 보내고 새 초안을 반환한다")
     void returnsDraftFromModel() throws Exception {
-        mvc.perform(post("/api/me/writing-chat").header(AUTHORIZATION, KEY)
+        mvc.perform(post("/api/me/writing-chat").header(AUTHORIZATION, testUsers.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.candidate").value("지원서 초안입니다."));
@@ -65,7 +68,7 @@ class WritingChatControllerTests {
     }
 
     @Test
-    @DisplayName("접근 키가 잘못된 요청은 처리하지 않는다")
+    @DisplayName("로그인 토큰가 잘못된 요청은 처리하지 않는다")
     void rejectsMalformedKey() throws Exception {
         mvc.perform(post("/api/me/writing-chat").header(AUTHORIZATION, "Bearer invalid")
                         .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
@@ -75,7 +78,7 @@ class WritingChatControllerTests {
     @Test
     @DisplayName("모델 지시 역할을 대화 이력에 넣을 수 없다")
     void rejectsUnsupportedHistoryRole() throws Exception {
-        mvc.perform(post("/api/me/writing-chat").header(AUTHORIZATION, KEY).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/me/writing-chat").header(AUTHORIZATION, testUsers.bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content(REQUEST.replace("\"assistant\"", "\"developer\"")))
                 .andExpect(status().isBadRequest());
     }

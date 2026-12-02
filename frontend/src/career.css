@@ -71,7 +71,11 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
 .career-recent strong, .career-recent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .career-account { margin: auto 4px 0; padding-top: 13px; border-top: 1px solid var(--border); font-size: 13px; }
 .career-account button { padding-left: 10px; }
-.career-account > span, .career-account > a { display: block; margin-top: 9px; padding: 5px 8px; color: inherit; text-decoration: none; }
+.career-account > a { display: block; margin-top: 9px; padding: 5px 8px; color: inherit; text-decoration: none; }
+.career-account-menu { position: relative; }
+.career-account-menu summary { padding: 10px 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.career-account-actions { padding: 4px; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+.career-account-actions p { margin: 4px 8px; }
 .career-account > .career-inbox-link { padding-left: 10px; margin-bottom: 2px; }
 .career-inbox-link[aria-expanded=true] { background: var(--career-active); color: var(--primary); font-weight: 650; }
 .career-inbox-link small {
@@ -239,7 +243,10 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
   }
   .career-brand { margin: 0; padding: 0 0 6px; border: 0; }
   .career-account { display: flex; align-items: center; gap: 3px; position: absolute; top: 6px; right: 16px; margin: 0; padding: 0; border: 0; }
-  .career-recent, .career-account > span, .career-account > a { display: none; }
+  .career-recent { display: none; }
+  .career-account > a { margin-top: 0; }
+  .career-account-menu summary { max-width: min(100px, 25vw); }
+  .career-account-actions { position: absolute; z-index: 2; right: 0; top: 100%; min-width: 115px; }
   .career-content { padding: 20px 16px; }
 }
 @media (max-width: 580px) {

@@ -1,6 +1,5 @@
 package com.janovel.domain.writing.app;
 
-import com.janovel.domain.user.app.PreviewUsers;
 import com.janovel.domain.writing.dto.EssayTemplate;
 import com.janovel.domain.writing.dto.EssayTemplate.Item;
 import java.sql.Types;
@@ -20,15 +19,14 @@ public class EssayTemplateService {
         this.jdbc = jdbc;
     }
 
-    public EssayTemplate find(String key) {
+    public EssayTemplate find(long userId) {
         List<Item> items = jdbc.sql("""
                 SELECT item.prompt, item.draft_body, item.char_limit
                 FROM user_essay_template_items item
-                JOIN users owner ON owner.id = item.user_id
-                WHERE owner.email = :email
+                WHERE item.user_id = :userId
                 ORDER BY item.position
                 """)
-                .param("email", ownerEmail(key))
+                .param("userId", userId)
                 .query((row, index) -> new Item(row.getString("prompt"), row.getString("draft_body"),
                         row.getObject("char_limit", Integer.class)))
                 .list();
@@ -36,16 +34,9 @@ public class EssayTemplateService {
     }
 
     @Transactional
-    public void replace(String key, List<Item> items) {
-        String email = ownerEmail(key);
-        jdbc.sql("""
-                INSERT INTO users (email, name) VALUES (:email, '공통 자소서 미리보기')
-                ON CONFLICT (email) DO NOTHING
-                """)
-                .param("email", email)
-                .update();
-        long userId = jdbc.sql("SELECT id FROM users WHERE email = :email FOR UPDATE")
-                .param("email", email)
+    public void replace(long userId, List<Item> items) {
+        jdbc.sql("SELECT id FROM users WHERE id = :userId FOR UPDATE")
+                .param("userId", userId)
                 .query(Long.class)
                 .single();
 
@@ -65,9 +56,5 @@ public class EssayTemplateService {
                     .param("charLimit", item.limit(), Types.INTEGER)
                     .update();
         }
-    }
-
-    private String ownerEmail(String key) {
-        return PreviewUsers.ownerEmail(key);
     }
 }

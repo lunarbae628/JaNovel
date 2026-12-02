@@ -1,5 +1,6 @@
 package com.janovel.domain.application.api;
 
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.application.client.PostingModelClient;
 import com.janovel.domain.application.dto.ImportedPosting;
@@ -20,6 +22,7 @@ import com.janovel.global.exception.CustomException;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,7 +34,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 class PostingImageImportControllerTests {
@@ -41,17 +44,28 @@ class PostingImageImportControllerTests {
     @Autowired
     private MockMvc mvc;
 
+    @Autowired
+    private TestUsers testUsers;
+
+    private String key;
+
+    @BeforeEach
+    void createUser() {
+        key = testUsers.bearer();
+    }
+
     @MockitoBean
     private PostingModelClient model;
 
     private MvcResult upload(String contentType, byte[] bytes) throws Exception {
         return mvc.perform(multipart("/api/postings/import-image")
-                .file(new MockMultipartFile("image", "posting.png", contentType, bytes))).andReturn();
+                .file(new MockMultipartFile("image", "posting.png", contentType, bytes))
+                .header(AUTHORIZATION, key)).andReturn();
     }
 
     private String waitForStatus(String location, String expected) throws Exception {
         for (int attempt = 0; attempt < 100; attempt++) {
-            String body = mvc.perform(get(location)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            String body = mvc.perform(get(location).header(AUTHORIZATION, key)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
             if (expected.equals(JsonPath.read(body, "$.status"))) {
                 return body;
             }
@@ -92,11 +106,13 @@ class PostingImageImportControllerTests {
     @DisplayName("PNG·JPEG·WebP가 아니면 415, 빈 파일이면 400 POSTING_INVALID_IMAGE로 거부한다")
     void rejectsUnsupportedOrEmptyImage() throws Exception {
         mvc.perform(multipart("/api/postings/import-image")
-                        .file(new MockMultipartFile("image", "a.txt", "text/plain", IMAGE)))
+                        .file(new MockMultipartFile("image", "a.txt", "text/plain", IMAGE))
+                        .header(AUTHORIZATION, key))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.error").value("UNSUPPORTED_POSTING_IMAGE"));
         mvc.perform(multipart("/api/postings/import-image")
-                        .file(new MockMultipartFile("image", "a.png", "image/png", new byte[0])))
+                        .file(new MockMultipartFile("image", "a.png", "image/png", new byte[0]))
+                        .header(AUTHORIZATION, key))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("POSTING_INVALID_IMAGE"));
     }
@@ -104,7 +120,8 @@ class PostingImageImportControllerTests {
     @Test
     @DisplayName("image 파트가 없으면 400 INVALID_REQUEST다")
     void rejectsMissingImagePart() throws Exception {
-        mvc.perform(multipart("/api/postings/import-image"))
+        mvc.perform(multipart("/api/postings/import-image")
+                        .header(AUTHORIZATION, key))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
     }
@@ -115,7 +132,8 @@ class PostingImageImportControllerTests {
         doThrow(new CustomException(PostingErrorCode.POSTING_MODEL_UNAVAILABLE)).when(model).requireConfigured();
 
         mvc.perform(multipart("/api/postings/import-image")
-                        .file(new MockMultipartFile("image", "a.png", "image/png", IMAGE)))
+                        .file(new MockMultipartFile("image", "a.png", "image/png", IMAGE))
+                        .header(AUTHORIZATION, key))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("POSTING_MODEL_UNAVAILABLE"));
     }
@@ -123,7 +141,8 @@ class PostingImageImportControllerTests {
     @Test
     @DisplayName("없는 작업 번호를 조회하면 404 POSTING_IMPORT_JOB_NOT_FOUND다")
     void returnsNotFoundForMissingJob() throws Exception {
-        mvc.perform(get("/api/postings/import-jobs/00000000-0000-0000-0000-000000000000"))
+        mvc.perform(get("/api/postings/import-jobs/00000000-0000-0000-0000-000000000000")
+                        .header(AUTHORIZATION, key))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("POSTING_IMPORT_JOB_NOT_FOUND"));
     }

@@ -1,3 +1,4 @@
+import {authorizedFetch} from './auth.js';
 import {createPostingQuestion} from './model.js';
 
 export const ESSAY_TEMPLATE_ID = 'essay-template';
@@ -34,21 +35,11 @@ export function appendEssayTemplate(questions, items) {
   return additions.length ? [...questions.filter(question => question.id || question.prompt.trim()), ...additions] : questions;
 }
 
-export function essayTemplateAccessKey(profile, storage = localStorage) {
-  const name = 'janovel.essay-template.access.' + essayTemplateOwner(profile);
-  const saved = storage.getItem(name);
-  if (saved) return saved;
-
-  const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
-  storage.setItem(name, key);
-  return key;
-}
-
-export async function requestEssayTemplate(profile, {items, signal} = {}) {
+export async function requestEssayTemplate({items, signal} = {}, send = authorizedFetch) {
   const timeout = AbortSignal.timeout(5_000);
-  const response = await fetch('/api/me/essay-template', {
+  const response = await send('/api/me/essay-template', {
     method:items === undefined ? 'GET' : 'PUT',
-    headers:{Authorization:'Bearer ' + essayTemplateAccessKey(profile), 'Content-Type':'application/json'},
+    headers:{'Content-Type':'application/json'},
     body:items === undefined ? undefined : JSON.stringify({items}),
     cache:'no-store',
     signal:signal ? AbortSignal.any([signal, timeout]) : timeout,

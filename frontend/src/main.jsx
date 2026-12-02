@@ -15,9 +15,10 @@ import {
   getEssayTemplateQuestions, requestEssayTemplate,
 } from './essay-template.js';
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
-import {loadStore, saveStore, storeFromOtherTab} from './storage.js';
+import {forgetPreviewKeys, loadStore, saveStore, storeFromOtherTab, workspaceKey} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
 import {serverRequest} from './server-api.js';
+import {auth} from './auth.js';
 import {useServerSync} from './use-server-sync.js';
 import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
 import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
@@ -38,10 +39,10 @@ const Social = lazy(() => import('./pages/Social.jsx'));
 const pageTitles = {
   applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
   posting: '공고 등록', write: '작성', merge: '병합', submissions: '제출본', 'essay-template': '내 공통 자소서',
-  login: '로그인', signup: '회원가입', 'signup-details': '계정 정보',
-  reset: '비밀번호 재설정', application: '공고 정보',
+  login: '로그인', application: '공고 정보',
 };
-const authPages = ['login', 'signup', 'signup-details', 'reset'];
+const retiredAuthPages = ['signup', 'signup-details', 'reset'];
+const emptyTemplate = [];
 
 class ErrorBoundary extends React.Component {
   state = {error: false};
@@ -56,8 +57,8 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-function App() {
-  const [initial] = useState(loadStore);
+function App({user, workspace}) {
+  const [initial] = useState(() => loadStore(workspace, {userName: user?.name}));
   const [sample] = useState(() => {
     if (!import.meta.env.DEV) return null;
     const name = new URLSearchParams(location.search).get('sample');
@@ -68,14 +69,13 @@ function App() {
   const [store, setStore] = useState(sample ? sample.store : initial);
 
   const [storageError, setStorageError] = useState('');
-  const serverSync = useServerSync({store, setStore, enabled: true});
+  const serverSync = useServerSync({store, setStore, enabled: Boolean(user), workspace});
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateLoadFailed, setTemplateLoadFailed] = useState(false);
   const [templateRetry, setTemplateRetry] = useState(0);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
   const templateSync = useRef(new Map());
   const [inboxOpen, setInboxOpen] = useState(false);
-  const [verifiedEmail, setVerifiedEmail] = useState('');
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
   useEffect(() => {
@@ -94,25 +94,27 @@ function App() {
   const templateOwner = essayTemplateOwner(store.profile);
   const openedVersion = useRef(Promise.resolve());
   const rememberVersion = useCallback((questionId, versionId) => {
-    const send = serverRequest({email: templateOwner});
+    if (!user) return;
+    const send = serverRequest();
     // 문항을 빠르게 바꿔도 이전 요청이 뒤늦게 끝나 마지막 문항을 바꾸지 않게 한다.
     openedVersion.current = openedVersion.current.then(() => send('PUT', '/api/questions/' + questionId + '/active-version',
       {versionId}, undefined, {keepalive: true})).catch(() => {});
-  }, [templateOwner]);
-  const templateQuestions = getEssayTemplateQuestions(store);
+  }, [user]);
+  const templateQuestions = getEssayTemplateQuestions(store) ?? (user ? undefined : emptyTemplate);
   const templatePayload = templateQuestions && JSON.stringify(essayTemplateItems(templateQuestions));
   const application = templateRoute ? (templateQuestions && {
     id:ESSAY_TEMPLATE_ID, company:'내 공통 자소서', role:'', questions:templateQuestions, submissions:[],
   }) : store.applications.find(item => item.id === aid);
   const question = application?.questions.find(item => item.id === qid) || application?.questions[0];
-  const isAuth = authPages.includes(kind);
+  const retiredAuthPage = retiredAuthPages.includes(kind);
+  const isAuth = kind === 'login' || retiredAuthPage;
   const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
 
   useEffect(() => {
-    if (!templateRoute || templateQuestions !== undefined) return;
+    if (!user || !templateRoute || templateQuestions !== undefined) return;
     const request = new AbortController();
     setTemplateLoadFailed(false);
-    requestEssayTemplate({email:templateOwner}, {signal:request.signal}).then(items => {
+    requestEssayTemplate({signal:request.signal}).then(items => {
       if (request.signal.aborted) return;
       const questions = items.map(createEssayTemplateQuestion);
       const sync = templateSync.current.get(templateOwner) ?? {};
@@ -125,18 +127,23 @@ function App() {
       if (!request.signal.aborted) setTemplateLoadFailed(true);
     });
     return () => request.abort();
-  }, [templateRoute, templateOwner, templateQuestions, templateRetry]);
+  }, [user, templateRoute, templateOwner, templateQuestions, templateRetry]);
 
   useEffect(() => {
-    if (templatePayload === undefined) return;
-    const sync = templateSync.current.get(templateOwner) ?? {};
-    templateSync.current.set(templateOwner, sync);
+    if (!user || templatePayload === undefined) return;
+    const send = auth.bindFetch();
+    const sync = templateSync.current.get(templateOwner);
+    if (!sync) {
+      // 로그인 직후 읽은 브라우저 복사본은 편집 결과가 아니므로 서버에 보내지 않는다.
+      templateSync.current.set(templateOwner, {saved: templatePayload});
+      return;
+    }
     let cancelled = false;
     const timer = setTimeout(() => {
       sync.pending = (sync.pending ?? Promise.resolve()).then(async () => {
         if (cancelled || sync.saved === templatePayload) return;
         try {
-          await requestEssayTemplate({email:templateOwner}, {items:JSON.parse(templatePayload)});
+          await requestEssayTemplate({items:JSON.parse(templatePayload)}, send);
           sync.saved = templatePayload;
         } catch {
           // The browser retains the writing workspace and can use it for imports.
@@ -144,13 +151,13 @@ function App() {
       });
     }, 350);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [templateOwner, templatePayload]);
+  }, [user, templateOwner, templatePayload]);
 
   // 다른 탭이 저장하면 그 작업공간으로 바꾼다. 각 탭이 자기 화면의 오래된 작업공간 전체를 다시 쓰면 다른 탭의 글이 지워진다.
   const received = useRef(null);
   useEffect(() => {
     const receive = event => {
-      const incoming = storeFromOtherTab(event);
+      const incoming = storeFromOtherTab(event, workspace);
       if (!incoming) return;
       setStore(current => {
         const next = keepNewerServer(current, incoming);
@@ -161,17 +168,17 @@ function App() {
     };
     window.addEventListener('storage', receive);
     return () => window.removeEventListener('storage', receive);
-  }, []);
+  }, [workspace]);
 
   useEffect(() => {
     if (store === received.current) return;
     try {
-      saveStore(store);
+      saveStore(workspace, store);
       setStorageError('');
     } catch {
       setStorageError('브라우저에 저장하지 못했어요. 화면의 입력은 유지하고 있어요.');
     }
-  }, [store]);
+  }, [store, workspace]);
 
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
@@ -205,6 +212,10 @@ function App() {
     history.replaceState(history.state, '', '#' + pageRoute);
     navigate(pageRoute);
   }, [legacySocialRoute, originalPath, pageRoute, navigate]);
+
+  useEffect(() => {
+    if (retiredAuthPage) navigate('/login');
+  }, [retiredAuthPage, navigate]);
 
   const openEssayTemplate = () => {
     setTemplateReturnPath(location.hash.slice(1));
@@ -243,17 +254,13 @@ function App() {
   const expiredPractice = practice && materialMode && !matchingSession;
   let content;
   if (isAuth) {
-    content = <Auth key={kind} page={kind} navigate={navigate} verifiedEmail={verifiedEmail} onVerify={setVerifiedEmail} onEnter={profile => {
-      setStore(previous => ({...previous, profile}));
-      setVerifiedEmail('');
-      navigate('/applications');
-    }}/>;
+    content = <Auth key={pageRoute} query={query} navigate={navigate}/>;
   } else if (practice && !expiredPractice) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
       session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
-    content = <CareerLayout section={section} store={store}
+    content = <CareerLayout section={section} store={store} user={user}
       inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
       unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
       {section === '/applications' ? <Applications store={store} navigate={navigate} onApplicationChange={changeApplication}/> : section === '/schedule' ?
@@ -340,4 +347,40 @@ function App() {
   </>;
 }
 
-createRoot(document.getElementById('root')).render(<ErrorBoundary><App/></ErrorBoundary>);
+function Root() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    let current = auth.user();
+    const unsubscribe = auth.subscribe((next, reason) => {
+      if (reason === 'expired' && current) location.hash = '/login?expired=1';
+      else if (reason === 'logout' || current && next && current.accountId !== next.accountId) location.hash = '/applications';
+      current = next;
+      setUser(next);
+    });
+    forgetPreviewKeys();
+    auth.refresh().then(account => {
+      if (!active) return;
+      if (account) {
+        const target = auth.takeReturnPath();
+        if (target) location.hash = target;
+      }
+      setUser(account);
+    }).catch(() => {
+      // 서버가 응답하지 않아도 둘러보기 작업공간은 사용할 수 있다.
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  if (loading) return <div className="page" role="status">불러오는 중</div>;
+  const workspace = workspaceKey(user?.accountId);
+  return <App key={workspace} user={user} workspace={workspace}/>;
+}
+
+createRoot(document.getElementById('root')).render(<ErrorBoundary><Root/></ErrorBoundary>);

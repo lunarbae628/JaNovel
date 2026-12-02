@@ -27,7 +27,7 @@ export async function saveQuestionSubmission({question, serverQuestionId, profil
       change = {versionId, versionBody: record.text};
     }
   }
-  const {body} = await serverRequest(profile)('PUT', '/api/questions/' + serverQuestionId + '/submission', change);
+  const {body} = await serverRequest()('PUT', '/api/questions/' + serverQuestionId + '/submission', change);
   if (typeof body?.body !== 'string' || !Number.isFinite(Date.parse(body.updatedAt))) throw new Error('INVALID_SUBMISSION');
   onSave(current => current.writingServer?.key === key ? receiveSubmission(current, body) : current, question.id);
 }
@@ -49,7 +49,7 @@ export function useApplicationSubmissionHistory({application, profile, onSave, i
     const request = new AbortController();
     const {application, onSave} = latest.current;
     const profile = {email: owner};
-    const send = serverRequest(profile);
+    const send = serverRequest();
     setLoad({key, phase: 'loading'});
     Promise.all(questions.map(async ([localId, serverId]) => ({localId, serverId,
       history: await readHistory(send, serverId, request.signal)}))).then(results => {

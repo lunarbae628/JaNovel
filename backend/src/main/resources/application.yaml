@@ -1,5 +1,11 @@
 server:
   shutdown: graceful
+  servlet:
+    session:
+      timeout: 5m
+      cookie:
+        same-site: lax
+        secure: true
 
 springdoc:
   default-produces-media-type: application/json
@@ -13,7 +19,19 @@ spring:
       ddl-auto: validate
   config:
     import: "optional:file:./.env[.properties]"
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:unset}
+            client-secret: ${GOOGLE_CLIENT_SECRET:unset}
+            scope: openid,profile,email
   servlet:
     multipart:
       max-file-size: 10MB
       max-request-size: 11MB
+
+janovel:
+  auth:
+    signing-key: ${JANOVEL_AUTH_SIGNING_KEY:}

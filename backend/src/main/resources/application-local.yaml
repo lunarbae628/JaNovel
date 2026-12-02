@@ -1,6 +1,14 @@
 server:
   address: 127.0.0.1
+  servlet:
+    session:
+      cookie:
+        secure: false
 spring:
   docker:
     compose:
       lifecycle-management: start-only
+
+janovel:
+  auth:
+    secure-cookie: false

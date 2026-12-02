@@ -1,3 +1,4 @@
+import {auth, authorizedFetch} from '../auth.js';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ExternalLink, FileText, Image, Link, Plus, Trash2, Upload} from 'lucide-react';
 import {BackLink, Field, IconButton, Modal, Notice} from '../components/UI.jsx';
@@ -231,7 +232,7 @@ function positionFields(posting, position) {
 }
 
 function sendSharedQuestions(path, body, signal = AbortSignal.timeout(2_000)) {
-  return fetch(sharedQuestionsPath + path, {
+  return authorizedFetch(sharedQuestionsPath + path, {
     method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify(body),
@@ -363,7 +364,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     templateRequest.current = request;
     setTemplateStatus('loading');
     try {
-      const items = templateQuestions === undefined ? await requestEssayTemplate(profile, {signal:request.signal})
+      const items = templateQuestions === undefined ? await requestEssayTemplate({signal:request.signal})
         : essayTemplateItems(templateQuestions);
       if (request.signal.aborted) return;
       if (!items.length) {
@@ -498,7 +499,8 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     setImportProgress(isUpload ? 'upload' : 'link');
     setImportNotice('');
     try {
-      let response = await fetch('/api/postings/' + path, {
+      const send = auth.bindFetch();
+      let response = await send('/api/postings/' + path, {
         method: 'POST',
         headers: isUpload ? undefined : {'Content-Type': 'application/json'},
         body,
@@ -514,7 +516,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
           if (importRequest.current !== request) return;
           setImportProgress(payload.status === 'QUEUED' ? 'queued' : 'image');
           await waitBeforePolling(response, request.signal);
-          response = await fetch(jobUrl, {signal:request.signal, cache:'no-store'});
+          response = await send(jobUrl, {signal:request.signal, cache:'no-store'});
           payload = await response.json();
         }
       }
@@ -530,7 +532,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
       } else {
         const problem = response.ok && isUpload ? payload?.error : payload;
         const message = typeof problem?.message === 'string' && problem.message ? problem.message : importFailure;
-        setImportNotice(message);
+        setImportNotice(response.status === 401 ? '로그인하면 쓸 수 있어요.' : message);
       }
       setReview(true);
     } catch {

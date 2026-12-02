@@ -10,11 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -29,7 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -43,11 +42,8 @@ class ApplicationQuestionControllerTests {
     @Autowired
     private MockMvc mvc;
 
-    private static String newKey() {
-        byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
-        return "Bearer " + HexFormat.of().formatHex(bytes);
-    }
+    @Autowired
+    private TestUsers testUsers;
 
     private long register(String key, String body) throws Exception {
         var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
@@ -73,7 +69,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("문항을 추가하면 맨 뒤에 붙고 상세 조회에 보인다")
     void addsQuestionAtEnd() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key, REGISTRATION);
 
         mvc.perform(post("/api/applications/" + id + "/questions").header(AUTHORIZATION, key)
@@ -92,7 +88,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("문항이 하나도 없는 지원 건에도 문항을 추가할 수 있다")
     void addsFirstQuestion() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key, "{\"company\":\"예시 회사\",\"role\":\"백엔드\"}");
 
         mvc.perform(post("/api/applications/" + id + "/questions").header(AUTHORIZATION, key)
@@ -103,7 +99,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("문항이 30개인 지원 건에 추가하면 409 QUESTION_LIMIT_EXCEEDED다")
     void rejectsAddBeyondLimit() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         var questions = IntStream.rangeClosed(1, 30).mapToObj(i -> "{\"prompt\":\"문항 " + i + "\"}")
                 .collect(Collectors.joining(","));
         long id = register(key, "{\"company\":\"예시 회사\",\"role\":\"백엔드\",\"questions\":[" + questions + "]}");
@@ -116,7 +112,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("문항 내용과 글자 수 제한을 바꾸고 limit을 null로 보내면 제한이 없어진다")
     void updatesQuestion() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key, REGISTRATION);
         long first = questionIds(key, id).get(0);
 
@@ -136,7 +132,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("문항 내용이 비었거나 글자 수 제한이 범위를 벗어나면 400 INVALID_REQUEST다")
     void rejectsInvalidQuestion() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key, REGISTRATION);
         long first = questionIds(key, id).get(0);
 
@@ -154,7 +150,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("문항을 삭제하면 사라지고 남은 문항의 순서는 유지되며 새 문항은 맨 뒤에 붙는다")
     void deletesQuestion() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key, REGISTRATION);
         var ids = questionIds(key, id);
 
@@ -176,7 +172,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("순서를 바꾸면 보낸 번호 순서대로 저장되고 상세 조회에도 같은 순서로 나온다")
     void reordersQuestions() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key, REGISTRATION);
         var ids = questionIds(key, id);
         var reversed = List.of(ids.get(2), ids.get(1), ids.get(0));
@@ -200,7 +196,7 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("순서에 문항이 빠졌거나 겹치거나 남의 번호가 섞이면 400 QUESTION_ORDER_MISMATCH다")
     void rejectsMismatchedOrder() throws Exception {
-        var key = newKey();
+        var key = testUsers.bearer();
         long id = register(key, REGISTRATION);
         var ids = questionIds(key, id);
 
@@ -228,8 +224,8 @@ class ApplicationQuestionControllerTests {
     @Test
     @DisplayName("다른 사용자의 지원 건과 문항은 추가·수정·삭제·순서 변경 모두 404이고 바뀌지 않는다")
     void blocksOtherUsers() throws Exception {
-        var owner = newKey();
-        var other = newKey();
+        var owner = testUsers.bearer();
+        var other = testUsers.bearer();
         long id = register(owner, REGISTRATION);
         var ids = questionIds(owner, id);
         long otherApplication = register(other, REGISTRATION);
@@ -257,11 +253,11 @@ class ApplicationQuestionControllerTests {
     }
 
     @Test
-    @DisplayName("접근 키가 없으면 401 APPLICATION_UNAUTHORIZED다")
+    @DisplayName("로그인 토큰가 없으면 401 AUTH_REQUIRED다")
     void rejectsMissingKey() throws Exception {
         mvc.perform(post("/api/applications/1/questions").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"prompt\":\"문항\"}"))
-                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("APPLICATION_UNAUTHORIZED"));
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
         mvc.perform(delete("/api/applications/1/questions/1")).andExpect(status().isUnauthorized());
     }
 }

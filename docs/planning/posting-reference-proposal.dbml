@@ -20,11 +20,26 @@ Enum "deadline_kind" {
 
 Table "users" {
   "id" BIGINT [pk, increment]
+  "account_id" uuid [not null, unique, default: `gen_random_uuid()`]
   "email" varchar [unique, not null]
   "password_hash" varchar
   "name" varchar [not null]
   "created_at" timestamptz [not null, default: `now()`]
   "timezone" varchar [not null, default: 'Asia/Seoul']
+}
+
+Table "refresh_tokens" {
+  "id" BIGINT [pk, increment]
+  "user_id" bigint [not null]
+  "token_hash" varchar(64) [unique, not null]
+  "expires_at" timestamptz [not null]
+  "revoked_at" timestamptz
+  "created_at" timestamptz [not null, default: `now()`]
+
+  Indexes {
+    user_id
+    (expires_at, id)
+  }
 }
 
 Table "oauth_accounts" {
@@ -284,3 +299,5 @@ Ref: "postings"."id" < "posting_positions"."posting_id" [delete: restrict]
 Ref "applications_posting_position_fk":"posting_positions"."id" < "applications"."posting_position_id" [delete: restrict]
 
 Ref: "users"."id" < "user_essay_template_items"."user_id" [delete: cascade]
+
+Ref: "users"."id" < "refresh_tokens"."user_id" [delete: cascade]
