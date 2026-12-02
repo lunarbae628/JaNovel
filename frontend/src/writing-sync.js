@@ -138,7 +138,9 @@ export function applyWritingHistory(question, history, key, {snapshotsOnly = fal
     ...(pristine && local.has(active) ? {activeBranchId: active} : {}),
     writingServer: {key, versions, seenSnapshots: [...seen]}};
   const submissionHistory = applySubmission(next, history.submission, versionIds, existingSnapshots);
-  return {...next, submissionHistory};
+  // 서버 문항에는 서버 기록만 둔다. 서버에 없는 버전과 스냅샷은 이력을 받을 때 지운다.
+  const merged = {...next, submissionHistory};
+  return dropBrowserOnlyRecords(merged, key)?.question ?? merged;
 }
 
 export function draftWrites(question, key) {
@@ -264,4 +266,35 @@ export function removeServerVersion(question, key, branchId, history) {
 export function renameServerVersion(question, branchId, {name, description}) {
   return {...question, branches: question.branches.map(branch => branch.id === branchId
     ? {...branch, name, description: description || ''} : branch)};
+}
+
+// 서버와 연결된 문항에서 서버에 없는 버전과 스냅샷을 지우고 지운 개수를 돌려준다.
+// 서버 이력을 받은 적이 없으면 무엇이 브라우저 전용인지 알 수 없어 null이다.
+export function dropBrowserOnlyRecords(question, key) {
+  const state = serverState(question, key);
+  if (!state) return null;
+  const saved = new Map(Object.values(state.versions).map(item => [item.branchId, item]));
+  const keptBranches = question.branches.filter(branch => saved.has(branch.id));
+  if (!keptBranches.length) return null;
+  const keptSnapshots = question.snapshots.filter(item => serverSnapshotId(item.id) != null && saved.has(item.branchId));
+  const versions = question.branches.length - keptBranches.length;
+  const snapshots = question.snapshots.length - keptSnapshots.length;
+  if (!versions && !snapshots) return {question, versions, snapshots};
+  const kept = new Map(keptSnapshots.map(item => [item.id, item]));
+  const branches = keptBranches.map(branch => {
+    const snapshotIds = branch.snapshotIds.filter(id => kept.has(id));
+    const next = {...branch, snapshotIds, fromIds: branch.fromIds.filter(id => kept.has(id))};
+    if (next.autoFromId !== undefined && !kept.has(next.autoFromId)) delete next.autoFromId;
+    // 지운 브라우저 스냅샷을 기준으로 쓰던 글은 그대로 두고 기준만 서버 기준으로 바꾼다.
+    if (branch.draft.baseIds.some(id => !kept.has(id))) {
+      const serverBase = saved.get(branch.id).baseSnapshotId;
+      const base = serverBase == null ? null : kept.get(snapshotKey(serverBase));
+      const dirty = branch.draft.text !== (base?.text || '') || (snapshotIds.length > 0 && snapshotIds.at(-1) !== base?.id);
+      next.draft = {...branch.draft, baseIds: base ? [base.id] : [], dirty, closed: !dirty};
+    }
+    return next;
+  });
+  return {versions, snapshots, question: {...question, branches,
+    snapshots: keptSnapshots.map(item => ({...item, parentIds: item.parentIds.filter(id => kept.has(id))})),
+    activeBranchId: branches.some(branch => branch.id === question.activeBranchId) ? question.activeBranchId : branches[0].id}};
 }

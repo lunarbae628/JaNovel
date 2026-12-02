@@ -91,13 +91,13 @@ test('서버 버전과 스냅샷, 제출본을 작성 화면의 이력으로 읽
   assert.deepEqual(draftWrites(loaded, key), []);
 });
 
-test('기존 로컬 이력을 보존하고 비어 있는 서버에는 초안만 보낸다', () => {
+test('비어 있는 서버 기본 버전에는 브라우저에서 쓰던 글을 보내고 브라우저 스냅샷은 지운다', () => {
   let local = createQuestion();
   const id = local.branches[0].id;
   local = snapshot(updateDraft(local, id, '보관한 로컬 글'), id, '예전 기록');
   local = updateDraft(local, id, '새 로컬 글');
   const loaded = applyWritingHistory(local, history([version(11, draft('', 0))]), key);
-  assert.deepEqual(loaded.snapshots, local.snapshots);
+  assert.deepEqual(loaded.snapshots, []);
   assert.equal(loaded.branches[0].draft.text, '새 로컬 글');
   assert.deepEqual(draftWrites(loaded, key), [{versionId: 11, body: '새 로컬 글', revision: 0}]);
   assert.deepEqual(draftWrites(loaded, 'another-workspace'), []);
@@ -139,11 +139,11 @@ test('저장 응답이 유실돼도 서버에 같은 글이 있으면 다음 입
   assert.deepEqual(draftWrites(recovered, key), [{versionId: 11, body: '저장 도중 또 고친 글', revision: 2}]);
 });
 
-test('서버에서 삭제한 버전의 로컬 본문을 남기고 그 버전으로 다시 저장하지 않는다', () => {
+test('다른 곳에서 지운 서버 버전은 화면에서도 지우고 그 버전으로 다시 저장하지 않는다', () => {
   const loaded = applyWritingHistory(createQuestion(), history([version(11, draft('원문', 1))]), key);
   const edited = updateDraft(loaded, loaded.branches[0].id, '서버 삭제 전 편집한 글');
   const pulled = applyWritingHistory(edited, history([version(12, draft('', 0))]), key);
-  assert.equal(pulled.branches[0].draft.text, '서버 삭제 전 편집한 글');
+  assert.deepEqual(pulled.branches.map(branch => branch.id), ['server-version-12']);
   assert.deepEqual(draftWrites(pulled, key), []);
 });
 
