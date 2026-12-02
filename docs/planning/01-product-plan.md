@@ -38,7 +38,7 @@ React 미리보기가 동작한다. 지원 건과 자소서 문항을 서버와 
 ### AI 피드백·인증·저장
 
 - 로컬 작성 화면의 AI 채팅과 초안 만들기는 기본으로 예시 응답을 보여 준다. 프론트를 `VITE_WRITING_AI=live`로 실행하고 백엔드에 `OPENAI_API_KEY`를 설정하면 OpenAI에 초안·후속 답변을 요청한다. 빈 문항은 본문 자리에서 경험을 골라 초안을 받고, AI 수정안은 작성 중 본문 위에서 한 곳씩 반영한 뒤 적용한다. 추천 경험은 개발용 샘플을 사용한다. 개인 경험 저장과 제품용 MCP 서버는 설계 단계다. [프론트 실행 가이드](../../frontend/README.md#실행)
-- 이메일 로그인·가입·비밀번호 재설정과 Google 로그인은 로컬 화면 시연이다. 가입은 이메일 확인과 계정 정보 입력으로 나뉜다. 지원·작성·캘린더 데이터는 localStorage에, 공고 이미지와 질문별 녹음은 IndexedDB에 둔다. 설정에서 JSON 백업을 내보내거나 가져오며 가져오기는 해당 작업공간을 교체한다. 첨부 파일은 별도 브라우저 저장소에 있다. [AI 채팅](../../frontend/src/components/AIChat.jsx) · [인증 화면](../../frontend/src/pages/Auth.jsx) · [저장](../../frontend/src/storage.js)
+- 이메일 로그인·가입·비밀번호 재설정과 Google 로그인은 로컬 화면 시연이다. 가입은 이메일 확인과 계정 정보 입력으로 나뉜다. 지원·작성·캘린더 데이터는 localStorage에, 공고 이미지와 질문별 녹음은 IndexedDB에 둔다. 첨부 파일은 별도 브라우저 저장소에 있다. [AI 채팅](../../frontend/src/components/AIChat.jsx) · [인증 화면](../../frontend/src/pages/Auth.jsx) · [저장](../../frontend/src/storage.js)
 
 ## 확정한 제품 계획
 

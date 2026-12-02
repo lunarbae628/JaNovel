@@ -14,13 +14,13 @@ import {
   createEssayTemplateQuestion, ESSAY_TEMPLATE_ID, essayTemplateItems, essayTemplateOwner,
   getEssayTemplateQuestions, requestEssayTemplate,
 } from './essay-template.js';
-import {BackLink, Modal, Field, Notice, Empty, useHashRoute} from './components/UI.jsx';
-import {loadStore, saveStore, downloadBackup, STORE_KEY, storeFromOtherTab} from './storage.js';
+import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
+import {loadStore, saveStore, storeFromOtherTab} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
 import {useServerSync} from './use-server-sync.js';
 import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
 import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
-import {validateStore, errorMessage, updateQuestion} from './model.js';
+import {updateQuestion} from './model.js';
 import {usePreviewState} from './community-preview.js';
 import {initialSocial} from './social-preview.js';
 import './styles.css';
@@ -60,33 +60,28 @@ function App() {
   const [sample] = useState(() => {
     if (!import.meta.env.DEV) return null;
     const name = new URLSearchParams(location.search).get('sample');
-    if (name === MONOLAB_COMPARISON_SAMPLE) return addMonolabComparisonSample(initial.data);
-    return !initial.error && name === 'comparison' ? addComparisonSample(initial.data) : null;
+    if (name === MONOLAB_COMPARISON_SAMPLE) return addMonolabComparisonSample(initial);
+    return name === 'comparison' ? addComparisonSample(initial) : null;
   });
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
-  const [store, setStore] = useState(sample ? sample.store : initial.data);
+  const [store, setStore] = useState(sample ? sample.store : initial);
 
-  const [saveBlocked, setSaveBlocked] = useState(Boolean(initial.error));
-  const [storageError, setStorageError] = useState(initial.error);
-  const serverSync = useServerSync({store, setStore, enabled: !saveBlocked});
-  const [settings, setSettings] = useState(false);
+  const [storageError, setStorageError] = useState('');
+  const serverSync = useServerSync({store, setStore, enabled: true});
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateLoadFailed, setTemplateLoadFailed] = useState(false);
   const [templateRetry, setTemplateRetry] = useState(0);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
   const templateSync = useRef(new Map());
   const [inboxOpen, setInboxOpen] = useState(false);
-  const [imported, setImported] = useState(null);
-  const [importError, setImportError] = useState('');
   const [verifiedEmail, setVerifiedEmail] = useState('');
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
   useEffect(() => {
     if (!sample) return;
-    // 저장할 수 없는 예시는 새로고침할 때 다시 열 수 있게 연습 주소를 남긴다.
-    if (!initial.error) history.replaceState(null, '', location.pathname + location.hash);
+    history.replaceState(null, '', location.pathname + location.hash);
     navigate('/write/' + sample.applicationId + '/' + sample.questionId);
-  }, [initial.error, sample]);
+  }, [sample]);
   const [originalPath, originalSearch] = route.split('?');
   const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
   const pageRoute = legacySocialRoute ? '/friends' +
@@ -125,7 +120,7 @@ function App() {
   }, [templateRoute, templateOwner, templateQuestions, templateRetry]);
 
   useEffect(() => {
-    if (templatePayload === undefined || saveBlocked) return;
+    if (templatePayload === undefined) return;
     const sync = templateSync.current.get(templateOwner) ?? {};
     templateSync.current.set(templateOwner, sync);
     let cancelled = false;
@@ -141,12 +136,11 @@ function App() {
       });
     }, 350);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [templateOwner, templatePayload, saveBlocked]);
+  }, [templateOwner, templatePayload]);
 
   // 다른 탭이 저장하면 그 작업공간으로 바꾼다. 각 탭이 자기 화면의 오래된 작업공간 전체를 다시 쓰면 다른 탭의 글이 지워진다.
   const received = useRef(null);
   useEffect(() => {
-    if (saveBlocked) return;
     const receive = event => {
       const incoming = storeFromOtherTab(event);
       if (!incoming) return;
@@ -159,17 +153,17 @@ function App() {
     };
     window.addEventListener('storage', receive);
     return () => window.removeEventListener('storage', receive);
-  }, [saveBlocked]);
+  }, []);
 
   useEffect(() => {
-    if (saveBlocked || store === received.current) return;
+    if (store === received.current) return;
     try {
       saveStore(store);
       setStorageError('');
     } catch {
-      setStorageError('브라우저에 저장하지 못했어요. 화면의 입력은 유지하고 있어요. 백업을 내려받아 주세요.');
+      setStorageError('브라우저에 저장하지 못했어요. 화면의 입력은 유지하고 있어요.');
     }
-  }, [store, saveBlocked]);
+  }, [store]);
 
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
@@ -204,7 +198,6 @@ function App() {
     navigate(pageRoute);
   }, [legacySocialRoute, originalPath, pageRoute, navigate]);
 
-  const openSettings = () => setSettings(true);
   const openEssayTemplate = () => {
     setTemplateReturnPath(location.hash.slice(1));
     navigate('/essay-template');
@@ -252,7 +245,7 @@ function App() {
       session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
-    content = <CareerLayout section={section} store={store} onSettings={openSettings}
+    content = <CareerLayout section={section} store={store}
       inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
       unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
       {section === '/applications' ? <Applications store={store} navigate={navigate} onApplicationChange={changeApplication}/> : section === '/schedule' ?
@@ -302,13 +295,13 @@ function App() {
       content = <Submissions key={aid} application={application} onSave={saveApplication}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + question.id + search} application={application} question={question} query={query} profile={store.profile}
-        serverQuestionId={saveBlocked || templateRoute || application.example ? null : application.server?.questions[question.id]}
+        serverQuestionId={templateRoute || application.example ? null : application.server?.questions[question.id]}
         navigate={navigate} onSave={saveQuestion} onOpenEssayTemplate={openEssayTemplate} preferences={store.preferences || {}}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
         onPreferences={preferences => setStore(previous => ({...previous, preferences: {...previous.preferences, ...preferences}}))}/>;
     } else if (question && kind === 'merge') {
       content = <Merge key={aid + question.id + search} application={application} question={question} query={query}
-        serverQuestionId={saveBlocked || templateRoute || application.example ? null : application.server?.questions[question.id]}
+        serverQuestionId={templateRoute || application.example ? null : application.server?.questions[question.id]}
         profile={store.profile} essayTemplate={templateRoute} navigate={navigate} onSave={saveQuestion}/>;
     }
   }
@@ -316,8 +309,6 @@ function App() {
   return <>
     {storageError && <div className="storage-banner" role="alert">
       {storageError}
-      <button onClick={() => downloadBackup(store)}>백업 받기</button>
-      {saveBlocked && <button onClick={openSettings}>저장 설정</button>}
     </div>}
     {serverSync.conflicts.length > 0 && <div className="storage-banner" role="alert">
       {store.applications.filter(item => serverSync.conflicts.includes(item.id)).map(item => item.company).join(', ')}
@@ -337,49 +328,6 @@ function App() {
     {templateRoute && templateQuestionsOpen && <Modal title="공통 자소서 문항" wide onClose={() => setTemplateQuestionsOpen(false)}>
       <EssayTemplateQuestions key={templateOwner} questions={templateQuestions ?? []} onClose={() => setTemplateQuestionsOpen(false)}
         onSave={questions => { changeTemplateQuestions(() => questions); setTemplateQuestionsOpen(false); }}/>
-    </Modal>}
-    {settings && <Modal title="설정 및 백업" onClose={() => {setSettings(false); setImported(null);}}>
-      <Notice>지원 건과 자소서 문항을 서버에 저장합니다. 연결된 문항의 새 버전과 서버 버전의 작성 중인 글·스냅샷도 서버에 저장합니다. 기존 로컬 이력과 일정·제출본은 이 브라우저에 남으며, 실제 인증은 연결 전입니다.</Notice>
-      {!store.profile?.name && <a className="button full" href="#/login" onClick={() => {setSettings(false); setImported(null);}}>로그인 화면</a>}
-      <button className="button full" onClick={() => downloadBackup(store)}>JSON 백업 내려받기</button>
-      <Field label="백업 불러오기" hint="첨부 이미지와 답변 녹음은 현재 브라우저에 보관되며 JSON에 포함되지 않습니다.">
-        <input type="file" accept="application/json,.json" onChange={async event => {
-          const input = event.currentTarget;
-          const file = input.files?.[0];
-          if (!file) return;
-          try {
-            if (file.size > 20 * 1024 * 1024) throw Error('INVALID_BACKUP');
-            setImported(validateStore(JSON.parse(await file.text())));
-            setImportError('');
-          } catch (error) {
-            setImported(null);
-            setImportError(errorMessage(error));
-          }
-          input.value = '';
-        }}/>
-      </Field>
-      {importError && <Notice type="error">{importError}</Notice>}
-      {imported && <>
-        <Notice>{imported.applications.length}건의 지원 기록으로 현재 작업공간을 교체합니다. 현재 기록을 먼저 백업하세요.</Notice>
-        <button className="button primary full" onClick={() => {
-          setStore(imported); setSaveBlocked(false); setImported(null); navigate('/applications');
-        }}>이 백업으로 교체</button>
-      </>}
-      {saveBlocked && <>
-        <Notice type="error">기존 저장 데이터가 손상되어 자동 저장을 중단했어요. 교체하기 전에 원본을 내려받을 수 있어요.</Notice>
-        <button className="button" onClick={() => {
-          const raw = localStorage.getItem(STORE_KEY) || '';
-          const url = URL.createObjectURL(new Blob([raw], {type: 'application/json'}));
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = 'janovel-original-data.txt';
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }}>원본 저장 데이터 내려받기</button>
-        <button className="button primary" onClick={() => {
-          if (window.confirm('기존 저장 데이터를 현재 작업공간으로 교체할까요?')) setSaveBlocked(false);
-        }}>현재 작업공간 저장 시작</button>
-      </>}
     </Modal>}
   </>;
 }
