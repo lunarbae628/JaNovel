@@ -7,3 +7,16 @@ services:
       - 'POSTGRES_USER=myuser'
     ports:
       - '127.0.0.1::5432'
+  minio:
+    image: 'minio/minio:latest'
+    command: 'server /data'
+    environment:
+      - 'MINIO_ROOT_USER=${JANOVEL_STORAGE_ACCESS_KEY}'
+      - 'MINIO_ROOT_PASSWORD=${JANOVEL_STORAGE_SECRET_KEY}'
+    ports:
+      - '127.0.0.1:${JANOVEL_STORAGE_PORT:-9100}:9000'
+    volumes:
+      - 'minio-data:/data'
+
+volumes:
+  minio-data:

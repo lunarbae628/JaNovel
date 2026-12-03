@@ -15,7 +15,9 @@ export function serverFields(application) {
   return {
     company: application.company.trim(),
     role: application.role.trim(),
-    deadline: application.deadline ? {kind: 'fixed', date: application.deadline, time: application.deadlineTime || null} : null,
+    deadline: application.deadline ? {kind: 'fixed', date: application.deadline, time: application.deadlineTime || null,
+      title: application.deadlineDetails?.title ?? null, note: application.deadlineDetails?.note ?? null,
+      color: application.deadlineDetails?.color ?? null} : null,
     sourceUrl: application.url || null,
     sourceText: application.sourceText || null,
     sections: postingSections(application).map(({title, body}) => ({title, body})),
@@ -71,7 +73,8 @@ function withLastQuestion(application, serverQuestionId) {
   return next;
 }
 
-// 서버 지원 건 상세를 브라우저 지원 건에 덮는다. 서버가 저장하지 않는 일정·작성 이력·면접 기록은 그대로 둔다.
+// 서버 지원 건 상세를 브라우저 지원 건에 덮는다. 마감 일정의 제목·메모·색도 서버 값을 쓴다.
+// 일정(/api/schedule-items)과 작성 이력·면접 기록은 따로 맞추므로 그대로 둔다.
 export function applyServerDetail(detail, local) {
   const base = local || createApplication({company: detail.company, role: detail.role});
   const map = local?.server?.questions || {};
@@ -100,7 +103,9 @@ export function applyServerDetail(detail, local) {
     status: localStatus(detail, local),
     questions,
   };
-  if (!fixed) delete application.deadlineDetails;
+  const {title = null, note = null, color = null} = fixed ? detail.deadline : {};
+  if (title === null && note === null && color === null) delete application.deadlineDetails;
+  else application.deadlineDetails = {title: title?.trim() ? title : '지원 마감', note: note ?? '', color: color ?? 'default'};
   return withLastQuestion({...application, server: {id: detail.id, version: detail.version,
     stageIds: detail.stages.map(stage => stage.id), questions: questionIds, synced: serverFields(application)}}, detail.lastQuestionId);
 }
@@ -226,4 +231,18 @@ export function detailsToFetch(applications, summaries) {
     const application = local.get(summary.id);
     return !application || (application.server.version !== summary.version && !needsPush(application));
   }).map(summary => summary.id);
+}
+
+// 동기화 한 회차에 할 차례를 정한다. 이번 세션에 목록을 받은 적이 없으면(첫 받기가 실패했거나 아직 안 했으면)
+// 어떤 요청으로 돌든 목록부터 받는다. 그래야 다른 기기의 지원 건·일정과 서버 삭제를 합치기 전에 준비됐다고 하지 않는다.
+export function cycleSteps({wanted, pulled, leading}) {
+  return {reload: wanted.reload, pull: wanted.pull || !pulled, interviews: wanted.interviews.size > 0, push: leading};
+}
+
+// 동기화 요청을 모은다. 같은 지원 건의 면접 준비를 합치기(merge)와 서버 값으로 바꾸기(take)로 함께 요청하면 take를 남긴다.
+// 연결이 끊겨 실패한 회차의 면접 준비 요청도 이것으로 다시 모아 다음 회차에 받는다.
+export function addWanted(wanted, {reload = false, pull = false, interviews = []} = {}) {
+  const requested = new Map(wanted.interviews);
+  for (const [id, mode] of interviews) if (requested.get(id) !== 'take') requested.set(id, mode);
+  return {reload: wanted.reload || reload, pull: wanted.pull || pull, interviews: requested};
 }

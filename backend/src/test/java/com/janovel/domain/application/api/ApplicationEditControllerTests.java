@@ -104,6 +104,40 @@ class ApplicationEditControllerTests {
                 .andExpect(jsonPath("$[0].company").value("바뀐 회사"));
     }
 
+    @Test
+    @DisplayName("마감 일정의 제목·메모·색을 저장한다")
+    void savesDeadlineTitleNoteColor() throws Exception {
+        var key = testUsers.bearer();
+        long id = register(key);
+
+        mvc.perform(json(put("/api/applications/" + id), key, """
+                        {"company":"회사","role":"백엔드","deadline":{"kind":"fixed","date":"2026-12-20",
+                         "time":"18:00","title":"서류 마감","note":"포트폴리오 첨부","color":"pink"}}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deadline.title").value("서류 마감"))
+                .andExpect(jsonPath("$.deadline.note").value("포트폴리오 첨부"))
+                .andExpect(jsonPath("$.deadline.color").value("pink"));
+        mvc.perform(get("/api/applications/" + id).header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.deadline.title").value("서류 마감"))
+                .andExpect(jsonPath("$.deadline.color").value("pink"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"kind\":\"rolling\",\"title\":\"제목\"}",
+            "{\"kind\":\"rolling\",\"note\":\"메모\"}",
+            "{\"kind\":\"rolling\",\"color\":\"pink\"}",
+            "{\"kind\":\"fixed\",\"date\":\"2026-12-20\",\"color\":\"red\"}"})
+    @DisplayName("마감 종류가 fixed가 아니면 제목·메모·색을 둘 수 없고 색은 정해진 값만 쓴다")
+    void rejectsDeadlineExtrasUnlessFixed(String deadline) throws Exception {
+        var key = testUsers.bearer();
+        long id = register(key);
+
+        mvc.perform(json(put("/api/applications/" + id), key,
+                        "{\"company\":\"회사\",\"role\":\"백엔드\",\"deadline\":" + deadline + "}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"company\":\"  \",\"role\":\"백엔드\"}",

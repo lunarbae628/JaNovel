@@ -1,0 +1,320 @@
+package com.janovel.domain.interview.api;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.ETAG;
+import static org.springframework.http.HttpHeaders.IF_MATCH;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.janovel.TestUsers;
+import com.janovel.TestcontainersConfiguration;
+import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
+import java.util.StringJoiner;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+
+@Import({TestcontainersConfiguration.class, TestUsers.class})
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class InterviewControllerTests {
+
+    private static final String BODY = """
+            {"source":"공고 요약",
+             "questions":[
+               {"id":"q-1","prompt":"자기소개를 해 주세요.","basis":"공통","answer":"안녕하세요."},
+               {"id":"q-2","prompt":"가장 어려웠던 프로젝트는?","basis":"","answer":""}],
+             "records":[
+               {"id":"r-1","createdAt":"2026-12-03T01:02:03Z","duration":95,"mode":"expected","note":"긴장함",
+                "questions":[{"id":"q-1","prompt":"자기소개를 해 주세요."},{"id":"q-2","prompt":"가장 어려웠던 프로젝트는?"}]}]}
+            """;
+
+    private static final String ONLY_FIRST = """
+            {"source":"","questions":[{"id":"q-1","prompt":"자기소개를 해 주세요."}],"records":[]}
+            """;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    private long register(String key) throws Exception {
+        var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"company\":\"예시 회사\",\"role\":\"백엔드\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        return ((Number) JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.id")).longValue();
+    }
+
+    private ResultActions putInterview(String key, long applicationId, String body, String ifMatch) throws Exception {
+        var request = put("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key)
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+        if (ifMatch != null) {
+            request.header(IF_MATCH, ifMatch);
+        }
+        return mvc.perform(request);
+    }
+
+    private UUID attachRecording(long userId, long applicationId, String clientId) {
+        var fileId = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO stored_files (id, user_id, purpose, status, object_key, content_type, size_bytes)
+                VALUES (:id, :userId, 'interview-recording', 'ready', :key, 'audio/webm', 10)
+                """).param("id", fileId).param("userId", userId).param("key", "test/" + fileId).update();
+        jdbc.sql("UPDATE interview_questions SET recording_file_id = :file WHERE application_id = :app AND client_id = :cid")
+                .param("file", fileId).param("app", applicationId).param("cid", clientId).update();
+        return fileId;
+    }
+
+    private boolean deleteRequested(UUID fileId) {
+        return jdbc.sql("SELECT delete_requested_at IS NOT NULL FROM stored_files WHERE id = :id")
+                .param("id", fileId).query(Boolean.class).single();
+    }
+
+    @Test
+    @DisplayName("처음 받으면 빈 면접 준비와 버전 0")
+    void returnsEmptyAtVersionZero() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(status().isOk()).andExpect(header().string(ETAG, "\"0\""))
+                .andExpect(jsonPath("$.version").value(0)).andExpect(jsonPath("$.source").value(""))
+                .andExpect(jsonPath("$.questions", hasSize(0))).andExpect(jsonPath("$.records", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("질문·답변·연습 기록을 저장하고 다시 받는다")
+    void savesAndLoads() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+
+        putInterview(key, applicationId, BODY, "\"0\"").andExpect(status().isOk())
+                .andExpect(header().string(ETAG, "\"1\""));
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(status().isOk()).andExpect(header().string(ETAG, "\"1\""))
+                .andExpect(jsonPath("$.source").value("공고 요약"))
+                .andExpect(jsonPath("$.questions[0].id").value("q-1"))
+                .andExpect(jsonPath("$.questions[0].answer").value("안녕하세요."))
+                .andExpect(jsonPath("$.questions[0].hasRecording").value(false))
+                .andExpect(jsonPath("$.questions[1].id").value("q-2"))
+                .andExpect(jsonPath("$.records[0].id").value("r-1"))
+                .andExpect(jsonPath("$.records[0].createdAt").value("2026-12-03T01:02:03Z"))
+                .andExpect(jsonPath("$.records[0].duration").value(95))
+                .andExpect(jsonPath("$.records[0].mode").value("expected"))
+                .andExpect(jsonPath("$.records[0].questions", hasSize(2)))
+                .andExpect(jsonPath("$.records[0].questions[1].id").value("q-2"));
+    }
+
+    @Test
+    @DisplayName("버전이 다르면 409 INTERVIEW_CONFLICT")
+    void rejectsStaleVersion() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        putInterview(key, applicationId, BODY, null).andExpect(status().isOk());
+
+        putInterview(key, applicationId, BODY, "\"0\"").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("INTERVIEW_CONFLICT"));
+        putInterview(key, applicationId, BODY, "\"1\"").andExpect(status().isOk())
+                .andExpect(header().string(ETAG, "\"2\""));
+        putInterview(key, applicationId, BODY, "abc").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+    }
+
+    @Test
+    @DisplayName("행이 없는데 0이 아닌 버전을 보내면 409")
+    void rejectsNonZeroVersionWhenMissing() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+
+        putInterview(key, applicationId, BODY, "\"3\"").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("INTERVIEW_CONFLICT"));
+    }
+
+    @Test
+    @DisplayName("지원 건 정보를 고쳐도 면접 준비 저장은 충돌하지 않는다")
+    void applicationUpdateDoesNotConflict() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        putInterview(key, applicationId, BODY, "\"0\"").andExpect(status().isOk());
+
+        mvc.perform(put("/api/applications/" + applicationId).header(AUTHORIZATION, key)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"company\":\"바뀐 회사\",\"role\":\"백엔드\"}"))
+                .andExpect(status().isOk());
+
+        putInterview(key, applicationId, BODY, "\"1\"").andExpect(status().isOk())
+                .andExpect(header().string(ETAG, "\"2\""));
+    }
+
+    @Test
+    @DisplayName("질문을 빼면 그 녹음 파일에 삭제 요청이 찍힌다")
+    void removedQuestionRequestsRecordingDelete() throws Exception {
+        var userId = testUsers.create();
+        var key = testUsers.bearerFor(userId);
+        var applicationId = register(key);
+        putInterview(key, applicationId, BODY, null).andExpect(status().isOk());
+        var kept = attachRecording(userId, applicationId, "q-1");
+        var removed = attachRecording(userId, applicationId, "q-2");
+
+        putInterview(key, applicationId, ONLY_FIRST, "\"1\"").andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions", hasSize(1)))
+                .andExpect(jsonPath("$.questions[0].hasRecording").value(true));
+
+        org.assertj.core.api.Assertions.assertThat(deleteRequested(removed)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(deleteRequested(kept)).isFalse();
+    }
+
+    @Test
+    @DisplayName("지원 건을 지우면 녹음 파일에 삭제 요청이 찍힌다")
+    void deletingApplicationRequestsRecordingDelete() throws Exception {
+        var userId = testUsers.create();
+        var key = testUsers.bearerFor(userId);
+        var applicationId = register(key);
+        putInterview(key, applicationId, BODY, null).andExpect(status().isOk());
+        var file = attachRecording(userId, applicationId, "q-1");
+
+        mvc.perform(delete("/api/applications/" + applicationId).header(AUTHORIZATION, key))
+                .andExpect(status().isNoContent());
+
+        org.assertj.core.api.Assertions.assertThat(deleteRequested(file)).isTrue();
+    }
+
+    @Test
+    @DisplayName("같은 질문 id가 두 번이면 400")
+    void rejectsDuplicateIds() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+
+        putInterview(key, applicationId, BODY.replace("\"q-2\",\"prompt\"", "\"q-1\",\"prompt\""), null)
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("값 규칙을 어기면 400")
+    void rejectsInvalidValues() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+
+        putInterview(key, applicationId, BODY.replace("expected", "other"), null).andExpect(status().isBadRequest());
+        putInterview(key, applicationId, BODY.replace("\"duration\":95", "\"duration\":-1"), null)
+                .andExpect(status().isBadRequest());
+        putInterview(key, applicationId, BODY.replace("\"id\":\"q-1\",\"prompt\":\"자기소개를 해 주세요.\",\"basis\"",
+                "\"id\":\"q 1\",\"prompt\":\"자기소개를 해 주세요.\",\"basis\""), null).andExpect(status().isBadRequest());
+        putInterview(key, applicationId, ONLY_FIRST.replace("자기소개를 해 주세요.", " "), null)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("화면에서 쓸 수 있는 12,000자 답변과 연습 메모를 저장한다")
+    void savesAnswerAndNoteUpToScreenLimit() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var text = "가".repeat(12000);
+
+        putInterview(key, applicationId, BODY.replace("안녕하세요.", text).replace("긴장함", text), "\"0\"")
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.questions[0].answer").value(text))
+                .andExpect(jsonPath("$.records[0].note").value(text));
+    }
+
+    @Test
+    @DisplayName("답변이나 연습 메모가 12,000자를 넘으면 400")
+    void rejectsAnswerOrNoteOverScreenLimit() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var text = "가".repeat(12001);
+
+        putInterview(key, applicationId, BODY.replace("안녕하세요.", text), null).andExpect(status().isBadRequest());
+        putInterview(key, applicationId, BODY.replace("긴장함", text), null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("질문 51개와 연습 기록 101개를 한 번에 저장한다")
+    void savesManyQuestionsAndRecords() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var questions = new StringJoiner(",");
+        var recordQuestions = new StringJoiner(",");
+        for (var i = 0; i < 51; i++) {
+            questions.add("{\"id\":\"q-" + i + "\",\"prompt\":\"질문 " + i + "\"}");
+            recordQuestions.add("{\"id\":\"q-" + i + "\",\"prompt\":\"질문 " + i + "\"}");
+        }
+        var records = new StringJoiner(",");
+        for (var i = 0; i < 101; i++) {
+            records.add("{\"id\":\"r-" + i + "\",\"createdAt\":\"2026-12-03T01:02:03Z\",\"duration\":1,"
+                    + "\"questions\":[" + recordQuestions + "]}");
+        }
+        var body = "{\"source\":\"\",\"questions\":[" + questions + "],\"records\":[" + records + "]}";
+
+        putInterview(key, applicationId, body, "\"0\"").andExpect(status().isOk());
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.questions", hasSize(51))).andExpect(jsonPath("$.records", hasSize(101)))
+                .andExpect(jsonPath("$.records[100].questions", hasSize(51)));
+    }
+
+    @Test
+    @DisplayName("연습 기록은 보낸 순서 그대로 돌려준다")
+    void keepsRecordOrderAsSent() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var body = """
+                {"source":"","questions":[],"records":[
+                  {"id":"r-b","createdAt":"2026-12-03T02:00:00Z","duration":1,"note":"",
+                   "questions":[{"id":"q-1","prompt":"질문"}]},
+                  {"id":"r-a","createdAt":"2026-12-03T01:00:00Z","duration":2,"note":"",
+                   "questions":[{"id":"q-1","prompt":"질문"}]},
+                  {"id":"r-c","createdAt":"2026-12-03T03:00:00Z","duration":3,"note":"",
+                   "questions":[{"id":"q-1","prompt":"질문"}]}]}
+                """;
+        putInterview(key, applicationId, body, null).andExpect(status().isOk());
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.records[0].id").value("r-b"))
+                .andExpect(jsonPath("$.records[1].id").value("r-a"))
+                .andExpect(jsonPath("$.records[2].id").value("r-c"));
+    }
+
+    @Test
+    @DisplayName("다른 사용자의 지원 건은 404")
+    void hidesOthersApplication() throws Exception {
+        var applicationId = register(testUsers.bearer());
+        var other = testUsers.bearer();
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, other))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
+        putInterview(other, applicationId, BODY, null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("비로그인은 401")
+    void requiresLogin() throws Exception {
+        mvc.perform(get("/api/applications/1/interview")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
+        mvc.perform(put("/api/applications/1/interview").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isUnauthorized());
+    }
+}

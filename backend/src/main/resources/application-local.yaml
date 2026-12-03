@@ -12,3 +12,6 @@ spring:
 janovel:
   auth:
     secure-cookie: false
+  storage:
+    endpoint: http://127.0.0.1:${JANOVEL_STORAGE_PORT:9100}
+    public-endpoint: http://127.0.0.1:${JANOVEL_STORAGE_PORT:9100}

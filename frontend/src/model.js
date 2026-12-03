@@ -100,6 +100,7 @@ export function validateStore(data){
  if(data.serverDeletes!==undefined)check(list(data.serverDeletes)&&data.serverDeletes.every(Number.isInteger));
  if(data.preferences){check(object(data.preferences));for(const k of ['leftWidth','rightWidth'])if(data.preferences[k]!==undefined)check(Number.isFinite(data.preferences[k])&&data.preferences[k]>=100&&data.preferences[k]<=1000);}
  if(data.profile)check(object(data.profile)&&str(data.profile.name)&&(!data.profile.email||str(data.profile.email)));
+ if(data.scheduleSync!==undefined)check(object(data.scheduleSync)&&object(data.scheduleSync.items)&&Object.values(data.scheduleSync.items).every(entry=>object(entry)&&Number.isInteger(entry.version)&&object(entry.synced)));
  if(data.scheduleItems!==undefined)check(list(data.scheduleItems)&&data.scheduleItems.every(isScheduleItem)&&unique(data.scheduleItems.map(item=>item.id)));
  for(const a of data.applications){
   check(object(a)&&str(a.id)&&a.id&&str(a.company)&&str(a.role)&&str(a.url)&&str(a.duties)&&str(a.requirements)&&str(a.status)&&date(a.deadline)&&time(a.deadlineTime)&&list(a.questions)&&list(a.events)&&list(a.stages)&&a.stages.every(str)&&list(a.submissions));
@@ -111,6 +112,7 @@ export function validateStore(data){
   // 서버와 마지막으로 맞춘 상태. server-sync.js가 쓴다.
   if(a.server!==undefined)check(object(a.server)&&Number.isInteger(a.server.id)&&Number.isInteger(a.server.version)&&
    list(a.server.stageIds)&&object(a.server.questions)&&object(a.server.synced));
+  if(a.interviewServer!==undefined)check(object(a.interviewServer)&&Number.isInteger(a.interviewServer.version)&&object(a.interviewServer.synced));
   check(unique(a.questions.map(q=>q?.id))&&unique(a.events.map(e=>e?.id))&&unique(a.submissions.map(s=>s?.id)));
   if(a.deadlineDetails!==undefined){
    const details=a.deadlineDetails;

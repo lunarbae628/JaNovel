@@ -1,6 +1,6 @@
 # JaNovel 백엔드
 
-Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고 가져오기와 지원 건·문항 저장 API가 구현되어 있다. 업무 API는 JaNovel이 발급한 JWT를 요구한다. 프론트는 Google 로그인 또는 로컬 개발 로그인으로 토큰을 받아 API에 보낸다. [제품 기획과 저장 설계](../docs/planning/01-product-plan.md)
+Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고 가져오기와 지원 건·문항, 일정, 면접 준비와 질문별 녹음 저장 API가 구현되어 있다. 녹음 파일은 S3 호환 저장소(개발은 MinIO)에 둔다. 업무 API는 JaNovel이 발급한 JWT를 요구한다. 프론트는 Google 로그인 또는 로컬 개발 로그인으로 토큰을 받아 API에 보낸다. [제품 기획과 저장 설계](../docs/planning/01-product-plan.md)
 
 ## Google 로그인
 
@@ -34,6 +34,37 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 같은 공고·직무에 사용자가 등록한 문항을 계정마다 한 표로 저장한다. 서로 다른 계정 3명이 같은 세트를 넣으면 조회에 돌려주고, 서로 다른 계정 3명이 제보로 다름을 표시한 세트는 돌려주지 않는다. 비교 규칙은 [공고 재사용 기획](../docs/planning/09-posting-reuse-and-ai-insights.md#이전-사용자가-입력한-공고-문항-자동-채움)을 따른다. 모든 프로필에서 켜지며 로그인이 필요하다. [API 문서](#api-문서)
 
+## 일정·면접 준비·녹음
+
+로그인한 계정의 일정, 면접 준비, 질문별 녹음을 저장한다. 모든 프로필에서 켜지며 로그인이 필요하다. 다른 사용자의 자료는 없는 자료와 같은 `404`로 응답한다. [설계](../docs/planning/14-schedule-interview-sync.md) · [API 문서](#api-문서)
+
+- **일정.** `GET /api/schedule-items`, `PUT·DELETE /api/schedule-items/{clientId}`. 개인 일정과 지원 건 일정(`applicationId`)을 한 테이블에 둔다. `clientId`는 브라우저가 만든 id다. 일정마다 버전이 있어, `If-Match`가 지금 버전과 다르면 `409 SCHEDULE_CONFLICT`다. 내 것이 아닌 지원 건을 가리키면 `404 APPLICATION_NOT_FOUND`, 만든 일정의 지원 건을 바꾸면 `400 SCHEDULE_APPLICATION_FIXED`다. 지원 건 일정은 날짜 없이 저장할 수 있고 개인 일정은 날짜가 필요하다. 지원 마감은 일정 행이 아니라 지원 건의 마감일이며, 마감 일정의 제목·메모·색은 지원 건 기본 정보 수정의 `deadline`(`title`·`note`·`color`)으로 저장한다.
+- **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다(화면 입력 제한과 같거나 넓게). 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
+- **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소 `{url, expiresAt}`를 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다.
+
+### 파일 저장소
+
+백엔드는 AWS SDK for Java v2로 S3 호환 저장소를 다룬다. 설정은 `janovel.storage.*`다.
+
+| 설정 | 뜻 |
+|---|---|
+| `endpoint` | 백엔드가 저장소에 붙는 주소. 비우면 AWS S3 기본 주소를 쓴다. |
+| `public-endpoint` | 브라우저가 받을 서명 주소의 호스트. 비우면 `endpoint`와 같다. |
+| `bucket` | 버킷 이름. 기본 `janovel`이며, 백엔드가 시작할 때 없으면 만든다. |
+| `access-key`, `secret-key` | `backend/.env`의 `JANOVEL_STORAGE_ACCESS_KEY`, `JANOVEL_STORAGE_SECRET_KEY`에서 읽는다. |
+| `region` | 기본 `us-east-1` |
+
+`local` 프로필은 `endpoint`와 `public-endpoint`를 `http://127.0.0.1:9100`으로 둔다. 개발 [Compose 파일](compose.yaml)의 MinIO도 같은 키를 관리자 계정으로 쓰고 `127.0.0.1:9100`에 뜬다. 처음 실행하기 전에 `backend/.env`에 두 키를 넣는다. 비밀 키는 8자 이상이어야 MinIO가 뜬다. 9100 포트를 다른 프로그램이 쓰면 `.env`에 `JANOVEL_STORAGE_PORT`를 지정한다. 다른 프로필에서는 `JANOVEL_STORAGE_ENDPOINT`, `JANOVEL_STORAGE_PUBLICENDPOINT`처럼 환경 변수로 지정한다.
+
+```dotenv
+JANOVEL_STORAGE_ACCESS_KEY=
+JANOVEL_STORAGE_SECRET_KEY=
+```
+
+버킷은 비공개이고 CORS를 두지 않는다. 객체 키는 `users/<사용자 id>/<용도>/<uuid>`이며 파일마다 `stored_files` 행이 있다. 녹음을 교체·삭제하거나 질문·지원 건을 지우면 행에 삭제 요청만 남기고, 매분 도는 예약 작업이 저장소 객체와 행을 지운다. 1시간 넘게 올리는 중으로 남은 행도 같이 정리한다. [저장소](src/main/java/com/janovel/global/storage)
+
+Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 이상 새로 올라오지 않으므로 홈서버에 배포하기 전에 태그를 고정하거나 다른 이미지로 바꾼다.
+
 ## 내 공통 자소서 미리보기
 
 `backend/`에서 `./gradlew bootRun`을 실행하면 기본값으로 `local` 프로필을 사용한다. 백엔드를 `127.0.0.1`에 바인딩하고 내 공통 자소서 API를 활성화한다. 내 공통 자소서는 검증된 JWT의 사용자 ID로 구분한다. [내 공통 자소서 API](#api-문서)
@@ -44,11 +75,11 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 ## 스키마와 패키지
 
-Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)를 적용한다. 초기 스키마, 공고·직무, 공고 문항 표·다름 표시와 개인 자소서 템플릿 테이블이 포함된다. 통합 전 DB의 데이터를 옮길 때는 새 DB에 V1을 적용한 뒤 기존 데이터와 시퀀스를 복사한다. 이때 이전 Flyway 이력은 원본 DB에 보존한다. [통합 V1 DBML](../docs/planning/posting-reference-proposal.dbml)
+Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)를 적용한다. 초기 스키마, 공고·직무, 공고 문항 표·다름 표시, 개인 자소서 템플릿, 일정, 면접 준비와 파일(`stored_files`) 테이블이 포함된다. 통합 전 DB의 데이터를 옮길 때는 새 DB에 V1을 적용한 뒤 기존 데이터와 시퀀스를 복사한다. 이때 이전 Flyway 이력은 원본 DB에 보존한다. [통합 V1 DBML](../docs/planning/posting-reference-proposal.dbml)
 
 첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. V1이 바뀌면 기존 개발 DB는 Flyway 체크섬 검증에 실패하므로 `backend/`에서 `docker compose down -v`로 초기화한 뒤 다시 실행한다. 개발 DB의 데이터는 지워진다. 배포한 뒤에는 이미 적용한 스키마를 바꿀 때 새 마이그레이션을 추가한다.
 
-엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형·결과 옵션](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다.
+엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형·결과 옵션](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 일정(`domain/schedule`)과 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 
 ## API 문서
 
@@ -80,18 +111,18 @@ curl --request POST 'http://127.0.0.1:8080/api/postings/import' \
 
 Gradle 빌드와 프로젝트 설정은 Groovy DSL로 관리한다. [build.gradle](build.gradle) · [settings.gradle](settings.gradle)
 
-JDK 21과 실행 중인 Docker가 필요하다. 개발 DB는 [compose.yaml](compose.yaml)로 이 컴퓨터(`127.0.0.1`)에만 열리는 임의 포트에 뜬다. 저장소 루트에서 다음과 같이 실행한다.
+JDK 21과 실행 중인 Docker가 필요하다. 개발 DB는 [compose.yaml](compose.yaml)로 이 컴퓨터(`127.0.0.1`)에만 열리는 임의 포트에 뜬다. 파일 저장소 MinIO는 `127.0.0.1:9100`에 뜬다([파일 저장소](#파일-저장소)). 저장소 루트에서 다음과 같이 실행한다.
 
 ```sh
 cd backend
 ./gradlew bootRun
 ```
 
-로컬에서 `bootRun`을 실행하면 개발용 PostgreSQL 컨테이너를 시작한다. 백엔드를 종료해도 컨테이너는 계속 실행된다. 개발 DB 설정은 [Compose 파일](compose.yaml)에서 확인한다.
+로컬에서 `bootRun`을 실행하면 개발용 PostgreSQL과 MinIO 컨테이너를 시작한다. 백엔드를 종료해도 컨테이너는 계속 실행된다. 개발 DB 설정은 [Compose 파일](compose.yaml)에서 확인한다.
 
 ```sh
 cd backend
 ./gradlew test
 ```
 
-테스트는 Testcontainers로 별도 PostgreSQL을 시작해 마이그레이션, 전형 순서·삭제, 결과 옵션 보관, 자소서 이력의 키 매핑을 확인한다. [스키마 테스트](src/test/java/com/janovel/InitialSchemaTests.java) · [자소서 이력 매핑 테스트](src/test/java/com/janovel/AdditionalEntityMappingsTests.java) · [컨테이너 설정](src/test/java/com/janovel/TestcontainersConfiguration.java)
+테스트는 Testcontainers로 별도 PostgreSQL과 MinIO를 시작해 마이그레이션, 전형 순서·삭제, 결과 옵션 보관, 자소서 이력의 키 매핑, 녹음 업로드·서명 주소·삭제 정리를 확인한다. [스키마 테스트](src/test/java/com/janovel/InitialSchemaTests.java) · [자소서 이력 매핑 테스트](src/test/java/com/janovel/AdditionalEntityMappingsTests.java) · [컨테이너 설정](src/test/java/com/janovel/TestcontainersConfiguration.java)

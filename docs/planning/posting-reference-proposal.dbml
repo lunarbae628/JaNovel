@@ -64,6 +64,9 @@ Table "applications" {
   "deadline_date" date
   "deadline_time" time
   "deadline_timezone" varchar [not null, default: 'Asia/Seoul']
+  "deadline_title" text
+  "deadline_note" text
+  "deadline_color" varchar(20)
   "source_url" text
   "source_text" text
   "source_image_key" text
@@ -235,6 +238,84 @@ Table "user_essay_template_items" {
   }
 }
 
+Table "schedule_items" {
+  "id" bigint [pk, increment]
+  "user_id" bigint [not null]
+  "client_id" varchar(100) [not null]
+  "application_id" bigint
+  "kind" varchar(10) [not null, note: "event | task"]
+  "type" varchar(20) [note: "면접·과제·코딩테스트·마감·기타. 지원 건 일정만"]
+  "title" text [not null]
+  "start_date" date
+  "end_date" date
+  "start_time" time
+  "end_time" time
+  "color" varchar(20) [not null, default: 'default']
+  "note" text [not null, default: '']
+  "repeat" varchar(10) [not null, default: 'none', note: "none | daily | weekly"]
+  "repeat_until" date
+  "completed_dates" "date[]" [not null, default: '{}']
+  "skipped_dates" "date[]" [not null, default: '{}']
+  "version" bigint [not null, default: 0]
+  "updated_at" timestamptz [not null, default: `now()`]
+
+  Indexes {
+    (user_id, client_id) [unique]
+  }
+}
+
+Table "stored_files" {
+  "id" uuid [pk]
+  "user_id" bigint [not null]
+  "purpose" varchar(40) [not null]
+  "status" varchar(10) [not null, note: "uploading | ready"]
+  "object_key" text [unique, not null]
+  "content_type" varchar(40) [not null]
+  "size_bytes" bigint [not null]
+  "created_at" timestamptz [not null, default: `now()`]
+  "delete_requested_at" timestamptz
+
+  Indexes {
+    delete_requested_at [name: "stored_files_cleanup"]
+  }
+}
+
+Table "interview_preparations" {
+  "application_id" bigint [pk]
+  "source" text [not null, default: '']
+  "version" bigint [not null, default: 0]
+  "updated_at" timestamptz [not null, default: `now()`]
+}
+
+Table "interview_questions" {
+  "application_id" bigint [not null]
+  "client_id" varchar(100) [not null]
+  "position" int [not null]
+  "prompt" text [not null]
+  "basis" text [not null, default: '']
+  "answer" text [not null, default: '']
+  "recording_file_id" uuid
+
+  Indexes {
+    (application_id, client_id) [pk]
+  }
+}
+
+Table "interview_practice_records" {
+  "application_id" bigint [not null]
+  "client_id" varchar(100) [not null]
+  "position" int [not null]
+  "created_at" timestamptz [not null]
+  "duration_seconds" int [not null]
+  "mode" varchar(20)
+  "note" text [not null, default: '']
+  "questions" jsonb [not null]
+
+  Indexes {
+    (application_id, client_id) [pk]
+  }
+}
+
 Ref: "users"."id" < "oauth_accounts"."user_id" [delete: cascade]
 
 Ref: "users"."id" < "applications"."user_id" [delete: cascade]
@@ -282,3 +363,17 @@ Ref: "users"."id" < "shared_posting_question_objections"."user_id" [delete: casc
 Ref: "users"."id" < "user_essay_template_items"."user_id" [delete: cascade]
 
 Ref: "users"."id" < "refresh_tokens"."user_id" [delete: cascade]
+
+Ref: "users"."id" < "schedule_items"."user_id" [delete: cascade]
+
+Ref: "applications"."id" < "schedule_items"."application_id" [delete: cascade]
+
+Ref: "users"."id" < "stored_files"."user_id" [delete: no action]
+
+Ref: "applications"."id" - "interview_preparations"."application_id" [delete: cascade]
+
+Ref: "interview_preparations"."application_id" < "interview_questions"."application_id" [delete: cascade]
+
+Ref: "stored_files"."id" < "interview_questions"."recording_file_id" [delete: set null]
+
+Ref: "interview_preparations"."application_id" < "interview_practice_records"."application_id" [delete: cascade]

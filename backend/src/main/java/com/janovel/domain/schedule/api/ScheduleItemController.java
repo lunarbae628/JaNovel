@@ -1,0 +1,79 @@
+package com.janovel.domain.schedule.api;
+
+import com.janovel.domain.schedule.app.ScheduleItems;
+import com.janovel.domain.schedule.dto.ScheduleItemView;
+import com.janovel.domain.schedule.dto.ScheduleItemWrite;
+import com.janovel.domain.schedule.exception.ScheduleErrorCode;
+import com.janovel.global.openapi.OpenApiConfig;
+import com.janovel.global.security.LoginUser;
+import com.janovel.global.web.EntityVersion;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import java.util.List;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "일정", description = "개인 일정과 지원 건 일정을 저장·조회·삭제한다. 일정은 화면이 정한 `clientId`로 구분하고, 다른 사용자의 일정은 보이지 않는다.")
+@SecurityRequirement(name = OpenApiConfig.BEARER_JWT)
+@RestController
+@RequestMapping("/api/schedule-items")
+public class ScheduleItemController {
+
+    private final ScheduleItems items;
+
+    public ScheduleItemController(ScheduleItems items) {
+        this.items = items;
+    }
+
+    @Operation(summary = "일정 목록", description = "내 일정을 만든 순서대로 반환한다.")
+    @ApiResponse(responseCode = "200", description = "일정 목록. 없으면 빈 배열")
+    @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
+    @GetMapping
+    public ResponseEntity<List<ScheduleItemView>> list(@LoginUser long userId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(items.list(userId));
+    }
+
+    @Operation(summary = "일정 저장",
+            description = "`clientId`의 일정을 통째로 저장한다. 없으면 만들고 있으면 바꾼다. 지원 건은 만든 뒤 바꿀 수 없다.")
+    @ApiResponse(responseCode = "200", description = "저장한 일정. `ETag`에 새 버전이 있다.")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값·날짜 규칙 오류. `SCHEDULE_APPLICATION_FIXED`: 만든 일정의 지원 건을 바꾸려 했다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
+    @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
+    @ApiResponse(responseCode = "409", description = "`SCHEDULE_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
+    @PutMapping("/{clientId}")
+    public ResponseEntity<ScheduleItemView> save(
+            @LoginUser long userId,
+            @Parameter(description = "받아 둔 일정 버전. 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @Parameter(description = "영문·숫자·`_`·`-` 1~100자") @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId,
+            @Valid @RequestBody ScheduleItemWrite request) {
+        var saved = items.save(userId, clientId, EntityVersion.parse(ifMatch, ScheduleErrorCode.INVALID_VERSION), request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(EntityVersion.tag(saved.version()))
+                .body(saved);
+    }
+
+    @Operation(summary = "일정 삭제", description = "없는 일정이어도 `204`로 응답한다.")
+    @ApiResponse(responseCode = "204", description = "삭제했다.")
+    @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
+    @DeleteMapping("/{clientId}")
+    public ResponseEntity<Void> delete(
+            @LoginUser long userId,
+            @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId) {
+        items.delete(userId, clientId);
+        return ResponseEntity.noContent().build();
+    }
+}

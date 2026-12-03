@@ -27,6 +27,7 @@ public record ApplicationSummary(long id, String company, String role, Applicati
             return null;
         }
         return new Deadline(application.getDeadlineKind(), application.getDeadlineDate(),
-                application.getDeadlineTime());
+                application.getDeadlineTime(), application.getDeadlineTitle(), application.getDeadlineNote(),
+                application.getDeadlineColor());
     }
 }

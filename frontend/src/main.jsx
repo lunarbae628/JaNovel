@@ -17,6 +17,8 @@ import {
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
 import {forgetPreviewKeys, loadStore, saveStore, storeFromOtherTab, workspaceKey} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
+import {keepNewerScheduleSync} from './schedule-sync.js';
+import {keepNewerInterviewServer} from './interview-sync.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
 import {useServerSync} from './use-server-sync.js';
@@ -160,7 +162,7 @@ function App({user, workspace}) {
       const incoming = storeFromOtherTab(event, workspace);
       if (!incoming) return;
       setStore(current => {
-        const next = keepNewerServer(current, incoming);
+        const next = keepNewerInterviewServer(current, keepNewerScheduleSync(current, keepNewerServer(current, incoming)));
         // 받은 그대로면 다시 쓰지 않고, 이 탭의 서버 번호를 더했으면 다른 탭도 받도록 다시 쓴다.
         received.current = next === incoming ? next : null;
         return next;
@@ -257,7 +259,8 @@ function App({user, workspace}) {
     content = <Auth key={pageRoute} query={query} navigate={navigate}/>;
   } else if (practice && !expiredPractice) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
-      session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}/>;
+      session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}
+      onOpen={serverSync.pullInterview} beforeRecord={user ? () => serverSync.ensureInterviewPulled(aid) : null}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
     content = <CareerLayout section={section} store={store} user={user}
@@ -271,13 +274,14 @@ function App({user, workspace}) {
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
         application ? <InterviewDetail key={aid} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
+          onOpen={serverSync.pullInterview} sync={user ? {syncNow: serverSync.syncNow, currentStore: serverSync.currentStore} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
           record={interviewRecord} onChange={action => updateInterview(aid, action)} storageError={storageError}
           onPracticeStart={session => {
             setPracticeSession({...session, applicationId: aid});
             navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
           }}/> :
-        <Interviews store={store} navigate={navigate} query={query}
+        <Interviews store={store} navigate={navigate} query={query} onOpen={serverSync.pullInterviews}
           onApplicationChange={changeApplication} onInterviewChange={updateInterview}/>}
     </CareerLayout>;
   } else if (templateRoute && !question) {
@@ -321,13 +325,21 @@ function App({user, workspace}) {
     }
   }
 
+  // 예: "A, B 지원 건이", "A 지원 건과 일정이", "일정과 B 면접 준비가"
+  const companiesOf = ids => store.applications.filter(item => ids.includes(item.id)).map(item => item.company).join(', ');
+  const conflictNames = [serverSync.conflicts.length > 0 && (companiesOf(serverSync.conflicts) + ' 지원 건').trim(),
+    serverSync.scheduleConflicts.length > 0 && '일정',
+    serverSync.interviewConflicts.length > 0 && (companiesOf(serverSync.interviewConflicts) + ' 면접 준비').trim()].filter(Boolean);
+  const hasFinalConsonant = name => (name.charCodeAt(name.length - 1) - 0xAC00) % 28 > 0;
+  const conflictSubject = conflictNames.map((name, index) => name +
+    (index < conflictNames.length - 1 ? (hasFinalConsonant(name) ? '과 ' : '와 ') : (hasFinalConsonant(name) ? '이' : '가'))).join('');
+
   return <>
     {storageError && <div className="storage-banner" role="alert">
       {storageError}
     </div>}
-    {serverSync.conflicts.length > 0 && <div className="storage-banner" role="alert">
-      {store.applications.filter(item => serverSync.conflicts.includes(item.id)).map(item => item.company).join(', ')}
-      {' '}지원 건이 다른 곳에서 먼저 바뀌어 서버 저장을 멈췄어요.
+    {conflictNames.length > 0 && <div className="storage-banner" role="alert">
+      {conflictSubject} 다른 곳에서 먼저 바뀌어 서버 저장을 멈췄어요.
       <button onClick={serverSync.reloadConflicts}>최신 내용 불러오기</button>
     </div>}
     {serverSync.phase === 'offline' && <div className="storage-banner" role="status">

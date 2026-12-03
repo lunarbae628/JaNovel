@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createApplication} from '../src/seed.js';
 import {validateStore} from '../src/model.js';
-import {applyServerDetail, detailsToFetch, keepNewerServer, mergeServerList, needsPush, progressOf, pushApplication} from '../src/server-sync.js';
+import {addWanted, applyServerDetail, cycleSteps, detailsToFetch, keepNewerServer, mergeServerList, needsPush, progressOf, pushApplication, serverFields} from '../src/server-sync.js';
 
 // 서버 API를 흉내 낸다. 버전을 확인하고 올리며 받은 요청을 기록한다.
 function fakeServer() {
@@ -211,4 +211,74 @@ test('다른 탭의 오래된 작업공간을 받아도 이미 받은 서버 번
   const newer = {applications: [{...local, server: {...server, version: 4}}]};
   assert.equal(keepNewerServer(current, newer).applications[0].server.version, 4);
   assert.equal(keepNewerServer(current, newer), newer);
+});
+
+test('마감 일정의 제목·메모·색을 서버 마감에 담는다', () => {
+  const app = {...application(), deadlineDetails: {title: '서류 마감', note: '', color: 'pink'}};
+  assert.deepEqual(serverFields(app).deadline, {kind: 'fixed', date: '2026-12-16', time: '23:59', title: '서류 마감', note: '', color: 'pink'});
+  assert.deepEqual(serverFields(application()).deadline, {kind: 'fixed', date: '2026-12-16', time: '23:59', title: null, note: null, color: null});
+});
+
+test('서버 마감의 제목·메모·색을 deadlineDetails로 되돌린다', async () => {
+  const server = fakeServer();
+  const local = {...application(), deadlineDetails: {title: '서류 마감', note: '메모', color: 'pink'}};
+  local.server = await pushApplication(local, server.send);
+  const app = server.apps.get(local.server.id);
+  assert.deepEqual(app.deadline, {kind: 'fixed', date: '2026-12-16', time: '23:59', title: '서류 마감', note: '메모', color: 'pink'});
+  const plain = createApplication({company: '회사', role: '직무'});
+  const merged = applyServerDetail({...structuredClone(app), version: 3}, plain);
+  assert.deepEqual(merged.deadlineDetails, {title: '서류 마감', note: '메모', color: 'pink'});
+  assert.equal(needsPush(merged), false);
+  const cleared = applyServerDetail({...structuredClone(app), version: 4,
+    deadline: {kind: 'fixed', date: '2026-12-16', time: null, title: null, note: null, color: null}}, merged);
+  assert.equal('deadlineDetails' in cleared, false);
+  assert.equal(needsPush(cleared), false);
+  for (const item of [merged, cleared]) assert.doesNotThrow(() => validateStore({version: 1, applications: [item]}));
+});
+
+test('마감 상세만 바꿔도 기본 정보 수정을 보낸다', async () => {
+  const server = fakeServer();
+  let local = application();
+  local = {...local, server: await pushApplication(local, server.send)};
+  server.calls.length = 0;
+  const meta = await pushApplication({...local, deadlineDetails: {title: '지원 마감', note: '', color: 'green'}}, server.send);
+  assert.deepEqual(server.calls.map(call => [call.method, call.path]), [['PUT', '/api/applications/' + local.server.id]]);
+  assert.equal(server.calls[0].body.deadline.color, 'green');
+  assert.equal(meta.synced.deadline.color, 'green');
+});
+
+test('이번 세션에 목록을 받은 적이 없으면 어떤 요청으로 돌든 목록부터 받는다', () => {
+  const interviews = new Map([['a', 'merge']]);
+  assert.deepEqual(cycleSteps({wanted: {reload: false, pull: false, interviews}, pulled: false, leading: true}),
+    {reload: false, pull: true, interviews: true, push: true});
+  assert.deepEqual(cycleSteps({wanted: {reload: false, pull: false, interviews: new Map()}, pulled: false, leading: false}),
+    {reload: false, pull: true, interviews: false, push: false});
+});
+
+test('목록을 받은 뒤에는 요청한 차례만 돈다', () => {
+  assert.deepEqual(cycleSteps({wanted: {reload: true, pull: false, interviews: new Map()}, pulled: true, leading: true}),
+    {reload: true, pull: false, interviews: false, push: true});
+  assert.deepEqual(cycleSteps({wanted: {reload: false, pull: true, interviews: new Map([['a', 'take']])}, pulled: true, leading: false}),
+    {reload: false, pull: true, interviews: true, push: false});
+});
+
+test('요청을 모을 때 같은 지원 건 면접 준비는 서버 값으로 바꾸기(take)를 남긴다', () => {
+  const empty = {reload: false, pull: false, interviews: new Map()};
+  const first = addWanted(empty, {interviews: [['a', 'take'], ['b', 'merge']]});
+  const next = addWanted(first, {pull: true, interviews: [['a', 'merge'], ['b', 'take'], ['c', 'merge']]});
+  assert.deepEqual([...next.interviews], [['a', 'take'], ['b', 'take'], ['c', 'merge']]);
+  assert.equal(next.pull, true);
+  assert.equal(next.reload, false);
+  assert.deepEqual([...first.interviews], [['a', 'take'], ['b', 'merge']]);
+});
+
+test('연결이 끊겨 실패한 회차의 면접 준비 요청은 다음 회차에 다시 받는다', () => {
+  // 오프라인에서 면접 화면을 열어 받기가 실패했다. 그 사이 다른 화면도 열었다.
+  const failed = new Map([['a', 'merge'], ['b', 'take']]);
+  const waiting = {reload: false, pull: false, interviews: new Map([['b', 'merge'], ['c', 'merge']])};
+  const requeued = addWanted(waiting, {interviews: failed});
+  assert.deepEqual([...requeued.interviews].sort(), [['a', 'merge'], ['b', 'take'], ['c', 'merge']]);
+  // 다시 시도하면 목록과 함께 그 면접 준비도 받는다.
+  const retry = addWanted(requeued, {pull: true});
+  assert.deepEqual(cycleSteps({wanted: retry, pulled: true, leading: true}), {reload: false, pull: true, interviews: true, push: true});
 });
