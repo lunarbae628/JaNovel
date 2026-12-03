@@ -71,7 +71,7 @@ class DevSeedTests {
             var seeded = applications.findAllByUser(userId);
             assertThat(seeded).hasSize(4);
             assertThat(seeded.stream().map(ApplicationSummary::company))
-                    .containsExactlyInAnyOrder("모노랩", "솔빛테크", "브릭스", "루트페이");
+                    .containsExactly("모노랩", "솔빛테크", "브릭스", "루트페이");
 
             var monolabSample = sampleOf(sample, "모노랩");
             var monolab = detailOf(userId, seeded, "모노랩");

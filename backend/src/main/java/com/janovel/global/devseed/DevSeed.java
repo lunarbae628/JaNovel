@@ -39,7 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 로컬 개발 계정에 지원 건이 하나도 없으면 `dev-seed/sample-workspace.json`의 예시 작업공간을 넣는다.
  * 화면과 같은 데이터가 되도록 API가 쓰는 서비스와 요청 검증을 그대로 거치고, 한 트랜잭션으로 넣어 중간에
- * 실패하면 아무것도 남기지 않는다.
+ * 실패하면 아무것도 남기지 않는다. 실패는 되돌린 뒤 예외로 local 서버 시작을 멈춘다.
+ * 개발 계정의 지원 건을 모두 지우면 다음 시작 때 예시를 다시 넣는다.
  */
 @Profile("local")
 @Component
@@ -78,7 +79,8 @@ public class DevSeed implements ApplicationRunner {
                 return;
             }
             var sample = read();
-            sample.applications().forEach(application -> seed(userId, application));
+            // 목록은 최근 등록한 지원 건이 먼저라, 거꾸로 넣어야 JSON(브라우저 예시) 순서대로 보인다.
+            sample.applications().reversed().forEach(application -> seed(userId, application));
             log.info("개발 계정에 예시 지원 건 {}개를 넣었습니다.", sample.applications().size());
         });
     }
