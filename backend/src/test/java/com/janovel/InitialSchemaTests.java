@@ -222,4 +222,27 @@ class InitialSchemaTests {
         jdbc.update("DELETE FROM essay_questions WHERE id = 41");
         assertNull(jdbc.queryForObject("SELECT last_question_id FROM applications WHERE id = 10", Long.class));
     }
+
+    @Test
+    @DisplayName("일정·면접 준비·파일 테이블이 만들어진다")
+    void createsScheduleInterviewAndFileTables() {
+        List<String> tables = jdbc.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = current_schema()
+                  AND table_name IN ('schedule_items', 'stored_files', 'interview_preparations',
+                                     'interview_questions', 'interview_practice_records')
+                """, String.class);
+        assertEquals(5, tables.size());
+        List<String> columns = jdbc.queryForList("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = current_schema() AND table_name = 'applications'
+                  AND column_name IN ('deadline_title', 'deadline_note', 'deadline_color')
+                """, String.class);
+        assertEquals(3, columns.size());
+
+        rejects("""
+                INSERT INTO schedule_items (user_id, client_id, kind, title)
+                VALUES (1, 'c1', 'event', '날짜 없는 개인 일정')
+                """);
+    }
 }
