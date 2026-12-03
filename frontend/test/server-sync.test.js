@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createApplication} from '../src/seed.js';
 import {validateStore} from '../src/model.js';
-import {applyServerDetail, detailsToFetch, keepNewerServer, mergeServerList, needsPush, progressOf, pushApplication, serverFields} from '../src/server-sync.js';
+import {applyServerDetail, cycleSteps, detailsToFetch, keepNewerServer, mergeServerList, needsPush, progressOf, pushApplication, serverFields} from '../src/server-sync.js';
 
 // 서버 API를 흉내 낸다. 버전을 확인하고 올리며 받은 요청을 기록한다.
 function fakeServer() {
@@ -245,4 +245,19 @@ test('마감 상세만 바꿔도 기본 정보 수정을 보낸다', async () =>
   assert.deepEqual(server.calls.map(call => [call.method, call.path]), [['PUT', '/api/applications/' + local.server.id]]);
   assert.equal(server.calls[0].body.deadline.color, 'green');
   assert.equal(meta.synced.deadline.color, 'green');
+});
+
+test('이번 세션에 목록을 받은 적이 없으면 어떤 요청으로 돌든 목록부터 받는다', () => {
+  const interviews = new Map([['a', 'merge']]);
+  assert.deepEqual(cycleSteps({wanted: {reload: false, pull: false, interviews}, pulled: false, leading: true}),
+    {reload: false, pull: true, interviews: true, push: true});
+  assert.deepEqual(cycleSteps({wanted: {reload: false, pull: false, interviews: new Map()}, pulled: false, leading: false}),
+    {reload: false, pull: true, interviews: false, push: false});
+});
+
+test('목록을 받은 뒤에는 요청한 차례만 돈다', () => {
+  assert.deepEqual(cycleSteps({wanted: {reload: true, pull: false, interviews: new Map()}, pulled: true, leading: true}),
+    {reload: true, pull: false, interviews: false, push: true});
+  assert.deepEqual(cycleSteps({wanted: {reload: false, pull: true, interviews: new Map([['a', 'take']])}, pulled: true, leading: false}),
+    {reload: false, pull: true, interviews: true, push: false});
 });

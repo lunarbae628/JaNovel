@@ -232,3 +232,9 @@ export function detailsToFetch(applications, summaries) {
     return !application || (application.server.version !== summary.version && !needsPush(application));
   }).map(summary => summary.id);
 }
+
+// 동기화 한 회차에 할 차례를 정한다. 이번 세션에 목록을 받은 적이 없으면(첫 받기가 실패했거나 아직 안 했으면)
+// 어떤 요청으로 돌든 목록부터 받는다. 그래야 다른 기기의 지원 건·일정과 서버 삭제를 합치기 전에 준비됐다고 하지 않는다.
+export function cycleSteps({wanted, pulled, leading}) {
+  return {reload: wanted.reload, pull: wanted.pull || !pulled, interviews: wanted.interviews.size > 0, push: leading};
+}

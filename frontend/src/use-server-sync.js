@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {serverRequest} from './server-api.js';
-import {applyServerDetail, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
+import {applyServerDetail, cycleSteps, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
 import {mergeServerSchedule, pushSchedule, setScheduleRecord, takeServerSchedule} from './schedule-sync.js';
 import {applyServerInterview, interviewMergeResult, pushInterviews, savedInterview, withApplicationServer} from './interview-sync.js';
 
@@ -22,6 +22,7 @@ export function useServerSync({store, setStore, enabled, workspace}) {
   const interviewConflictsRef = useRef(new Set());
   const interviewFailed = useRef(new Map());
   const running = useRef(false);
+  const pulled = useRef(false);
   const again = useRef(false);
   // 같은 브라우저의 탭들은 작업공간을 나눠 쓰므로 서버에 지원 건을 올리는 탭은 하나로 둔다. 둘이 올리면 같은 지원 건을 두 번 등록한다.
   const [leading, setLeading] = useState(() => !globalThis.navigator?.locks);
@@ -111,6 +112,7 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     const schedule = mergeServerSchedule(storeRef.current, views);
     update(previous => mergeServerSchedule(previous, views).store);
     setScheduleConflicts(schedule.conflicts);
+    pulled.current = true;
   }, [update]);
 
   // 충돌 다시 받기·목록 받기·보내기 요청을 모아 한 번에 하나씩 처리한다. 처리 중에 들어온 요청은 끝난 뒤 이어서 한다.
@@ -154,10 +156,17 @@ export function useServerSync({store, setStore, enabled, workspace}) {
       const decide = item => mode === 'take' ? 'apply' : interviewMergeResult(item, view);
       const current = storeRef.current.applications.find(item => item.id === id);
       if (current?.server?.id !== serverId) continue; // 받는 동안 지원 건이 지워지거나 다시 등록됐다.
-      const result = decide(current);
+      let result = decide(current);
       if (result === 'apply') {
-        interviewFailed.current.delete(id);
-        changeApplication(id, item => item.server?.id === serverId && decide(item) === 'apply' ? applyServerInterview(item, view) : item);
+        // 실제로 바꿀 때 다시 정한 결과로 충돌을 기록한다. update는 storeRef에 먼저 바로 적용하므로 첫 결과가 지금 값이다.
+        let decided;
+        changeApplication(id, item => {
+          const next = item.server?.id === serverId ? decide(item) : 'same';
+          decided ??= next;
+          return next === 'apply' ? applyServerInterview(item, view) : item;
+        });
+        result = decided ?? 'same';
+        if (result === 'apply') interviewFailed.current.delete(id);
       }
       setInterviewConflict(id, result === 'conflict');
     }
@@ -180,13 +189,16 @@ export function useServerSync({store, setStore, enabled, workspace}) {
         waiters.current = [];
         again.current = false;
         try {
-          if (work.reload) {
+          const stepsNow = () => cycleSteps({wanted: work, pulled: pulled.current, leading: leadingRef.current});
+          const steps = stepsNow();
+          if (steps.reload) {
             await reload(send);
             for (const id of interviewConflictsRef.current) work.interviews.set(id, 'take');
           }
-          if (work.pull) await pull(send);
+          if (steps.pull) await pull(send);
           await fetchInterviews(send, work.interviews);
-          if (leadingRef.current) await push(send);
+          // 받는 동안 올리는 탭이 바뀔 수 있으므로 보내기 직전에 다시 본다.
+          if (stepsNow().push) await push(send);
           else setSync(current => ({...current, phase: 'ready'}));
         } catch {
           setSync(current => ({...current, phase: 'offline'}));
