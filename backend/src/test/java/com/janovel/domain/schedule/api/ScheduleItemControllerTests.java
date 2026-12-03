@@ -1,0 +1,222 @@
+package com.janovel.domain.schedule.api;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.ETAG;
+import static org.springframework.http.HttpHeaders.IF_MATCH;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.janovel.TestUsers;
+import com.janovel.TestcontainersConfiguration;
+import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+
+@Import({TestcontainersConfiguration.class, TestUsers.class})
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class ScheduleItemControllerTests {
+
+    private static final String PERSONAL = """
+            {"kind":"task","title":"코테 연습","startDate":"2026-12-10","endDate":"2026-12-10",
+             "repeat":"daily","repeatUntil":"2026-12-20","completedDates":["2026-12-10"],
+             "skippedDates":["2026-12-11"],"color":"green","note":""}
+            """;
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    private ResultActions putItem(String key, String clientId, String body, String ifMatch) throws Exception {
+        var request = put("/api/schedule-items/" + clientId).header(AUTHORIZATION, key)
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+        if (ifMatch != null) {
+            request.header(IF_MATCH, ifMatch);
+        }
+        return mvc.perform(request);
+    }
+
+    private long register(String key) throws Exception {
+        var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"company\":\"예시 회사\",\"role\":\"백엔드\"}"))
+                .andExpect(status().isCreated()).andReturn();
+        return ((Number) JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.id")).longValue();
+    }
+
+    private static String interview(long applicationId) {
+        return """
+                {"applicationId":%d,"kind":"event","type":"면접","title":"기술 면접","startDate":null,"endDate":null}
+                """.formatted(applicationId);
+    }
+
+    @Test
+    @DisplayName("개인 일정을 만들고 목록에서 받는다")
+    void createsPersonalItemAndLists() throws Exception {
+        var key = testUsers.bearer();
+
+        putItem(key, "item-1", PERSONAL, null).andExpect(status().isOk()).andExpect(header().string(ETAG, "\"1\""));
+
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].clientId").value("item-1"))
+                .andExpect(jsonPath("$[0].completedDates[0]").value("2026-12-10"))
+                .andExpect(jsonPath("$[0].skippedDates[0]").value("2026-12-11"))
+                .andExpect(jsonPath("$[0].applicationId").value((Object) null));
+    }
+
+    @Test
+    @DisplayName("버전이 다르면 409 SCHEDULE_CONFLICT로 거절한다")
+    void rejectsStaleVersion() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "item-1", PERSONAL, null).andExpect(status().isOk());
+
+        putItem(key, "item-1", PERSONAL, "\"0\"").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_CONFLICT"));
+        putItem(key, "item-1", PERSONAL, "\"1\"").andExpect(status().isOk())
+                .andExpect(header().string(ETAG, "\"2\""));
+    }
+
+    @Test
+    @DisplayName("날짜 없는 면접 일정을 지원 건에 저장한다")
+    void savesUndatedInterviewOnApplication() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+
+        putItem(key, "iv-1", interview(applicationId), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationId").value(applicationId))
+                .andExpect(jsonPath("$.startDate").value((Object) null));
+    }
+
+    @Test
+    @DisplayName("날짜 없는 개인 일정은 400이다")
+    void rejectsUndatedPersonalItem() throws Exception {
+        putItem(testUsers.bearer(), "item-1", """
+                {"kind":"task","title":"할 일"}
+                """, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("반복 일정은 하루짜리만 허용한다")
+    void rejectsMultiDayRepeat() throws Exception {
+        putItem(testUsers.bearer(), "item-1", """
+                {"kind":"task","title":"할 일","startDate":"2026-12-10","endDate":"2026-12-11","repeat":"daily"}
+                """, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("다른 사용자의 지원 건을 가리키면 404다")
+    void rejectsOthersApplication() throws Exception {
+        var applicationId = register(testUsers.bearer());
+
+        putItem(testUsers.bearer(), "iv-1", interview(applicationId), null).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("만든 뒤 지원 건을 바꾸면 400 SCHEDULE_APPLICATION_FIXED다")
+    void rejectsApplicationChange() throws Exception {
+        var key = testUsers.bearer();
+        var first = register(key);
+        var second = register(key);
+        putItem(key, "iv-1", interview(first), null).andExpect(status().isOk());
+
+        putItem(key, "iv-1", interview(second), null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_APPLICATION_FIXED"));
+        putItem(key, "iv-1", PERSONAL, null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_APPLICATION_FIXED"));
+    }
+
+    @Test
+    @DisplayName("다른 사용자의 일정은 목록에 없고 같은 clientId로 따로 만든다")
+    void isolatesUsersAndClientIds() throws Exception {
+        var alice = testUsers.bearer();
+        var bob = testUsers.bearer();
+
+        putItem(alice, "item-1", PERSONAL, null).andExpect(status().isOk());
+        putItem(bob, "item-1", PERSONAL, null).andExpect(status().isOk()).andExpect(header().string(ETAG, "\"1\""));
+
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, alice)).andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, bob)).andExpect(jsonPath("$", hasSize(1)));
+    }
+
+    @Test
+    @DisplayName("지원 건 정보를 고쳐도 그 지원 건 일정 저장은 충돌하지 않는다")
+    void applicationEditDoesNotConflictWithItem() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        putItem(key, "iv-1", interview(applicationId), null).andExpect(status().isOk());
+        mvc.perform(put("/api/applications/" + applicationId).header(AUTHORIZATION, key)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"company\":\"바뀐 회사\",\"role\":\"백엔드\"}"))
+                .andExpect(status().isOk());
+
+        putItem(key, "iv-1", interview(applicationId), "\"1\"").andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("지원 건을 지우면 그 지원 건 일정도 지워진다")
+    void deletingApplicationDeletesItems() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        putItem(key, "iv-1", interview(applicationId), null).andExpect(status().isOk());
+
+        mvc.perform(delete("/api/applications/" + applicationId).header(AUTHORIZATION, key))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("DELETE는 없는 일정도 204다")
+    void deleteIsIdempotent() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "item-1", PERSONAL, null).andExpect(status().isOk());
+
+        mvc.perform(delete("/api/schedule-items/item-1").header(AUTHORIZATION, key)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/schedule-items/item-1").header(AUTHORIZATION, key)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("값 규칙을 어기면 400 INVALID_REQUEST다")
+    void rejectsInvalidValues() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "item-1", PERSONAL.replace("green", "red"), null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        putItem(key, "item-1", PERSONAL.replace("\"task\"", "\"memo\""), null).andExpect(status().isBadRequest());
+        putItem(key, "item-1", PERSONAL.replace("\"daily\"", "\"monthly\""), null).andExpect(status().isBadRequest());
+        putItem(key, "item-1", PERSONAL.replace("코테 연습", " "), null).andExpect(status().isBadRequest());
+        putItem(key, "bad id", PERSONAL, null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        putItem(key, "item-1", PERSONAL.replace("\"kind\"", "\"type\":\"기타메모\",\"kind\""), null)
+                .andExpect(status().isBadRequest());
+        putItem(key, "item-1", PERSONAL, "abc").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+    }
+
+    @Test
+    @DisplayName("비로그인은 401이다")
+    void requiresLogin() throws Exception {
+        mvc.perform(get("/api/schedule-items")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
+        mvc.perform(put("/api/schedule-items/item-1").contentType(MediaType.APPLICATION_JSON).content(PERSONAL))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/schedule-items/item-1")).andExpect(status().isUnauthorized());
+    }
+}

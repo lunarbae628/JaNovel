@@ -1,0 +1,109 @@
+package com.janovel.domain.schedule.app;
+
+import com.janovel.domain.application.exception.ApplicationErrorCode;
+import com.janovel.domain.schedule.dto.ScheduleItemView;
+import com.janovel.domain.schedule.dto.ScheduleItemWrite;
+import com.janovel.domain.schedule.exception.ScheduleErrorCode;
+import com.janovel.global.exception.CustomException;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ScheduleItems {
+
+    private static final String COLUMNS = """
+            client_id, version, application_id, kind, type, title, start_date, end_date, start_time, end_time,
+            color, note, repeat, repeat_until, completed_dates, skipped_dates
+            """;
+
+    private final JdbcClient jdbc;
+
+    public ScheduleItems(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScheduleItemView> list(long userId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM schedule_items WHERE user_id = :userId ORDER BY id")
+                .param("userId", userId).query((row, index) -> view(row)).list();
+    }
+
+    /** 일정을 통째로 저장한다. 없으면 만들고(버전 1), 있으면 {@code expected} 버전과 맞을 때만 고친다. */
+    @Transactional
+    public ScheduleItemView save(long userId, String clientId, Long expected, ScheduleItemWrite write) {
+        if (write.applicationId() != null && !ownsApplication(userId, write.applicationId())) {
+            throw new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND);
+        }
+        var saved = jdbc.sql("""
+                INSERT INTO schedule_items (user_id, client_id, application_id, kind, type, title, start_date, end_date,
+                    start_time, end_time, color, note, repeat, repeat_until, completed_dates, skipped_dates, version)
+                VALUES (:userId, :clientId, :applicationId, :kind, :type, :title, :startDate, :endDate,
+                    :startTime, :endTime, :color, :note, :repeat, :repeatUntil,
+                    CAST(:completed AS date[]), CAST(:skipped AS date[]), 1)
+                ON CONFLICT (user_id, client_id) DO UPDATE SET type = EXCLUDED.type, kind = EXCLUDED.kind,
+                    title = EXCLUDED.title, start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
+                    start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time, color = EXCLUDED.color,
+                    note = EXCLUDED.note, repeat = EXCLUDED.repeat, repeat_until = EXCLUDED.repeat_until,
+                    completed_dates = EXCLUDED.completed_dates, skipped_dates = EXCLUDED.skipped_dates,
+                    version = schedule_items.version + 1, updated_at = now()
+                WHERE schedule_items.application_id IS NOT DISTINCT FROM EXCLUDED.application_id
+                    AND (CAST(:expected AS bigint) IS NULL OR schedule_items.version = CAST(:expected AS bigint))
+                RETURNING
+                """ + COLUMNS)
+                .param("userId", userId).param("clientId", clientId)
+                .param("applicationId", write.applicationId()).param("kind", write.kind()).param("type", write.type())
+                .param("title", write.title()).param("startDate", write.startDate()).param("endDate", write.endDate())
+                .param("startTime", write.startTime()).param("endTime", write.endTime())
+                .param("color", write.color()).param("note", write.note()).param("repeat", write.repeat())
+                .param("repeatUntil", write.repeatUntil())
+                .param("completed", arrayLiteral(write.completedDates()))
+                .param("skipped", arrayLiteral(write.skippedDates()))
+                .param("expected", expected)
+                .query((row, index) -> view(row)).optional();
+        if (saved.isPresent()) {
+            return saved.get();
+        }
+        var existing = jdbc.sql("SELECT application_id FROM schedule_items WHERE user_id = :userId AND client_id = :clientId")
+                .param("userId", userId).param("clientId", clientId)
+                .query((row, index) -> row.getObject("application_id", Long.class)).optional();
+        if (existing.isPresent() && !Objects.equals(existing.get(), write.applicationId())) {
+            throw new CustomException(ScheduleErrorCode.SCHEDULE_APPLICATION_FIXED);
+        }
+        throw new CustomException(ScheduleErrorCode.SCHEDULE_CONFLICT);
+    }
+
+    @Transactional
+    public void delete(long userId, String clientId) {
+        jdbc.sql("DELETE FROM schedule_items WHERE user_id = :userId AND client_id = :clientId")
+                .param("userId", userId).param("clientId", clientId).update();
+    }
+
+    private boolean ownsApplication(long userId, long applicationId) {
+        return jdbc.sql("SELECT count(*) FROM applications WHERE id = :id AND user_id = :userId")
+                .param("id", applicationId).param("userId", userId).query(Long.class).single() > 0;
+    }
+
+    private static String arrayLiteral(List<LocalDate> dates) {
+        return dates.stream().map(LocalDate::toString).collect(java.util.stream.Collectors.joining(",", "{", "}"));
+    }
+
+    private static ScheduleItemView view(java.sql.ResultSet row) throws SQLException {
+        return new ScheduleItemView(row.getString("client_id"), row.getLong("version"),
+                row.getObject("application_id", Long.class), row.getString("kind"), row.getString("type"),
+                row.getString("title"), row.getObject("start_date", LocalDate.class),
+                row.getObject("end_date", LocalDate.class), row.getObject("start_time", java.time.LocalTime.class),
+                row.getObject("end_time", java.time.LocalTime.class), row.getString("color"), row.getString("note"),
+                row.getString("repeat"), row.getObject("repeat_until", LocalDate.class),
+                dates(row.getArray("completed_dates")), dates(row.getArray("skipped_dates")));
+    }
+
+    private static List<LocalDate> dates(java.sql.Array array) throws SQLException {
+        return Arrays.stream((Object[]) array.getArray()).map(value -> ((java.sql.Date) value).toLocalDate()).toList();
+    }
+}
