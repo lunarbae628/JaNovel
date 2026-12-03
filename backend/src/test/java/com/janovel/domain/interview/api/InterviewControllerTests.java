@@ -16,6 +16,7 @@ import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
+import java.util.StringJoiner;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -222,6 +223,57 @@ class InterviewControllerTests {
                 "\"id\":\"q 1\",\"prompt\":\"자기소개를 해 주세요.\",\"basis\""), null).andExpect(status().isBadRequest());
         putInterview(key, applicationId, ONLY_FIRST.replace("자기소개를 해 주세요.", " "), null)
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("화면에서 쓸 수 있는 12,000자 답변과 연습 메모를 저장한다")
+    void savesAnswerAndNoteUpToScreenLimit() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var text = "가".repeat(12000);
+
+        putInterview(key, applicationId, BODY.replace("안녕하세요.", text).replace("긴장함", text), "\"0\"")
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.questions[0].answer").value(text))
+                .andExpect(jsonPath("$.records[0].note").value(text));
+    }
+
+    @Test
+    @DisplayName("답변이나 연습 메모가 12,000자를 넘으면 400")
+    void rejectsAnswerOrNoteOverScreenLimit() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var text = "가".repeat(12001);
+
+        putInterview(key, applicationId, BODY.replace("안녕하세요.", text), null).andExpect(status().isBadRequest());
+        putInterview(key, applicationId, BODY.replace("긴장함", text), null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("질문 51개와 연습 기록 101개를 한 번에 저장한다")
+    void savesManyQuestionsAndRecords() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var questions = new StringJoiner(",");
+        var recordQuestions = new StringJoiner(",");
+        for (var i = 0; i < 51; i++) {
+            questions.add("{\"id\":\"q-" + i + "\",\"prompt\":\"질문 " + i + "\"}");
+            recordQuestions.add("{\"id\":\"q-" + i + "\",\"prompt\":\"질문 " + i + "\"}");
+        }
+        var records = new StringJoiner(",");
+        for (var i = 0; i < 101; i++) {
+            records.add("{\"id\":\"r-" + i + "\",\"createdAt\":\"2026-12-03T01:02:03Z\",\"duration\":1,"
+                    + "\"questions\":[" + recordQuestions + "]}");
+        }
+        var body = "{\"source\":\"\",\"questions\":[" + questions + "],\"records\":[" + records + "]}";
+
+        putInterview(key, applicationId, body, "\"0\"").andExpect(status().isOk());
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.questions", hasSize(51))).andExpect(jsonPath("$.records", hasSize(101)))
+                .andExpect(jsonPath("$.records[100].questions", hasSize(51)));
     }
 
     @Test
