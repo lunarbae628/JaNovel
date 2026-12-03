@@ -13,17 +13,18 @@
 </head>
 <body id="top">
 <div class="reading-line" aria-hidden="true"></div>
-<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.03 · v1.32</span></header>
+<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.03 · v1.33</span></header>
 <div class="layout"><aside aria-label="문서 목차"><div class="nav-label">CONTENTS</div><div class="toc-group"><a class="chapter-link" href="#plan">제품 기획</a><div class="sub-links"><a href="#plan-1">현재 구현</a><a href="#plan-2">확정한 제품 계획</a><a href="#plan-3">설계 선택과 미결 항목</a><a href="#plan-4">개발 순서와 완료 확인</a></div></div><div class="toc-group"><a class="chapter-link" href="#review">제품 검증 계획</a><div class="sub-links"><a href="#review-1">핵심 흐름 검증</a><a href="#review-2">개인 실사용</a><a href="#review-3">다른 사용자와 AI 평가</a><a href="#review-4">후속 추천 검증</a></div></div><div class="toc-group"><a class="chapter-link" href="#sources">조사 근거와 한계</a><div class="sub-links"><a href="#sources-1">티오와의 비교</a></div></div><div class="note">기능별 요구와 현재 브라우저 구현을 확인할 수 있습니다.</div></aside>
-<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.32</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
+<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.33</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
 <article id="plan"><div class="chapter-kicker">01 / PRODUCT PLAN<a href="01-product-plan.md" download>Markdown 원문 ↗</a></div><h1>JaNovel 제품 기획</h1>
-<p>작성일 2026-10-15 · 수정일 2026-12-03 · v1.32 · 링크 공고 추출 결과 재사용</p>
+<p>작성일 2026-10-15 · 수정일 2026-12-03 · v1.33 · 공고 가져오기 요청 제한과 동시 처리</p>
 <p>JaNovel은 공고, 자소서 수정 이력, 제출본, 일정과 면접 준비를 지원 건별로 관리한다. 핵심은 <strong>자소서에서 무엇이 바뀌었는지 빠르게 확인하고, 제출할 답변을 면접에 다시 쓰는 것</strong>이다. 첫 사용자는 여러 공고에 지원하며 자소서를 반복해서 수정하는 본인이다. <a href="../../frontend/README.md">프론트 실행</a> · <a href="../../backend/README.md">백엔드 실행</a> · <a href="../design/27-frontend-handoff-review.md">Figma 참고 화면</a></p>
 <h2 id="plan-1">현재 구현</h2>
 <p>React 미리보기와 지원 건·자소서 문항 동기화를 구현했다. 작성 화면에서는 서버 이력을 불러오고 새 버전과 서버 버전의 스냅샷을 저장하며, 서버 버전의 이름·설명 수정과 버전·스냅샷 삭제, 충돌 때 새 버전으로 이어 쓰기와 조합도 서버에 반영한다. 새 버전을 포함해 서버에 연결된 버전의 작성 중인 글은 자동 저장한다. 서버에 연결된 문항의 제출본과 마지막으로 연 문항·버전도 서버에 저장한다. 일정과 면접 기록은 브라우저에 저장한다. 백엔드는 PostgreSQL에 Flyway 초기 마이그레이션 하나(V1)를 적용하고 JPA 엔티티와 JdbcClient로 다룬다. 공개 공고에서 읽은 본문과 첨부 이미지를 GPT-5.4 mini로 구조화한다. 같은 링크 공고는 저장한 추출 결과를 6시간(마감 24시간 이내면 1시간) 동안 바로 보여 주고, 다시 가져오기로 새로 추출할 수 있다. Google 로그인과 토큰 갱신·로그아웃을 화면과 서버에 연결했고 실제 Google 계정으로 확인했다. 지원 건과 자소서는 로그인한 계정에서 동기화한다. AI 채팅과 내 공통 자소서 API는 <code>local</code> 프로필에서만 켜진다. 공고 문항 자동 채움은 서로 다른 계정 3명이 같은 문항을 넣은 공고·직무에서만 채운다. <a href="../../backend/README.md">백엔드 가이드</a> · <a href="12-writing-history-api.md#프론트-연결">작성 이력</a></p>
 <h3>공고와 지원 현황</h3>
 <ul>
 <li>공개 공고 링크를 가져오면 읽을 수 있는 회사·직무·마감일과 공고 항목을 확인 화면에 채운다. HTML에서 본문을 못 읽으면 브라우저로 렌더링한다. 이미지로 게시된 본문은 나눠서 같은 모델에 전달한다. 모집 직무가 여러 개면 지원할 직무를 고른다. 확인 화면에서 회사·직무·마감일과 선택 시각, 공고 항목, 채용 단계, 자소서 문항과 글자 수 제한을 수정한다. 글자 수 제한을 비워 두면 제한 없이 작성할 수 있다. 주요 업무·지원 요건·우대 사항 같은 공고 항목은 제목과 본문을 자유롭게 정해 추가·수정·삭제·재정렬한다. 저장된 본문과 첨부 이미지는 지원 상세에서 확인한다.</li>
+<li>공고 가져오기는 사용자별·경로별로 최근 60초에 10회까지 받으며 이미지 작업 조회는 한도와 별개다. 이미지 실행 슬롯은 기본 두 개다. 링크는 브라우저 또는 모델 슬롯이 차면 단계별로 최대 3초 기다린다. <a href="13-request-limits.md">요청 제한과 동시 처리</a></li>
 <li>목록에서 공고별 단계와 최종 합격·불합격·지원 취소를 선택하고 현황을 필터링한다. 사용자 정의 결과 옵션과 종료 당시 전형 단계는 DB 스키마에 반영했다. 화면과 서버 연동은 다음 단계다. <a href="../../frontend/src/pages/Posting.jsx">공고 등록</a> · <a href="../../frontend/src/pages/Applications.jsx">지원 현황</a></li>
 </ul>
 <h3>자소서·버전·제출본</h3>
@@ -127,7 +128,7 @@
 <li><strong>개인 기능.</strong> 인증(<a href="10-authentication-plan.md">인증 기획</a>), 공고 원문·확인본, 문항 작성·비교·조합, 제출본, 기본 일정과 예상 질문 화면을 연결한다. 저장 실패에서 입력을 유지하고 사용자가 수정·재시도할 수 있는지 확인한다. 지원 건과 문항은 프론트와 연결했다. 서버는 <code>If-Match</code>로 받은 지원 건 버전이 최신 버전과 다르면 409를 반환한다. 프론트는 수정 요청에서 409를 받으면 해당 지원 건의 서버 저장을 멈추고 최신 내용 불러오기를 안내한다. 현재 미리보기의 지원 건 삭제 요청에는 버전을 보내지 않는다. 작성 이력 조회, 작성 중인 글 자동 저장·재시도·충돌 선택, 새 버전과 스냅샷 생성, 버전 이름·설명 수정과 버전·스냅샷 삭제, 충돌 때 새 버전으로 이어 쓰기와 조합을 연결했다. 서버와 연결된 문항에서 서버에 없는 브라우저 기록은 작성 이력을 받을 때 지운다. 제출본 지정·교체·수정과 마지막으로 연 문항·버전 기록도 연결했다.</li>
 <li><strong>AI와 개인 실사용.</strong> JaNovel AI 채팅으로 실제 초안·첨삭 요청과 후보 저장·채택을 한 경로에서 검증한다. 개인 맥락과 내 맥락 화면, 붙여넣기 맥락 가져오기를 함께 만들고 개인 맥락 효과를 시험한다. JaNovel MCP와 기기 연결은 그 뒤 <a href="05-local-agent-chat-review.md#실험-목록">실험 목록</a>을 따른다. 실제 지원 3건에서 변경점 확인·원문 보존·제출본 찾기 시간을 측정한다. <a href="#review">제품 검증 계획</a></li>
 <li><strong>보조 기능.</strong> 공고 자동 추출, 1인 AI 음성 모의면접과 친구·채팅·수신함·커뮤니티의 서버 기능을 순서대로 검증한다. 여러 사용자가 들어오기 전에 데이터 권한과 공유 철회를 시험한다.</li>
-<li><strong>공개 전 보호 장치.</strong> 공고 추출 등 모델 호출 API는 로그인한 사용자에게만 연다. 사용 횟수는 세지 않고 공고 가져오기에서 짧은 시간에 몰아치는 요청만 사용자별로 막는다. 큰 이미지의 메모리 한도는 갖췄고, 실제 처리 시간을 재서 동시 처리 수를 조정한다. <a href="13-request-limits.md">요청 제한과 동시 처리</a></li>
+<li><strong>공개 전 보호 장치.</strong> 공고 가져오기를 비롯한 모델 호출 API는 로그인한 사용자가 쓴다. 공개 전 실제 GPT 처리 시간을 반복 측정해 이미지 작업의 접수 추정치와 대기열을 재검토한다. <a href="13-request-limits.md">요청 제한과 동시 처리</a></li>
 <li><strong>다인 면접과 후속 제품 검증.</strong> 사람과 AI가 참여하는 방에서 설정한 역할·발언 순서와 재연결을 확인한다. 추천의 착수와 JaNovel AI의 무료 한도·요금은 사용 결과와 운영비를 보고 결정한다.</li>
 </ol>
 </article>

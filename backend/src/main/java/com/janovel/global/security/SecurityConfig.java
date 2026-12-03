@@ -1,5 +1,6 @@
 package com.janovel.global.security;
 
+import com.janovel.domain.application.app.PostingImportRateLimiter;
 import com.janovel.domain.auth.app.OAuthAuthorizationRequests;
 import com.janovel.domain.auth.app.OAuthLoginHandlers;
 import com.janovel.domain.auth.exception.AuthErrorCode;
@@ -17,7 +18,9 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.NullSecurityContextRepository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
@@ -55,7 +58,8 @@ class SecurityConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain apiSecurity(HttpSecurity http, ApiSecurityErrors authErrors) throws Exception {
+    SecurityFilterChain apiSecurity(HttpSecurity http, ApiSecurityErrors authErrors, PostingImportRateLimiter postingLimits,
+            JsonMapper json) throws Exception {
         return http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -68,6 +72,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout",
                                 "/api/auth/dev-login").permitAll()
                         .anyRequest().authenticated())
+                .addFilterAfter(new PostingImportRateLimitFilter(postingLimits, json), AuthorizationFilter.class)
                 .oauth2ResourceServer(resource -> resource
                         .authenticationEntryPoint(authErrors)
                         .accessDeniedHandler(authErrors)

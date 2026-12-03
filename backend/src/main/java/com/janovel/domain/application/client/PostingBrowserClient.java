@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -70,6 +71,7 @@ public class PostingBrowserClient {
     private static final int MAX_TILES = 12;
 
     private final List<BrowserWorker> workers;
+    private final LinkedBlockingDeque<BrowserWorker> availableWorkers;
 
     public PostingBrowserClient(@Value("${janovel.postings.browser-channel:}") String channel,
                                 @Value("${janovel.postings.browser-workers:2}") int workerCount) {
@@ -77,6 +79,8 @@ public class PostingBrowserClient {
             throw new IllegalArgumentException("공고 브라우저 워커는 1개 또는 2개여야 합니다.");
         }
         workers = IntStream.rangeClosed(1, workerCount).mapToObj(index -> new BrowserWorker(channel, index)).toList();
+        availableWorkers = new LinkedBlockingDeque<>(workerCount);
+        availableWorkers.addAll(workers);
     }
 
     public static boolean hasCollapsedDetails(Document document) {
@@ -240,7 +244,7 @@ public class PostingBrowserClient {
         } catch (IllegalArgumentException exception) {
             throw new CustomException(PostingErrorCode.INVALID_POSTING_URL, exception);
         }
-        var worker = acquire();
+        var worker = acquire(deadline);
         long executionDeadline = Math.min(deadline, System.nanoTime() + TimeUnit.SECONDS.toNanos(10));
         if (executionDeadline - System.nanoTime() <= 0) {
             release(worker);
@@ -301,17 +305,26 @@ public class PostingBrowserClient {
         }
     }
 
-    private BrowserWorker acquire() {
-        for (BrowserWorker worker : workers) {
-            if (worker.available.tryAcquire()) {
+    private BrowserWorker acquire(long deadline) {
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) {
+            throw new CustomException(PostingErrorCode.POSTING_TIMEOUT);
+        }
+        try {
+            var worker = availableWorkers.pollFirst(Math.min(remaining, TimeUnit.SECONDS.toNanos(3)), TimeUnit.NANOSECONDS);
+            if (worker != null) {
                 return worker;
             }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new CustomException(PostingErrorCode.POSTING_TIMEOUT, exception);
         }
-        throw new CustomException(PostingErrorCode.POSTING_IMPORT_BUSY);
+        throw new CustomException(deadline - System.nanoTime() <= 0
+                ? PostingErrorCode.POSTING_TIMEOUT : PostingErrorCode.POSTING_IMPORT_BUSY);
     }
 
     private void release(BrowserWorker worker) {
-        worker.available.release();
+        availableWorkers.addFirst(worker);
     }
 
     @PreDestroy
@@ -324,7 +337,6 @@ public class PostingBrowserClient {
 
         private final ExecutorService executor;
         private final String channel;
-        private final Semaphore available = new Semaphore(1);
         private Playwright playwright;
         private Browser browser;
         private PublicPostingProxy proxy;

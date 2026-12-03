@@ -10,6 +10,7 @@ public enum PostingErrorCode implements ErrorCode {
     POSTING_IMAGE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "이미지 크기를 줄여 다시 시도해 주세요."),
     UNSUPPORTED_POSTING_IMAGE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "JPG, PNG, WebP 이미지를 선택해 주세요."),
     POSTING_INVALID_IMAGE(HttpStatus.BAD_REQUEST, "이미지 파일을 확인해 주세요."),
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많아요. 잠시 후 다시 시도해 주세요."),
     POSTING_IMPORT_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "다른 공고를 읽고 있어요. 잠시 후 다시 시도해 주세요."),
     POSTING_IMPORT_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "가져오기 요청을 찾을 수 없어요. 다시 시도해 주세요."),
     POSTING_MODEL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "공고 정리 서비스를 사용할 수 없어요. 잠시 후 다시 시도해 주세요."),

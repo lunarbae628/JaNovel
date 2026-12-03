@@ -26,7 +26,9 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 브라우저 경로를 쓰려면 `backend/`에서 `./gradlew installPostingBrowser`를 한 번 실행한다. 이미 설치된 Chrome을 사용할 때는 `JANOVEL_POSTINGS_BROWSER_CHANNEL=chrome`으로 백엔드를 실행한다. 브라우저 워커는 기본 두 개이며 `JANOVEL_POSTINGS_BROWSER_WORKERS=1`로 줄일 수 있다.
 
-이미지 요청은 작업을 접수하고 프론트가 완료 상태를 조회한다. 대기열은 최대 세 건, 실행 슬롯은 기본 한 개다. 링크에 쓰는 요청과 이미지에 쓰는 요청을 합쳐 한 인스턴스에서 OpenAI 호출을 최대 네 건 처리한다. [구조화 계획과 검증](../docs/planning/08-posting-structured-import.md)
+공고 가져오기는 계정별·경로별로 최근 60초에 10회까지 받는다. 넘으면 `429 TOO_MANY_REQUESTS`와 초 단위 `Retry-After`를 반환한다. 이미지 작업 상태 조회는 한도와 별개다. [요청 제한과 동시 처리](../docs/planning/13-request-limits.md)
+
+이미지 작업의 실행 슬롯은 기본 두 개다. `JANOVEL_POSTINGS_IMAGE_WORKERS`로 1~3개를 지정할 수 있다. 대기열은 최대 세 건이며, 작업당 10초를 임시 추정치로 써 접수부터 23초 안에 끝낼 수 있는 작업을 받는다. 링크와 첨부 이미지의 OpenAI 호출은 한 인스턴스에서 최대 네 건이 동시에 실행된다. 링크는 브라우저나 모델 자리가 차면 각 단계에서 최대 3초를 기다린다. 이 대기 시간도 링크 수집·모델 호출의 27초 제한에 포함된다.
 
 ## 공고 문항 자동 채움
 

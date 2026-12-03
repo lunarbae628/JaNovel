@@ -24,6 +24,35 @@ import org.junit.jupiter.api.Test;
 class PostingImportJobsTests {
 
     @Test
+    @DisplayName("이미지 실행 슬롯이 두 개면 첫 작업의 완료를 기다리지 않고 두 번째 작업을 처리한다")
+    void processesTwoImagesConcurrently() throws Exception {
+        var imports = mock(PostingImportService.class);
+        var jobs = new PostingImportJobs(imports, 2);
+        var started = new CountDownLatch(2);
+        var finish = new CountDownLatch(1);
+        byte[] image = {1};
+        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), "주요 업무");
+        when(imports.importImage(same(image), eq("image/png"), anyLong())).thenAnswer(call -> {
+            started.countDown();
+            assertTrue(finish.await(5, TimeUnit.SECONDS));
+            return posting;
+        });
+        try {
+            var first = jobs.submitImage(image, "image/png");
+            var second = jobs.submitImage(image, "image/png");
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            assertEquals(Status.PROCESSING, jobs.find(first.jobId()).status());
+            assertEquals(Status.PROCESSING, jobs.find(second.jobId()).status());
+            finish.countDown();
+            assertEquals(posting, waitForResult(jobs, first.jobId()).result());
+            assertEquals(posting, waitForResult(jobs, second.jobId()).result());
+        } finally {
+            finish.countDown();
+            jobs.close();
+        }
+    }
+
+    @Test
     @DisplayName("이미지 작업을 대기시키고 시간 예산을 벗어나는 추가 요청은 거절한다")
     void queuesWorkWithinEstimatedDeadline() throws Exception {
         var imports = mock(PostingImportService.class);

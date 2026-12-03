@@ -142,7 +142,7 @@ public class PostingImportService {
                 return extract(document);
             });
         } catch (CustomException exception) {
-            if (collected != null) {
+            if (collected != null && exception.getErrorCode() != PostingErrorCode.POSTING_IMPORT_BUSY) {
                 return classify(collected, page, contentImageUrls(page), deadline, gate);
             }
             throw exception;

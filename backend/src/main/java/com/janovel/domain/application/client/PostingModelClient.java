@@ -134,11 +134,11 @@ public class PostingModelClient {
     }
 
     public ImportedPosting classifyText(String sourceText, long deadline) {
-        return classify(List.of(Map.of("type", "input_text", "text", sourceText)), sourceText, deadline);
+        return classify(List.of(Map.of("type", "input_text", "text", sourceText)), sourceText, deadline, true);
     }
 
     public ImportedPosting classifyImage(byte[] image, String contentType, long deadline) {
-        return classify(List.of(imageInput(image, contentType)), "", deadline);
+        return classify(List.of(imageInput(image, contentType)), "", deadline, false);
     }
 
     public ImportedPosting classifyScreenshots(List<byte[]> screenshots, String context, long deadline) {
@@ -153,7 +153,7 @@ public class PostingModelClient {
             input.add(Map.of("type", "input_text", "text", context));
         }
         screenshots.forEach(image -> input.add(imageInput(image, "image/png")));
-        return classify(input, "", deadline);
+        return classify(input, "", deadline, true);
     }
 
     private Map<String, String> imageInput(byte[] image, String contentType) {
@@ -162,11 +162,10 @@ public class PostingModelClient {
         return Map.of("type", "input_image", "image_url", dataUrl, "detail", "high");
     }
 
-    private ImportedPosting classify(List<Map<String, String>> content, String sourceText, long deadline) {
+    private ImportedPosting classify(List<Map<String, String>> content, String sourceText, long deadline,
+                                     boolean waitForSlot) {
         requireConfigured();
-        if (!activeRequests.tryAcquire()) {
-            throw new CustomException(PostingErrorCode.POSTING_IMPORT_BUSY);
-        }
+        acquire(deadline, waitForSlot);
         try {
             var body = Map.of(
                     "model", model, "store", false,
@@ -181,6 +180,24 @@ public class PostingModelClient {
         } finally {
             activeRequests.release();
         }
+    }
+
+    private void acquire(long deadline, boolean waitForSlot) {
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) {
+            throw new CustomException(PostingErrorCode.POSTING_TIMEOUT);
+        }
+        long wait = waitForSlot ? Math.min(remaining, TimeUnit.SECONDS.toNanos(3)) : 0;
+        try {
+            if (activeRequests.tryAcquire(wait, TimeUnit.NANOSECONDS)) {
+                return;
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new CustomException(PostingErrorCode.POSTING_TIMEOUT, exception);
+        }
+        throw new CustomException(deadline - System.nanoTime() <= 0
+                ? PostingErrorCode.POSTING_TIMEOUT : PostingErrorCode.POSTING_IMPORT_BUSY);
     }
 
     private String request(String body, long deadline) {

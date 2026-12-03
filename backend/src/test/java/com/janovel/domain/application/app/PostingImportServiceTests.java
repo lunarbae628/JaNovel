@@ -2,11 +2,13 @@ package com.janovel.domain.application.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,6 +17,8 @@ import com.janovel.domain.application.client.PostingBrowserClient;
 import com.janovel.domain.application.client.PostingModelClient;
 import com.janovel.domain.application.client.PostingPageClient;
 import com.janovel.domain.application.dto.ImportedPosting;
+import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.global.exception.CustomException;
 import java.util.List;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +49,27 @@ class PostingImportServiceTests {
 
         assertEquals("주요 업무\nAPI 개발", service.importPosting(url).sourceText());
         verify(modelClient).classifyText(eq(collected), anyLong());
+    }
+
+    @Test
+    @DisplayName("접힌 상세가 있는 공고의 브라우저 대기가 끝나면 일부 HTML로 모델을 부르지 않고 503을 반환한다")
+    void reportsBrowserBusyEvenWithPartialText() throws Exception {
+        String url = "https://careers.example.com/jobs/12345";
+        var pageClient = mock(PostingPageClient.class);
+        var browserClient = mock(PostingBrowserClient.class);
+        var modelClient = mock(PostingModelClient.class);
+        when(pageClient.fetch(url)).thenReturn(Jsoup.parse("""
+                <main><h2>주요 업무</h2><p>API를 개발합니다.</p>
+                <details><summary>채용 상세</summary></details></main>
+                """, url));
+        when(browserClient.collect(eq(url), anyLong(), any()))
+                .thenThrow(new CustomException(PostingErrorCode.POSTING_IMPORT_BUSY));
+        var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
+
+        var failure = assertThrows(CustomException.class, () -> service.importPosting(url));
+
+        assertEquals(PostingErrorCode.POSTING_IMPORT_BUSY, failure.getErrorCode());
+        verify(modelClient, never()).classifyText(any(), anyLong());
     }
 
     @Test

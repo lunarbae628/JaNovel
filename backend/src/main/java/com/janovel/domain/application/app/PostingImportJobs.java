@@ -31,7 +31,7 @@ public class PostingImportJobs {
     private static final int MAX_STORED_JOBS = 256;
     private static final long DEADLINE = Duration.ofSeconds(23).toNanos();
     private static final long RESULT_TTL = Duration.ofMinutes(2).toNanos();
-    private static final long IMAGE_ESTIMATE = Duration.ofSeconds(8).toNanos();
+    private static final long IMAGE_ESTIMATE = Duration.ofSeconds(10).toNanos();
 
     private final Map<UUID, Job> jobs = new LinkedHashMap<>();
     private final PostingImportService imports;
@@ -39,7 +39,7 @@ public class PostingImportJobs {
     private final int capacity;
 
     public PostingImportJobs(PostingImportService imports,
-                             @Value("${janovel.postings.image-workers:1}") int capacity) {
+                             @Value("${janovel.postings.image-workers:2}") int capacity) {
         if (capacity < 1 || capacity > 3) {
             throw new IllegalArgumentException("공고 이미지 실행 슬롯은 1개에서 3개까지 지정할 수 있습니다.");
         }
