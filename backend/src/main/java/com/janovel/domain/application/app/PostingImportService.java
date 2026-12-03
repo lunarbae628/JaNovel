@@ -98,7 +98,7 @@ public class PostingImportService {
     /** 모델을 부르기 직전에 입력 해시로 저장본을 쓸지 묻는다. 저장본을 쓰면 모델을 부르지 않는다. */
     public Extraction importPosting(String url, InputCheck check) {
         var gate = new ModelGate(check);
-        return new Extraction(importPosting(url, gate), gate.hash, gate.reused);
+        return new Extraction(importPosting(url, gate), gate.hash, gate.reused, !gate.incomplete);
     }
 
     private ImportedPosting importPosting(String url, ModelGate gate) {
@@ -184,7 +184,7 @@ public class PostingImportService {
 
     private ImportedPosting classify(String text, Document page, Collection<String> imageUrls, long deadline,
                                      ModelGate gate) {
-        var tiles = imageTiles(imageUrls, deadline);
+        var tiles = imageTiles(imageUrls, deadline, gate);
         ImportedPosting stored = gate.check(text, tiles);
         if (stored != null) {
             return stored;
@@ -200,12 +200,14 @@ public class PostingImportService {
         return fillDeadline(result, source);
     }
 
-    private List<byte[]> imageTiles(Collection<String> imageUrls, long deadline) {
+    private List<byte[]> imageTiles(Collection<String> imageUrls, long deadline, ModelGate gate) {
         List<CompletableFuture<List<byte[]>>> downloads = imageUrls.stream().limit(MAX_CONTENT_IMAGES)
                 .map(source -> CompletableFuture.supplyAsync(() -> {
                     try {
                         return PostingImageTiles.split(fetchImage(source, deadline));
                     } catch (CustomException exception) {
+                        // 본문 이미지를 못 받아도 남은 본문으로 추출하되, 공유 저장본으로는 쓰지 않는다.
+                        gate.incomplete = true;
                         return List.<byte[]>of();
                     }
                 }, imageExecutor)).toList();
@@ -607,8 +609,11 @@ public class PostingImportService {
         Optional<ImportedPosting> reuse(String inputHash);
     }
 
-    /** 추출 결과, 모델에 보낸(저장본을 썼으면 보낼 뻔한) 입력의 해시, 저장본을 썼는지 여부. */
-    public record Extraction(ImportedPosting posting, String inputHash, boolean reused) {
+    /**
+     * 추출 결과, 모델에 보낸(저장본을 썼으면 보낼 뻔한) 입력의 해시, 저장본을 썼는지 여부,
+     * 본문 이미지를 모두 받았는지 여부. 완전하지 않은 결과는 저장하지 않는다.
+     */
+    public record Extraction(ImportedPosting posting, String inputHash, boolean reused, boolean complete) {
     }
 
     private static final class ModelGate {
@@ -616,6 +621,7 @@ public class PostingImportService {
         private final InputCheck check;
         private String hash;
         private boolean reused;
+        private volatile boolean incomplete;
 
         private ModelGate(InputCheck check) {
             this.check = check;

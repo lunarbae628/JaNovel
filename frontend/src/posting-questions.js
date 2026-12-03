@@ -24,6 +24,22 @@ export function reportableQuestions(version, questions) {
   if (questions.some(question => question.personalTemplate)) return null;
   const edited = questionPayload(questions);
   if (!edited.length || !fitsSharedQuestionLimits(edited)) return null;
-  return JSON.stringify(edited) === JSON.stringify(questionPayload(version.questions)) ? null : edited;
+  return sameQuestionSet(edited, questionPayload(version.questions)) ? null : edited;
 }
 
+// 서버의 QuestionConsensus.normalizePrompt와 같은 기준으로 비교한다. 다르면 제보가 같은 세트에 다름을 남긴다.
+export function normalizePrompt(prompt) {
+  return prompt.normalize('NFC')
+    .replace(/[“”＂]/g, '"')
+    .replace(/[‘’＇]/g, "'")
+    .replace(/[·ㆍ‧•]/g, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/[.。]+$/u, '')
+    .trim();
+}
+
+function sameQuestionSet(left, right) {
+  return left.length === right.length && left.every((question, index) =>
+    normalizePrompt(question.prompt) === normalizePrompt(right[index].prompt) && question.limit === right[index].limit);
+}

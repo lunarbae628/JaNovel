@@ -70,23 +70,32 @@ public class PostingImports {
         var mine = new CompletableFuture<Result>();
         var running = inFlight.putIfAbsent(key, mine);
         if (running != null) {
-            // 진행 중인 추출이 새로 읽은 결과이므로 다시 가져오기도 그 결과를 함께 받는다.
-            return join(running);
+            var joined = join(running);
+            // 진행 중이던 확인이 저장본을 재사용했다면 다시 가져오기는 새 추출을 한 번 더 한다.
+            return refresh && joined.reused() ? importLink(url, true) : joined;
         }
+        Result result;
         try {
-            mine.complete(extract(url, key, version, refresh ? Optional.empty() : stored));
+            result = extract(url, key, version, refresh ? Optional.empty() : stored);
         } catch (RuntimeException exception) {
-            mine.completeExceptionally(exception);
-        } finally {
             inFlight.remove(key, mine);
+            mine.completeExceptionally(exception);
+            throw exception;
         }
-        return join(mine);
+        // 기다리던 요청이 깨어나 다시 들어올 때 끝난 작업을 다시 만나지 않도록 먼저 지운다.
+        inFlight.remove(key, mine);
+        mine.complete(result);
+        return result;
     }
 
     private Result extract(String url, String key, String version, Optional<Cached> stored) {
         var extraction = service.importPosting(url, hash -> stored
                 .filter(cached -> cached.inputHash().equals(hash))
                 .map(Cached::payload));
+        if (!extraction.complete()) {
+            // 본문 이미지를 못 받은 결과는 다른 사용자에게 6시간 동안 보이지 않게 저장본을 바꾸지도 늘리지도 않는다.
+            return new Result(extraction.posting(), false);
+        }
         Instant now = clock.instant();
         Instant next = nextCheck(extraction.posting(), now);
         if (extraction.reused()) {

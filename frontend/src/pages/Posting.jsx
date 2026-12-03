@@ -229,7 +229,7 @@ function sendSharedQuestions(path, body, signal = AbortSignal.timeout(2_000)) {
 }
 
 // 자동으로 채운 문항을 입력칸에서 고친 뒤 제보한다. 서버는 고친 세트에 내 표를 옮기고 보여 준 세트에 다름을 남긴다.
-function SharedQuestionReport({version, scope, questions, onReported}) {
+function SharedQuestionReport({version, scopeKey, questions, onReported}) {
   const [status, setStatus] = useState('');
   const corrected = reportableQuestions(version, questions);
   const sending = status === 'sending';
@@ -238,9 +238,10 @@ function SharedQuestionReport({version, scope, questions, onReported}) {
     if (!corrected) return;
     setStatus('sending');
     try {
-      const response = await sendSharedQuestions('/reports', {...scope, setId:version.id, questions:corrected});
+      const response = await sendSharedQuestions('/reports', {...JSON.parse(scopeKey), setId:version.id, questions:corrected});
       if (!response.ok) throw new Error('REPORT_FAILED');
-      onReported(corrected);
+      setStatus('');
+      onReported(scopeKey);
     } catch {
       setStatus('failed');
     }
@@ -294,6 +295,10 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
   const displayedQuestions = !sharedVersion ? data.questions
     : sharedEdits?.id === sharedVersion.id ? sharedEdits.questions : sharedVersion.questions;
   const sharedQuestions = questionPayload(displayedQuestions);
+  const latestQuestions = useRef(displayedQuestions);
+  latestQuestions.current = displayedQuestions;
+  const latestQuestionKey = useRef(questionKey);
+  latestQuestionKey.current = questionKey;
   const publication = questionPublication(questionKey, manualQuestionKey, lookup, displayedQuestions);
   const canLoadTemplate = !displayedQuestions.some(question => question.personalTemplate) && (!questionKey || lookup);
   const preparedSource = useRef(null);
@@ -371,10 +376,12 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     }
   }
 
-  function applyReport(corrected) {
-    setManualQuestionKey(questionKey);
-    setReportedKey(questionKey);
-    change('questions', corrected.map(({prompt, limit}) => ({prompt, limit})));
+  // 제보 응답이 오기 전에 문항을 더 고쳤으면 그 최신 입력을 남기고, 공고나 직무가 바뀌었으면 입력칸을 건드리지 않는다.
+  function applyReport(sentKey) {
+    if (latestQuestionKey.current !== sentKey) return;
+    setManualQuestionKey(sentKey);
+    setReportedKey(sentKey);
+    change('questions', latestQuestions.current.map(({prompt, limit}) => ({prompt, limit})));
   }
 
   function changeQuestions(questions) {
@@ -525,6 +532,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
         const fields = positionFields(imported, options.length === 1 ? options[0] : undefined);
         setData(current => ({...current, ...fields, company:imported.company, role:options.length > 1 ? '' : fields.role}));
         setImportedPosting(imported);
+        setPositionSelection('');
         importedSource.current = input;
         setReusedPosting(!isUpload && response.headers.get('X-Posting-Reused') === 'true');
         if (imported.sourceText) setSourceText(imported.sourceText);
@@ -693,7 +701,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
                 내 공통 자소서를 불러왔어요.
               </p>}
               {sharedVersion && <SharedQuestionReport key={sharedVersion.id} version={sharedVersion}
-                scope={JSON.parse(questionKey)} questions={displayedQuestions} onReported={applyReport}/>}
+                scopeKey={questionKey} questions={displayedQuestions} onReported={applyReport}/>}
               {!sharedVersion && reportedKey && reportedKey === questionKey && <Notice>제보를 보냈어요.</Notice>}
               <ol className="posting-question-list" role="list" ref={questionList}>
                 {displayedQuestions.map((question, index) => {

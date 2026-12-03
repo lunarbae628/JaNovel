@@ -84,10 +84,14 @@ public class SharedPostingQuestions {
                 .update();
     }
 
-    /** 고친 세트로 그 계정의 표를 옮기고, 보여 준 세트에 그 계정의 다름 표시를 한 번 남긴다. */
+    /** 고친 세트로 그 계정의 표를 옮기고, 보여 준 세트와 다른 세트면 그 계정의 다름 표시를 한 번 남긴다. */
     @Transactional
     public void report(long userId, String url, String role, String shownSetId, List<Question> corrected) {
         vote(userId, url, role, corrected);
+        if (QuestionConsensus.setId(corrected).equals(shownSetId)) {
+            // 공백·마침표처럼 비교에서 무시하는 차이만 고쳤으면 같은 세트라 다름이 아니다.
+            return;
+        }
         jdbc.sql("""
                 INSERT INTO shared_posting_question_objections (posting_key, role_key, set_id, user_id)
                 VALUES (:postingKey, :roleKey, :setId, :userId)

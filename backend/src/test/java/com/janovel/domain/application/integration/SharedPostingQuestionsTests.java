@@ -145,4 +145,14 @@ class SharedPostingQuestionsTests {
             jdbc.update("DELETE FROM users WHERE id = ?", user);
         }
     }
+
+    @Test
+    @DisplayName("끝 마침표만 지운 제보는 같은 세트라 다름을 남기지 않는다")
+    void reportWithOnlyTrailingPeriodRemovedIsNotObjection() {
+        votes(POSTING, "백엔드", ORIGINAL, 3);
+        String shown = shared.find(POSTING, "백엔드").orElseThrow().setId();
+        var sameSet = List.of(new Question("지원 동기를 알려 주세요", null), new Question("협업 경험을 알려 주세요", 800));
+        shared.report(users.create(), POSTING, "백엔드", shown, sameSet);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM shared_posting_question_objections", Integer.class));
+    }
 }

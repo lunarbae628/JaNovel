@@ -93,3 +93,8 @@ test('비었거나 저장 한도를 넘는 문항과 공통 자소서에서 가�
   assert.equal(reportableQuestions(version, [{prompt:'지원 동기', limit:700, personalTemplate:true}]), null);
 });
 
+test('서버가 무시하는 공백·따옴표·끝 마침표·가운뎃점 차이만 고치면 제보할 문항이 없다', () => {
+  const version = {id:'a'.repeat(64), questions:[{prompt:'“회사” 지원 동기·포부를 알려 주세요.', limit:700}]};
+  assert.equal(reportableQuestions(version, [{prompt:'"회사"  지원 동기 ㆍ 포부를 알려 주세요', limit:700}]), null);
+  assert.notEqual(reportableQuestions(version, [{prompt:'"회사" 지원동기 포부를 알려 주세요', limit:700}]), null);
+});

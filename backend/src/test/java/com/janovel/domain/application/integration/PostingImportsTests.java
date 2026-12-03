@@ -71,7 +71,7 @@ class PostingImportsTests {
         when(service.importPosting(anyString(), any(InputCheck.class))).thenAnswer(call -> {
             InputCheck check = call.getArgument(1);
             var stored = check.reuse(hash);
-            return stored.map(value -> new Extraction(value, hash, true)).orElseGet(() -> new Extraction(fresh, hash, false));
+            return stored.map(value -> new Extraction(value, hash, true, true)).orElseGet(() -> new Extraction(fresh, hash, false, true));
         });
     }
 
@@ -176,7 +176,7 @@ class PostingImportsTests {
         when(service.importPosting(anyString(), any(InputCheck.class))).thenAnswer(call -> {
             entered.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
-            return new Extraction(posting("동시"), "c".repeat(64), false);
+            return new Extraction(posting("동시"), "c".repeat(64), false, true);
         });
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> imports.importLink(url, false));
@@ -196,11 +196,64 @@ class PostingImportsTests {
     @DisplayName("공고 키를 만들 수 없는 루트 주소는 저장하지 않고 그대로 가져온다")
     void importsRootUrlWithoutCache() {
         when(service.importPosting(anyString(), any(InputCheck.class)))
-                .thenReturn(new Extraction(posting("루트"), "d".repeat(64), false));
+                .thenReturn(new Extraction(posting("루트"), "d".repeat(64), false, true));
         var result = imports.importLink("https://careers.example.com/", false);
         assertEquals("루트", result.posting().company());
         assertFalse(result.reused());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM postings WHERE posting_url = 'https://careers.example.com/'",
                 Integer.class));
+    }
+
+    @Test
+    @DisplayName("다시 가져오기는 저장본을 재사용한 진행 중 확인에 합류해도 새로 추출한 결과를 받는다")
+    void refreshDoesNotReceiveReusedResultFromInFlightCheck() throws Exception {
+        extracts("a".repeat(64), posting("처음"));
+        imports.importLink(url, false);
+        jdbc.update("UPDATE postings SET refresh_after = ? WHERE posting_url = ?",
+                java.sql.Timestamp.from(NOW.minusSeconds(60)), url);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(service.importPosting(anyString(), any(InputCheck.class))).thenAnswer(call -> {
+            InputCheck check = call.getArgument(1);
+            var stored = check.reuse("a".repeat(64));
+            if (stored.isPresent()) {
+                entered.countDown();
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+                return new Extraction(stored.get(), "a".repeat(64), true, true);
+            }
+            return new Extraction(posting("새로 추출"), "a".repeat(64), false, true);
+        });
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var normal = executor.submit(() -> imports.importLink(url, false));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            var refresh = executor.submit(() -> imports.importLink(url, true));
+            Thread.sleep(200);
+            release.countDown();
+            assertTrue(normal.get(5, TimeUnit.SECONDS).reused());
+            var refreshed = refresh.get(5, TimeUnit.SECONDS);
+            assertFalse(refreshed.reused());
+            assertEquals("새로 추출", refreshed.posting().company());
+        }
+    }
+
+    @Test
+    @DisplayName("본문 이미지를 받지 못한 추출은 저장하지 않는다")
+    void doesNotStoreExtractionWithMissingImages() throws Exception {
+        var pageClient = mock(com.janovel.domain.application.client.PostingPageClient.class);
+        when(pageClient.fetch(url)).thenReturn(org.jsoup.Jsoup.parse("""
+                <main><h2>주요 업무</h2><p>결제 API를 개발합니다.</p><h2>지원 요건</h2><p>Spring 개발 경험</p>
+                <img src="https://cdn.example.com/requirements.png" width="800" height="1600"></main>
+                """, url));
+        when(pageClient.fetchImage(anyString(), org.mockito.ArgumentMatchers.anyLong()))
+                .thenThrow(new CustomException(PostingErrorCode.POSTING_TIMEOUT));
+        when(model.classifyText(anyString(), org.mockito.ArgumentMatchers.anyLong()))
+                .thenReturn(posting("이미지 없이 읽은 결과"));
+        var realService = new PostingImportService(pageClient,
+                mock(com.janovel.domain.application.client.PostingBrowserClient.class), model,
+                tools.jackson.databind.json.JsonMapper.builder().build());
+        var real = new PostingImports(realService, cache, model, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertEquals("이미지 없이 읽은 결과", real.importLink(url, false).posting().company());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM postings WHERE posting_url = ?", Integer.class, url));
     }
 }
