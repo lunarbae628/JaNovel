@@ -110,6 +110,11 @@ public class PostingModelClient {
         this.schema = json.readTree(SCHEMA);
     }
 
+    /** 설정된 공고 모델 ID. 추출기 버전에 쓴다. */
+    public String model() {
+        return model;
+    }
+
     public void requireConfigured() {
         if (apiKey.isBlank()) {
             throw new CustomException(PostingErrorCode.POSTING_MODEL_UNAVAILABLE);

@@ -396,4 +396,47 @@ class PostingImportServiceTests {
 
         assertEquals("", service.importPosting(url).deadline());
     }
+
+    private static PostingImportService textOnlyService(PostingModelClient modelClient, String url, String body) throws Exception {
+        var pageClient = mock(PostingPageClient.class);
+        var browserClient = mock(PostingBrowserClient.class);
+        when(pageClient.fetch(url)).thenReturn(Jsoup.parse(
+                "<main><h2>주요 업무</h2><p>" + body + "</p><h2>지원 자격</h2><p>Java 경험</p></main>", url));
+        return new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
+    }
+
+    @Test
+    @DisplayName("입력 확인이 같은 해시에 저장본을 돌려주면 모델을 부르지 않는다")
+    void reusesStoredResultForSameInput() throws Exception {
+        String url = "https://careers.example.com/jobs/reuse";
+        var modelClient = mock(PostingModelClient.class);
+        var fresh = new ImportedPosting("새 결과", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var stored = new ImportedPosting("저장본", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        when(modelClient.classifyText(any(), anyLong())).thenReturn(fresh);
+        var service = textOnlyService(modelClient, url, "API 개발");
+
+        var first = service.importPosting(url, hash -> java.util.Optional.empty());
+        assertEquals(64, first.inputHash().length());
+        assertEquals(false, first.reused());
+        String known = first.inputHash();
+        var second = service.importPosting(url, hash -> hash.equals(known) ? java.util.Optional.of(stored) : java.util.Optional.empty());
+
+        assertEquals(true, second.reused());
+        assertEquals("저장본", second.posting().company());
+        verify(modelClient, org.mockito.Mockito.times(1)).classifyText(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("본문이 바뀌면 입력 해시가 달라진다")
+    void hashFollowsInput() throws Exception {
+        String url = "https://careers.example.com/jobs/hash";
+        var modelClient = mock(PostingModelClient.class);
+        when(modelClient.classifyText(any(), anyLong())).thenReturn(
+                new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), ""));
+        String before = textOnlyService(modelClient, url, "API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
+        String same = textOnlyService(modelClient, url, "API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
+        String after = textOnlyService(modelClient, url, "결제 API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
+        assertEquals(before, same);
+        org.junit.jupiter.api.Assertions.assertNotEquals(before, after);
+    }
 }

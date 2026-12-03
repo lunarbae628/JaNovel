@@ -252,6 +252,9 @@
 .posting-shared-heading .text-button { min-height: 44px; color: var(--primary); font-size: 13px; font-weight: 650; }
 .posting-shared-heading .text-button:disabled { opacity: .6; }
 .posting-shared-questions .notice { margin: 0; }
+.posting-reused { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; padding: 0 12px; border-radius: 8px; background: #f1f5fc; }
+.posting-reused p { margin: 0; color: #516079; font-size: 13px; }
+.posting-reused .text-button { min-height: 44px; color: var(--primary); font-size: 13px; font-weight: 650; }
 .posting-question-list { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
 .posting-question-row {
   display: grid; align-items: start; grid-template-columns: minmax(0,1fr) 96px; gap: 6px;

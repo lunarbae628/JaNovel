@@ -267,6 +267,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
   const [importProgress, setImportProgress] = useState('');
   const importing = Boolean(importProgress);
   const [importNotice, setImportNotice] = useState('');
+  const [reusedPosting, setReusedPosting] = useState(false);
   const [sourceText, setSourceText] = useState(existing?.sourceText || '');
   const [data, setData] = useState(() => postingDraft(existing));
   const [importedPosting, setImportedPosting] = useState(null);
@@ -482,10 +483,11 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     loadPosting(type === 'image' ? 'import-image' : 'import', input);
   }
 
-  async function loadPosting(path, input) {
+  // refresh는 저장한 추출 결과를 건너뛰고 원문을 다시 읽게 한다.
+  async function loadPosting(path, input, refresh = false) {
     if (importRequest.current || saving) return;
     const isUpload = path === 'import-image';
-    const body = isUpload ? new FormData() : JSON.stringify({url:input});
+    const body = isUpload ? new FormData() : JSON.stringify({url:input, refresh});
     if (isUpload) body.set('image', input);
 
     const request = new AbortController();
@@ -493,6 +495,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     const timeout = setTimeout(() => request.abort(), isUpload ? 25_000 : 30_000);
     setImportProgress(isUpload ? 'upload' : 'link');
     setImportNotice('');
+    setReusedPosting(false);
     try {
       const send = auth.bindFetch();
       let response = await send('/api/postings/' + path, {
@@ -523,6 +526,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
         setData(current => ({...current, ...fields, company:imported.company, role:options.length > 1 ? '' : fields.role}));
         setImportedPosting(imported);
         importedSource.current = input;
+        setReusedPosting(!isUpload && response.headers.get('X-Posting-Reused') === 'true');
         if (imported.sourceText) setSourceText(imported.sourceText);
       } else {
         const problem = response.ok && isUpload ? payload?.error : payload;
@@ -556,6 +560,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
   function enterManually() {
     cancelImport();
     setImportNotice('');
+    setReusedPosting(false);
     setError('');
     setReview(true);
   }
@@ -625,6 +630,11 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
       <form className="posting-review-form" onSubmit={submit}>
         <div className="posting-review-scroll">
           {importNotice && <Notice>{importNotice}</Notice>}
+          {reusedPosting && <div className="posting-reused">
+            <p>이전에 가져온 공고예요</p>
+            <button type="button" className="text-button" disabled={saving}
+              onClick={() => loadPosting('import', importedSource.current, true)}>다시 가져오기</button>
+          </div>}
           {positions.length > 1 && <div className="posting-position-picker">
             <Field label="지원할 직무" hint="선택한 직무의 공고 내용이 채워져요.">
               <select value={positionSelection} onChange={choosePosition} disabled={saving} required>

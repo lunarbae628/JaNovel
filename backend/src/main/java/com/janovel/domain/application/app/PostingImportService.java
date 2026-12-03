@@ -9,13 +9,18 @@ import com.janovel.domain.application.exception.PostingErrorCode;
 import com.janovel.global.exception.CustomException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -87,6 +92,16 @@ public class PostingImportService {
     }
 
     public ImportedPosting importPosting(String url) {
+        return importPosting(url, hash -> Optional.empty()).posting();
+    }
+
+    /** 모델을 부르기 직전에 입력 해시로 저장본을 쓸지 묻는다. 저장본을 쓰면 모델을 부르지 않는다. */
+    public Extraction importPosting(String url, InputCheck check) {
+        var gate = new ModelGate(check);
+        return new Extraction(importPosting(url, gate), gate.hash, gate.reused);
+    }
+
+    private ImportedPosting importPosting(String url, ModelGate gate) {
         validateUrl(url);
         requireModel();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(27);
@@ -94,7 +109,7 @@ public class PostingImportService {
         if (page != null) {
             String embedded = wantedDetailText(page);
             if (!embedded.isBlank()) {
-                return classify(withMetadata(page, readJobPosting(page), embedded), page, contentImageUrls(page), deadline);
+                return classify(withMetadata(page, readJobPosting(page), embedded), page, contentImageUrls(page), deadline, gate);
             }
         }
         String collected = page != null ? extract(page) : null;
@@ -110,13 +125,13 @@ public class PostingImportService {
         }
 
         if (page != null) {
-            ImportedPosting withDetail = saraminDetail(page, deadline);
+            ImportedPosting withDetail = saraminDetail(page, deadline, gate);
             if (withDetail != null) {
                 return withDetail;
             }
         }
         if (collected != null && !PostingBrowserClient.hasCollapsedDetails(page)) {
-            return classify(collected, page, contentImageUrls(page), deadline);
+            return classify(collected, page, contentImageUrls(page), deadline, gate);
         }
 
         var renderedImages = new LinkedHashSet<String>();
@@ -128,19 +143,23 @@ public class PostingImportService {
             });
         } catch (CustomException exception) {
             if (collected != null) {
-                return classify(collected, page, contentImageUrls(page), deadline);
+                return classify(collected, page, contentImageUrls(page), deadline, gate);
             }
             throw exception;
         }
         if (rendered.text() != null) {
-            return classify(rendered.text(), page, renderedImages, deadline);
+            return classify(rendered.text(), page, renderedImages, deadline, gate);
         }
         JsonNode job = page == null ? MissingNode.getInstance() : readJobPosting(page);
         String context = job.isMissingNode() ? "" : withMetadata(page, job, "").stripTrailing();
+        ImportedPosting stored = gate.check(context, rendered.images());
+        if (stored != null) {
+            return stored;
+        }
         return fillDeadline(modelClient.classifyScreenshots(rendered.images(), context, deadline), standardDeadline(job));
     }
 
-    private ImportedPosting saraminDetail(Document page, long deadline) {
+    private ImportedPosting saraminDetail(Document page, long deadline, ModelGate gate) {
         String detailUrl = saraminDetailUrl(page);
         if (detailUrl == null) {
             return null;
@@ -148,7 +167,7 @@ public class PostingImportService {
         Document detail = fetchPage(detailUrl);
         String text = withMetadata(page, readJobPosting(page),
                 postingText(cleanedBody(page)) + "\n상세요강\n" + postingText(detail.body()));
-        return classify(text, page, contentImageUrls(detail), deadline);
+        return classify(text, page, contentImageUrls(detail), deadline, gate);
     }
 
     private String saraminDetailUrl(Document page) {
@@ -163,8 +182,13 @@ public class PostingImportService {
                 .orElse(null);
     }
 
-    private ImportedPosting classify(String text, Document page, Collection<String> imageUrls, long deadline) {
+    private ImportedPosting classify(String text, Document page, Collection<String> imageUrls, long deadline,
+                                     ModelGate gate) {
         var tiles = imageTiles(imageUrls, deadline);
+        ImportedPosting stored = gate.check(text, tiles);
+        if (stored != null) {
+            return stored;
+        }
         var result = tiles.isEmpty() ? modelClient.classifyText(text, deadline)
                 : modelClient.classifyScreenshots(tiles, text, deadline);
         var source = standardDeadline(page == null ? MissingNode.getInstance() : readJobPosting(page));
@@ -575,5 +599,49 @@ public class PostingImportService {
 
     private String limit(String value, int length) {
         return value.substring(0, Math.min(value.length(), length));
+    }
+
+    /** 모델에 보낼 입력 해시로 저장본을 돌려주거나, 없으면 빈 값을 돌려준다. */
+    @FunctionalInterface
+    public interface InputCheck {
+        Optional<ImportedPosting> reuse(String inputHash);
+    }
+
+    /** 추출 결과, 모델에 보낸(저장본을 썼으면 보낼 뻔한) 입력의 해시, 저장본을 썼는지 여부. */
+    public record Extraction(ImportedPosting posting, String inputHash, boolean reused) {
+    }
+
+    private static final class ModelGate {
+
+        private final InputCheck check;
+        private String hash;
+        private boolean reused;
+
+        private ModelGate(InputCheck check) {
+            this.check = check;
+        }
+
+        private ImportedPosting check(String text, List<byte[]> images) {
+            hash = digest(text, images);
+            var stored = check.reuse(hash);
+            reused = stored.isPresent();
+            return stored.orElse(null);
+        }
+
+        private static String digest(String text, List<byte[]> images) {
+            try {
+                var sha = MessageDigest.getInstance("SHA-256");
+                byte[] body = (text == null ? "" : text).getBytes(StandardCharsets.UTF_8);
+                sha.update(("text:" + body.length + ":").getBytes(StandardCharsets.US_ASCII));
+                sha.update(body);
+                for (byte[] image : images) {
+                    sha.update(("image:" + image.length + ":").getBytes(StandardCharsets.US_ASCII));
+                    sha.update(image);
+                }
+                return HexFormat.of().formatHex(sha.digest());
+            } catch (NoSuchAlgorithmException exception) {
+                throw new IllegalStateException(exception);
+            }
+        }
     }
 }

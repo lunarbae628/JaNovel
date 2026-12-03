@@ -67,7 +67,6 @@ Table "applications" {
   "source_url" text
   "source_text" text
   "source_image_key" text
-  "posting_position_id" bigint [note: '공개 공고를 식별할 수 없는 지원 건은 NULL.']
   "status" application_status [not null, default: 'interested']
   "current_stage_id" bigint
   "outcome_option_id" bigint
@@ -77,7 +76,6 @@ Table "applications" {
 
   Indexes {
     user_id
-    posting_position_id [name: "applications_posting_position_idx"]
   }
 }
 
@@ -216,33 +214,13 @@ Table "shared_posting_question_objections" {
 }
 
 Table "postings" {
-  "id" bigint [pk, increment]
-  "source_key" char(64) [unique, not null]
-  "canonical_url" text [not null]
-  "canonical_url_key" char(64) [not null]
-  "company" text [not null]
-  "source_text" text
-  "common_payload" jsonb [not null, check: `jsonb_typeof(common_payload) = 'object'`]
+  "posting_key" char(64) [pk]
+  "posting_url" text [not null]
+  "payload" jsonb [not null, check: `jsonb_typeof(payload) = 'object'`]
   "input_hash" char(64) [not null]
   "extractor_version" text [not null]
-  "last_checked_at" timestamptz [not null]
-  "refresh_after" timestamptz
-
-  Indexes {
-    canonical_url_key
-  }
-}
-
-Table "posting_positions" {
-  "id" bigint [pk, increment]
-  "posting_id" bigint [not null]
-  "position_key" text [not null]
-  "role" text [not null]
-  "position_payload" jsonb [not null, check: `jsonb_typeof(position_payload) = 'object'`]
-
-  Indexes {
-    (posting_id, position_key) [unique]
-  }
+  "checked_at" timestamptz [not null]
+  "refresh_after" timestamptz [not null]
 }
 
 Table "user_essay_template_items" {
@@ -299,9 +277,7 @@ Ref: "users"."id" < "shared_posting_question_votes"."user_id" [delete: cascade]
 
 Ref: "users"."id" < "shared_posting_question_objections"."user_id" [delete: cascade]
 
-Ref: "postings"."id" < "posting_positions"."posting_id" [delete: restrict]
 
-Ref "applications_posting_position_fk":"posting_positions"."id" < "applications"."posting_position_id" [delete: restrict]
 
 Ref: "users"."id" < "user_essay_template_items"."user_id" [delete: cascade]
 

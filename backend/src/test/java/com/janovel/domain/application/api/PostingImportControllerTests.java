@@ -1,5 +1,14 @@
 package com.janovel.domain.application.api;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import com.janovel.domain.application.app.PostingCache;
+import com.janovel.domain.application.app.PostingImports;
+import java.time.Instant;
+import java.util.Optional;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -81,11 +90,72 @@ class PostingImportControllerTests {
     }
 
     private MockMvc mvc(PostingPageClient client, PostingModelClient model) {
+        return mvc(client, model, mock(PostingCache.class));
+    }
+
+    private MockMvc mvc(PostingPageClient client, PostingModelClient model, PostingCache cache) {
+        var service = new PostingImportService(client, mock(PostingBrowserClient.class), model, JsonMapper.builder().build());
         return MockMvcBuilders
-                .standaloneSetup(new PostingImportController(new PostingImportService(client,
-                        mock(PostingBrowserClient.class), model, JsonMapper.builder().build()),
+                .standaloneSetup(new PostingImportController(new PostingImports(service, cache, model),
                         mock(PostingImportJobs.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    private static final String REUSE_URL = "https://careers.example.com/jobs/reuse";
+    private static final ImportedPosting STORED = new ImportedPosting("저장한 회사", "백엔드", "", "",
+            List.of(), List.of(), List.of(), List.of(), "");
+
+    private static PostingCache freshCache(PostingModelClient model) {
+        when(model.model()).thenReturn("gpt-test");
+        var cache = mock(PostingCache.class);
+        when(cache.find(anyString())).thenReturn(Optional.of(new PostingCache.Cached(STORED, "a".repeat(64),
+                "1:gpt-test", Instant.now().plusSeconds(3600))));
+        return cache;
+    }
+
+    private static PostingPageClient pageWithBody() throws Exception {
+        var client = mock(PostingPageClient.class);
+        when(client.fetch(REUSE_URL)).thenReturn(Jsoup.parse(
+                "<main><h2>주요 업무</h2><p>API를 개발합니다.</p><h2>지원 요건</h2><p>Spring 개발 경험</p></main>", REUSE_URL));
+        return client;
+    }
+
+    @Test
+    @DisplayName("저장본을 돌려주면 X-Posting-Reused가 true다")
+    void marksReusedResult() throws Exception {
+        var model = mock(PostingModelClient.class);
+        mvc(pageWithBody(), model, freshCache(model)).perform(post("/api/postings/import")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"" + REUSE_URL + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Posting-Reused", "true"))
+                .andExpect(jsonPath("$.company").value("저장한 회사"));
+        verify(model, never()).classifyText(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("refresh를 보내면 저장본을 건너뛰고 다시 추출한다")
+    void refreshExtractsAgain() throws Exception {
+        var model = mock(PostingModelClient.class);
+        var cache = freshCache(model);
+        when(model.classifyText(any(), anyLong())).thenReturn(new ImportedPosting("새로 읽은 회사", "백엔드", "", "",
+                List.of(), List.of(), List.of(), List.of(), ""));
+        mvc(pageWithBody(), model, cache).perform(post("/api/postings/import")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"" + REUSE_URL + "\",\"refresh\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Posting-Reused", "false"))
+                .andExpect(jsonPath("$.company").value("새로 읽은 회사"));
+        verify(model).classifyText(any(), anyLong());
+    }
+
+    @Test
+    @DisplayName("refresh를 생략하면 false로 본다")
+    void refreshDefaultsToFalse() throws Exception {
+        var model = mock(PostingModelClient.class);
+        mvc(pageWithBody(), model, freshCache(model)).perform(post("/api/postings/import")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"" + REUSE_URL + "\",\"refresh\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Posting-Reused", "true"));
     }
 }
