@@ -35,3 +35,8 @@ spring:
 janovel:
   auth:
     signing-key: ${JANOVEL_AUTH_SIGNING_KEY:}
+  storage:
+    bucket: janovel
+    region: us-east-1
+    access-key: ${JANOVEL_STORAGE_ACCESS_KEY:}
+    secret-key: ${JANOVEL_STORAGE_SECRET_KEY:}
