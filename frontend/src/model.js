@@ -112,6 +112,7 @@ export function validateStore(data){
   // 서버와 마지막으로 맞춘 상태. server-sync.js가 쓴다.
   if(a.server!==undefined)check(object(a.server)&&Number.isInteger(a.server.id)&&Number.isInteger(a.server.version)&&
    list(a.server.stageIds)&&object(a.server.questions)&&object(a.server.synced));
+  if(a.interviewServer!==undefined)check(object(a.interviewServer)&&Number.isInteger(a.interviewServer.version)&&object(a.interviewServer.synced));
   check(unique(a.questions.map(q=>q?.id))&&unique(a.events.map(e=>e?.id))&&unique(a.submissions.map(s=>s?.id)));
   if(a.deadlineDetails!==undefined){
    const details=a.deadlineDetails;
