@@ -17,6 +17,7 @@ import {
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
 import {forgetPreviewKeys, loadStore, saveStore, storeFromOtherTab, workspaceKey} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
+import {keepNewerScheduleSync} from './schedule-sync.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
 import {useServerSync} from './use-server-sync.js';
@@ -160,7 +161,7 @@ function App({user, workspace}) {
       const incoming = storeFromOtherTab(event, workspace);
       if (!incoming) return;
       setStore(current => {
-        const next = keepNewerServer(current, incoming);
+        const next = keepNewerScheduleSync(current, keepNewerServer(current, incoming));
         // 받은 그대로면 다시 쓰지 않고, 이 탭의 서버 번호를 더했으면 다른 탭도 받도록 다시 쓴다.
         received.current = next === incoming ? next : null;
         return next;
@@ -321,13 +322,17 @@ function App({user, workspace}) {
     }
   }
 
+  // 예: "A, B 지원 건이", "A 지원 건과 일정이", "일정이"
+  const conflictCompanies = store.applications.filter(item => serverSync.conflicts.includes(item.id)).map(item => item.company).join(', ');
+  const conflictNames = [serverSync.conflicts.length > 0 && (conflictCompanies + ' 지원 건').trim(),
+    serverSync.scheduleConflicts.length > 0 && '일정'].filter(Boolean);
+
   return <>
     {storageError && <div className="storage-banner" role="alert">
       {storageError}
     </div>}
-    {serverSync.conflicts.length > 0 && <div className="storage-banner" role="alert">
-      {store.applications.filter(item => serverSync.conflicts.includes(item.id)).map(item => item.company).join(', ')}
-      {' '}지원 건이 다른 곳에서 먼저 바뀌어 서버 저장을 멈췄어요.
+    {conflictNames.length > 0 && <div className="storage-banner" role="alert">
+      {conflictNames.join('과 ')}이 다른 곳에서 먼저 바뀌어 서버 저장을 멈췄어요.
       <button onClick={serverSync.reloadConflicts}>최신 내용 불러오기</button>
     </div>}
     {serverSync.phase === 'offline' && <div className="storage-banner" role="status">

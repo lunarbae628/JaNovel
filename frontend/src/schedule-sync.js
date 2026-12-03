@@ -130,3 +130,89 @@ export function mergeServerSchedule(store, views) {
 
   return {store: {...store, scheduleItems, applications, scheduleSync: {items}}, conflicts};
 }
+
+// 서버와 맞춘 기록 하나를 바꾼다. record가 없으면 뺀다.
+export function setScheduleRecord(store, clientId, record) {
+  const items = {...syncedItems(store)};
+  if (record) items[clientId] = record;
+  else delete items[clientId];
+  return {...store, scheduleSync: {items}};
+}
+
+const schedulePath = clientId => '/api/schedule-items/' + encodeURIComponent(clientId);
+
+// 바뀐 일정을 보낸다. 지원 건을 다 보낸 뒤에 불러야 같은 회차에 서버 번호를 받은 지원 건의 일정도 올라간다.
+// 하나씩 끝날 때마다 onRecord(clientId, record|null)로 알려 중간에 끊겨도 그때까지 맞춘 기록이 남는다.
+// 409는 onConflict로 알린다. 404(지원 건이 서버에서 지워짐)와 다른 4xx는 failed에 적어 내용이 바뀔 때까지 다시 보내지 않는다.
+// 연결 실패와 5xx는 던진다. 돌려주는 값은 화면에 보일 저장 실패 문구다.
+export async function pushSchedule(store, send, {conflicts = new Set(), failed = new Map(), onRecord, onConflict}) {
+  const {puts, deletes} = schedulePushes(store, conflicts);
+  for (const clientId of deletes) {
+    try { await send('DELETE', schedulePath(clientId)); } catch (error) { if (error.status !== 404) throw error; }
+    onRecord(clientId, null);
+  }
+  let error = '';
+  for (const {clientId, body, version} of puts) {
+    const key = JSON.stringify(body);
+    const known = failed.get(clientId);
+    if (known?.key === key) { error ||= known.message; continue; }
+    try {
+      const result = await send('PUT', schedulePath(clientId), body, version);
+      failed.delete(clientId);
+      onRecord(clientId, {version: result.version ?? result.body.version, synced: body});
+    } catch (cause) {
+      if (cause.status === 409) { onConflict(clientId); continue; }
+      if (!cause.status || cause.status >= 500) throw cause;
+      const message = cause.status === 404 ? '' : '일정 ' + body.title + ': ' + cause.message;
+      failed.set(clientId, {key, message});
+      error ||= message;
+    }
+  }
+  return error;
+}
+
+// 충돌한 일정(ids)을 서버 값으로 바꾼다. 서버에 없으면 브라우저에서도 지우고,
+// 지원 건이 이 브라우저에 없어 둘 곳이 없으면 기록만 뺀다. 다음 목록 받기가 다시 정한다.
+export function takeServerSchedule(store, views, ids) {
+  const entries = scheduleEntries(store);
+  const byId = new Map(views.map(view => [view.clientId, view]));
+  let next = store;
+  for (const id of ids) {
+    const local = entries.get(id);
+    const view = byId.get(id);
+    const isEvent = view?.applicationId != null;
+    const target = isEvent ? next.applications.find(application => syncable(application) && application.server.id === view.applicationId) : null;
+    const incoming = view && (isEvent ? eventFromView(view) : scheduleFromView(view));
+    const keep = view && (!isEvent || target);
+    // 지금 자리에서 빼고, 서버 값이 있으면 그 자리(같은 지원 건이면 원래 순서)에 둔다.
+    let scheduleItems = next.scheduleItems || [];
+    let applications = next.applications;
+    if (local && local.applicationLocalId === null) {
+      scheduleItems = keep && !isEvent ? scheduleItems.map(item => item.id === id ? incoming : item) : scheduleItems.filter(item => item.id !== id);
+    } else if (local) {
+      applications = applications.map(application => application.id !== local.applicationLocalId ? application : {...application,
+        events: keep && target?.id === application.id ? application.events.map(event => event.id === id ? incoming : event)
+          : application.events.filter(event => event.id !== id)});
+    }
+    if (keep && !isEvent && !scheduleItems.some(item => item.id === id)) scheduleItems = [...scheduleItems, incoming];
+    if (keep && isEvent) {
+      applications = applications.map(application => application.id === target.id && !application.events.some(event => event.id === id)
+        ? {...application, events: [...application.events, incoming]} : application);
+    }
+    next = setScheduleRecord({...next, scheduleItems, applications}, id,
+      keep ? {version: view.version, synced: isEvent ? eventBody(incoming, view.applicationId) : scheduleBody(incoming)} : null);
+  }
+  return next;
+}
+
+// 다른 탭의 작업공간을 받을 때 이 탭이 이미 받은 더 새 일정 버전은 유지한다. 잃으면 옛 버전으로 보내 충돌로 멈춘다.
+// 받은 쪽에 없는 기록은 되살리지 않는다. 지워서 뺀 기록을 되살리면 탭끼리 지우기를 되풀이한다.
+export function keepNewerScheduleSync(current, incoming) {
+  const mine = syncedItems(current);
+  const theirs = syncedItems(incoming);
+  const newer = Object.keys(mine).filter(id => theirs[id] && theirs[id].version < mine[id].version);
+  if (!newer.length) return incoming;
+  const items = {...theirs};
+  for (const id of newer) items[id] = mine[id];
+  return {...incoming, scheduleSync: {items}};
+}

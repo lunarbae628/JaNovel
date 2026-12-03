@@ -1,18 +1,22 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {serverRequest} from './server-api.js';
 import {applyServerDetail, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
+import {mergeServerSchedule, pushSchedule, setScheduleRecord, takeServerSchedule} from './schedule-sync.js';
 
 const PUSH_DELAY = 700;
 
-// 지원 건과 문항을 서버와 맞춘다. 처음에 서버 목록을 받아 합치고, 그 뒤에는 바뀐 지원 건을 입력이 멈춘 뒤 보낸다.
+// 지원 건·문항과 일정을 서버와 맞춘다. 처음에 서버 목록을 받아 합치고, 그 뒤에는 바뀐 내용을 입력이 멈춘 뒤 보낸다.
+// 일정은 지원 건 다음 차례로 받고 보낸다. 그래야 같은 회차에 서버 번호를 받은 지원 건의 일정도 올라간다.
 // 예시 지원 건은 올리지 않는다. 서버에 못 붙으면 브라우저 저장은 그대로 하고 다시 시도할 수 있게 한다.
 export function useServerSync({store, setStore, enabled, workspace}) {
   const send = useMemo(serverRequest, [enabled]);
-  const [sync, setSync] = useState({phase: 'loading', conflicts: [], error: ''});
+  const [sync, setSync] = useState({phase: 'loading', conflicts: [], scheduleConflicts: [], error: ''});
   const storeRef = useRef(store);
   storeRef.current = store;
   const conflictsRef = useRef(new Set());
   const failed = useRef(new Map());
+  const scheduleConflictsRef = useRef(new Set());
+  const scheduleFailed = useRef(new Map());
   const running = useRef(false);
   const again = useRef(false);
   // 같은 브라우저의 탭들은 작업공간을 나눠 쓰므로 서버에 지원 건을 올리는 탭은 하나로 둔다. 둘이 올리면 같은 지원 건을 두 번 등록한다.
@@ -45,6 +49,10 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     conflictsRef.current = new Set(ids);
     setSync(current => ({...current, conflicts: [...conflictsRef.current]}));
   };
+  const setScheduleConflicts = ids => {
+    scheduleConflictsRef.current = new Set(ids);
+    setSync(current => ({...current, scheduleConflicts: [...scheduleConflictsRef.current]}));
+  };
 
   const push = useCallback(async send => {
     for (const id of storeRef.current.serverDeletes || []) {
@@ -71,7 +79,10 @@ export function useServerSync({store, setStore, enabled, workspace}) {
         }
       }
     }
-    setSync(current => ({...current, phase: 'ready', error}));
+    const scheduleError = await pushSchedule(storeRef.current, send, {conflicts: scheduleConflictsRef.current, failed: scheduleFailed.current,
+      onRecord: (clientId, record) => update(previous => setScheduleRecord(previous, clientId, record)),
+      onConflict: clientId => setScheduleConflicts([...scheduleConflictsRef.current, clientId])});
+    setSync(current => ({...current, phase: 'ready', error: error || scheduleError}));
   }, [update, setServer]);
 
   const pull = useCallback(async send => {
@@ -81,6 +92,10 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     const {conflicts} = mergeServerList(storeRef.current.applications, summaries, details);
     update(previous => ({...previous, applications: mergeServerList(previous.applications, summaries, details).applications}));
     setConflicts(conflicts);
+    const {body: views} = await send('GET', '/api/schedule-items');
+    const schedule = mergeServerSchedule(storeRef.current, views);
+    update(previous => mergeServerSchedule(previous, views).store);
+    setScheduleConflicts(schedule.conflicts);
   }, [update]);
 
   // 충돌 다시 받기·목록 받기·보내기 요청을 모아 한 번에 하나씩 처리한다. 처리 중에 들어온 요청은 끝난 뒤 이어서 한다.
@@ -99,6 +114,11 @@ export function useServerSync({store, setStore, enabled, workspace}) {
       }
       setConflicts([...conflictsRef.current].filter(item => item !== id));
     }
+    const ids = [...scheduleConflictsRef.current];
+    if (!ids.length) return;
+    const {body: views} = await send('GET', '/api/schedule-items');
+    update(previous => takeServerSchedule(previous, views, ids));
+    setScheduleConflicts([...scheduleConflictsRef.current].filter(id => !ids.includes(id)));
   }, [update, setServer]);
 
   const wanted = useRef({reload: false, pull: false});
@@ -133,10 +153,10 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     if (!enabled || !ready) return;
     const timer = setTimeout(() => run(), PUSH_DELAY);
     return () => clearTimeout(timer);
-  }, [enabled, ready, leading, store.applications, store.serverDeletes, run]);
+  }, [enabled, ready, leading, store.applications, store.scheduleItems, store.serverDeletes, run]);
 
   const retry = useCallback(() => run({pull: true}), [run]);
-  // 충돌한 지원 건은 서버의 최신 내용으로 바꾼다. 브라우저에서 고친 공고 정보와 문항 변경은 버린다.
+  // 충돌한 지원 건과 일정은 서버의 최신 내용으로 바꾼다. 브라우저에서 고친 공고 정보·문항·일정 변경은 버린다.
   const reloadConflicts = useCallback(() => run({reload: true}), [run]);
 
   return {...sync, retry, reloadConflicts};

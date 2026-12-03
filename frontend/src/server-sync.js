@@ -15,7 +15,9 @@ export function serverFields(application) {
   return {
     company: application.company.trim(),
     role: application.role.trim(),
-    deadline: application.deadline ? {kind: 'fixed', date: application.deadline, time: application.deadlineTime || null} : null,
+    deadline: application.deadline ? {kind: 'fixed', date: application.deadline, time: application.deadlineTime || null,
+      title: application.deadlineDetails?.title ?? null, note: application.deadlineDetails?.note ?? null,
+      color: application.deadlineDetails?.color ?? null} : null,
     sourceUrl: application.url || null,
     sourceText: application.sourceText || null,
     sections: postingSections(application).map(({title, body}) => ({title, body})),
@@ -71,7 +73,8 @@ function withLastQuestion(application, serverQuestionId) {
   return next;
 }
 
-// 서버 지원 건 상세를 브라우저 지원 건에 덮는다. 서버가 저장하지 않는 일정·작성 이력·면접 기록은 그대로 둔다.
+// 서버 지원 건 상세를 브라우저 지원 건에 덮는다. 마감 일정의 제목·메모·색도 서버 값을 쓴다.
+// 일정(/api/schedule-items)과 작성 이력·면접 기록은 따로 맞추므로 그대로 둔다.
 export function applyServerDetail(detail, local) {
   const base = local || createApplication({company: detail.company, role: detail.role});
   const map = local?.server?.questions || {};
@@ -100,7 +103,9 @@ export function applyServerDetail(detail, local) {
     status: localStatus(detail, local),
     questions,
   };
-  if (!fixed) delete application.deadlineDetails;
+  const {title = null, note = null, color = null} = fixed ? detail.deadline : {};
+  if (title === null && note === null && color === null) delete application.deadlineDetails;
+  else application.deadlineDetails = {title: title?.trim() ? title : '지원 마감', note: note ?? '', color: color ?? 'default'};
   return withLastQuestion({...application, server: {id: detail.id, version: detail.version,
     stageIds: detail.stages.map(stage => stage.id), questions: questionIds, synced: serverFields(application)}}, detail.lastQuestionId);
 }
