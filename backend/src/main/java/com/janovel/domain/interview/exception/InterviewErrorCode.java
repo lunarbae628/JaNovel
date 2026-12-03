@@ -9,6 +9,7 @@ public enum InterviewErrorCode implements ErrorCode {
     INTERVIEW_QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "면접 질문을 찾을 수 없어요."),
     RECORDING_NOT_FOUND(HttpStatus.NOT_FOUND, "녹음이 없어요."),
     RECORDING_TYPE_UNSUPPORTED(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "webm, ogg, mp4 녹음만 올릴 수 있어요."),
+    RECORDING_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "녹음은 10MB까지 올릴 수 있어요."),
     STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "녹음을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
 
     private final HttpStatus status;

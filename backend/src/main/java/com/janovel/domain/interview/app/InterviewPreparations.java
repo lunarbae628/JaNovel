@@ -8,9 +8,12 @@ import com.janovel.domain.interview.dto.InterviewPreparationWrite.Record;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite.RecordQuestion;
 import com.janovel.domain.interview.exception.InterviewErrorCode;
 import com.janovel.global.exception.CustomException;
+import com.janovel.global.storage.StoredFiles;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -26,8 +29,10 @@ public class InterviewPreparations {
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
+    private final StoredFiles storedFiles;
 
-    public InterviewPreparations(JdbcClient jdbc, JsonMapper json) {
+    public InterviewPreparations(JdbcClient jdbc, JsonMapper json, StoredFiles storedFiles) {
+        this.storedFiles = storedFiles;
         this.jdbc = jdbc;
         this.json = json;
     }
@@ -58,15 +63,14 @@ public class InterviewPreparations {
         }
         var keptIds = "{" + write.questions().stream().map(InterviewPreparationWrite.Question::id)
                 .collect(Collectors.joining(",")) + "}";
-        jdbc.sql("""
-                UPDATE stored_files SET delete_requested_at = now()
-                WHERE delete_requested_at IS NULL AND id IN (
-                    SELECT recording_file_id FROM interview_questions
-                    WHERE application_id = :id AND recording_file_id IS NOT NULL
-                        AND client_id <> ALL (CAST(:kept AS text[])))
-                """).param("id", applicationId).param("kept", keptIds).update();
-        jdbc.sql("DELETE FROM interview_questions WHERE application_id = :id AND client_id <> ALL (CAST(:kept AS text[]))")
-                .param("id", applicationId).param("kept", keptIds).update();
+        // 지우는 질문 행을 잠그며 연결된 파일 id를 받는다. 동시에 올라오는 녹음은 이 삭제 뒤 404로 끝나거나 먼저 커밋된 새 id를 여기서 본다.
+        var removedFiles = jdbc.sql("""
+                DELETE FROM interview_questions WHERE application_id = :id AND client_id <> ALL (CAST(:kept AS text[]))
+                RETURNING recording_file_id
+                """).param("id", applicationId).param("kept", keptIds)
+                .query((row, index) -> row.getObject("recording_file_id", UUID.class)).list().stream()
+                .filter(Objects::nonNull).toList();
+        storedFiles.requestDelete(removedFiles);
         int position = 0;
         for (var question : write.questions()) {
             jdbc.sql("""
@@ -97,12 +101,13 @@ public class InterviewPreparations {
     /** 지원 건을 지우기 전에 이 지원 건 질문에 붙은 녹음 파일에 삭제를 요청한다. */
     @Transactional
     public void requestRecordingDeletes(long applicationId) {
-        jdbc.sql("""
-                UPDATE stored_files SET delete_requested_at = now()
-                WHERE delete_requested_at IS NULL AND id IN (
-                    SELECT recording_file_id FROM interview_questions
-                    WHERE application_id = :id AND recording_file_id IS NOT NULL)
-                """).param("id", applicationId).update();
+        var files = jdbc.sql("""
+                SELECT recording_file_id FROM interview_questions
+                WHERE application_id = :id FOR UPDATE
+                """).param("id", applicationId)
+                .query((row, index) -> row.getObject("recording_file_id", UUID.class)).list().stream()
+                .filter(Objects::nonNull).toList(); // 값 조건은 잠금 대기 뒤 다시 평가되지 않으므로 걸지 않는다
+        storedFiles.requestDelete(files);
     }
 
     private InterviewPreparationView load(long applicationId) {

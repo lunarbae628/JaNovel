@@ -2,6 +2,7 @@ package com.janovel.domain.interview.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.CACHE_CONTROL;
@@ -27,6 +28,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -176,7 +180,8 @@ class InterviewRecordingControllerTests {
     @Test
     @DisplayName("10MB를 넘으면 413")
     void rejectsTooLarge() throws Exception {
-        upload(key, "q-1", "audio/webm", new byte[10 * 1024 * 1024 + 1]).andExpect(status().isContentTooLarge());
+        upload(key, "q-1", "audio/webm", new byte[10 * 1024 * 1024 + 1]).andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.error").value("RECORDING_TOO_LARGE"));
     }
 
     @Test
@@ -215,5 +220,62 @@ class InterviewRecordingControllerTests {
                 .param("u", userId).query(Boolean.class).single();
         assertThat(requested).isTrue();
         assertThat(hasRecordingInView()).isFalse();
+    }
+
+    /** 업로드가 질문 행을 잠근 채 멈춘 사이 {@code removal}을 다른 스레드에서 돌리고, 업로드를 풀어 준다. */
+    private int uploadWhileRunning(java.util.concurrent.Callable<Object> removal) throws Exception {
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            locked.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return call.callRealMethod();
+        }).when(storedFiles).markReady(any());
+        var upload = CompletableFuture.supplyAsync(() -> {
+            try {
+                return upload(key, "q-1", "audio/webm", new byte[]{1}).andReturn().getResponse().getStatus();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        var removing = CompletableFuture.supplyAsync(() -> {
+            try {
+                return removal.call();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        Thread.sleep(500);
+        release.countDown();
+        removing.get(10, TimeUnit.SECONDS);
+        return upload.get(10, TimeUnit.SECONDS);
+    }
+
+    private void assertNoLiveRecording() {
+        var live = jdbc.sql("""
+                SELECT count(*) FROM stored_files WHERE user_id = :u AND delete_requested_at IS NULL AND status = 'ready'
+                """).param("u", userId).query(Long.class).single();
+        assertThat(live).isZero();
+    }
+
+    @Test
+    @DisplayName("업로드 중 질문을 빼고 면접 준비를 저장해도 새 녹음 파일은 삭제 요청이 찍힌다")
+    void interviewSaveRemovingQuestionDuringUploadMarksNewFile() throws Exception {
+        var removeQuestion = "{\"source\":\"\",\"questions\":[],\"records\":[]}";
+        var uploadStatus = uploadWhileRunning(() -> mvc.perform(put("/api/applications/" + applicationId + "/interview")
+                .header(AUTHORIZATION, key).contentType(MediaType.APPLICATION_JSON).content(removeQuestion))
+                .andExpect(status().isOk()));
+        assertThat(uploadStatus).isIn(204, 404);
+        assertNoLiveRecording();
+    }
+
+    @Test
+    @DisplayName("업로드 중 지원 건을 지워도 새 녹음 파일은 삭제 요청이 찍힌다")
+    void applicationDeleteDuringUploadMarksNewFile() throws Exception {
+        var uploadStatus = uploadWhileRunning(() -> mvc.perform(delete("/api/applications/" + applicationId)
+                .header(AUTHORIZATION, key)).andExpect(status().isNoContent()));
+        assertThat(uploadStatus).isIn(204, 404);
+        assertNoLiveRecording();
     }
 }

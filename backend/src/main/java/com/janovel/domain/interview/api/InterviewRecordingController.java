@@ -48,7 +48,7 @@ public class InterviewRecordingController {
     @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: `audio` 파트가 없다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건. `INTERVIEW_QUESTION_NOT_FOUND`: 서버에 없는 질문")
-    @ApiResponse(responseCode = "413", description = "파일이 10 MiB를 넘는다.")
+    @ApiResponse(responseCode = "413", description = "`RECORDING_TOO_LARGE`: 파일이 10 MiB를 넘는다.")
     @ApiResponse(responseCode = "415", description = "`RECORDING_TYPE_UNSUPPORTED`: webm·ogg·mp4가 아니다.")
     @ApiResponse(responseCode = "503", description = "`STORAGE_UNAVAILABLE`: 저장하지 못했다. 다시 시도한다.")
     @PutMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

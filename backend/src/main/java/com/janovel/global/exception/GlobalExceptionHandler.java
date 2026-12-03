@@ -1,6 +1,8 @@
 package com.janovel.global.exception;
 
 import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.domain.interview.exception.InterviewErrorCode;
+import jakarta.servlet.http.HttpServletRequest;
 import com.janovel.global.web.RequestBodyTooLargeException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -48,8 +50,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ErrorResponse> handleUploadSizeExceeded() {
-        return ResponseEntity.status(PostingErrorCode.POSTING_IMAGE_TOO_LARGE.getStatus())
-                .body(ErrorResponse.from(PostingErrorCode.POSTING_IMAGE_TOO_LARGE));
+    public ResponseEntity<ErrorResponse> handleUploadSizeExceeded(HttpServletRequest request) {
+        ErrorCode code = request.getRequestURI().endsWith("/recording")
+                ? InterviewErrorCode.RECORDING_TOO_LARGE : PostingErrorCode.POSTING_IMAGE_TOO_LARGE;
+        return ResponseEntity.status(code.getStatus()).body(ErrorResponse.from(code));
     }
 }
