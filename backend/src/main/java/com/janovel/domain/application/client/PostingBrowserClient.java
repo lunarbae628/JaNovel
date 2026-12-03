@@ -18,6 +18,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -69,9 +70,13 @@ public class PostingBrowserClient {
     private static final int TILE_HEIGHT = 1_200;
     private static final int TILE_OVERLAP = 100;
     private static final int MAX_TILES = 12;
+    private static final Duration MAX_WAIT = Duration.ofSeconds(3);
+    private static final int MAX_WAITING_LINKS = 8;
 
     private final List<BrowserWorker> workers;
     private final LinkedBlockingDeque<BrowserWorker> availableWorkers;
+    /** 브라우저 자리를 기다리는 링크 요청. 요청 스레드를 붙잡으므로 서버 전체에서 이 수까지만 기다리고 넘으면 바로 503이다. */
+    private final Semaphore waitingLinks = new Semaphore(MAX_WAITING_LINKS);
 
     public PostingBrowserClient(@Value("${janovel.postings.browser-channel:}") String channel,
                                 @Value("${janovel.postings.browser-workers:2}") int workerCount) {
@@ -310,14 +315,23 @@ public class PostingBrowserClient {
         if (remaining <= 0) {
             throw new CustomException(PostingErrorCode.POSTING_TIMEOUT);
         }
+        var idle = availableWorkers.pollFirst();
+        if (idle != null) {
+            return idle;
+        }
+        if (!waitingLinks.tryAcquire()) {
+            throw new CustomException(PostingErrorCode.POSTING_IMPORT_BUSY);
+        }
         try {
-            var worker = availableWorkers.pollFirst(Math.min(remaining, TimeUnit.SECONDS.toNanos(3)), TimeUnit.NANOSECONDS);
+            var worker = availableWorkers.pollFirst(Math.min(remaining, MAX_WAIT.toNanos()), TimeUnit.NANOSECONDS);
             if (worker != null) {
                 return worker;
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new CustomException(PostingErrorCode.POSTING_TIMEOUT, exception);
+        } finally {
+            waitingLinks.release();
         }
         throw new CustomException(deadline - System.nanoTime() <= 0
                 ? PostingErrorCode.POSTING_TIMEOUT : PostingErrorCode.POSTING_IMPORT_BUSY);
