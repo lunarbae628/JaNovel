@@ -14,6 +14,7 @@ import com.janovel.domain.application.entity.ApplicationSection;
 import com.janovel.domain.application.entity.ApplicationStage;
 import com.janovel.domain.application.exception.ApplicationErrorCode;
 import com.janovel.domain.application.model.ApplicationStatus;
+import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.user.dao.UserRepository;
 import com.janovel.domain.writing.app.WritingHistory;
 import com.janovel.domain.writing.dao.EssayQuestionRepository;
@@ -40,12 +41,14 @@ public class ApplicationService {
     private final UserRepository userRepository;
     private final WritingHistory writingHistory;
     private final ApplicationChanges changes;
+    private final InterviewPreparations interviews;
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               ApplicationSectionRepository sectionRepository,
                               ApplicationStageRepository stageRepository,
                               EssayQuestionRepository questionRepository, UserRepository userRepository,
-                              WritingHistory writingHistory, ApplicationChanges changes) {
+                              WritingHistory writingHistory, ApplicationChanges changes,
+                              InterviewPreparations interviews) {
         this.applicationRepository = applicationRepository;
         this.sectionRepository = sectionRepository;
         this.stageRepository = stageRepository;
@@ -53,6 +56,7 @@ public class ApplicationService {
         this.userRepository = userRepository;
         this.writingHistory = writingHistory;
         this.changes = changes;
+        this.interviews = interviews;
     }
 
     @Transactional
@@ -192,6 +196,7 @@ public class ApplicationService {
     @Transactional
     public void delete(long userId, long applicationId, Long expectedVersion) {
         changes.begin(userId, applicationId, expectedVersion);
+        interviews.requestRecordingDeletes(applicationId);
         applicationRepository.deleteDirectly(applicationId);
     }
 
