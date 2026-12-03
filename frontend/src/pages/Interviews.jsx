@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {ArrowLeft, ArrowRight, CalendarDays, Mic, Plus, Trash2} from 'lucide-react';
 import {Field, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
@@ -180,7 +180,7 @@ function Materials({application, designated, source, onChange, onClose, navigate
   </Modal>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion, onOpen}) {
   const interview = interviewFor(application);
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
@@ -192,6 +192,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const [dialog, setDialog] = useState('');
   const [error, setError] = useState('');
   const submissions = useApplicationSubmissionHistory({application, profile, onSave: onSaveQuestion});
+  // 로그인 작업공간이면 열 때 서버의 면접 준비를 받아 합친다.
+  useEffect(() => { onOpen?.(application.id); }, [application.id, onOpen]);
 
   function select(id) { navigate(root + '?question=' + encodeURIComponent(id)); }
   function updateQuestion(patch) {

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createApplication, seedStore} from '../src/seed.js';
 import {isInterview} from '../src/interview.js';
 import {validateStore} from '../src/model.js';
-import {applyServerInterview, interviewBody, isQuestionSynced, needsInterviewPush} from '../src/interview-sync.js';
+import {applyServerInterview, interviewBody, interviewMergeResult, isQuestionSynced, keepNewerInterviewServer, needsInterviewPush, pushInterviews,
+  savedInterview, withApplicationServer} from '../src/interview-sync.js';
 
 const interview = () => ({source: '이력서', questions: [{id: 'q1', prompt: '질문', basis: '근거', answer: '답'}], records: [
   {id: 'r1', createdAt: '2026-12-04T01:00:00.000Z', duration: 30, note: '', mode: 'expected', questions: [{id: 'q1', prompt: '질문'}]},
@@ -60,4 +61,118 @@ test('저장소 검사는 interviewServer의 모양을 확인한다', () => {
   assert.ok(validateStore(build(app.interviewServer)));
   assert.throws(() => validateStore(build({version: 'x', synced: {}})));
   assert.throws(() => validateStore(build({version: 1})));
+});
+
+const synced = () => applyServerInterview({...linked(), interview: interview()}, toView(interviewBody(interview())));
+const answered = app => ({...app, interview: {...app.interview, questions: [{...app.interview.questions[0], answer: '고친 답'}]}});
+
+test('서버 면접 준비 버전이 같으면 그대로 둔다', () => {
+  assert.equal(interviewMergeResult(synced(), {...toView(interviewBody(interview())), version: 3}), 'same');
+  assert.equal(interviewMergeResult(answered(synced()), {...toView(interviewBody(interview())), version: 3}), 'same');
+});
+
+test('브라우저에서 고치지 않았고 서버 버전이 다르면 서버 값을 받는다', () => {
+  const view = {...toView(interviewBody(interview())), source: '다른 곳에서 고침', version: 4};
+  assert.equal(interviewMergeResult(synced(), view), 'apply');
+  assert.equal(interviewMergeResult(linked(), view), 'apply');
+});
+
+test('브라우저에서 고쳤고 서버 버전이 다르면 충돌이다', () => {
+  const view = {...toView(interviewBody(interview())), source: '다른 곳에서 고침', version: 4};
+  assert.equal(interviewMergeResult(answered(synced()), view), 'conflict');
+  assert.equal(interviewMergeResult({...linked(), interview: interview()}, view), 'conflict');
+});
+
+test('서버에 저장한 적이 없으면 브라우저의 면접 준비를 올리게 둔다', () => {
+  const empty = {source: '', questions: [], records: [], version: 0};
+  assert.equal(interviewMergeResult({...linked(), interview: interview()}, empty), 'same');
+});
+
+test('처음 맞추는 면접 준비가 서버와 내용이 같으면 서버 값을 받는다', () => {
+  assert.equal(interviewMergeResult({...linked(), interview: interview()}, toView(interviewBody(interview()))), 'apply');
+});
+
+test('보내는 동안 고치지 않았으면 응답을 받고 고쳤으면 보낸 본문만 기록한다', () => {
+  const app = {...linked(), interview: interview()};
+  const sent = interviewBody(app.interview);
+  const view = {...toView(sent), version: 1};
+  const saved = savedInterview(app, sent, view);
+  assert.deepEqual(saved.interviewServer, {version: 1, synced: sent});
+  assert.equal(needsInterviewPush(saved), false);
+  const edited = answered(app);
+  const kept = savedInterview(edited, sent, view);
+  assert.deepEqual(kept.interview, edited.interview);
+  assert.deepEqual(kept.interviewServer, {version: 1, synced: sent});
+  assert.equal(needsInterviewPush(kept), true);
+});
+
+function interviewServer(versions = {}, fail = {}) {
+  const calls = [];
+  return {calls, send: async (method, path, body, version) => {
+    calls.push({method, path, body, version});
+    if (fail[path]) throw Object.assign(new Error(fail[path].message || 'x'), {status: fail[path].status});
+    const next = (versions[path] ?? 0) + 1;
+    versions[path] = next;
+    return {body: {...toView(body), version: next}, version: next};
+  }};
+}
+
+test('면접 준비를 보낼 때 버전이 없으면 0을 보내고 응답 버전을 기록한다', async () => {
+  const fresh = {...linked(), interview: interview()};
+  const known = answered({...synced(), id: 'other', server: {...linked().server, id: 6}});
+  const example = {...linked(), id: 'example', example: true, interview: interview()};
+  const plain = {...linked(), id: 'plain'};
+  const server = interviewServer({'/api/applications/6/interview': 3});
+  const saved = new Map();
+  const error = await pushInterviews([fresh, known, example, plain], server.send, {conflicts: new Set(), failed: new Map(),
+    onSaved: (id, sent, view) => saved.set(id, {sent, view}), onConflict: () => assert.fail()});
+  assert.equal(error, '');
+  assert.deepEqual(server.calls.map(call => [call.method, call.path, call.version]), [
+    ['PUT', '/api/applications/5/interview', 0], ['PUT', '/api/applications/6/interview', 3]]);
+  assert.deepEqual(saved.get(fresh.id).sent, interviewBody(fresh.interview));
+  assert.equal(saved.get(fresh.id).view.version, 1);
+  assert.equal(saved.get('other').view.version, 4);
+});
+
+test('면접 준비 보내기에서 409는 충돌로 알리고 실패한 내용은 바뀔 때까지 다시 보내지 않으며 연결 실패는 던진다', async () => {
+  const a = {...linked(), id: 'a', company: 'A', interview: interview()};
+  const b = {...linked(), id: 'b', company: 'B', server: {...linked().server, id: 6}, interview: interview()};
+  const c = {...linked(), id: 'c', server: {...linked().server, id: 7}, interview: interview()};
+  const server = interviewServer({}, {'/api/applications/5/interview': {status: 409},
+    '/api/applications/6/interview': {status: 400, message: '너무 길어요'}});
+  const conflicts = [];
+  const failed = new Map();
+  const options = {conflicts: new Set(['c']), failed, onSaved: () => assert.fail(), onConflict: id => conflicts.push(id)};
+  const error = await pushInterviews([a, b, c], server.send, options);
+  assert.deepEqual(conflicts, ['a']);
+  assert.match(error, /B.*너무 길어요/);
+  server.calls.length = 0;
+  assert.match(await pushInterviews([b], server.send, options), /너무 길어요/);
+  assert.equal(server.calls.length, 0);
+  const down = interviewServer({}, {'/api/applications/5/interview': {status: 503}});
+  await assert.rejects(pushInterviews([a], down.send, {...options, conflicts: new Set()}));
+});
+
+test('지원 건이 새 서버 번호를 받으면 면접 준비 버전을 버린다', () => {
+  const app = synced();
+  assert.equal(withApplicationServer(app, {...app.server, version: 2}).interviewServer, app.interviewServer);
+  assert.equal(Object.hasOwn(withApplicationServer(app, {...app.server, id: 9}), 'interviewServer'), false);
+  assert.equal(Object.hasOwn(withApplicationServer(app, undefined), 'interviewServer'), false);
+  assert.equal(withApplicationServer(app, undefined).server, undefined);
+});
+
+test('다른 탭의 작업공간을 받을 때 이 탭이 받은 더 새 면접 준비 버전은 유지한다', () => {
+  const base = synced();
+  const mine = {...base, interviewServer: {...base.interviewServer, version: 5}};
+  const theirs = answered(base);
+  const store = applications => ({version: 1, applications});
+  const kept = keepNewerInterviewServer(store([mine]), store([theirs]));
+  assert.equal(kept.applications[0].interviewServer.version, 5);
+  assert.deepEqual(kept.applications[0].interview, theirs.interview);
+  const {interviewServer, ...stale} = theirs;
+  assert.equal(keepNewerInterviewServer(store([mine]), store([stale])).applications[0].interviewServer.version, 5);
+  const same = store([base]);
+  assert.equal(keepNewerInterviewServer(store([base]), same), same);
+  const moved = store([{...theirs, server: {...theirs.server, id: 9}}]);
+  assert.equal(keepNewerInterviewServer(store([mine]), moved), moved);
 });
