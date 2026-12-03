@@ -1,5 +1,6 @@
 import React, {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {QueryClientProvider} from '@tanstack/react-query';
 import Auth from './pages/Auth.jsx';
 import Schedule from './pages/Schedule.jsx';
 import {interviewFor} from './interview.js';
@@ -22,6 +23,7 @@ import {keepNewerInterviewServer} from './interview-sync.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
 import {rootView} from './root-state.js';
+import {createQueryClient} from './query-client.js';
 import {useServerSync} from './use-server-sync.js';
 import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
 import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
@@ -351,6 +353,15 @@ function App({user, workspace}) {
   </>;
 }
 
+function AppWorkspace({user, workspace}) {
+  const [queryClient] = useState(createQueryClient);
+  useEffect(() => () => queryClient.clear(), [queryClient]);
+
+  return <QueryClientProvider client={queryClient}>
+    <App user={user} workspace={workspace}/>
+  </QueryClientProvider>;
+}
+
 function Root() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -413,7 +424,7 @@ function Root() {
     return <Auth key={route} query={query} returnPath={authPage ? query.get('return') : route} navigate={navigate}/>;
   }
   const workspace = workspaceKey(user.accountId);
-  return <App key={workspace} user={user} workspace={workspace}/>;
+  return <AppWorkspace key={workspace} user={user} workspace={workspace}/>;
 }
 
 createRoot(document.getElementById('root')).render(<ErrorBoundary><Root/></ErrorBoundary>);
