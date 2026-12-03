@@ -245,5 +245,8 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     });
   }, [enabled, run]);
 
-  return {...sync, retry, reloadConflicts, pullInterview, reloadInterview, syncNow};
+  // 진행 중인 동기화가 바꾼 값까지 담은 지금의 작업공간. syncNow가 끝난 직후에는 화면이 아직 다시 그려지지 않았을 수 있다.
+  const currentStore = useCallback(() => storeRef.current, []);
+
+  return {...sync, retry, reloadConflicts, pullInterview, reloadInterview, syncNow, currentStore};
 }

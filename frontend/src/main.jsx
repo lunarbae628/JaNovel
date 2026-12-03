@@ -273,7 +273,7 @@ function App({user, workspace}) {
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
         application ? <InterviewDetail key={aid} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
-          onOpen={serverSync.pullInterview}
+          onOpen={serverSync.pullInterview} sync={user ? {syncNow: serverSync.syncNow, currentStore: serverSync.currentStore} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
           record={interviewRecord} onChange={action => updateInterview(aid, action)} storageError={storageError}
           onPracticeStart={session => {

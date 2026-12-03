@@ -1,10 +1,12 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowLeft, ArrowRight, CalendarDays, Mic, Plus, Trash2} from 'lucide-react';
 import {Field, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
 import {deleteAttachment} from '../storage.js';
+import {serverRequest} from '../server-api.js';
+import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
 import {interviewFor, patchInterviewQuestion, practiceModeLabels, timecode} from '../interview.js';
 import {designatedSubmissionAnswers, uid, writingPath, answerLabel} from '../model.js';
 import {useApplicationSubmissionHistory} from '../submission-sync.js';
@@ -180,7 +182,7 @@ function Materials({application, designated, source, onChange, onClose, navigate
   </Modal>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion, onOpen}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion, onOpen, sync}) {
   const interview = interviewFor(application);
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
@@ -194,6 +196,15 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const submissions = useApplicationSubmissionHistory({application, profile, onSave: onSaveQuestion});
   // 로그인 작업공간이면 열 때 서버의 면접 준비를 받아 합친다.
   useEffect(() => { onOpen?.(application.id); }, [application.id, onOpen]);
+  // 로그인 작업공간에서 서버에 등록된 지원 건이면 녹음을 서버에 둔다. 예시 지원 건과 로그아웃한 체험은 브라우저에 둔다.
+  const loggedIn = Boolean(sync);
+  const send = useMemo(() => loggedIn ? serverRequest() : null, [loggedIn]);
+  const serverId = loggedIn && !application.example ? application.server?.id : undefined;
+  const recordingServer = serverId != null && question ? {
+    api: recordingApi(send, serverId, question.id),
+    ensureQuestionSynced: () => ensureQuestionSynced({questionId: question.id, syncNow: sync.syncNow,
+      application: () => sync.currentStore().applications.find(item => item.id === application.id)}),
+  } : null;
 
   function select(id) { navigate(root + '?question=' + encodeURIComponent(id)); }
   function updateQuestion(patch) {
@@ -201,7 +212,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   }
   async function removeQuestion() {
     try {
-      await deleteAttachment(recordingKey(application, question));
+      // 서버 녹음은 질문을 뺀 면접 준비를 보낼 때 서버가 지운다.
+      if (!recordingServer) await deleteAttachment(recordingKey(application, question));
       onChange(current => ({...current, questions: current.questions.filter(item => item.id !== question.id)}));
       navigate(root);
       setDialog('');
@@ -288,8 +300,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
     {dialog === 'materials' && <Materials application={application} designated={designated} source={interview.source} navigate={path => {
       setDialog(''); navigate(path);
     }} onChange={source => onChange(current => ({...current, source}))} onClose={() => setDialog('')}/>}
-    {dialog === 'audio' && question && <AnswerRecording key={question.id} storageKey={recordingKey(application, question)}
-      onClose={() => setDialog('')}/>}
+    {dialog === 'audio' && question && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
+      storageKey={recordingKey(application, question)} server={recordingServer} onClose={() => setDialog('')}/>}
   </>;
 }
 
