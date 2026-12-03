@@ -373,9 +373,9 @@ function Root() {
   const query = new URLSearchParams(authPage ? search : '');
 
   useEffect(() => {
-    if (user && authPage && authPaths.includes(location.hash.slice(1).split('?')[0])) {
-      location.hash = '/applications';
-    }
+    if (!user || !authPage) return;
+    const currentPath = decodeURI(location.hash.slice(1).split('?')[0]);
+    if (authPaths.includes(currentPath)) location.hash = '/applications';
   }, [user, authPage]);
 
   useEffect(() => {
