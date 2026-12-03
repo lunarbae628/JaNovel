@@ -38,9 +38,11 @@ export function isQuestionSynced(application, questionId) {
 }
 
 // 화면을 열 때 받은 서버 면접 준비(view)를 어떻게 할지 정한다.
-// 'same'은 그대로 두고(바뀐 것이 있으면 다음 push가 보낸다), 'apply'는 서버 값으로 덮고, 'conflict'는 서버 저장을 멈춘다.
+// 'same'은 그대로 두고(바뀐 것이 있으면 다음 push가 보낸다. 이 브라우저가 아는 버전보다 오래된 응답도 그대로 둔다), 'apply'는 서버 값으로 덮고, 'conflict'는 서버 저장을 멈춘다.
 export function interviewMergeResult(application, view) {
   if (application.interviewServer?.version === view.version) return 'same';
+  // 이 브라우저가 이미 더 새 버전을 받았다(다른 탭이 그사이 저장함). 오래된 응답으로 덮지 않는다.
+  if (application.interviewServer && view.version < application.interviewServer.version) return 'same';
   if (!needsInterviewPush(application)) return 'apply';
   if (same(interviewBody(application.interview), applyServerInterview(application, view).interviewServer.synced)) return 'apply';
   // 서버에 저장한 적이 없고 이 브라우저도 맞춘 적이 없다. 브라우저 값을 처음으로 올리게 둔다.

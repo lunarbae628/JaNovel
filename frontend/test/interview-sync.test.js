@@ -176,3 +176,11 @@ test('다른 탭의 작업공간을 받을 때 이 탭이 받은 더 새 면접 
   const moved = store([{...theirs, server: {...theirs.server, id: 9}}]);
   assert.equal(keepNewerInterviewServer(store([mine]), moved), moved);
 });
+
+test('이 브라우저가 이미 받은 버전보다 오래된 서버 면접 준비는 받지 않는다', () => {
+  const app = {...synced(), interviewServer: {...synced().interviewServer, version: 5}};
+  const stale = {...toView(interviewBody(interview())), source: '옛 내용', version: 4};
+  assert.equal(interviewMergeResult(app, stale), 'same');
+  assert.equal(interviewMergeResult(answered(app), stale), 'same');
+  assert.equal(interviewMergeResult(app, {...stale, version: 6}), 'apply');
+});

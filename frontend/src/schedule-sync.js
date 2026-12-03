@@ -97,7 +97,7 @@ export function mergeServerSchedule(store, views) {
     const record = {version: view.version, synced: body};
 
     if (!known || !local) {
-      if (known && !local && known.version === view.version) continue; // 브라우저에서 지웠다. 다음 push가 서버에서 지운다.
+      if (known && !local && view.version <= known.version) continue; // 브라우저에서 지웠다. 다음 push가 서버에서 지운다.
       if (known && !local) {conflicts.push(id); continue;}
       if (local) { // 서버 기록 없이 같은 id가 이미 브라우저에 있다. 브라우저 값을 올리게 둔다.
         items[id] = {version: view.version, synced: body};
@@ -112,7 +112,8 @@ export function mergeServerSchedule(store, views) {
       items[id] = record;
       continue;
     }
-    if (known.version === view.version) continue;
+    // 같은 버전이거나 이 브라우저가 이미 더 새 버전을 받았다(다른 탭이 그사이 저장함). 오래된 응답으로 덮지 않는다.
+    if (view.version <= known.version) continue;
     if (!same(known.synced, local.body)) {conflicts.push(id); continue;}
     if (local.applicationLocalId === null) scheduleItems = scheduleItems.map(item => item.id === id ? incoming : item);
     else replaceEvents(local.applicationLocalId, events => events.map(event => event.id === id ? incoming : event));

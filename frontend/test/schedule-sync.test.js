@@ -100,6 +100,23 @@ test('서버만 바뀐 일정은 서버 값으로 덮고 같은 버전은 그대
   assert.deepEqual(newer.conflicts, []);
 });
 
+test('이 브라우저가 이미 받은 버전보다 오래된 서버 일정은 받지 않는다', () => {
+  const a = personal({repeat: false});
+  const sync = {items: {s1: {version: 3, synced: scheduleBody(a)}}};
+  const stale = mergeServerSchedule(storeOf([a], [], sync), [view({clientId: 's1', kind: 'task', title: '옛 제목', version: 2, color: 'blue'})]);
+  assert.equal(stale.store.scheduleItems[0].title, '운동');
+  assert.equal(stale.store.scheduleSync.items.s1.version, 3);
+  assert.deepEqual(stale.conflicts, []);
+  const edited = mergeServerSchedule(storeOf([{...a, title: '내가 고침'}], [], sync), [view({clientId: 's1', kind: 'task', title: '옛 제목', version: 2})]);
+  assert.equal(edited.store.scheduleItems[0].title, '내가 고침');
+  assert.deepEqual(edited.conflicts, []);
+  // 브라우저에서 지운 일정의 오래된 서버 값도 충돌로 돌리지 않는다. 다음 push가 서버에서 지운다.
+  const deleted = mergeServerSchedule(storeOf([], [], sync), [view({clientId: 's1', kind: 'task', version: 2})]);
+  assert.deepEqual(deleted.conflicts, []);
+  assert.deepEqual(deleted.store.scheduleItems, []);
+  assert.equal(deleted.store.scheduleSync.items.s1.version, 3);
+});
+
 test('브라우저와 서버가 함께 바뀐 일정은 충돌로 돌린다', () => {
   const a = personal({repeat: false});
   const sync = {items: {s1: {version: 1, synced: scheduleBody(a)}}};
