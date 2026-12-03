@@ -174,7 +174,21 @@ test('목록을 합칠 때 브라우저에서 고친 지원 건의 서버 버전
   assert.ok(applications.some(item => item.id === unsynced.id));
   const received = applications.find(item => item.server?.id === outside.id);
   assert.equal(received.questions[0].prompt, '자기소개');
-  assert.equal(received.questions[0].limit, 1000);
+  assert.equal(received.questions[0].limit, null);
+});
+
+test('기존 문항 제한을 비우면 서버에 null을 보내고 이력을 보존하며 동기화한다', async () => {
+  const server = fakeServer();
+  const local = application();
+  local.server = await pushApplication(local, server.send);
+  const question = local.questions[0];
+  const edited = {...local, questions: [{...question, limit: null}, local.questions[1]]};
+  await pushApplication(edited, server.send);
+  assert.equal(server.calls.at(-1).body.limit, null);
+  const synced = applyServerDetail(server.apps.get(local.server.id), local);
+  assert.equal(synced.questions[0].limit, null);
+  assert.equal(synced.questions[0].branches, question.branches);
+  assert.equal(needsPush(synced), false);
 });
 
 test('지원 단계를 서버 상태로 바꾼다', () => {

@@ -23,7 +23,8 @@ export const recordName=r=>r.kind==='snapshot'?r.title:r.label;
 export const answerLabel=label=>String(label||'').replace(/^v\d+ · /,'');
 export function parseKey(key){if(typeof key==='object')return key;const cut=key.indexOf(':');return cut<0?{kind:'snapshot',id:key}:{kind:key.slice(0,cut),id:key.slice(cut+1)};}
 export function resolveRecord(q,key){const r=parseKey(key);if(r.kind==='draft'){const b=branch(q,r.id);return {...b.draft,id:b.id,kind:'draft',branchId:b.id,label:b.draft.closed||!b.draft.dirty?'마지막 본문':'작성 중',title:b.name,parentIds:b.draft.baseIds};}const s=commit(q,r.id);return {...s,kind:'snapshot'};}
-export function createQuestion(prompt='새 문항',limit=1000){const id=uid('branch');return{id:uid('question'),prompt,limit:Number(limit)||1000,snapshots:[],branches:[{id,name:'기본',color:colors[0],order:0,createdAt:now(),snapshotIds:[],fromIds:[],draft:{text:'',baseIds:[],dirty:false,closed:true,updatedAt:now()}}],messages:[]};}
+export const normalizeQuestionLimit=limit=>limit==null||limit===''?null:Number(limit);
+export function createQuestion(prompt='새 문항',limit=null){const id=uid('branch');return{id:uid('question'),prompt,limit:normalizeQuestionLimit(limit),snapshots:[],branches:[{id,name:'기본',color:colors[0],order:0,createdAt:now(),snapshotIds:[],fromIds:[],draft:{text:'',baseIds:[],dirty:false,closed:true,updatedAt:now()}}],messages:[]};}
 export function createPostingQuestion({prompt, limit, draftBody}) {
  const question = createQuestion(prompt, limit);
  return draftBody ? updateDraft(question, question.branches[0].id, draftBody) : question;
@@ -86,7 +87,7 @@ export function validateStore(data){
  const str=value=>typeof value==='string';
  const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
  const list=value=>Array.isArray(value);
- const limit=value=>Number.isInteger(value)&&value>0&&value<=100000;
+ const limit=value=>value===null||(Number.isInteger(value)&&value>0&&value<=100000);
  const date=value=>str(value)&&(!value||(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value));
  const time=value=>str(value)&&(!value||/^([01]\d|2[0-3]):[0-5]\d$/.test(value));
  const unique=items=>new Set(items).size===items.length;
@@ -230,7 +231,7 @@ export function importPostingText(text){
    if(prefix){
     const limit=Number(line.match(/([\d,]+)\s*자/)?.[1]?.replaceAll(',',''));
     question={prompt:line.slice(prefix[0].length).replace(/\s*\([^)]*\d[\d,]*\s*자[^)]*\)/,'').trim(),
-     limit:limit>0&&limit<=100000?limit:1000};
+     limit:limit>0&&limit<=100000?limit:null};
     result.questions.push(question);
    }else if(question){
     question.prompt+=' '+line;

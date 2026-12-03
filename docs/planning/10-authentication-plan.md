@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-백엔드는 미리보기 접근 키를 제거하고 JaNovel이 발급한 JWT로 API 요청을 검증한다. 지원 건, 작성 이력, 공통 자소서는 검증된 사용자 ID로 조회한다. 공고 가져오기, 공유 문항, 작성 AI 채팅도 로그인한 사용자만 호출할 수 있다. 공유 문항과 AI 채팅은 `local` 프로필에서만 켜진다. [API 보안 설정](../../backend/src/main/java/com/janovel/global/security/SecurityConfig.java)
+백엔드는 미리보기 접근 키를 제거하고 JaNovel이 발급한 JWT로 API 요청을 검증한다. 지원 건, 작성 이력, 공통 자소서는 검증된 사용자 ID로 조회한다. 공고 가져오기, 공유 문항, 작성 AI 채팅도 로그인한 사용자만 호출할 수 있다. AI 채팅은 `local` 프로필에서만 켜진다. [API 보안 설정](../../backend/src/main/java/com/janovel/global/security/SecurityConfig.java)
 
 Google 로그인과 로컬 개발 로그인, 쿠키를 통한 토큰 갱신·로그아웃을 화면에 연결했다. 둘러보기와 계정별 작업공간을 분리하고 로그인한 동안에 지원 건과 자소서를 동기화한다. 임시 DB를 쓴 브라우저에서 개발 로그인과 동시 갱신을 확인했고, 실제 Google 계정 로그인도 확인했다.
 

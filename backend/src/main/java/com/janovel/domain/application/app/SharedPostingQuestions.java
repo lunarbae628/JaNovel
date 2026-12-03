@@ -2,6 +2,8 @@ package com.janovel.domain.application.app;
 
 import static com.janovel.domain.application.exception.PostingErrorCode.INVALID_POSTING_URL;
 
+import com.janovel.domain.application.app.QuestionConsensus.Confirmed;
+import com.janovel.domain.application.app.QuestionConsensus.Vote;
 import com.janovel.domain.application.client.PostingPageClient;
 import com.janovel.domain.application.dto.ImportedPosting.Question;
 import com.janovel.global.exception.CustomException;
@@ -10,16 +12,18 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -38,41 +42,64 @@ public class SharedPostingQuestions {
         this.json = json;
     }
 
-    public Optional<QuestionSet> find(String url, String role) {
-        return jdbc.sql("""
-                SELECT id, questions FROM shared_posting_question_sets
+    /** 서로 다른 계정 3명이 확인했고 다름 표시가 3건 미만인 세트를 찾는다. */
+    public Optional<Confirmed> find(String url, String role) {
+        String postingKey = fingerprint(normalizeUrl(url));
+        String roleKey = normalizeRole(role);
+        var votes = jdbc.sql("""
+                SELECT user_id, questions, updated_at FROM shared_posting_question_votes
                 WHERE posting_key = :postingKey AND role_key = :roleKey
                 """)
-                .param("postingKey", fingerprint(normalizeUrl(url)))
-                .param("roleKey", normalizeRole(role))
-                .query((row, index) -> new QuestionSet(row.getObject("id", UUID.class),
-                        json.readValue(row.getString("questions"), QUESTIONS)))
-                .optional();
+                .param("postingKey", postingKey)
+                .param("roleKey", roleKey)
+                .query((row, index) -> new Vote(row.getLong("user_id"),
+                        json.readValue(row.getString("questions"), QUESTIONS),
+                        row.getObject("updated_at", OffsetDateTime.class).toInstant()))
+                .list();
+        var objections = new HashMap<String, Integer>();
+        jdbc.sql("""
+                SELECT set_id, count(*) AS accounts FROM shared_posting_question_objections
+                WHERE posting_key = :postingKey AND role_key = :roleKey
+                GROUP BY set_id
+                """)
+                .param("postingKey", postingKey)
+                .param("roleKey", roleKey)
+                .query((row, index) -> objections.put(row.getString("set_id"), row.getInt("accounts")))
+                .list();
+        return QuestionConsensus.choose(votes, objections);
     }
 
-    public boolean saveFirst(String url, String role, List<Question> questions) {
+    /** 그 계정의 표를 넣거나 새 세트로 옮긴다. 계정마다 공고·직무당 한 표다. */
+    public void vote(long userId, String url, String role, List<Question> questions) {
         String postingUrl = normalizeUrl(url);
-        return jdbc.sql("""
-                INSERT INTO shared_posting_question_sets (id, posting_key, posting_url, role_key, questions)
-                VALUES (:id, :postingKey, :postingUrl, :roleKey, CAST(:questions AS jsonb))
-                ON CONFLICT (posting_key, role_key) DO NOTHING
+        jdbc.sql("""
+                INSERT INTO shared_posting_question_votes (posting_key, posting_url, role_key, user_id, questions)
+                VALUES (:postingKey, :postingUrl, :roleKey, :userId, CAST(:questions AS jsonb))
+                ON CONFLICT (posting_key, role_key, user_id)
+                DO UPDATE SET questions = EXCLUDED.questions, posting_url = EXCLUDED.posting_url, updated_at = now()
                 """)
-                .param("id", UUID.randomUUID())
                 .param("postingKey", fingerprint(postingUrl))
                 .param("postingUrl", postingUrl)
                 .param("roleKey", normalizeRole(role))
+                .param("userId", userId)
                 .param("questions", json.writeValueAsString(questions))
-                .update() == 1;
+                .update();
     }
 
-    public boolean report(UUID questionSetId, List<Question> proposedQuestions) {
-        return jdbc.sql("""
-                INSERT INTO shared_posting_question_reports (question_set_id, proposed_questions)
-                SELECT id, CAST(:questions AS jsonb) FROM shared_posting_question_sets WHERE id = :id
+    /** 고친 세트로 그 계정의 표를 옮기고, 보여 준 세트에 그 계정의 다름 표시를 한 번 남긴다. */
+    @Transactional
+    public void report(long userId, String url, String role, String shownSetId, List<Question> corrected) {
+        vote(userId, url, role, corrected);
+        jdbc.sql("""
+                INSERT INTO shared_posting_question_objections (posting_key, role_key, set_id, user_id)
+                VALUES (:postingKey, :roleKey, :setId, :userId)
+                ON CONFLICT DO NOTHING
                 """)
-                .param("id", questionSetId)
-                .param("questions", json.writeValueAsString(proposedQuestions))
-                .update() == 1;
+                .param("postingKey", fingerprint(normalizeUrl(url)))
+                .param("roleKey", normalizeRole(role))
+                .param("setId", shownSetId)
+                .param("userId", userId)
+                .update();
     }
 
     private String normalizeUrl(String value) {
@@ -131,6 +158,7 @@ public class SharedPostingQuestions {
         }
     }
 
-    public record QuestionSet(UUID id, List<Question> questions) {
-    }
+
+
+
 }

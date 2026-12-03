@@ -188,27 +188,30 @@ Table "snapshot_parents" {
   }
 }
 
-Table "shared_posting_question_sets" {
-  "id" uuid [pk]
+Table "shared_posting_question_votes" {
   "posting_key" char(64) [not null]
   "posting_url" text [not null]
   "role_key" text [not null]
+  "user_id" bigint [not null]
   "questions" jsonb [not null]
-  "created_at" timestamptz [not null, default: `now()`]
+  "updated_at" timestamptz [not null, default: `now()`]
 
   Indexes {
-    (posting_key, role_key) [unique]
+    (posting_key, role_key, user_id) [pk]
+    user_id [name: "shared_posting_question_votes_user_idx"]
   }
 }
 
-Table "shared_posting_question_reports" {
-  "id" bigint [pk, increment]
-  "question_set_id" uuid [not null]
-  "proposed_questions" jsonb [not null]
+Table "shared_posting_question_objections" {
+  "posting_key" char(64) [not null]
+  "role_key" text [not null]
+  "set_id" char(64) [not null]
+  "user_id" bigint [not null]
   "created_at" timestamptz [not null, default: `now()`]
 
   Indexes {
-    question_set_id [name: "shared_posting_question_reports_set_idx"]
+    (posting_key, role_key, set_id, user_id) [pk]
+    user_id [name: "shared_posting_question_objections_user_idx"]
   }
 }
 
@@ -292,7 +295,9 @@ Ref: "writing_versions".("question_id", "id") < "submission_answers".("question_
 
 Ref: "snapshots".("question_id", "id") < "submission_answers".("question_id", "source_snapshot_id") [delete: set null]
 
-Ref: "shared_posting_question_sets"."id" < "shared_posting_question_reports"."question_set_id"
+Ref: "users"."id" < "shared_posting_question_votes"."user_id" [delete: cascade]
+
+Ref: "users"."id" < "shared_posting_question_objections"."user_id" [delete: cascade]
 
 Ref: "postings"."id" < "posting_positions"."posting_id" [delete: restrict]
 

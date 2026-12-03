@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {Plus, Trash2} from 'lucide-react';
 import {Field, IconButton, Notice} from './UI.jsx';
 import {createEssayTemplateQuestion} from '../essay-template.js';
-import {uid} from '../model.js';
+import {normalizeQuestionLimit, uid} from '../model.js';
 
 const blank = () => ({key:uid('template-prompt'), prompt:'', limit:''});
 
@@ -20,14 +20,14 @@ export default function EssayTemplateQuestions({questions, onSave, onClose}) {
   function submit(event) {
     event.preventDefault();
     const existing = new Map(questions.map(question => [question.id, question]));
-    const values = fields.map(field => ({...field, prompt:field.prompt.trim(), limit:field.limit === '' ? null : Number(field.limit)}));
+    const values = fields.map(field => ({...field, prompt:field.prompt.trim(), limit:normalizeQuestionLimit(field.limit)}));
     if (values.some(field => existing.has(field.key) && !field.prompt)) {
       setError('기존 작성 기록을 보관하려면 문항을 입력해 주세요.');
       return;
     }
     const next = values.filter(field => field.prompt).map(({key, prompt, limit}) => {
       const previous = existing.get(key);
-      return previous ? {...previous, prompt, limit:limit ?? 1000, templateLimit:limit}
+      return previous ? {...previous, prompt, limit, templateLimit:limit}
         : createEssayTemplateQuestion({prompt, limit});
     });
     if (!next.length) {

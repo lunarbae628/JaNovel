@@ -1,12 +1,12 @@
 import {auth, authorizedFetch} from '../auth.js';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ExternalLink, FileText, Image, Link, Plus, Trash2, Upload} from 'lucide-react';
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, Image, Link, Plus, Trash2, Upload, X} from 'lucide-react';
 import {BackLink, Field, IconButton, Modal, Notice} from '../components/UI.jsx';
-import {createPostingQuestion, postingSections, safeUrl, uid, writingPath} from '../model.js';
+import {createPostingQuestion, normalizeQuestionLimit, postingSections, safeUrl, uid, writingPath} from '../model.js';
 import {appendEssayTemplate, essayTemplateItems, requestEssayTemplate} from '../essay-template.js';
-import {fitsSharedQuestionLimits, questionPayload, questionPublication} from '../posting-questions.js';
+import {questionPayload, questionPublication, reportableQuestions} from '../posting-questions.js';
 import {createApplication} from '../seed.js';
-import {getAttachment, putAttachment} from '../storage.js';
+import {putAttachment} from '../storage.js';
 import {StageFields} from './Applications.jsx';
 
 const sources = [
@@ -46,25 +46,13 @@ function waitBeforePolling(response, signal) {
   });
 }
 
-function useImagePreview(file, attachmentId) {
+function useImagePreview(file) {
   const [preview, setPreview] = useState('');
   useEffect(() => {
-    let active = true;
-    let url = '';
-    setPreview('');
-    function show(value) {
-      if (value && active) {
-        url = URL.createObjectURL(value);
-        setPreview(url);
-      }
-    }
-    if (file) show(file);
-    else if (attachmentId) getAttachment(attachmentId).then(show).catch(() => {});
-    return () => {
-      active = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [file, attachmentId]);
+    const url = file ? URL.createObjectURL(file) : '';
+    setPreview(url);
+    if (url) return () => URL.revokeObjectURL(url);
+  }, [file]);
   return preview;
 }
 
@@ -240,19 +228,19 @@ function sendSharedQuestions(path, body, signal = AbortSignal.timeout(2_000)) {
   });
 }
 
-function SharedQuestionReport({version, questions}) {
+// 자동으로 채운 문항을 입력칸에서 고친 뒤 제보한다. 서버는 고친 세트에 내 표를 옮기고 보여 준 세트에 다름을 남긴다.
+function SharedQuestionReport({version, scope, questions, onReported}) {
   const [status, setStatus] = useState('');
-  const [includeCorrections, setIncludeCorrections] = useState(false);
-  const corrections = questionPayload(questions.filter(question => !question.personalTemplate));
-  const changed = corrections.length > 0 && JSON.stringify(corrections) !== JSON.stringify(version.questions);
-  const canSendCorrections = changed && fitsSharedQuestionLimits(corrections);
+  const corrected = reportableQuestions(version, questions);
+  const sending = status === 'sending';
 
   async function report() {
+    if (!corrected) return;
     setStatus('sending');
     try {
-      const response = await sendSharedQuestions('/' + encodeURIComponent(version.id) + '/reports',
-        includeCorrections && canSendCorrections ? {questions:corrections} : {});
-      setStatus(response.ok ? 'sent' : 'failed');
+      const response = await sendSharedQuestions('/reports', {...scope, setId:version.id, questions:corrected});
+      if (!response.ok) throw new Error('REPORT_FAILED');
+      onReported(corrected);
     } catch {
       setStatus('failed');
     }
@@ -260,29 +248,12 @@ function SharedQuestionReport({version, questions}) {
 
   return <div className="posting-shared-questions">
     <div className="posting-shared-heading">
-      <div><strong>공고 문항 확인</strong><p>등록하기 전에 공고 원문과 대조해 주세요.</p></div>
-      {!status && <button type="button" className="text-button" onClick={() => setStatus('open')}>실제 문항과 달라요</button>}
+      <p>실제 문항과 다를 수 있어요. 고친 뒤 제보하기를 눌러 주세요.</p>
+      <button type="button" className="text-button" disabled={!corrected || sending} onClick={report}>
+        {sending ? '보내는 중…' : '제보하기'}
+      </button>
     </div>
-    {status === 'sent' && <Notice>제보를 보냈어요.</Notice>}
-    {status && status !== 'sent' && <div className="posting-report-fields">
-      <p id="posting-report-help">아래에서 문항이나 글자 수를 수정하면 정정 내용도 함께 보낼 수 있어요.</p>
-      <label>
-        <input type="checkbox" checked={canSendCorrections && includeCorrections} disabled={!canSendCorrections || status === 'sending'}
-          onChange={event => setIncludeCorrections(event.target.checked)} aria-describedby="posting-report-help"/>
-        수정한 문항도 보내기
-      </label>
-      {changed && !canSendCorrections && <p>{sharedQuestionLimitHint}</p>}
-      {status === 'failed' && <Notice type="error">제보를 보내지 못했어요. 다시 시도해 주세요.</Notice>}
-      <div className="posting-report-actions">
-        <button type="button" className="button small" disabled={status === 'sending'} onClick={() => {
-          setStatus('');
-          setIncludeCorrections(false);
-        }}>취소</button>
-        <button type="button" className="button small primary" disabled={status === 'sending'} onClick={report}>
-          {status === 'sending' ? '보내는 중…' : '제보 보내기'}
-        </button>
-      </div>
-    </div>}
+    {status === 'failed' && <Notice type="error">제보를 보내지 못했어요. 다시 시도해 주세요.</Notice>}
   </div>;
 }
 
@@ -303,8 +274,11 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
   const [questionLookup, setQuestionLookup] = useState(null);
   const [manualQuestionKey, setManualQuestionKey] = useState(null);
   const [sharedEdits, setSharedEdits] = useState(null);
+  const [reportedKey, setReportedKey] = useState('');
   const [templateStatus, setTemplateStatus] = useState('');
   const templateRequest = useRef(null);
+  const questionList = useRef(null);
+  const focusAddedQuestion = useRef(false);
   const positions = importedPosting?.positions ?? [];
   const needsPosition = positions.length > 1 && !positionSelection;
   const selectedPosition = positions.length === 1 ? positions[0] : positions[Number(positionSelection)];
@@ -324,6 +298,12 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
   const preparedSource = useRef(null);
   const importedSource = useRef(null);
   const importRequest = useRef(null);
+  useLayoutEffect(() => {
+    if (focusAddedQuestion.current) {
+      questionList.current?.querySelector('li:last-child textarea')?.focus();
+      focusAddedQuestion.current = false;
+    }
+  }, [displayedQuestions.length]);
   useEffect(() => () => {
     const request = importRequest.current;
     importRequest.current = null;
@@ -355,7 +335,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
       templateRequest.current = null;
     };
   }, [review, questionKey, profile, sharedVersion?.id]);
-  const preview = useImagePreview(file, existing?.attachmentId);
+  const preview = useImagePreview(file);
   const change = (key, value) => setData(current => ({...current, [key]:value}));
 
   async function loadEssayTemplate() {
@@ -390,6 +370,12 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     }
   }
 
+  function applyReport(corrected) {
+    setManualQuestionKey(questionKey);
+    setReportedKey(questionKey);
+    change('questions', corrected.map(({prompt, limit}) => ({prompt, limit})));
+  }
+
   function changeQuestions(questions) {
     if (templateRequest.current) {
       templateRequest.current.abort();
@@ -403,6 +389,15 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
         ? current ?? questionKey : questionKey);
       change('questions', questions);
     }
+  }
+
+  function changeQuestion(index, field, value) {
+    changeQuestions(displayedQuestions.map((question, i) => i === index ? {...question, [field]:value} : question));
+  }
+
+  function addQuestion() {
+    focusAddedQuestion.current = true;
+    changeQuestions([...displayedQuestions, {prompt:'', limit:null}]);
   }
 
   function choosePosition(event) {
@@ -569,7 +564,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     event.preventDefault();
     if (saving || importRequest.current || needsPosition) return;
 
-    const questions = displayedQuestions.map(question => ({...question, prompt:question.prompt.trim(), limit:Number(question.limit) || 1000}))
+    const questions = displayedQuestions.map(question => ({...question, prompt:question.prompt.trim(), limit:normalizeQuestionLimit(question.limit)}))
       .filter(question => question.prompt);
     const company = data.company.trim();
     const link = safeUrl(url.trim());
@@ -621,9 +616,6 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     }
   }
 
-  const referenceImage = (type === 'image' || existing) && preview;
-  const referenceText = sourceText.trim();
-
   return <>
     {!existing && <PostingSource type={type} onTypeChange={value => {setType(value);setError('');}}
       url={url} onUrlChange={event => updateUrl(event.target.value)}
@@ -632,23 +624,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
       : review && <Modal title={existing ? '공고 정보 수정' : '공고 내용 확인'} className="posting-review-modal" onClose={closeReview}>
       <form className="posting-review-form" onSubmit={submit}>
         <div className="posting-review-scroll">
-          {!existing && <p className="posting-review-intro">{importedSource.current
-            ? '가져온 내용을 확인하고 필요한 부분을 수정하세요.'
-            : '회사와 직무를 입력하세요. 자소서 문항은 나중에 추가할 수 있어요.'}</p>}
           {importNotice && <Notice>{importNotice}</Notice>}
-          {(referenceImage || referenceText || referenceLink) && <div className="posting-review-source">
-            {referenceLink && <div className="posting-source-actions">
-              <a className="button small" href={referenceLink} target="_blank" rel="noopener noreferrer">
-                <ExternalLink size={15} aria-hidden="true"/>공고 원문 열기
-              </a>
-            </div>}
-            {(referenceImage || referenceText) && <details className="posting-original">
-              <summary>{referenceImage && referenceText ? '첨부 이미지와 원문 보기'
-                : referenceImage ? '첨부 이미지 보기' : '가져온 원문 보기'}</summary>
-              {referenceImage && <img className="posting-image" src={referenceImage} alt="첨부한 공고 이미지"/>}
-              {referenceText && <p>{referenceText}</p>}
-            </details>}
-          </div>}
           {positions.length > 1 && <div className="posting-position-picker">
             <Field label="지원할 직무" hint="선택한 직무의 공고 내용이 채워져요.">
               <select value={positionSelection} onChange={choosePosition} disabled={saving} required>
@@ -681,19 +657,18 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
               <StageFields stages={data.stages} onChange={value => change('stages', value)}/>
             </section>
             <section className="posting-review-group" aria-labelledby="posting-questions-title">
-              <div className="posting-group-heading">
+              <div className="posting-group-heading posting-questions-heading">
                 <h3 id="posting-questions-title">자소서 문항</h3>
-                <button type="button" className="text-button" onClick={() => changeQuestions([...displayedQuestions, {prompt:'', limit:null}])}>
-                  <Plus size={16}/>문항 추가
-                </button>
+                {canLoadTemplate && <button type="button" className="button small posting-question-template"
+                  disabled={templateStatus === 'loading'} onClick={loadEssayTemplate}>
+                  {templateStatus === 'loading' ? '불러오는 중…' : '내 공통 자소서 불러오기'}
+                </button>}
               </div>
-              {!sharedQuestions.length && <p className="posting-question-hint" role="status">
-                {lookup?.available === false ? '이전 문항을 불러오지 못했어요. 문항 없이 공고를 등록할 수 있어요.'
-                  : lookup?.available ? '이 공고와 직무에 등록된 공통 문항이 없어요. 문항은 나중에 추가할 수 있어요.'
-                  : '문항을 모르면 비워 두세요. 공고를 등록한 뒤 추가할 수 있어요.'}
+              {!sharedQuestions.length && lookup?.available === false && <p className="posting-question-hint" role="status">
+                공통 문항을 불러오지 못했어요.
               </p>}
-              {publication === 'shareable' && <p className="posting-question-hint">
-                입력한 문항은 공고 정보에 활용될 수 있어요. 공고에 나온 질문만 입력해 주세요.
+              {!sharedVersion && sharedQuestions.length > 0 && publication === 'shareable' && <p className="posting-question-hint">
+                입력한 질문은 같은 공고에 재사용될 수 있어요.
               </p>}
               {publication === 'different-posting' && <p className="posting-question-hint">
                 공고 주소나 직무가 바뀌어 현재 문항은 내 지원 건에만 저장돼요.
@@ -701,27 +676,34 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
               {publication === 'out-of-range' && <p className="posting-question-hint">
                 {sharedQuestionLimitHint} 현재 문항은 내 지원 건에만 저장돼요.
               </p>}
-              {canLoadTemplate && <button type="button" className="button small essay-template-load"
-                disabled={templateStatus === 'loading'} onClick={loadEssayTemplate}>
-                {templateStatus === 'loading' ? '불러오는 중…' : '내 공통 자소서 불러오기'}
-              </button>}
               {canLoadTemplate && templateStatus === 'empty' && <Notice>지원 목록의 내 공통 자소서에서 먼저 작성해 주세요.</Notice>}
               {canLoadTemplate && templateStatus === 'already-added' && <Notice>가져올 문항이 이미 이 지원 건에 있어요.</Notice>}
               {canLoadTemplate && templateStatus === 'failed' && <Notice type="error">공통 자소서를 불러오지 못했어요. 다시 시도해 주세요.</Notice>}
               {displayedQuestions.some(question => question.personalTemplate) && <p className="posting-question-hint">
-                내 공통 자소서를 가져왔어요. 답변 초안은 작성 화면에서 수정할 수 있어요.
+                내 공통 자소서를 불러왔어요.
               </p>}
-              {sharedVersion && <SharedQuestionReport key={sharedVersion.id} version={sharedVersion} questions={displayedQuestions}/>}
-              {displayedQuestions.map((question, index) => <div className="question-field" key={question.id || index}>
-                <Field label={'Q' + (index + 1)}>
-                  <textarea rows={2} value={question.prompt}
-                    onChange={event => changeQuestions(displayedQuestions.map((item, i) => i === index ? {...item, prompt:event.target.value} : item))}/>
-                </Field>
-                <Field label="글자 수"><input type="number" min={1} max={100000} value={question.limit ?? ''} placeholder="미확인"
-                  onChange={event => changeQuestions(displayedQuestions.map((item, i) => i === index ? {...item, limit:event.target.value} : item))}/></Field>
-                {displayedQuestions.length > 1 && !question.id && <IconButton label={'Q' + (index + 1) + ' 삭제'}
-                  onClick={() => changeQuestions(displayedQuestions.filter((_, i) => i !== index))}><Trash2 size={16}/></IconButton>}
-              </div>)}
+              {sharedVersion && <SharedQuestionReport key={sharedVersion.id} version={sharedVersion}
+                scope={JSON.parse(questionKey)} questions={displayedQuestions} onReported={applyReport}/>}
+              {!sharedVersion && reportedKey && reportedKey === questionKey && <Notice>제보를 보냈어요.</Notice>}
+              <ol className="posting-question-list" role="list" ref={questionList}>
+                {displayedQuestions.map((question, index) => {
+                  const label = '문항 ' + (index + 1);
+                  return <li className="posting-question-row" key={question.id || index}>
+                    <textarea rows={1} value={question.prompt} placeholder="자소서 문항" aria-label={label}
+                      onChange={event => changeQuestion(index, 'prompt', event.target.value)}/>
+                    <label className="posting-question-limit">
+                      <input type="number" min={1} max={100000} value={question.limit ?? ''} placeholder="제한 없음"
+                        aria-label={label + ' 글자 수 제한'} onChange={event => changeQuestion(index, 'limit', event.target.value)}/>
+                      {question.limit != null && question.limit !== '' && <span aria-hidden="true">자</span>}
+                    </label>
+                    {displayedQuestions.length > 1 && !question.id && <IconButton label={label + ' 삭제'}
+                      onClick={() => changeQuestions(displayedQuestions.filter((_, i) => i !== index))}><X size={17} aria-hidden="true"/></IconButton>}
+                  </li>;
+                })}
+              </ol>
+              <button type="button" className="button posting-question-add" onClick={addQuestion}>
+                <Plus size={16} aria-hidden="true"/>문항 추가
+              </button>
             </section>
           </fieldset>}
         </div>

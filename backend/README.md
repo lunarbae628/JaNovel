@@ -26,9 +26,13 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 이미지 요청은 작업을 접수하고 프론트가 완료 상태를 조회한다. 대기열은 최대 세 건, 실행 슬롯은 기본 한 개다. 링크에 쓰는 요청과 이미지에 쓰는 요청을 합쳐 한 인스턴스에서 OpenAI 호출을 최대 네 건 처리한다. [구조화 계획과 검증](../docs/planning/08-posting-structured-import.md)
 
-## 자소서 문항 자동 채움 미리보기
+## 공고 문항 자동 채움
 
-`backend/`에서 `./gradlew bootRun`을 실행하면 기본값으로 `local` 프로필을 사용한다. 백엔드를 `127.0.0.1`에 바인딩하고 공고 문항 저장과 내 공통 자소서 API를 활성화한다. 내 공통 자소서는 검증된 JWT의 사용자 ID로 구분한다. [공고 문항 저장 API](#api-문서) · [내 공통 자소서 API](#api-문서)
+같은 공고·직무에 사용자가 등록한 문항을 계정마다 한 표로 저장한다. 서로 다른 계정 3명이 같은 세트를 넣으면 조회에 돌려주고, 서로 다른 계정 3명이 제보로 다름을 표시한 세트는 돌려주지 않는다. 비교 규칙은 [공고 재사용 기획](../docs/planning/09-posting-reuse-and-ai-insights.md#이전-사용자가-입력한-공고-문항-자동-채움)을 따른다. 모든 프로필에서 켜지며 로그인이 필요하다. [API 문서](#api-문서)
+
+## 내 공통 자소서 미리보기
+
+`backend/`에서 `./gradlew bootRun`을 실행하면 기본값으로 `local` 프로필을 사용한다. 백엔드를 `127.0.0.1`에 바인딩하고 내 공통 자소서 API를 활성화한다. 내 공통 자소서는 검증된 JWT의 사용자 ID로 구분한다. [내 공통 자소서 API](#api-문서)
 
 ## 작성 화면 AI 채팅 미리보기
 
@@ -36,7 +40,7 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 ## 스키마와 패키지
 
-Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)를 적용한다. 초기 스키마, 공고·직무, 공고 문항 공유·제보와 개인 자소서 템플릿 테이블이 포함된다. 통합 전 DB의 데이터를 옮길 때는 새 DB에 V1을 적용한 뒤 기존 데이터와 시퀀스를 복사한다. 이때 이전 Flyway 이력은 원본 DB에 보존한다. [통합 V1 DBML](../docs/planning/posting-reference-proposal.dbml)
+Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)를 적용한다. 초기 스키마, 공고·직무, 공고 문항 표·다름 표시와 개인 자소서 템플릿 테이블이 포함된다. 통합 전 DB의 데이터를 옮길 때는 새 DB에 V1을 적용한 뒤 기존 데이터와 시퀀스를 복사한다. 이때 이전 Flyway 이력은 원본 DB에 보존한다. [통합 V1 DBML](../docs/planning/posting-reference-proposal.dbml)
 
 첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. V1이 바뀌면 기존 개발 DB는 Flyway 체크섬 검증에 실패하므로 `backend/`에서 `docker compose down -v`로 초기화한 뒤 다시 실행한다. 개발 DB의 데이터는 지워진다. 배포한 뒤에는 이미 적용한 스키마를 바꿀 때 새 마이그레이션을 추가한다.
 

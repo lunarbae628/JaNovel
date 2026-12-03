@@ -79,8 +79,8 @@ export function applyServerDetail(detail, local) {
   const questionIds = {};
   const questions = detail.questions.map(item => {
     const existing = base.questions.find(question => question.id === localIdOf.get(item.id));
-    const question = existing ? {...existing, prompt: item.prompt, limit: item.limit ?? existing.limit}
-      : createQuestion(item.prompt, item.limit ?? 1000);
+    const limit = item.limit ?? null;
+    const question = existing ? {...existing, prompt: item.prompt, limit} : createQuestion(item.prompt, limit);
     questionIds[question.id] = item.id;
     return question;
   });

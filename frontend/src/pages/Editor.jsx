@@ -157,7 +157,7 @@ function QuestionSubmissionDialog({application, currentQuestion, initialKey, pro
        </button>
       </div>
      </form>:recent?<>
-      <div className="essay-submission-meta">{recent.text.length.toLocaleString()} / {recent.limit.toLocaleString()}자</div>
+      <div className="essay-submission-meta">{recent.text.length.toLocaleString()}{recent.limit == null ? '' : ' / ' + recent.limit.toLocaleString()}자</div>
       <p className="essay-submission-preview essay-submission-current">{recent.text}</p>
      </>:<p className="essay-submission-empty">지정된 제출본이 없어요.</p>}
     </section>;

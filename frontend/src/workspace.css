@@ -222,55 +222,68 @@
   min-height: 0; display: grid; grid-template-rows: minmax(0,1fr) auto;
 }
 .posting-review-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px; }
-.posting-review-intro { margin: 0 0 13px; color: #516079; line-height: 1.6; }
 .posting-review-fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .posting-review-group + .posting-review-group {
   margin-top: 19px; padding-top: 13px; border-top: 1px solid var(--border);
 }
-.posting-review-source {
-  display: grid; gap: 6px; margin-bottom: 16px; padding: 9px 11px;
-  border: 1px solid #e0e8f5; border-radius: 8px; background: #f4f7fc;
-}
-.posting-source-actions {
-  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
-}
-.posting-source-actions .button { min-height: 38px; color: var(--primary); }
 .posting-position-picker { margin-bottom: 16px; }
 .posting-position-picker .field { margin: 0; }
 .posting-position-picker select { min-height: 44px; max-width: 100%; }
-.posting-review-source .posting-original summary {
-  min-height: 34px; padding: 7px 3px; line-height: 20px; color: #34425a; font-size: 13px;
-}
 .posting-original { width: 100%; min-width: 0; }
 .posting-original p {
   max-height: 220px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 6px;
   background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65;
 }
-.posting-original .posting-image { display: block; max-height: min(390px,58dvh); object-fit: contain; }
 .posting-group-heading {
   min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;
 }
 .posting-group-heading h3 { margin: 0; font-size: 15px; }
 .posting-group-heading .text-button { color: var(--primary); font-weight: 650; min-height: 36px; }
-.posting-question-hint, .posting-shared-questions p { margin: 0; color: #516079; font-size: 13px; line-height: 1.55; }
-.posting-question-hint { margin-bottom: 12px; }
+.posting-questions-heading { flex-wrap: wrap; gap: 8px 12px; margin-bottom: 12px; }
+.posting-questions-heading h3 { font-size: 16px; }
+.posting-question-template { min-height: 44px; border-radius: 7px; }
+.posting-question-hint, .posting-shared-heading p { margin: 0; color: #516079; font-size: 13px; line-height: 1.55; }
+.posting-question-hint { margin-bottom: 10px; }
 .posting-shared-questions {
-  margin-bottom: 12px; padding: 10px 12px; border: 1px solid #dce5f4; border-radius: 8px; background: #f4f7fc;
+  margin-bottom: 12px; padding: 0 12px; border-radius: 8px; background: #f1f5fc;
 }
-.posting-shared-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
-.posting-shared-heading strong { color: #273a5a; font-size: 13px; }
-.posting-shared-heading .text-button { min-height: 36px; color: var(--primary); font-size: 13px; }
-.posting-report-fields { margin-top: 10px; padding-top: 10px; border-top: 1px solid #dce5f4; }
-.posting-report-fields label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; }
-.posting-report-fields input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); }
-.posting-report-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.posting-shared-questions .notice { margin-top: 8px; }
+.posting-shared-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.posting-shared-heading p { padding-block: 8px; }
+.posting-shared-heading .text-button { min-height: 44px; color: var(--primary); font-size: 13px; font-weight: 650; }
+.posting-shared-heading .text-button:disabled { opacity: .6; }
+.posting-shared-questions .notice { margin: 0; }
+.posting-question-list { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.posting-question-row {
+  display: grid; align-items: start; grid-template-columns: minmax(0,1fr) 96px; gap: 6px;
+}
+.posting-question-list:has(.icon-button) .posting-question-row { grid-template-columns: minmax(0,1fr) 96px 44px; }
+.posting-question-row .icon-button { width: 44px; height: 44px; border-radius: 8px; color: #68768a; }
+.posting-question-row .icon-button:hover { background: #faefed; color: #a33e36; }
+.posting-question-row :is(textarea, input) { min-height: 44px; border-radius: 8px; }
+.posting-question-row textarea {
+  display: block; resize: none; height: 44px; padding: 11px 12px; line-height: 20px;
+  overflow: hidden; white-space: pre; text-overflow: ellipsis;
+}
+.posting-question-row textarea:focus {
+  height: auto; max-height: 176px; overflow: auto; white-space: pre-wrap; field-sizing: content;
+}
+.posting-question-limit { position: relative; }
+.posting-question-limit input { appearance: textfield; padding: 8px 10px; }
+.posting-question-limit input:not(:placeholder-shown) { padding-right: 25px; }
+.posting-question-limit input::-webkit-inner-spin-button,
+.posting-question-limit input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.posting-question-limit span { position: absolute; inset: 0 10px 0 auto; display: grid; align-items: center; color: #516079; pointer-events: none; }
+.posting-question-list :is(textarea, input)::placeholder { color: #68768a; }
+.posting-question-add {
+  width: 100%; min-height: 44px; margin-top: 8px; border: 1px dashed #d2dbe8; border-radius: 8px;
+  background: #f8fafd; color: var(--primary);
+}
+.posting-question-add:hover { background: #eef3fa; }
 .essay-template-page { max-width: 900px; }
 .essay-template-page h1 { margin: 16px 0 20px; }
 .essay-template-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(116px, 156px) auto; gap: 10px; align-items: center; }
 .essay-template-fields .field { margin: 0 0 14px; }
 .essay-template-fields .field :is(input, textarea) { width: 100%; }
-.essay-template-load { margin-bottom: 10px; }
 @media (max-width: 560px) {
   .essay-template-fields { grid-template-columns: minmax(0, 1fr) auto; }
   .essay-template-fields .field:first-child { grid-column: 1 / -1; }
@@ -299,7 +312,6 @@
   .modal.posting-import-modal { padding-inline: 16px; }
   .posting-review-modal .modal-heading, .posting-review-scroll, .posting-review-footer { padding-inline: 14px; }
   .posting-basics-grid { grid-template-columns: minmax(0,1fr); }
-  .posting-source-actions .button, .posting-review-source .posting-original summary { min-height: 44px; }
   .posting-section-actions .icon-button { width: 40px; height: 44px; }
 }
 
