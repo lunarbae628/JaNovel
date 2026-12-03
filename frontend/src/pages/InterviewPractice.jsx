@@ -5,8 +5,9 @@ import {Modal, Notice} from '../components/UI.jsx';
 import {interviewFor, practiceModeLabels, startPracticeRecord, timecode} from '../interview.js';
 import {uid} from '../model.js';
 
-export function InterviewPractice({application, session, navigate, onChange}) {
-  const [questions] = useState(() => session?.questions || interviewFor(application).questions);
+export function InterviewPractice({application, session, navigate, onChange, onOpen, beforeRecord}) {
+  const [questions, setQuestions] = useState(() => session?.questions || interviewFor(application).questions);
+  const finishing = useRef(false);
   const mode = session?.mode || 'expected';
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -26,6 +27,12 @@ export function InterviewPractice({application, session, navigate, onChange}) {
   }
 
   useEffect(() => cancelPlayback, []);
+  // 로그인 작업공간이면 열 때 서버의 면접 준비를 받는다. 이 기기에 질문이 없던 채로 열었으면 받은 질문으로 연습한다.
+  useEffect(() => { onOpen?.(application.id); }, [application.id, onOpen]);
+  const savedQuestions = interviewFor(application).questions;
+  useEffect(() => {
+    if (!session && !questions.length && savedQuestions.length) setQuestions(savedQuestions);
+  }, [session, questions.length, savedQuestions]);
   useEffect(() => {
     if (!question || paused || ending) return;
     const timer = setInterval(() => setElapsed(value => value + 1), 1000);
@@ -79,11 +86,15 @@ export function InterviewPractice({application, session, navigate, onChange}) {
     setEnding(true);
   }
 
-  function finish() {
+  async function finish() {
     if (!question) {
       navigate(root + '?tab=practice');
       return;
     }
+    if (finishing.current) return;
+    finishing.current = true;
+    // 서버 면접 준비를 아직 받지 못했으면 받은 뒤 그 위에 기록을 더한다. 받기 전에 더하면 서버 값과 충돌해 기록을 잃을 수 있다.
+    await beforeRecord?.();
     const id = uid('practice');
     const record = startPracticeRecord(id, questions.slice(0, index + 1), elapsed, new Date().toISOString(), mode);
     onChange(previous => ({...previous, records: [record, ...previous.records]}));

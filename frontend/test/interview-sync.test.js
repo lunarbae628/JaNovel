@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {createApplication, seedStore} from '../src/seed.js';
 import {isInterview} from '../src/interview.js';
 import {validateStore} from '../src/model.js';
-import {applyServerInterview, interviewBody, interviewMergeResult, isQuestionSynced, keepNewerInterviewServer, needsInterviewPush, pushInterviews,
-  savedInterview, withApplicationServer} from '../src/interview-sync.js';
+import {applyServerInterview, interviewBody, interviewMergeResult, interviewPullKey, interviewsToPull, isQuestionSynced, keepNewerInterviewServer,
+  needsInterviewPush, pushInterviews, savedInterview, splitInterviewPushes, withApplicationServer} from '../src/interview-sync.js';
 
 const interview = () => ({source: '이력서', questions: [{id: 'q1', prompt: '질문', basis: '근거', answer: '답'}], records: [
   {id: 'r1', createdAt: '2026-12-04T01:00:00.000Z', duration: 30, note: '', mode: 'expected', questions: [{id: 'q1', prompt: '질문'}]},
@@ -183,4 +183,47 @@ test('이 브라우저가 이미 받은 버전보다 오래된 서버 면접 준
   assert.equal(interviewMergeResult(app, stale), 'same');
   assert.equal(interviewMergeResult(answered(app), stale), 'same');
   assert.equal(interviewMergeResult(app, {...stale, version: 6}), 'apply');
+});
+
+test('면접 화면을 열 때 서버에 등록된 실제 지원 건만 한 번씩 받는다', () => {
+  const a = {...linked(), id: 'a'};
+  const b = {...linked(), id: 'b', server: {...linked().server, id: 6}};
+  const example = {...linked(), id: 'example', example: true};
+  const {server, ...local} = {...linked(), id: 'local'};
+  assert.deepEqual(interviewsToPull([a, b, example, local]).map(item => item.id), ['a', 'b']);
+  const requested = new Set([interviewPullKey(a)]);
+  assert.deepEqual(interviewsToPull([a, b], requested).map(item => item.id), ['b']);
+  // 같은 지원 건이 다시 등록돼 서버 번호가 바뀌면 다시 받는다.
+  assert.deepEqual(interviewsToPull([{...a, server: {...a.server, id: 9}}], requested).map(item => item.id), ['a']);
+});
+
+test('이번 세션에 서버에서 받은 적 없는 면접 준비는 보내기 전에 먼저 받는다', () => {
+  const fresh = {...linked(), id: 'fresh', interview: interview()};
+  const known = answered({...synced(), id: 'known', server: {...linked().server, id: 6}});
+  const unchanged = {...synced(), id: 'unchanged', server: {...linked().server, id: 7}};
+  const pulled = new Set([interviewPullKey(known)]);
+  const {push, pullFirst} = splitInterviewPushes([fresh, known, unchanged], pulled);
+  assert.deepEqual(pullFirst, ['fresh']);
+  assert.deepEqual(push.map(item => item.id), ['known', 'unchanged']);
+  pulled.add(interviewPullKey(fresh));
+  assert.deepEqual(splitInterviewPushes([fresh], pulled).pullFirst, []);
+  // 받은 뒤 서버 번호가 바뀌면 새 번호로 다시 받는다.
+  assert.deepEqual(splitInterviewPushes([{...fresh, server: {...fresh.server, id: 9}}], pulled).pullFirst, ['fresh']);
+});
+
+test('다른 기기에서 처음 연 연습 화면은 서버 면접 준비를 받은 뒤 새 기록을 그 버전으로 보낸다', async () => {
+  // 서버에는 다른 기기에서 저장한 면접 준비가 버전 5로 있다. 이 기기는 면접 준비를 가진 적이 없다.
+  const remote = {...toView(interviewBody(interview())), version: 5};
+  let app = linked();
+  assert.deepEqual(splitInterviewPushes([app], new Set()).pullFirst, []);
+  assert.equal(interviewMergeResult(app, remote), 'apply');
+  app = applyServerInterview(app, remote);
+  const record = {id: 'r-new', createdAt: '2026-12-05T01:00:00.000Z', duration: 3, note: '', mode: 'expected', questions: [{id: 'q1', prompt: '질문'}]};
+  app = {...app, interview: {...app.interview, records: [record, ...app.interview.records]}};
+  const {push} = splitInterviewPushes([app], new Set([interviewPullKey(app)]));
+  const server = interviewServer({'/api/applications/5/interview': 5});
+  await pushInterviews(push, server.send, {onSaved: () => {}, onConflict: () => assert.fail()});
+  assert.equal(server.calls[0].version, 5);
+  assert.equal(server.calls[0].body.records[0].id, 'r-new');
+  assert.equal(server.calls[0].body.records.length, 3);
 });

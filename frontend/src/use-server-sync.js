@@ -2,13 +2,15 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {serverRequest} from './server-api.js';
 import {addWanted, applyServerDetail, cycleSteps, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
 import {mergeServerSchedule, pushSchedule, setScheduleRecord, takeServerSchedule} from './schedule-sync.js';
-import {applyServerInterview, interviewMergeResult, pushInterviews, savedInterview, withApplicationServer} from './interview-sync.js';
+import {applyServerInterview, interviewMergeResult, interviewPullKey, interviewsToPull, pushInterviews, savedInterview, splitInterviewPushes,
+  withApplicationServer} from './interview-sync.js';
 
 const PUSH_DELAY = 700;
 
 // 지원 건·문항, 일정, 면접 준비를 서버와 맞춘다. 처음에 서버 목록을 받아 합치고, 그 뒤에는 바뀐 내용을 입력이 멈춘 뒤 보낸다.
 // 일정과 면접 준비는 지원 건 다음 차례로 보낸다. 그래야 같은 회차에 서버 번호를 받은 지원 건의 일정·면접 준비도 올라간다.
-// 면접 준비는 목록에 없으므로 화면을 열 때(pullInterview) 받는다.
+// 면접 준비는 목록에 없으므로 면접 목록·상세·연습 화면을 열 때(pullInterviews·pullInterview) 받는다.
+// 이번 세션에 받은 적 없는 면접 준비는 보내기 전에 먼저 받는다.
 // 예시 지원 건은 올리지 않는다. 서버에 못 붙으면 브라우저 저장은 그대로 하고 다시 시도할 수 있게 한다.
 export function useServerSync({store, setStore, enabled, workspace}) {
   const send = useMemo(serverRequest, [enabled]);
@@ -21,9 +23,14 @@ export function useServerSync({store, setStore, enabled, workspace}) {
   const scheduleFailed = useRef(new Map());
   const interviewConflictsRef = useRef(new Set());
   const interviewFailed = useRef(new Map());
+  // 이번 세션에 서버 면접 준비를 받은 지원 건(interviewPullKey). 받기 전에는 그 면접 준비를 보내지 않는다.
+  const interviewPulled = useRef(new Set());
   const running = useRef(false);
   const pulled = useRef(false);
   const again = useRef(false);
+  // 다음 회차에 할 일(목록 받기·충돌 다시 받기·면접 준비 받기)과 그 회차가 끝나길 기다리는 쪽.
+  const wanted = useRef({reload: false, pull: false, interviews: new Map()});
+  const waiters = useRef([]);
   // 같은 브라우저의 탭들은 작업공간을 나눠 쓰므로 서버에 지원 건을 올리는 탭은 하나로 둔다. 둘이 올리면 같은 지원 건을 두 번 등록한다.
   const [leading, setLeading] = useState(() => !globalThis.navigator?.locks);
   const leadingRef = useRef(leading);
@@ -95,7 +102,14 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     const scheduleError = await pushSchedule(storeRef.current, send, {conflicts: scheduleConflictsRef.current, failed: scheduleFailed.current,
       onRecord: (clientId, record) => update(previous => setScheduleRecord(previous, clientId, record)),
       onConflict: clientId => setScheduleConflicts([...scheduleConflictsRef.current, clientId])});
-    const interviewError = await pushInterviews(storeRef.current.applications, send, {conflicts: interviewConflictsRef.current,
+    const {push: interviews, pullFirst} = splitInterviewPushes(storeRef.current.applications, interviewPulled.current);
+    const waiting = pullFirst.filter(id => !interviewConflictsRef.current.has(id));
+    if (waiting.length) {
+      // 다음 회차에 먼저 받고 이어서 보낸다.
+      wanted.current = addWanted(wanted.current, {interviews: waiting.map(id => [id, 'merge'])});
+      again.current = true;
+    }
+    const interviewError = await pushInterviews(interviews, send, {conflicts: interviewConflictsRef.current,
       failed: interviewFailed.current, onSaved: (id, sent, view) => changeApplication(id, item => savedInterview(item, sent, view)),
       onConflict: id => setInterviewConflict(id, true)});
     setSync(current => ({...current, phase: 'ready', error: error || scheduleError || interviewError}));
@@ -150,12 +164,15 @@ export function useServerSync({store, setStore, enabled, workspace}) {
         view = {...result.body, version: result.version ?? result.body.version};
       } catch (error) {
         if (error.status !== 404) throw error;
+        // 서버에서 지워진 지원 건이다. 받은 것으로 쳐서 보내기가 받기를 다시 기다리지 않게 한다(보내기도 404로 멈춘다).
+        interviewPulled.current.add(interviewPullKey(application));
         setInterviewConflict(id, false);
         continue;
       }
       const decide = item => mode === 'take' ? 'apply' : interviewMergeResult(item, view);
       const current = storeRef.current.applications.find(item => item.id === id);
       if (current?.server?.id !== serverId) continue; // 받는 동안 지원 건이 지워지거나 다시 등록됐다.
+      interviewPulled.current.add(interviewPullKey(current));
       let result = decide(current);
       if (result === 'apply') {
         // 실제로 바꿀 때 다시 정한 결과로 충돌을 기록한다. update는 storeRef에 먼저 바로 적용하므로 첫 결과가 지금 값이다.
@@ -172,8 +189,6 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     }
   }, [changeApplication]);
 
-  const wanted = useRef({reload: false, pull: false, interviews: new Map()});
-  const waiters = useRef([]);
   const run = useCallback(async (request = {}) => {
     wanted.current = addWanted(wanted.current, request);
     again.current = true;
@@ -231,6 +246,20 @@ export function useServerSync({store, setStore, enabled, workspace}) {
   const pullInterview = useCallback(applicationId => {
     if (enabled) run({interviews: [[applicationId, 'merge']]});
   }, [enabled, run]);
+  // 면접 목록 화면처럼 여러 지원 건의 면접 준비를 한 번에 받는다.
+  const pullInterviews = useCallback(applicationIds => {
+    if (enabled && applicationIds.length) run({interviews: applicationIds.map(id => [id, 'merge'])});
+  }, [enabled, run]);
+  // 이번 세션에 이 지원 건의 면접 준비를 아직 받지 못했으면 받고 끝난다. 이미 받았거나 서버에 없는 지원 건이면 바로 끝난다.
+  // 연습 기록을 더하기 전에 불러 서버 값 위에 기록을 더하게 한다. 서버에 못 붙어도 던지지 않고 끝난다.
+  const ensureInterviewPulled = useCallback(applicationId => {
+    const application = storeRef.current.applications.find(item => item.id === applicationId);
+    if (!enabled || !application || !interviewsToPull([application], interviewPulled.current).length) return Promise.resolve();
+    return new Promise(resolve => {
+      waiters.current.push(resolve);
+      run({interviews: [[applicationId, 'merge']]});
+    });
+  }, [enabled, run]);
   // 충돌한 면접 준비 하나를 서버 값으로 바꾼다. 브라우저에서 고친 면접 준비는 버린다.
   const reloadInterview = useCallback(applicationId => {
     if (enabled) run({interviews: [[applicationId, 'take']]});
@@ -249,5 +278,5 @@ export function useServerSync({store, setStore, enabled, workspace}) {
   // 진행 중인 동기화가 바꾼 값까지 담은 지금의 작업공간. syncNow가 끝난 직후에는 화면이 아직 다시 그려지지 않았을 수 있다.
   const currentStore = useCallback(() => storeRef.current, []);
 
-  return {...sync, retry, reloadConflicts, pullInterview, reloadInterview, syncNow, currentStore};
+  return {...sync, retry, reloadConflicts, pullInterview, pullInterviews, ensureInterviewPulled, reloadInterview, syncNow, currentStore};
 }

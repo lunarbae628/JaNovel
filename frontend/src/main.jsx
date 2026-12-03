@@ -259,7 +259,8 @@ function App({user, workspace}) {
     content = <Auth key={pageRoute} query={query} navigate={navigate}/>;
   } else if (practice && !expiredPractice) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
-      session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}/>;
+      session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}
+      onOpen={serverSync.pullInterview} beforeRecord={user ? () => serverSync.ensureInterviewPulled(aid) : null}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
     content = <CareerLayout section={section} store={store} user={user}
@@ -280,7 +281,7 @@ function App({user, workspace}) {
             setPracticeSession({...session, applicationId: aid});
             navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
           }}/> :
-        <Interviews store={store} navigate={navigate} query={query}
+        <Interviews store={store} navigate={navigate} query={query} onOpen={serverSync.pullInterviews}
           onApplicationChange={changeApplication} onInterviewChange={updateInterview}/>}
     </CareerLayout>;
   } else if (templateRoute && !question) {

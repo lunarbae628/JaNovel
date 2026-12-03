@@ -64,6 +64,21 @@ export function withApplicationServer(application, server) {
   return next;
 }
 
+// 이번 세션에 서버 면접 준비를 받았는지 기록할 때 쓰는 열쇠. 다시 등록해 서버 번호가 바뀌면 다른 열쇠다.
+export const interviewPullKey = application => application.id + ':' + application.server.id;
+
+// 면접 화면을 열 때 서버 면접 준비를 받을 지원 건. 서버에 등록된 실제 지원 건 중 이번에 아직 요청하지 않은 것이다.
+export function interviewsToPull(applications, requested = new Set()) {
+  return applications.filter(item => !item.example && item.server?.id != null && !requested.has(interviewPullKey(item)));
+}
+
+// 보낼 면접 준비를 나눈다. 이번 세션에 서버에서 받은 적이 없는데 보낼 것이 있으면(pullFirst) 먼저 받는다.
+// 다른 기기에서 처음 연 화면이 버전 0으로 보내 충돌하고, 충돌을 풀며 방금 고친 내용을 잃지 않게 한다.
+export function splitInterviewPushes(applications, pulled) {
+  const waiting = item => needsInterviewPush(item) && !pulled.has(interviewPullKey(item));
+  return {push: applications.filter(item => !waiting(item)), pullFirst: applications.filter(waiting).map(item => item.id)};
+}
+
 const interviewPath = serverId => '/api/applications/' + serverId + '/interview';
 
 // 바뀐 면접 준비를 보낸다. 지원 건을 다 보낸 뒤에 불러야 같은 회차에 서버 번호를 받은 지원 건도 올라간다.

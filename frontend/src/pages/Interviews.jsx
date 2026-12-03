@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, CalendarDays, Mic, Plus, Trash2} from 'lucide-react';
 import {Field, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
@@ -7,6 +7,7 @@ import InterviewSetup from '../components/InterviewSetup.jsx';
 import {deleteAttachment} from '../storage.js';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
+import {interviewPullKey, interviewsToPull} from '../interview-sync.js';
 import {interviewFor, patchInterviewQuestion, practiceModeLabels, timecode} from '../interview.js';
 import {designatedSubmissionAnswers, uid, writingPath, answerLabel} from '../model.js';
 import {useApplicationSubmissionHistory} from '../submission-sync.js';
@@ -51,9 +52,18 @@ function AddInterview({applications, onSave, onClose}) {
   </Modal>;
 }
 
-export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange}) {
+export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange, onOpen}) {
   const [adding, setAdding] = useState(false);
   const {applications} = store;
+  // 로그인 작업공간이면 열 때 서버에 등록된 지원 건의 면접 준비를 받는다. 목록을 받은 뒤 서버 번호가 생긴 지원 건도 한 번씩 받는다.
+  const requested = useRef(new Set());
+  useEffect(() => {
+    if (!onOpen) return;
+    const next = interviewsToPull(applications, requested.current);
+    if (!next.length) return;
+    next.forEach(item => requested.current.add(interviewPullKey(item)));
+    onOpen(next.map(item => item.id));
+  }, [applications, onOpen]);
   const records = applications.flatMap(application => interviewFor(application).records
     .map(record => ({application, record}))).sort((a, b) => b.record.createdAt.localeCompare(a.record.createdAt));
   const planned = applications.map(application => ({application, events: plannedInterviews(application)}))
