@@ -48,7 +48,7 @@ class ApplicationDetailServiceTests {
     void registersAndFindsDetailInOrder() {
         long userId = newUser("detail@example.com");
         var registration = new ApplicationRegistration("예시 회사", "백엔드", 
-                new Deadline(DeadlineKind.FIXED, LocalDate.of(2026, 12, 16), LocalTime.of(23, 59)),
+                new Deadline(DeadlineKind.FIXED, LocalDate.of(2026, 12, 16), LocalTime.of(23, 59), null, null, null),
                 "https://careers.example.com/jobs/1", "공고 원문",
                 List.of(new Section("업무", "API 개발"), new Section("우대 사항", "Docker 경험")),
                 List.of("서류전형", "1차 면접", "합격"),

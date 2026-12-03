@@ -49,6 +49,15 @@ public class Application {
     @Column(name = "deadline_time")
     private LocalTime deadlineTime;
 
+    @Column(name = "deadline_title")
+    private String deadlineTitle;
+
+    @Column(name = "deadline_note")
+    private String deadlineNote;
+
+    @Column(name = "deadline_color", length = 20)
+    private String deadlineColor;
+
     @Column(name = "deadline_timezone", nullable = false)
     private String deadlineTimezone = "Asia/Seoul";
 
@@ -142,6 +151,30 @@ public class Application {
 
     public void setDeadlineTime(LocalTime deadlineTime) {
         this.deadlineTime = deadlineTime;
+    }
+
+    public String getDeadlineTitle() {
+        return deadlineTitle;
+    }
+
+    public void setDeadlineTitle(String deadlineTitle) {
+        this.deadlineTitle = deadlineTitle;
+    }
+
+    public String getDeadlineNote() {
+        return deadlineNote;
+    }
+
+    public void setDeadlineNote(String deadlineNote) {
+        this.deadlineNote = deadlineNote;
+    }
+
+    public String getDeadlineColor() {
+        return deadlineColor;
+    }
+
+    public void setDeadlineColor(String deadlineColor) {
+        this.deadlineColor = deadlineColor;
     }
 
     public String getDeadlineTimezone() {

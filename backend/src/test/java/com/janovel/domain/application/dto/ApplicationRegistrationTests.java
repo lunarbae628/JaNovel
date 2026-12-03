@@ -47,7 +47,7 @@ class ApplicationRegistrationTests {
                 """, ApplicationRegistration.class);
 
         assertTrue(validator.validate(request).isEmpty());
-        assertEquals(new Deadline(DeadlineKind.FIXED, LocalDate.of(2026, 12, 16), LocalTime.of(23, 59)),
+        assertEquals(new Deadline(DeadlineKind.FIXED, LocalDate.of(2026, 12, 16), LocalTime.of(23, 59), null, null, null),
                 request.deadline());
     }
 

@@ -64,6 +64,9 @@ public class ApplicationService {
             application.setDeadlineKind(request.deadline().kind());
             application.setDeadlineDate(request.deadline().date());
             application.setDeadlineTime(request.deadline().time());
+            application.setDeadlineTitle(request.deadline().title());
+            application.setDeadlineNote(request.deadline().note());
+            application.setDeadlineColor(request.deadline().color());
         }
         application.setSourceUrl(request.sourceUrl());
         application.setSourceText(request.sourceText());
@@ -100,6 +103,9 @@ public class ApplicationService {
         application.setDeadlineKind(deadline == null ? null : deadline.kind());
         application.setDeadlineDate(deadline == null ? null : deadline.date());
         application.setDeadlineTime(deadline == null ? null : deadline.time());
+        application.setDeadlineTitle(deadline == null ? null : deadline.title());
+        application.setDeadlineNote(deadline == null ? null : deadline.note());
+        application.setDeadlineColor(deadline == null ? null : deadline.color());
         application.setSourceUrl(request.sourceUrl());
         application.setSourceText(request.sourceText());
         return detail(application);
