@@ -304,6 +304,7 @@ Table "interview_questions" {
 Table "interview_practice_records" {
   "application_id" bigint [not null]
   "client_id" varchar(100) [not null]
+  "position" int [not null]
   "created_at" timestamptz [not null]
   "duration_seconds" int [not null]
   "mode" varchar(20)

@@ -225,6 +225,28 @@ class InterviewControllerTests {
     }
 
     @Test
+    @DisplayName("연습 기록은 보낸 순서 그대로 돌려준다")
+    void keepsRecordOrderAsSent() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var body = """
+                {"source":"","questions":[],"records":[
+                  {"id":"r-b","createdAt":"2026-12-03T02:00:00Z","duration":1,"note":"",
+                   "questions":[{"id":"q-1","prompt":"질문"}]},
+                  {"id":"r-a","createdAt":"2026-12-03T01:00:00Z","duration":2,"note":"",
+                   "questions":[{"id":"q-1","prompt":"질문"}]},
+                  {"id":"r-c","createdAt":"2026-12-03T03:00:00Z","duration":3,"note":"",
+                   "questions":[{"id":"q-1","prompt":"질문"}]}]}
+                """;
+        putInterview(key, applicationId, body, null).andExpect(status().isOk());
+
+        mvc.perform(get("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.records[0].id").value("r-b"))
+                .andExpect(jsonPath("$.records[1].id").value("r-a"))
+                .andExpect(jsonPath("$.records[2].id").value("r-c"));
+    }
+
+    @Test
     @DisplayName("다른 사용자의 지원 건은 404")
     void hidesOthersApplication() throws Exception {
         var applicationId = register(testUsers.bearer());

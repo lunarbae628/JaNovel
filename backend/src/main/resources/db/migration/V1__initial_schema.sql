@@ -314,6 +314,7 @@ CREATE TABLE interview_questions (
 CREATE TABLE interview_practice_records (
   application_id bigint NOT NULL REFERENCES interview_preparations (application_id) ON DELETE CASCADE,
   client_id varchar(100) NOT NULL,
+  position int NOT NULL,
   created_at timestamptz NOT NULL,
   duration_seconds int NOT NULL CHECK (duration_seconds >= 0),
   mode varchar(20),

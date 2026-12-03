@@ -80,13 +80,14 @@ public class InterviewPreparations {
         }
         jdbc.sql("DELETE FROM interview_practice_records WHERE application_id = :id")
                 .param("id", applicationId).update();
+        int recordPosition = 0;
         for (var record : write.records()) {
             jdbc.sql("""
                     INSERT INTO interview_practice_records
-                        (application_id, client_id, created_at, duration_seconds, mode, note, questions)
-                    VALUES (:id, :clientId, :createdAt, :duration, :mode, :note, CAST(:questions AS jsonb))
+                        (application_id, client_id, position, created_at, duration_seconds, mode, note, questions)
+                    VALUES (:id, :clientId, :position, :createdAt, :duration, :mode, :note, CAST(:questions AS jsonb))
                     """).param("id", applicationId).param("clientId", record.id())
-                    .param("createdAt", record.createdAt().atOffset(ZoneOffset.UTC)).param("duration", record.duration())
+                    .param("position", recordPosition++).param("createdAt", record.createdAt().atOffset(ZoneOffset.UTC)).param("duration", record.duration())
                     .param("mode", record.mode()).param("note", record.note())
                     .param("questions", json.writeValueAsString(record.questions())).update();
         }
@@ -120,7 +121,7 @@ public class InterviewPreparations {
                         row.getString("basis"), row.getString("answer"), row.getBoolean("has_recording"))).list();
         var records = jdbc.sql("""
                 SELECT client_id, created_at, duration_seconds, mode, note, questions
-                FROM interview_practice_records WHERE application_id = :id ORDER BY created_at, client_id
+                FROM interview_practice_records WHERE application_id = :id ORDER BY position
                 """).param("id", applicationId)
                 .query((row, index) -> new Record(row.getString("client_id"),
                         row.getObject("created_at", OffsetDateTime.class).toInstant(), row.getInt("duration_seconds"),
