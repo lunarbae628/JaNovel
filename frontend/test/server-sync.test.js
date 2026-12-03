@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createApplication} from '../src/seed.js';
 import {validateStore} from '../src/model.js';
-import {applyServerDetail, cycleSteps, detailsToFetch, keepNewerServer, mergeServerList, needsPush, progressOf, pushApplication, serverFields} from '../src/server-sync.js';
+import {addWanted, applyServerDetail, cycleSteps, detailsToFetch, keepNewerServer, mergeServerList, needsPush, progressOf, pushApplication, serverFields} from '../src/server-sync.js';
 
 // 서버 API를 흉내 낸다. 버전을 확인하고 올리며 받은 요청을 기록한다.
 function fakeServer() {
@@ -260,4 +260,25 @@ test('목록을 받은 뒤에는 요청한 차례만 돈다', () => {
     {reload: true, pull: false, interviews: false, push: true});
   assert.deepEqual(cycleSteps({wanted: {reload: false, pull: true, interviews: new Map([['a', 'take']])}, pulled: true, leading: false}),
     {reload: false, pull: true, interviews: true, push: false});
+});
+
+test('요청을 모을 때 같은 지원 건 면접 준비는 서버 값으로 바꾸기(take)를 남긴다', () => {
+  const empty = {reload: false, pull: false, interviews: new Map()};
+  const first = addWanted(empty, {interviews: [['a', 'take'], ['b', 'merge']]});
+  const next = addWanted(first, {pull: true, interviews: [['a', 'merge'], ['b', 'take'], ['c', 'merge']]});
+  assert.deepEqual([...next.interviews], [['a', 'take'], ['b', 'take'], ['c', 'merge']]);
+  assert.equal(next.pull, true);
+  assert.equal(next.reload, false);
+  assert.deepEqual([...first.interviews], [['a', 'take'], ['b', 'merge']]);
+});
+
+test('연결이 끊겨 실패한 회차의 면접 준비 요청은 다음 회차에 다시 받는다', () => {
+  // 오프라인에서 면접 화면을 열어 받기가 실패했다. 그 사이 다른 화면도 열었다.
+  const failed = new Map([['a', 'merge'], ['b', 'take']]);
+  const waiting = {reload: false, pull: false, interviews: new Map([['b', 'merge'], ['c', 'merge']])};
+  const requeued = addWanted(waiting, {interviews: failed});
+  assert.deepEqual([...requeued.interviews].sort(), [['a', 'merge'], ['b', 'take'], ['c', 'merge']]);
+  // 다시 시도하면 목록과 함께 그 면접 준비도 받는다.
+  const retry = addWanted(requeued, {pull: true});
+  assert.deepEqual(cycleSteps({wanted: retry, pulled: true, leading: true}), {reload: false, pull: true, interviews: true, push: true});
 });

@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {serverRequest} from './server-api.js';
-import {applyServerDetail, cycleSteps, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
+import {addWanted, applyServerDetail, cycleSteps, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
 import {mergeServerSchedule, pushSchedule, setScheduleRecord, takeServerSchedule} from './schedule-sync.js';
 import {applyServerInterview, interviewMergeResult, pushInterviews, savedInterview, withApplicationServer} from './interview-sync.js';
 
@@ -174,16 +174,15 @@ export function useServerSync({store, setStore, enabled, workspace}) {
 
   const wanted = useRef({reload: false, pull: false, interviews: new Map()});
   const waiters = useRef([]);
-  const run = useCallback(async ({reload: reloading = false, pull: pulling = false, interviews = []} = {}) => {
-    const requested = new Map(wanted.current.interviews);
-    for (const [id, mode] of interviews) if (requested.get(id) !== 'take') requested.set(id, mode);
-    wanted.current = {reload: wanted.current.reload || reloading, pull: wanted.current.pull || pulling, interviews: requested};
+  const run = useCallback(async (request = {}) => {
+    wanted.current = addWanted(wanted.current, request);
     again.current = true;
     if (running.current) return;
     running.current = true;
     try {
       while (again.current) {
         const work = wanted.current;
+        const requestedInterviews = new Map(work.interviews);
         const done = waiters.current;
         wanted.current = {reload: false, pull: false, interviews: new Map()};
         waiters.current = [];
@@ -201,6 +200,8 @@ export function useServerSync({store, setStore, enabled, workspace}) {
           if (stepsNow().push) await push(send);
           else setSync(current => ({...current, phase: 'ready'}));
         } catch {
+          // 받지 못한 면접 준비는 다시 모아 두어 다시 시도할 때 받는다. 오프라인에서 연 면접 화면이 빈 채로 남지 않게 한다.
+          wanted.current = addWanted(wanted.current, {interviews: requestedInterviews});
           setSync(current => ({...current, phase: 'offline'}));
           break;
         } finally {

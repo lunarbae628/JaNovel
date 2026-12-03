@@ -238,3 +238,11 @@ export function detailsToFetch(applications, summaries) {
 export function cycleSteps({wanted, pulled, leading}) {
   return {reload: wanted.reload, pull: wanted.pull || !pulled, interviews: wanted.interviews.size > 0, push: leading};
 }
+
+// 동기화 요청을 모은다. 같은 지원 건의 면접 준비를 합치기(merge)와 서버 값으로 바꾸기(take)로 함께 요청하면 take를 남긴다.
+// 연결이 끊겨 실패한 회차의 면접 준비 요청도 이것으로 다시 모아 다음 회차에 받는다.
+export function addWanted(wanted, {reload = false, pull = false, interviews = []} = {}) {
+  const requested = new Map(wanted.interviews);
+  for (const [id, mode] of interviews) if (requested.get(id) !== 'take') requested.set(id, mode);
+  return {reload: wanted.reload || reload, pull: wanted.pull || pull, interviews: requested};
+}
