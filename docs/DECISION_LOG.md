@@ -1,6 +1,41 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-04] 일정·면접 준비·녹음 서버 연결
+- **배경 및 문제점 (Problem):** 지원 건, 작성 이력, 제출본은 로그인한 계정에서 서버와 동기화됐지만 일정, 면접 준비, 질문별 녹음은 브라우저(localStorage·IndexedDB)에만 있어 다른 기기나 브라우저에서 보이지 않았다. [설계](planning/14-schedule-interview-sync.md)
+- **고려한 대안 (Alternatives):**
+  1. **지원 건 일정을 지원 건 버전으로 함께 저장.** 일정 하나를 고칠 때마다 지원 건 버전이 올라가, 다른 탭에서 회사명만 고쳐도 일정 저장이 충돌한다. 일정마다 버전을 두는 쪽을 골랐다.
+  2. **프론트 일정을 `store.scheduleItems` 하나로 옮기기(설계 원안).** 지원 건 상세·달력·면접 화면 세 곳을 함께 고쳐야 해 이번 범위에서 위험이 컸다. 저장 모양은 그대로 두고 동기화 계층이 짝을 짓게 했다.
+  3. **녹음 재생을 백엔드가 읽어 넘겨주기.** 서명 주소가 MinIO와 S3에서 같은 코드로 되고 Range 요청도 저장소가 처리하므로 5분짜리 서명 주소를 골랐다(앞 항목의 AI 제안 조정 3번).
+  4. **업로드·삭제 경합을 `created_at` 비교나 재시도로 풀기.** 질문 행 잠금으로 순서를 정하는 쪽이 원인을 바로 막는다.
+- **해결 및 변경 사항 (Solution):**
+  1. **일정 테이블 통합과 일정마다 버전.** 개인 일정과 지원 건 일정을 `schedule_items` 하나에 두고 `(user_id, client_id)`를 브라우저 id 그대로 유일 키로 쓴다. 지원 건 일정은 `application_id`(`ON DELETE CASCADE`)로 구분하고 날짜 없이도 저장한다(날짜 미정 면접). 지원 마감은 행이 아니라 `applications.deadline`에서 만들고, 제목·메모·색만 `applications.deadline_title·note·color`에 둔다. 항목마다 `version`을 두어 `If-Match`가 다르면 `409 SCHEDULE_CONFLICT`다.
+  2. **면접 준비의 별도 버전.** `interview_preparations`(버전), `interview_questions`, `interview_practice_records` 세 테이블에 두고 `PUT /api/applications/{id}/interview`로 전체를 바꾼다. 지원 건 버전과 따로라 지원 건 정보를 고쳐도 충돌하지 않는다(`409 INTERVIEW_CONFLICT`).
+  3. **연습 기록 순서 `position`.** 리뷰에서 기록이 오래된 순으로 돌아와 화면(최신순)과 뒤집히는 것을 찾았다. `ORDER BY created_at DESC`는 시각이 같은 기록의 순서가 흔들리므로 V1에 `position`을 더해 받은 순서 그대로 돌려준다(`91d186d`).
+  4. **`EntityVersion` 추출.** 지원 건에만 있던 `ETag`·`If-Match` 읽기·비교를 `global/web/EntityVersion`으로 옮겨 일정·면접 준비가 같이 쓴다.
+  5. **파일 저장소와 AWS SDK v2 도입.** `software.amazon.awssdk:s3`(BOM 2.59.16, Netty 클라이언트 제외)로 S3 호환 저장소를 다룬다. 개발 Compose에 MinIO를 더하고 포트는 `127.0.0.1:9100`으로 고정했다(Spring Boot Compose 연동이 MinIO 연결 정보를 만들지 않음). 버킷은 시작할 때 없으면 만들고, 버킷 CORS는 두지 않는다(`<audio src>`는 CORS가 필요 없고 MinIO는 버킷 CORS API가 없음). 테스트는 Testcontainers MinIO로 돈다.
+  6. **outbox 방식 삭제와 `uploading` 행.** 객체마다 `stored_files` 행이 먼저 있다. 올리기는 `uploading` 행을 커밋한 뒤 저장소에 넣고, 한 트랜잭션에서 `ready`·질문 연결·이전 파일 삭제 요청을 남긴다. 교체·삭제·질문 삭제·지원 건 삭제는 `delete_requested_at`만 찍고, 매분 도는 예약 작업이 객체와 행을 지운다. 1시간 넘은 `uploading` 행도 정리한다. 별도 outbox 테이블은 두지 않는다. `stored_files.user_id`는 `ON DELETE NO ACTION`이라 사용자 행을 지워도 객체만 남지 않는다.
+  7. **업로드·삭제 경합과 행 잠금.** 리뷰에서 녹음 올리기와 면접 준비 저장(질문 삭제)·지원 건 삭제가 겹치면, 삭제가 이전 파일 id만 보고 지나간 뒤 올리기가 새 파일을 질문에 연결해 아무도 가리키지 않는 `ready` 파일이 남는 것을 찾았다. 면접 준비 저장은 `DELETE ... RETURNING`, 지원 건 삭제는 `SELECT ... FOR UPDATE`로 질문 행을 잠그며 파일 id를 모으고, 올리기도 연결 단계에서 질문 행을 잠근다. 같은 리뷰에서 녹음 크기 초과가 `POSTING_IMAGE_TOO_LARGE`로 나가던 것을 `413 RECORDING_TOO_LARGE`로 나눴다. 회귀 테스트는 `InterviewRecordingControllerTests`와 `UploadSizeHandlerTests`다(`328f269`).
+  8. **서명 주소 재생.** `GET .../recording`이 5분짜리 서명 주소를 주고 브라우저가 저장소에서 바로 받는다. 서명은 `public-endpoint`로 만들어 홈서버에서는 공개 주소 하나만 더 붙이면 된다. 재생 직전에 만료가 가까우면 새 주소를 받는다.
+  9. **프론트 저장 모양 유지.** `store.scheduleItems`, 지원 건의 `events`·`deadlineDetails`·`interview`를 그대로 두고, 마지막으로 맞춘 서버 상태(`scheduleSync`, `interviewServer`)를 따로 기록해 바뀐 항목만 보낸다. 화면 세 곳을 고치지 않아도 되고 서버 구조는 설계대로 하나다. 대신 프론트에는 일정이 두 곳에 있는 구조가 남는다. 지원 건이 서버 번호를 받기 전에는 그 일정·면접 준비를 보내지 않는다. 녹음은 질문이 서버에 저장된 뒤 올리고(`syncNow`로 면접 준비 저장을 먼저 끝냄), 올리지 못한 녹음은 IndexedDB에 남겨 **다시 시도**를 보인다.
+  10. **목록 받기 관문(`cycleSteps`).** 리뷰에서 면접 화면 열기·`syncNow`·면접 준비 다시 받기가 실패한 첫 목록 받기를 건너뛰고 준비됨으로 바꿔, 다른 기기의 지원 건·일정과 서버 삭제를 합치기 전에 연결 안내가 사라지는 것을 찾았다. 이번 세션에 목록을 한 번도 받지 못했으면 어떤 요청으로 돌든 목록부터 받게 했다(`60bc99d`).
+- **결과 및 트레이드오프 (Result & Trade-off):**
+  - **검증.** 백엔드 `./gradlew test` 286개 통과(작업 전 234개), 프론트 `npm --prefix frontend test` 277개 통과(작업 전 227개), `npm --prefix frontend run build` 성공. 개발 DB를 `docker compose down -v`로 초기화한 뒤 `bootRun`에서 버킷 준비 경고가 없었고, Swagger에 일정·면접 준비·면접 녹음 API와 오류 응답, multipart `audio` 파트가 보였다.
+  - **브라우저 확인.** 같은 개발 계정의 두 브라우저 컨텍스트로 확인했다. 매일 반복 체크리스트와 한 회차 완료, 날짜 없는 면접 일정과 마감 일정의 색·메모, 면접 질문·답변이 다른 컨텍스트에 보였다. 가짜 마이크로 올린 녹음을 다른 컨텍스트에서 서명 주소(MinIO `206` 응답)로 재생하고 구간을 옮겼으며, 서명을 바꾸거나 뺀 주소는 `403`이었다. 교체·삭제가 다른 컨텍스트에 반영됐고, 이전 객체와 `stored_files` 행은 1분 안에 사라졌다. 회사명을 고친 직후 일정을 고치거나 다른 컨텍스트가 회사명을 바꾼 뒤 일정을 고쳐도 충돌 안내가 없었다. 면접 준비 주소에서 새로 고침해도 모두 보였고, 처음 목록 받기가 실패한 상태에서 면접 화면을 열면 일정 목록을 다 받을 때까지 연결 안내가 남았다.
+  - **남은 제약.**
+    - 계정 삭제 API가 없다. 만들 때 파일에 삭제 요청을 먼저 찍어야 한다.
+    - PostgreSQL과 MinIO의 백업 방법을 정하지 않았다.
+    - Docker Hub의 `minio/minio` 이미지는 더 이상 새로 올라오지 않는다. 홈서버 배포 전에 태그를 고정하거나 다른 이미지로 바꾼다.
+    - 서버는 일정의 반복 종료일이 시작일보다 빠른지, 시작 시간 없이 종료 시간만 있는지 확인하지 않는다(화면만 확인).
+    - 서버가 지원 건 일정의 `type`을 비워 보내면 `eventFromView`가 `type: null`을 그대로 둔다.
+    - 매분 도는 파일 정리 작업이 테스트 컨텍스트 안에서도 돈다.
+    - 로그인한 상태에서 질문을 지우면 올리지 못하고 IndexedDB에 남겨 둔 녹음은 지우지 않는다.
+    - 녹음 중에 지원 건의 서버 번호가 들어오면 녹음 창이 다시 그려져 녹음이 끊긴다.
+    - 녹음 삭제가 `404`(이미 없음)를 받아도 실패로 보인다.
+    - 재생 도중 서명 주소가 만료되면 오류 안내 없이 멈춘다.
+  - 관련 커밋은 `bbfc5ec`부터 `46d7b16`까지다. 확인 스크립트는 Git에서 제외한 `_workspace/experience-selection-demo/check-schedule-interview-sync.mjs`에 있다.
+
+---
 ### [2026-12-03] 일정·면접 준비·녹음 서버 연결 설계의 AI 제안 조정
 - **배경 및 문제점 (Problem):** 브라우저에만 있던 일정, 면접 준비, 질문별 녹음을 서버에 연결하는 설계에서 Claude가 낸 제안 중 사용자가 바꾼 판단을 모은다.
 - **해결 및 변경 사항 (Solution):**
