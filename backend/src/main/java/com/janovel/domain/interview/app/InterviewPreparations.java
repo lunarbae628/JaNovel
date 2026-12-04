@@ -11,7 +11,10 @@ import com.janovel.global.exception.CustomException;
 import com.janovel.global.storage.StoredFiles;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import com.janovel.domain.interview.dto.InterviewSummary;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -35,6 +38,30 @@ public class InterviewPreparations {
         this.storedFiles = storedFiles;
         this.jdbc = jdbc;
         this.json = json;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InterviewSummary> list(long userId) {
+        var summaries = new LinkedHashMap<Long, InterviewSummary>();
+        jdbc.sql("""
+                SELECT a.id, count(q.client_id) AS question_count FROM applications a
+                LEFT JOIN interview_questions q ON q.application_id = a.id
+                WHERE a.user_id = :userId GROUP BY a.id ORDER BY a.id
+                """).param("userId", userId).query((row, index) ->
+                new InterviewSummary(row.getLong("id"), row.getLong("question_count"), new ArrayList<>()))
+                .list().forEach(summary -> summaries.put(summary.applicationId(), summary));
+        jdbc.sql("""
+                SELECT r.application_id, r.client_id, r.created_at, r.duration_seconds, r.mode
+                FROM interview_practice_records r JOIN applications a ON a.id = r.application_id
+                WHERE a.user_id = :userId ORDER BY r.created_at DESC, r.position
+                """).param("userId", userId).query((row, index) -> {
+                    var summary = summaries.get(row.getLong("application_id"));
+                    if (summary != null) summary.records().add(new InterviewSummary.PracticeRecord(
+                            row.getString("client_id"), row.getObject("created_at", OffsetDateTime.class).toInstant(),
+                            row.getInt("duration_seconds"), row.getString("mode")));
+                    return row.getLong("application_id");
+                }).list();
+        return List.copyOf(summaries.values());
     }
 
     @Transactional(readOnly = true)

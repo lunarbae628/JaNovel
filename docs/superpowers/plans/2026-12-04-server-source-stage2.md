@@ -75,11 +75,11 @@
 
 **파일** — 새 `interview/api/InterviewListController.java`, `interview/dto/InterviewSummary.java`, `interview/api/InterviewListControllerTests.java`. 조회는 기존 `interview/app/InterviewPreparations.java`에 더한다.
 
-- [ ] MockMvc로 미인증 401, 빈 계정 200과 빈 배열, 다른 사용자 제외를 확인한다. 면접 준비가 없는 지원 건과 질문 2개·연습 기록 3개가 있는 지원 건을 함께 만들어 질문 수, 기록 순서와 필드를 검증한다.
-- [ ] `./gradlew test --tests '*InterviewListControllerTests'` 실행. 인증된 GET이 아직 200이 아닌지 확인한다.
-- [ ] `GET /api/interviews`는 내 지원 건별로 `{applicationId, questionCount, records: [{id, createdAt, duration, mode}]}`를 준다. 준비가 없으면 0과 빈 배열이다. 기록은 최신순, 같은 시각이면 저장된 순서다. 최근 연습 시각과 기록 수는 화면이 records에서 구한다.
-- [ ] `applications.user_id`를 조건으로 질문 수 집계와 기록 목록을 각각 한 번에 조회해 applicationId로 묶는다. 질문과 기록을 조인하지 않고, 질문·답변·메모 본문은 담지 않는다. 기존 컨트롤러처럼 인증, no-store, 응답 스키마를 명시한다.
-- [ ] 위 명령과 `./gradlew test --tests '*InterviewControllerTests'` 통과 후 `feat: 내 면접 준비와 연습 기록 요약 조회`로 커밋한다.
+- [x] MockMvc로 미인증 401, 빈 계정 200과 빈 배열, 다른 사용자 제외를 확인한다. 면접 준비가 없는 지원 건과 질문 2개·연습 기록 3개가 있는 지원 건을 함께 만들어 질문 수, 기록 순서와 필드를 검증한다.
+- [x] `./gradlew test --tests '*InterviewListControllerTests'` 실행. 인증된 GET이 아직 200이 아닌지 확인한다.
+- [x] `GET /api/interviews`는 내 지원 건별로 `{applicationId, questionCount, records: [{id, createdAt, duration, mode}]}`를 준다. 준비가 없으면 0과 빈 배열이다. 기록은 최신순, 같은 시각이면 저장된 순서다. 최근 연습 시각과 기록 수는 화면이 records에서 구한다.
+- [x] `applications.user_id`를 조건으로 질문 수 집계와 기록 목록을 각각 한 번에 조회해 applicationId로 묶는다. 질문과 기록을 조인하지 않고, 질문·답변·메모 본문은 담지 않는다. 기존 컨트롤러처럼 인증, no-store, 응답 스키마를 명시한다.
+- [x] 위 명령과 `./gradlew test --tests '*InterviewControllerTests'` 통과 후 `feat: 내 면접 준비와 연습 기록 요약 조회`로 커밋한다.
 
 ## Task 4. 면접 편집·연습을 지원 건별 상세 API에 연결
 
