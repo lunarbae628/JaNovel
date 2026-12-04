@@ -56,7 +56,8 @@ export function scheduleApi(send) {
       if (body.applicationId !== null && !Number.isInteger(body.applicationId)) {
         throw new Error('지원 건을 서버에 저장한 뒤 다시 시도해 주세요.');
       }
-      return (await send('PUT', path(clientId), body, version)).body;
+      const {clientId: ignoredId, version: ignoredVersion, ...write} = body;
+      return (await send('PUT', path(clientId), write, version)).body;
     },
     async remove(clientId, version) { await send('DELETE', path(clientId), undefined, version); },
   };
@@ -86,5 +87,16 @@ export function createScheduleWriter(api, {read, update}) {
       pending.finally(() => { if (tails.get(id) === pending) tails.delete(id); }).catch(() => {});
       return pending;
     },
+  };
+}
+
+export function scheduleStore(store, rows) {
+  const visible = visibleSchedule(rows, store.applications);
+  return {...store, scheduleItems: visible.filter(row => row.applicationId == null)
+    .map(row => ({...scheduleFromView(row), version:row.version})),
+    applications: store.applications.map(application => ({...application,
+      events: visible.filter(row => row.applicationId === application.server?.id)
+        .map(row => ({...eventFromView(row), version:row.version})),
+    })),
   };
 }

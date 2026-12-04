@@ -48,9 +48,7 @@ class ScheduleItemControllerTests {
     private ResultActions putItem(String key, String clientId, String body, String ifMatch) throws Exception {
         var request = put("/api/schedule-items/" + clientId).header(AUTHORIZATION, key)
                 .contentType(MediaType.APPLICATION_JSON).content(body);
-        if (ifMatch != null) {
-            request.header(IF_MATCH, ifMatch);
-        }
+        request.header(IF_MATCH, ifMatch == null ? "0" : ifMatch);
         return mvc.perform(request);
     }
 
@@ -137,9 +135,9 @@ class ScheduleItemControllerTests {
         var second = register(key);
         putItem(key, "iv-1", interview(first), null).andExpect(status().isOk());
 
-        putItem(key, "iv-1", interview(second), null).andExpect(status().isBadRequest())
+        putItem(key, "iv-1", interview(second), "1").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("SCHEDULE_APPLICATION_FIXED"));
-        putItem(key, "iv-1", PERSONAL, null).andExpect(status().isBadRequest())
+        putItem(key, "iv-1", PERSONAL, "1").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("SCHEDULE_APPLICATION_FIXED"));
     }
 
@@ -183,14 +181,17 @@ class ScheduleItemControllerTests {
     }
 
     @Test
-    @DisplayName("DELETE는 없는 일정도 204다")
+    @DisplayName("버전 없는 저장·삭제는 400이고 일정은 그대로다")
     void deleteIsIdempotent() throws Exception {
         var key = testUsers.bearer();
         putItem(key, "item-1", PERSONAL, null).andExpect(status().isOk());
 
-        mvc.perform(delete("/api/schedule-items/item-1").header(AUTHORIZATION, key)).andExpect(status().isNoContent());
-        mvc.perform(delete("/api/schedule-items/item-1").header(AUTHORIZATION, key)).andExpect(status().isNoContent());
-        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(put("/api/schedule-items/item-1").header(AUTHORIZATION, key)
+                .contentType(MediaType.APPLICATION_JSON).content(PERSONAL)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        mvc.perform(delete("/api/schedule-items/item-1").header(AUTHORIZATION, key)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$[0].version").value(1));
     }
 
     @Test
@@ -250,7 +251,7 @@ class ScheduleItemControllerTests {
     void deletedItemCannotBeUpdated() throws Exception {
         var key = testUsers.bearer();
         putItem(key, "deleted", PERSONAL, "0").andExpect(status().isOk());
-        mvc.perform(delete("/api/schedule-items/deleted").header(AUTHORIZATION, key)).andExpect(status().isNoContent());
+        mvc.perform(delete("/api/schedule-items/deleted").header(AUTHORIZATION, key).header(IF_MATCH, "1")).andExpect(status().isNoContent());
         putItem(key, "deleted", PERSONAL, "1").andExpect(status().isConflict());
         mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(0)));
     }

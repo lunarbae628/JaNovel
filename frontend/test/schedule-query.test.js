@@ -48,3 +48,24 @@ test('같은 일정 체크를 순서대로 보내고 실패한 일정만 되돌�
   assert.equal(rows.find(row => row.clientId === 's1').title, '운동');
   assert.deepEqual(rows.find(row => row.clientId === 's2').completedDates, ['2026-12-12']);
 });
+
+test('서버 일정만 화면에 투영하고 브라우저 사본은 변경하지 않는다', async () => {
+  const {scheduleStore} = await import('../src/schedule-query.js');
+  const old = {scheduleItems:[item], applications:[{id:'local', server:{id:7}, events:[{id:'old'}], deadline:'2026-12-20'}]};
+  const row = {clientId:'server', version:4, ...eventBody({title:'새 면접', type:'면접', date:'', time:''},7)};
+  const projected = scheduleStore(old,[row]);
+  assert.deepEqual(projected.scheduleItems,[]);
+  assert.equal(projected.applications[0].events[0].id,'server');
+  assert.equal(projected.applications[0].events[0].version,4);
+  assert.equal(projected.applications[0].deadline,'2026-12-20');
+  assert.equal(old.applications[0].events[0].id,'old');
+});
+
+test('서버 응답의 버전과 clientId는 저장 본문에 섞이지 않는다', async () => {
+  const calls = [];
+  const api = scheduleApi(async (...args) => {calls.push(args); return {body:{version:2}};});
+  await api.save('s1', {...scheduleBody(item), clientId:'s1', version:1}, 1);
+  assert.equal(calls[0][2].clientId, undefined);
+  assert.equal(calls[0][2].version, undefined);
+  assert.equal(calls[0][3], 1);
+});

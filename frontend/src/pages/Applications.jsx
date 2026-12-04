@@ -1,3 +1,4 @@
+import {serverErrorMessage} from '../server-errors.js';
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {QuestionSubmissions} from './Editor.jsx';
 import {Plus,ChevronRight,Search,ArrowUp,ArrowDown,Trash2,CalendarDays,FileText,Pencil} from 'lucide-react';
@@ -60,7 +61,7 @@ function ApplicationSchedule({application, onSave, onClose}) {
   const title = event ? event.deadline ? '지원 마감 수정' : event.id ? '일정 수정' : '일정 추가' : application.company + ' 일정';
   return <Modal key={title} title={title}
     onClose={onClose}>
-    {event ? <EventForm event={event} allowUndated onSubmit={next => {onSave(next); onClose();}} onClose={onClose}/> : <>
+    {event ? <EventForm event={event} allowUndated onSubmit={async next => {await onSave(next); onClose();}} onClose={onClose}/> : <>
       <div className="dashboard-schedule-list">
         {events.map(item => <button key={item.id} type="button" onClick={() => setEvent(item)}>
           <span><strong>{item.title}</strong><small>{dateLabel(item.date, item.time)}</small></span><Pencil size={14}/>
@@ -71,7 +72,7 @@ function ApplicationSchedule({application, onSave, onClose}) {
   </Modal>;
 }
 
-export function Applications({store, navigate, onApplicationChange}) {
+export function Applications({store, navigate, onApplicationChange, schedules}) {
   const [group, setGroup] = useState('');
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -190,21 +191,21 @@ export function Applications({store, navigate, onApplicationChange}) {
       </section>}
     </div>
     {scheduleApplication && <ApplicationSchedule application={scheduleApplication} onClose={() => setScheduleId('')}
-      onSave={event => onApplicationChange(scheduleId, current => saveApplicationEvent(current, event))}/>}
+      onSave={event => event.deadline ? onApplicationChange(scheduleId, current => saveApplicationEvent(current, event)) : schedules.save(event, scheduleApplication)}/>}
   </>;
 }
 
 export function StageFields({stages,onChange}){return <div className="stage-fields">{stages.map((s,i)=><div key={i}><input aria-label={'채용 단계 '+(i+1)} value={s} onChange={e=>onChange(stages.map((v,j)=>i===j?e.target.value:v))} maxLength={50}/><IconButton label={'단계 '+(i+1)+' 위로'} disabled={i===0} onClick={()=>{const next=[...stages];[next[i-1],next[i]]=[next[i],next[i-1]];onChange(next)}}><ArrowUp size={15}/></IconButton><IconButton label={'단계 '+(i+1)+' 아래로'} disabled={i===stages.length-1} onClick={()=>{const next=[...stages];[next[i],next[i+1]]=[next[i+1],next[i]];onChange(next)}}><ArrowDown size={15}/></IconButton><IconButton label={'단계 '+(i+1)+' 삭제'} onClick={()=>onChange(stages.filter((_,j)=>i!==j))}><Trash2 size={15}/></IconButton></div>)}<button type="button" className="text-button" onClick={()=>onChange([...stages,''])}><Plus size={15}/>단계 추가</button></div>}
 export function EventForm({event, allowUndated = false, fixedType, children, onSubmit, onClose, submitDisabled = false}) {
   const [data, setData] = useState(() => ({
-    title: fixedType || '', type: fixedType || '면접', date: '', time: '', note: '', ...event,
+    id:uid('event'), version:0, title: fixedType || '', type: fixedType || '면접', date: '', time: '', note: '', ...event,
   }));
   const [error, setError] = useState('');
   const change = (field, value) => setData(current => ({...current, [field]: value}));
   const hasEnd = !event?.deadline && Boolean(event?.endTime || (event?.endDate && event.endDate !== event.date));
   const dateOptional = allowUndated || Boolean(event?.id && !event.date);
 
-  function submit(formEvent) {
+  async function submit(formEvent) {
     formEvent.preventDefault();
     if (submitDisabled) return;
     const title = data.title.trim();
@@ -215,9 +216,11 @@ export function EventForm({event, allowUndated = false, fixedType, children, onS
       const problem = validateScheduleItem({title, start: date, end: endDate, time, endTime});
       if (problem) {setError(problem); return;}
     }
-    if (data.deadline) onSubmit({deadline: true, title, date, time: date ? time : '', note});
-    else onSubmit({id: data.id || uid('event'), date, time: date ? time : '', title, type, note,
+    try {
+    if (data.deadline) await onSubmit({deadline: true, title, date, time: date ? time : '', note});
+    else await onSubmit({id: data.id, version:data.version, date, time: date ? time : '', title, type, note,
       ...(date && endDate !== date && {endDate}), ...(date && endTime && {endTime}), ...(data.color && {color: data.color})});
+    } catch (cause) {setError(serverErrorMessage(cause));}
   }
 
   return <form onSubmit={submit}>
@@ -249,7 +252,7 @@ export function EventForm({event, allowUndated = false, fixedType, children, onS
     </div>
   </form>;
 }
-export function Detail({application:a,navigate,onSave,onDelete,onSaveQuestion,profile}){const[submissionOpen,setSubmissionOpen]=useState(false),[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([...a.stages]),[remove,setRemove]=useState(false),[image,setImage]=useState('');React.useEffect(()=>{let url='',active=true;if(a.attachmentId)getAttachment(a.attachmentId).then(file=>{if(file&&active){url=URL.createObjectURL(file);setImage(url)}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url)}},[a.attachmentId]);return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div>{a.example&&<span className="example-badge">예시 지원</span>}</div><p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages([...a.stages]);setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
+export function Detail({application:a,navigate,onSave,onDelete,onSaveQuestion,profile,schedules}){const[submissionOpen,setSubmissionOpen]=useState(false),[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([...a.stages]),[remove,setRemove]=useState(false),[image,setImage]=useState('');React.useEffect(()=>{let url='',active=true;if(a.attachmentId)getAttachment(a.attachmentId).then(file=>{if(file&&active){url=URL.createObjectURL(file);setImage(url)}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url)}},[a.attachmentId]);return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div>{a.example&&<span className="example-badge">예시 지원</span>}</div><p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages([...a.stages]);setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
  {postingSections(a).length>0&&<div className="posting-detail-sections">
   {postingSections(a).map(section=><Field label={section.title} key={section.id}>
    <textarea rows={Math.min(6,Math.max(2,section.body.split('\n').length))} value={section.body}
@@ -257,6 +260,6 @@ export function Detail({application:a,navigate,onSave,onDelete,onSaveQuestion,pr
   </Field>)}
  </div>}
  <div className="section-heading"><h2>자소서 문항</h2><button className="text-button" onClick={()=>navigate('/posting/'+a.id)}><Plus size={15}/>{a.questions.length ? '문항 추가·수정' : '문항 추가'}</button></div>{!a.questions.length && <p className="muted">등록한 자소서 문항이 없어요.</p>}{a.questions.map((q,i)=><button className="question-link" key={q.id} onClick={()=>navigate('/write/'+a.id+'/'+q.id)}><span>Q{i+1}</span><strong>{q.prompt}</strong><small>{q.limit == null ? '제한 없음' : q.limit + '자'}</small><ChevronRight size={16}/></button>)}{a.sourceText&&<details className="image-details posting-original"><summary>공고 원문 보기</summary><p>{a.sourceText}</p></details>}{image&&<details className="image-details"><summary>등록한 공고 이미지</summary><img className="posting-image" src={image} alt="보관한 공고"/></details>}<button className="text-button danger" onClick={()=>setRemove(true)}>지원 기록 삭제</button></div><aside className="application-side"><Dropdown field label="현재 단계" value={a.status} options={stageOptions(a)}
-  onChange={status=>onSave({...a,status})}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>onSave({...a,events:a.events.filter(n=>n.id!==e.id)})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>setSubmissionOpen(true)}>제출본</button>}</aside></main>
+  onChange={status=>onSave({...a,status})}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>schedules.remove(e).catch(()=>{})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>setSubmissionOpen(true)}>제출본</button>}</aside></main>
  {submissionOpen&&<QuestionSubmissions application={a} currentQuestion={a.questions[0]} profile={profile} onSave={onSaveQuestion} onClose={()=>setSubmissionOpen(false)}/>}
- {event&&<Modal title={event.deadline?'지원 마감 수정':event.id?'일정 수정':'일정 추가'} onClose={()=>setEvent(null)}><EventForm event={event.id?event:undefined} onClose={()=>setEvent(null)} onSubmit={next=>{onSave(saveApplicationEvent(a,next));setEvent(null)}}/></Modal>}{procedure&&<Modal title="채용 절차 수정" onClose={()=>setProcedure(false)}><StageFields stages={stages} onChange={setStages}/><div className="form-actions"><button className="button" onClick={()=>setProcedure(false)}>취소</button><button className="button primary" onClick={()=>{const next=stages.map(s=>s.trim()).filter(Boolean);onSave({...a,stages:next,status:next.includes(a.status)||['관심','작성 중','최종 합격','불합격','지원 취소'].includes(a.status)?a.status:'관심'});setProcedure(false)}}>변경 반영</button></div></Modal>}{remove&&<Modal title="지원 기록 삭제" onClose={()=>setRemove(false)}><p>{a.company}의 문항·기록·일정을 함께 삭제합니다.</p><div className="form-actions"><button className="button" onClick={()=>setRemove(false)}>취소</button><button className="button danger-button" onClick={()=>{onDelete(a.id);navigate('/applications')}}>삭제</button></div></Modal>}</>}
+ {event&&<Modal title={event.deadline?'지원 마감 수정':event.id?'일정 수정':'일정 추가'} onClose={()=>setEvent(null)}><EventForm event={event.id?event:undefined} onClose={()=>setEvent(null)} onSubmit={async next=>{if(next.deadline)onSave(saveApplicationEvent(a,next));else await schedules.save(next,a);setEvent(null)}}/></Modal>}{procedure&&<Modal title="채용 절차 수정" onClose={()=>setProcedure(false)}><StageFields stages={stages} onChange={setStages}/><div className="form-actions"><button className="button" onClick={()=>setProcedure(false)}>취소</button><button className="button primary" onClick={()=>{const next=stages.map(s=>s.trim()).filter(Boolean);onSave({...a,stages:next,status:next.includes(a.status)||['관심','작성 중','최종 합격','불합격','지원 취소'].includes(a.status)?a.status:'관심'});setProcedure(false)}}>변경 반영</button></div></Modal>}{remove&&<Modal title="지원 기록 삭제" onClose={()=>setRemove(false)}><p>{a.company}의 문항·기록·일정을 함께 삭제합니다.</p><div className="form-actions"><button className="button" onClick={()=>setRemove(false)}>취소</button><button className="button danger-button" onClick={()=>{onDelete(a.id);navigate('/applications')}}>삭제</button></div></Modal>}</>}

@@ -52,7 +52,7 @@ function AddInterview({applications, onSave, onClose}) {
   </Modal>;
 }
 
-export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange, onOpen}) {
+export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange, onOpen, schedules}) {
   const [adding, setAdding] = useState(false);
   const {applications} = store;
   // 로그인 작업공간이면 열 때 서버에 등록된 지원 건의 면접 준비를 받는다. 목록을 받은 뒤 서버 번호가 생긴 지원 건도 한 번씩 받는다.
@@ -119,8 +119,8 @@ export function Interviews({store, navigate, query, onApplicationChange, onInter
       </> : opened ? <InterviewRecord key={opened.application.id + '/' + opened.record.id} {...opened} backPath={recordsPath}
         onChange={action => onInterviewChange(opened.application.id, action)}/> : <InterviewRecords records={records} onOpen={open}/>}
     </div>
-    {adding && <AddInterview applications={applications} onClose={() => setAdding(false)} onSave={(id, event) => {
-      onApplicationChange(id, application => saveApplicationEvent(application, event));
+    {adding && <AddInterview applications={applications} onClose={() => setAdding(false)} onSave={async (id, event) => {
+      await schedules.save(event, applications.find(application => application.id === id));
       setAdding(false);
       if (tab === 'records') navigate('/interviews');
     }}/>}

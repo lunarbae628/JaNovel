@@ -65,11 +65,11 @@
 
 **쓰는 것** — Task 2A의 `scheduleApi`와 `['schedule-items']`.
 
-- [ ] 폼을 열 때의 버전과 처음 만든 ID를 재시도까지 유지한다. 삭제·수정 성공 후 다시 받는다. 실패한 폼은 닫지 않는다.
-- [ ] 달력·체크리스트·지원 건 목록/상세·면접 추가를 같은 쓰기 경로로 연결한다. 지원 건 일정은 서버 applicationId로 고르고, 지원 마감은 지원 건 마감에서 만든 표시용 항목으로 둔다(마감 편집은 기존 지원 건 저장 경로). 기존 일정의 지원 건은 바꾸지 않는다. 지원 건 서버 번호가 생길 때까지 입력을 유지한다. 지원 건 삭제가 서버에 반영되면 `['schedule-items']`를 무효화한다.
-- [ ] 같은 커밋에서 useServerSync의 일정 pull/push·충돌 처리와 main의 일정 사본 쓰기를 없앤다. 남은 유효한 테스트를 `schedule-query.test.js`로 옮기고 `schedule-sync.js`와 전용 테스트를 지운다.
-- [ ] 헤더 없이 일정을 고치는 호출이 없어졌으므로 `If-Match`를 필수로 바꾼다. MockMvc 테스트에 헤더 없는 PUT·DELETE가 400 `INVALID_VERSION`이고 행이 그대로인지를 더한다(Task 1의 "헤더 없는 DELETE 204" 기대를 이 기대로 바꾼다). `ScheduleItems`의 `expected == null`은 개발 계정 예시(`DevSeed`)가 쓰므로 서비스에는 남긴다. OpenAPI 설명의 "생략하면 확인하지 않는다"를 고친다.
-- [ ] `node --test frontend/test/schedule-query.test.js frontend/test/schedule.test.js frontend/test/server-sync.test.js`, `./gradlew test --tests '*ScheduleItemControllerTests'`, 프론트 빌드 통과 후 `feat: 일정 화면에서 서버 일정을 직접 조회하고 저장`으로 커밋한다.
+- [x] 폼을 열 때의 버전과 처음 만든 ID를 재시도까지 유지한다. 삭제·수정 성공 후 다시 받는다. 실패한 폼은 닫지 않는다.
+- [x] 달력·체크리스트·지원 건 목록/상세·면접 추가를 같은 쓰기 경로로 연결한다. 지원 건 일정은 서버 applicationId로 고르고, 지원 마감은 지원 건 마감에서 만든 표시용 항목으로 둔다(마감 편집은 기존 지원 건 저장 경로). 기존 일정의 지원 건은 바꾸지 않는다. 지원 건 서버 번호가 생길 때까지 입력을 유지한다. 지원 건 삭제가 서버에 반영되면 `['schedule-items']`를 무효화한다.
+- [x] 같은 커밋에서 useServerSync의 일정 pull/push·충돌 처리와 main의 일정 사본 쓰기를 없앤다. 남은 유효한 테스트를 `schedule-query.test.js`로 옮기고 `schedule-sync.js`와 전용 테스트를 지운다.
+- [x] 헤더 없이 일정을 고치는 호출이 없어졌으므로 `If-Match`를 필수로 바꾼다. MockMvc 테스트에 헤더 없는 PUT·DELETE가 400 `INVALID_VERSION`이고 행이 그대로인지를 더한다(Task 1의 "헤더 없는 DELETE 204" 기대를 이 기대로 바꾼다). `ScheduleItems`의 `expected == null`은 개발 계정 예시(`DevSeed`)가 쓰므로 서비스에는 남긴다. OpenAPI 설명의 "생략하면 확인하지 않는다"를 고친다.
+- [x] `node --test frontend/test/schedule-query.test.js frontend/test/schedule.test.js frontend/test/server-sync.test.js`, `./gradlew test --tests '*ScheduleItemControllerTests'`, 프론트 빌드 통과 후 `feat: 일정 화면에서 서버 일정을 직접 조회하고 저장`으로 커밋한다.
 
 ## Task 3. 내 면접 목록 요약 API
 

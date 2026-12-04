@@ -5,6 +5,7 @@ import com.janovel.domain.schedule.dto.ScheduleItemView;
 import com.janovel.domain.schedule.dto.ScheduleItemWrite;
 import com.janovel.domain.schedule.exception.ScheduleErrorCode;
 import com.janovel.global.openapi.OpenApiConfig;
+import com.janovel.global.exception.CustomException;
 import com.janovel.global.security.LoginUser;
 import com.janovel.global.web.EntityVersion;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,25 +49,25 @@ public class ScheduleItemController {
     }
 
     @Operation(summary = "일정 저장",
-            description = "`clientId`의 일정을 통째로 저장한다. `If-Match` 0은 생성, 양수는 읽은 버전의 수정이다. 생략하면 없을 때 만들고 있을 때 바꾼다. 지원 건은 만든 뒤 바꿀 수 없다.")
+            description = "`clientId`의 일정을 통째로 저장한다. `If-Match` 0은 생성, 양수는 읽은 버전의 수정이다. 헤더는 필수다. 지원 건은 만든 뒤 바꿀 수 없다.")
     @ApiResponse(responseCode = "200", description = "저장한 일정. `ETag`에 새 버전이 있다.")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값·날짜 규칙 오류. `SCHEDULE_APPLICATION_FIXED`: 만든 일정의 지원 건을 바꾸려 했다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값·날짜 규칙 오류. `SCHEDULE_APPLICATION_FIXED`: 만든 일정의 지원 건을 바꾸려 했다. `INVALID_VERSION`: `If-Match`가 없거나 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
     @ApiResponse(responseCode = "409", description = "`SCHEDULE_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
     @PutMapping("/{clientId}")
     public ResponseEntity<ScheduleItemView> save(
             @LoginUser long userId,
-            @Parameter(description = "받아 둔 일정 버전. 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
+            @Parameter(description = "받아 둔 일정 버전. 지금 버전과 다르면 409로 거절한다. 반드시 보낸다.")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @Parameter(description = "영문·숫자·`_`·`-` 1~100자") @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId,
             @Valid @RequestBody ScheduleItemWrite request) {
-        var saved = items.save(userId, clientId, EntityVersion.parse(ifMatch, ScheduleErrorCode.INVALID_VERSION), request);
+        var saved = items.save(userId, clientId, requiredVersion(ifMatch), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(EntityVersion.tag(saved.version()))
                 .body(saved);
     }
 
-    @Operation(summary = "일정 삭제", description = "`If-Match`가 있으면 읽은 버전만 삭제하고 없거나 바뀌었으면 409다. 헤더를 생략하면 없는 일정도 204다.")
+    @Operation(summary = "일정 삭제", description = "`If-Match`가 있으면 읽은 버전만 삭제하고 없거나 바뀌었으면 409다. 헤더를 생략하면 400이다.")
     @ApiResponse(responseCode = "204", description = "삭제했다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "400", description = "`INVALID_VERSION`: 버전 번호가 아닌 If-Match")
@@ -74,10 +75,16 @@ public class ScheduleItemController {
     @DeleteMapping("/{clientId}")
     public ResponseEntity<Void> delete(
             @LoginUser long userId,
-            @Parameter(description = "삭제할 일정의 버전. 생략하면 버전을 확인하지 않는다.")
+            @Parameter(description = "삭제할 일정의 버전. 반드시 보낸다.")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId) {
-        items.delete(userId, clientId, EntityVersion.parse(ifMatch, ScheduleErrorCode.INVALID_VERSION));
+        items.delete(userId, clientId, requiredVersion(ifMatch));
         return ResponseEntity.noContent().build();
     }
+    private static Long requiredVersion(String ifMatch) {
+        var version = EntityVersion.parse(ifMatch, ScheduleErrorCode.INVALID_VERSION);
+        if (version == null) throw new CustomException(ScheduleErrorCode.INVALID_VERSION);
+        return version;
+    }
+
 }

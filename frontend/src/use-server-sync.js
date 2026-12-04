@@ -1,7 +1,7 @@
+import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {serverRequest} from './server-api.js';
 import {addWanted, applyServerDetail, cycleSteps, detailsToFetch, mergeServerList, needsPush, pushApplication, serverFields} from './server-sync.js';
-import {mergeServerSchedule, pushSchedule, setScheduleRecord, takeServerSchedule} from './schedule-sync.js';
 import {applyServerInterview, interviewMergeResult, interviewPullKey, interviewsToPull, pushInterviews, savedInterview, splitInterviewPushes,
   withApplicationServer} from './interview-sync.js';
 
@@ -13,14 +13,13 @@ const PUSH_DELAY = 700;
 // 이번 세션에 받은 적 없는 면접 준비는 보내기 전에 먼저 받는다.
 // 예시 지원 건은 올리지 않는다. 서버에 못 붙으면 브라우저 저장은 그대로 하고 다시 시도할 수 있게 한다.
 export function useServerSync({store, setStore, enabled, workspace}) {
+  const queryClient = useQueryClient();
   const send = useMemo(serverRequest, [enabled]);
-  const [sync, setSync] = useState({phase: 'loading', conflicts: [], scheduleConflicts: [], interviewConflicts: [], error: ''});
+  const [sync, setSync] = useState({phase: 'loading', conflicts: [], interviewConflicts: [], error: ''});
   const storeRef = useRef(store);
   storeRef.current = store;
   const conflictsRef = useRef(new Set());
   const failed = useRef(new Map());
-  const scheduleConflictsRef = useRef(new Set());
-  const scheduleFailed = useRef(new Map());
   const interviewConflictsRef = useRef(new Set());
   const interviewFailed = useRef(new Map());
   // 이번 세션에 서버 면접 준비를 받은 지원 건(interviewPullKey). 받기 전에는 그 면접 준비를 보내지 않는다.
@@ -62,10 +61,6 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     conflictsRef.current = new Set(ids);
     setSync(current => ({...current, conflicts: [...conflictsRef.current]}));
   };
-  const setScheduleConflicts = ids => {
-    scheduleConflictsRef.current = new Set(ids);
-    setSync(current => ({...current, scheduleConflicts: [...scheduleConflictsRef.current]}));
-  };
   const setInterviewConflict = (id, conflict) => {
     const ids = new Set(interviewConflictsRef.current);
     if (conflict) ids.add(id);
@@ -77,6 +72,8 @@ export function useServerSync({store, setStore, enabled, workspace}) {
   const push = useCallback(async send => {
     for (const id of storeRef.current.serverDeletes || []) {
       try { await send('DELETE', '/api/applications/' + id); } catch (error) { if (error.status !== 404) throw error; }
+      queryClient.invalidateQueries({queryKey:['schedule-items']});
+      queryClient.invalidateQueries({queryKey:['interviews']});
       update(previous => ({...previous, serverDeletes: (previous.serverDeletes || []).filter(item => item !== id)}));
     }
     let error = '';
@@ -99,9 +96,6 @@ export function useServerSync({store, setStore, enabled, workspace}) {
         }
       }
     }
-    const scheduleError = await pushSchedule(storeRef.current, send, {conflicts: scheduleConflictsRef.current, failed: scheduleFailed.current,
-      onRecord: (clientId, record) => update(previous => setScheduleRecord(previous, clientId, record)),
-      onConflict: clientId => setScheduleConflicts([...scheduleConflictsRef.current, clientId])});
     const {push: interviews, pullFirst} = splitInterviewPushes(storeRef.current.applications, interviewPulled.current);
     const waiting = pullFirst.filter(id => !interviewConflictsRef.current.has(id));
     if (waiting.length) {
@@ -112,8 +106,8 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     const interviewError = await pushInterviews(interviews, send, {conflicts: interviewConflictsRef.current,
       failed: interviewFailed.current, onSaved: (id, sent, view) => changeApplication(id, item => savedInterview(item, sent, view)),
       onConflict: id => setInterviewConflict(id, true)});
-    setSync(current => ({...current, phase: 'ready', error: error || scheduleError || interviewError}));
-  }, [update, setServer, changeApplication]);
+    setSync(current => ({...current, phase: 'ready', error: error || interviewError}));
+  }, [update, setServer, changeApplication, queryClient]);
 
   const pull = useCallback(async send => {
     const {body: summaries} = await send('GET', '/api/applications');
@@ -122,10 +116,6 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     const {conflicts} = mergeServerList(storeRef.current.applications, summaries, details);
     update(previous => ({...previous, applications: mergeServerList(previous.applications, summaries, details).applications}));
     setConflicts(conflicts);
-    const {body: views} = await send('GET', '/api/schedule-items');
-    const schedule = mergeServerSchedule(storeRef.current, views);
-    update(previous => mergeServerSchedule(previous, views).store);
-    setScheduleConflicts(schedule.conflicts);
     pulled.current = true;
   }, [update]);
 
@@ -145,11 +135,6 @@ export function useServerSync({store, setStore, enabled, workspace}) {
       }
       setConflicts([...conflictsRef.current].filter(item => item !== id));
     }
-    const ids = [...scheduleConflictsRef.current];
-    if (!ids.length) return;
-    const {body: views} = await send('GET', '/api/schedule-items');
-    update(previous => takeServerSchedule(previous, views, ids));
-    setScheduleConflicts([...scheduleConflictsRef.current].filter(id => !ids.includes(id)));
   }, [update, setServer]);
 
   // 지원 건 하나의 면접 준비를 받는다. 'merge'는 interviewMergeResult대로 합치고, 'take'는 충돌을 풀며 서버 값으로 바꾼다.
@@ -236,7 +221,7 @@ export function useServerSync({store, setStore, enabled, workspace}) {
     if (!enabled || !ready) return;
     const timer = setTimeout(() => run(), PUSH_DELAY);
     return () => clearTimeout(timer);
-  }, [enabled, ready, leading, store.applications, store.scheduleItems, store.serverDeletes, run]);
+  }, [enabled, ready, leading, store.applications, store.serverDeletes, run]);
 
   const retry = useCallback(() => run({pull: true}), [run]);
   // 충돌한 지원 건과 일정은 서버의 최신 내용으로 바꾼다. 브라우저에서 고친 공고 정보·문항·일정 변경은 버린다.
