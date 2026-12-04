@@ -61,7 +61,7 @@ class DevSeedTests {
         private JsonMapper json;
 
         @Test
-        @DisplayName("개발 계정에 예시 지원 건 4개와 작성 이력·일정·면접 준비를 넣는다")
+        @DisplayName("개발 계정에 예시 지원 건 4개와 각 문항 묶음·작성 이력·일정·면접 준비를 넣는다")
         void seedsSampleWorkspace() throws Exception {
             long userId = emptyDevAccount();
             var sample = json.readTree(new ClassPathResource("dev-seed/sample-workspace.json").getInputStream());
@@ -70,6 +70,9 @@ class DevSeedTests {
 
             var seeded = applications.findAllByUser(userId);
             assertThat(seeded).hasSize(4);
+            assertThat(jdbc.sql("SELECT application_id FROM question_sets WHERE user_id = ? AND kind = 'application'")
+                    .param(userId).query(Long.class).list())
+                    .containsExactlyInAnyOrderElementsOf(seeded.stream().map(ApplicationSummary::id).toList());
             assertThat(seeded.stream().map(ApplicationSummary::company))
                     .containsExactly("모노랩", "솔빛테크", "브릭스", "루트페이");
 

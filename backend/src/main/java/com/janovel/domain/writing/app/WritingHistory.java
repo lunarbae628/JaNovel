@@ -1,6 +1,5 @@
 package com.janovel.domain.writing.app;
 
-import com.janovel.domain.application.dao.ApplicationRepository;
 import com.janovel.domain.application.exception.ApplicationErrorCode;
 import com.janovel.domain.writing.dao.EssayQuestionRepository;
 import com.janovel.domain.writing.dao.SnapshotParentRepository;
@@ -48,17 +47,17 @@ public class WritingHistory {
 
     private final WritingVersionRepository versionRepository;
     private final EssayQuestionRepository questionRepository;
-    private final ApplicationRepository applicationRepository;
+    private final QuestionSets questionSets;
     private final SnapshotRepository snapshotRepository;
     private final SnapshotParentRepository parentRepository;
     private final SubmissionAnswerRepository submissionRepository;
 
     public WritingHistory(WritingVersionRepository versionRepository, EssayQuestionRepository questionRepository,
-                          ApplicationRepository applicationRepository, SnapshotRepository snapshotRepository,
+                          QuestionSets questionSets, SnapshotRepository snapshotRepository,
                           SnapshotParentRepository parentRepository, SubmissionAnswerRepository submissionRepository) {
         this.versionRepository = versionRepository;
         this.questionRepository = questionRepository;
-        this.applicationRepository = applicationRepository;
+        this.questionSets = questionSets;
         this.snapshotRepository = snapshotRepository;
         this.parentRepository = parentRepository;
         this.submissionRepository = submissionRepository;
@@ -77,7 +76,7 @@ public class WritingHistory {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public WritingHistoryDetail find(long userId, long questionId) {
-        var question = questionRepository.findByIdAndApplicationUserId(questionId, userId)
+        var question = questionRepository.findByIdAndSetUserId(questionId, userId)
                 .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
         return history(question);
     }
@@ -266,7 +265,7 @@ public class WritingHistory {
         return versionDetail(version, snapshot, List.of(snapshotDetail(snapshot, List.of())));
     }
 
-    /** 작성 화면에서 연 버전을 문항의 현재 버전으로, 그 문항을 지원 건의 마지막 문항으로 기억한다. */
+    /** 작성 화면에서 연 버전을 문항의 현재 버전으로, 그 문항을 묶음의 마지막 문항으로 기억한다. */
     @Transactional
     public void openVersion(long userId, long questionId, long versionId) {
         var question = lockQuestion(userId, questionId);
@@ -274,7 +273,7 @@ public class WritingHistory {
                 .filter(candidate -> candidate.getQuestion().getId() == questionId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_MISMATCH));
         question.setActiveVersionId(version.getId());
-        question.getApplication().setLastQuestionId(questionId);
+        question.getSet().setLastQuestionId(questionId);
     }
 
     /**
@@ -424,29 +423,26 @@ public class WritingHistory {
     }
 
     private EssayQuestion lockQuestion(long userId, long questionId) {
-        long applicationId = questionRepository.findApplicationIdByQuestionAndOwner(questionId, userId)
+        long setId = questionRepository.findSetIdByQuestionAndOwner(questionId, userId)
                 .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
-        applicationRepository.findWithLockByIdAndUserId(applicationId, userId)
-                .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
+        questionSets.lockForWriting(setId, userId);
         return questionRepository.findById(questionId)
                 .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
     }
 
     private WritingVersion lockVersion(long userId, long versionId) {
-        long applicationId = versionRepository.findApplicationIdByVersionAndOwner(versionId, userId)
+        long setId = versionRepository.findSetIdByVersionAndOwner(versionId, userId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_NOT_FOUND));
-        // 문항·지원 건 삭제와 같은 행을 잠근 뒤 버전을 읽어 최신 저장 번호를 검사한다.
-        applicationRepository.findWithLockByIdAndUserId(applicationId, userId)
-                .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_NOT_FOUND));
+        // 문항 삭제와 공유하는 묶음 행을 잠근 뒤 버전을 읽어 최신 저장 번호를 검사한다.
+        questionSets.lockForWriting(setId, userId);
         return versionRepository.findById(versionId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_NOT_FOUND));
     }
 
     private Snapshot lockSnapshot(long userId, long snapshotId) {
-        long applicationId = snapshotRepository.findApplicationIdBySnapshotAndOwner(snapshotId, userId)
+        long setId = snapshotRepository.findSetIdBySnapshotAndOwner(snapshotId, userId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.SNAPSHOT_NOT_FOUND));
-        applicationRepository.findWithLockByIdAndUserId(applicationId, userId)
-                .orElseThrow(() -> new CustomException(WritingErrorCode.SNAPSHOT_NOT_FOUND));
+        questionSets.lockForWriting(setId, userId);
         return snapshotRepository.findById(snapshotId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.SNAPSHOT_NOT_FOUND));
     }

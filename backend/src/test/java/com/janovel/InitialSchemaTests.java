@@ -97,17 +97,56 @@ class InitialSchemaTests {
     }
 
     @Test
+    @DisplayName("지원 건과 주인이 다른 문항 묶음을 저장할 수 없다")
+    void rejectsQuestionSetForWrongOwner() {
+        jdbc.update("INSERT INTO users (id, email, name) VALUES (2, 'other@example.com', '다른 사용자')");
+        assertEquals("23503", rejects("""
+                INSERT INTO question_sets (user_id, kind, application_id) VALUES (2, 'application', 10)
+                """));
+    }
+
+    @Test
+    @DisplayName("사용자 한 명에게 두 번째 공통 자소서 묶음을 저장할 수 없다")
+    void rejectsSecondTemplateSet() {
+        jdbc.update("INSERT INTO question_sets (user_id, kind) VALUES (1, 'template')");
+        assertEquals("23505", rejects("INSERT INTO question_sets (user_id, kind) VALUES (1, 'template')"));
+    }
+
+    @Test
+    @DisplayName("공통 자소서 묶음은 지원 건을 가리킬 수 없다")
+    void rejectsTemplateSetWithApplication() {
+        assertEquals("23514", rejects("""
+                INSERT INTO question_sets (user_id, kind, application_id) VALUES (1, 'template', 10)
+                """));
+    }
+
+    @Test
+    @DisplayName("지원 건을 지우면 문항 묶음과 문항·버전·스냅샷도 함께 지워진다")
+    void deletesQuestionSetAndWritingWithApplication() {
+        createTwoQuestionsWithHistory();
+        jdbc.update("UPDATE question_sets SET last_question_id = 41 WHERE id = 30");
+
+        jdbc.update("DELETE FROM applications WHERE id = 10");
+
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM question_sets WHERE id = 30", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM essay_questions WHERE id IN (41, 42)", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM writing_versions WHERE id IN (51, 52)", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM snapshots WHERE id IN (61, 62)", Integer.class));
+    }
+
+    @Test
     @DisplayName("문항의 글자 수 제한은 비워 둘 수 있고 값이 있으면 1~100000이어야 한다")
     void allowsUnknownCharLimitAndRejectsOutOfRange() {
+        jdbc.update("INSERT INTO question_sets (id, user_id, kind, application_id) VALUES (30, 1, 'application', 10)");
         jdbc.update("""
-                INSERT INTO essay_questions (id, application_id, prompt, char_limit, position)
-                VALUES (43, 10, '제한 미확인', NULL, 1), (44, 10, '제한 있음', 500, 2)
+                INSERT INTO essay_questions (id, set_id, prompt, char_limit, position)
+                VALUES (43, 30, '제한 미확인', NULL, 1), (44, 30, '제한 있음', 500, 2)
                 """);
 
         assertNull(jdbc.queryForObject("SELECT char_limit FROM essay_questions WHERE id = 43", Integer.class));
         var zero = assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
-                INSERT INTO essay_questions (id, application_id, prompt, char_limit, position)
-                VALUES (45, 10, '0자 제한', 0, 3)
+                INSERT INTO essay_questions (id, set_id, prompt, char_limit, position)
+                VALUES (45, 30, '0자 제한', 0, 3)
                 """));
         assertEquals("23514", ((SQLException) zero.getMostSpecificCause()).getSQLState());
     }
@@ -115,9 +154,10 @@ class InitialSchemaTests {
     @Test
     @DisplayName("다른 문항의 스냅샷을 부모로 연결할 수 없다")
     void rejectsSnapshotParentFromAnotherQuestion() {
+        jdbc.update("INSERT INTO question_sets (id, user_id, kind, application_id) VALUES (30, 1, 'application', 10)");
         jdbc.update("""
-                INSERT INTO essay_questions (id, application_id, prompt, char_limit, position)
-                VALUES (41, 10, '지원 동기', 500, 1), (42, 10, '프로젝트 경험', 500, 2)
+                INSERT INTO essay_questions (id, set_id, prompt, char_limit, position)
+                VALUES (41, 30, '지원 동기', 500, 1), (42, 30, '프로젝트 경험', 500, 2)
                 """);
         jdbc.update("INSERT INTO writing_versions (id, question_id, name, position) VALUES (51, 41, '초안', 1), (52, 42, '초안', 1)");
         jdbc.update("""
@@ -134,19 +174,21 @@ class InitialSchemaTests {
     }
 
     /** 거절되는 문장을 세이브포인트 안에서 실행해, 실패 뒤에도 같은 트랜잭션에서 다음 문장을 실행한다. */
-    private void rejects(String sql) {
+    private String rejects(String sql) {
         jdbc.execute("SAVEPOINT rejected");
         try {
-            assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(sql));
+            var error = assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(sql));
+            return ((SQLException) error.getMostSpecificCause()).getSQLState();
         } finally {
             jdbc.execute("ROLLBACK TO SAVEPOINT rejected");
         }
     }
 
     private void createTwoQuestionsWithHistory() {
+        jdbc.update("INSERT INTO question_sets (id, user_id, kind, application_id) VALUES (30, 1, 'application', 10)");
         jdbc.update("""
-                INSERT INTO essay_questions (id, application_id, prompt, char_limit, position)
-                VALUES (41, 10, '지원 동기', 500, 1), (42, 10, '프로젝트 경험', 500, 2)
+                INSERT INTO essay_questions (id, set_id, prompt, char_limit, position)
+                VALUES (41, 30, '지원 동기', 500, 1), (42, 30, '프로젝트 경험', 500, 2)
                 """);
         jdbc.update("INSERT INTO writing_versions (id, question_id, name, position) VALUES (51, 41, '기본', 1), (52, 42, '기본', 1)");
         jdbc.update("""
@@ -209,18 +251,22 @@ class InitialSchemaTests {
     }
 
     @Test
-    @DisplayName("지원 건의 마지막 문항은 그 지원 건의 문항만 가리키고 문항을 지우면 비워진다")
-    void keepsLastQuestionInsideApplication() {
+    @DisplayName("문항 묶음의 마지막 문항은 그 묶음의 문항만 가리키고 문항을 지우면 비워진다")
+    void keepsLastQuestionInsideSet() {
         jdbc.update("INSERT INTO applications (id, user_id, company, role) VALUES (11, 1, '다른 회사', '백엔드')");
         jdbc.update("""
-                INSERT INTO essay_questions (id, application_id, prompt, position)
-                VALUES (41, 10, '지원 동기', 1), (42, 11, '협업 경험', 1)
+                INSERT INTO question_sets (id, user_id, kind, application_id)
+                VALUES (30, 1, 'application', 10), (31, 1, 'application', 11)
+                """);
+        jdbc.update("""
+                INSERT INTO essay_questions (id, set_id, prompt, position)
+                VALUES (41, 30, '지원 동기', 1), (42, 31, '협업 경험', 1)
                 """);
 
-        assertEquals(1, jdbc.update("UPDATE applications SET last_question_id = 41 WHERE id = 10"));
-        rejects("UPDATE applications SET last_question_id = 42 WHERE id = 10");
+        assertEquals(1, jdbc.update("UPDATE question_sets SET last_question_id = 41 WHERE id = 30"));
+        rejects("UPDATE question_sets SET last_question_id = 42 WHERE id = 30");
         jdbc.update("DELETE FROM essay_questions WHERE id = 41");
-        assertNull(jdbc.queryForObject("SELECT last_question_id FROM applications WHERE id = 10", Long.class));
+        assertNull(jdbc.queryForObject("SELECT last_question_id FROM question_sets WHERE id = 30", Long.class));
     }
 
     @Test

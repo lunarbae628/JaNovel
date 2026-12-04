@@ -21,10 +21,10 @@ public interface WritingVersionRepository extends JpaRepository<WritingVersion, 
     int maxPosition(@Param("questionId") long questionId);
 
     @Query("""
-            select v.question.application.id from WritingVersion v
-            where v.id = :versionId and v.question.application.user.id = :userId
+            select v.question.set.id from WritingVersion v
+            where v.id = :versionId and v.question.set.userId = :userId
             """)
-    Optional<Long> findApplicationIdByVersionAndOwner(@Param("versionId") long versionId,
+    Optional<Long> findSetIdByVersionAndOwner(@Param("versionId") long versionId,
                                                      @Param("userId") long userId);
 
     /**

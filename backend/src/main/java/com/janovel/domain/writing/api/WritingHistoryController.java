@@ -176,7 +176,7 @@ public class WritingHistoryController {
     }
 
     @Operation(summary = "연 버전 기억",
-            description = "작성 화면에서 연 버전을 이 문항의 현재 버전으로, 이 문항을 지원 건의 마지막 문항(`lastQuestionId`)으로 기억한다. 지원 건을 다시 열면 마지막 문항의 현재 버전으로 간다.")
+            description = "작성 화면에서 연 버전을 이 문항의 현재 버전으로, 이 문항을 문항 묶음의 마지막 문항(`lastQuestionId`)으로 기억한다. 지원 건을 다시 열면 마지막 문항의 현재 버전으로 간다.")
     @ApiResponse(responseCode = "204", description = "기억했다.")
     @ApiResponse(responseCode = "400", description = "`VERSION_MISMATCH`: 이 문항의 버전이 아니다. `INVALID_REQUEST`: 버전 누락·형식 오류")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")

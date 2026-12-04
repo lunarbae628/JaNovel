@@ -41,15 +41,15 @@ public class ApplicationQuestionController {
     }
 
     @Operation(summary = "문항 추가", description = "문항을 맨 뒤에 추가한다. 지원 건마다 30개까지 둘 수 있다.")
-    @ApiResponse(responseCode = "201", description = "추가했다. `Location`에 지원 건 상세 주소가 있다.")
+    @ApiResponse(responseCode = "201", description = "추가했다. `Location`에 지원 건 상세 주소가 있고, `ETag`에 새 문항 묶음 버전이 있다.")
     @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 문항 내용 누락, 길이·형식 오류. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
-    @ApiResponse(responseCode = "409", description = "`QUESTION_LIMIT_EXCEEDED`: 이미 문항이 30개다. `APPLICATION_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
+    @ApiResponse(responseCode = "409", description = "`QUESTION_LIMIT_EXCEEDED`: 이미 문항이 30개다. `QUESTION_SET_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
     @PostMapping
     public ResponseEntity<ApplicationDetail.Question> add(
             @LoginUser long userId,
-            @Parameter(description = "상세 조회 때 받은 지원 건 버전. 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
+            @Parameter(description = "상세 조회 때 받은 문항 묶음 버전(`questionSetVersion`). 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @PathVariable long applicationId,
             @Valid @RequestBody ApplicationRegistration.Question request) {
@@ -59,15 +59,15 @@ public class ApplicationQuestionController {
     }
 
     @Operation(summary = "문항 수정", description = "문항 내용과 글자 수 제한을 보낸 값으로 바꾼다. `limit`을 `null`로 보내면 제한이 없어진다.")
-    @ApiResponse(responseCode = "200", description = "수정한 문항")
+    @ApiResponse(responseCode = "200", description = "수정한 문항. `ETag`에 새 문항 묶음 버전이 있다.")
     @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 문항 내용 누락, 길이·형식 오류. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND` 또는 `QUESTION_NOT_FOUND`")
-    @ApiResponse(responseCode = "409", description = "`APPLICATION_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
+    @ApiResponse(responseCode = "409", description = "`QUESTION_SET_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
     @PutMapping("/{questionId}")
     public ResponseEntity<ApplicationDetail.Question> update(
             @LoginUser long userId,
-            @Parameter(description = "상세 조회 때 받은 지원 건 버전. 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
+            @Parameter(description = "상세 조회 때 받은 문항 묶음 버전(`questionSetVersion`). 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @PathVariable long applicationId, @PathVariable long questionId,
             @Valid @RequestBody ApplicationRegistration.Question request) {
@@ -76,15 +76,15 @@ public class ApplicationQuestionController {
     }
 
     @Operation(summary = "문항 삭제", description = "문항을 지운다. 문항에 딸린 작성본과 제출 답안도 함께 지워지고, 남은 문항의 순서는 그대로다.")
-    @ApiResponse(responseCode = "204", description = "삭제했다. `ETag`에 새 지원 건 버전이 있다.")
+    @ApiResponse(responseCode = "204", description = "삭제했다. `ETag`에 새 문항 묶음 버전이 있다.")
     @ApiResponse(responseCode = "400", description = "`INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND` 또는 `QUESTION_NOT_FOUND`")
-    @ApiResponse(responseCode = "409", description = "`APPLICATION_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
+    @ApiResponse(responseCode = "409", description = "`QUESTION_SET_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
     @DeleteMapping("/{questionId}")
     public ResponseEntity<Void> delete(
             @LoginUser long userId,
-            @Parameter(description = "상세 조회 때 받은 지원 건 버전. 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
+            @Parameter(description = "상세 조회 때 받은 문항 묶음 버전(`questionSetVersion`). 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @PathVariable long applicationId, @PathVariable long questionId) {
         long version = questions.delete(userId, applicationId, questionId, ApplicationVersion.parse(ifMatch));
@@ -92,15 +92,15 @@ public class ApplicationQuestionController {
     }
 
     @Operation(summary = "문항 순서 변경", description = "보낸 번호 순서대로 문항 순서를 바꾼다. 지금 있는 문항 번호를 빠짐없이 한 번씩 보내야 한다.")
-    @ApiResponse(responseCode = "200", description = "바뀐 순서의 문항 목록")
+    @ApiResponse(responseCode = "200", description = "바뀐 순서의 문항 목록. `ETag`에 새 문항 묶음 버전이 있다.")
     @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST` 또는 `QUESTION_ORDER_MISMATCH`: 번호가 빠졌거나 겹치거나 모르는 번호가 있다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
-    @ApiResponse(responseCode = "409", description = "`APPLICATION_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
+    @ApiResponse(responseCode = "409", description = "`QUESTION_SET_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
     @PutMapping("/order")
     public ResponseEntity<List<ApplicationDetail.Question>> reorder(
             @LoginUser long userId,
-            @Parameter(description = "상세 조회 때 받은 지원 건 버전. 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
+            @Parameter(description = "상세 조회 때 받은 문항 묶음 버전(`questionSetVersion`). 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @PathVariable long applicationId, @Valid @RequestBody QuestionOrder request) {
         return versioned(questions.reorder(userId, applicationId, ApplicationVersion.parse(ifMatch),

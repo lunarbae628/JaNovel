@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import com.janovel.domain.application.entity.Application;
 import com.janovel.domain.user.entity.User;
 import com.janovel.domain.writing.entity.EssayQuestion;
+import com.janovel.domain.writing.entity.QuestionSet;
 import com.janovel.domain.writing.entity.Snapshot;
 import com.janovel.domain.writing.entity.SnapshotParent;
 import com.janovel.domain.writing.entity.SnapshotParentId;
@@ -38,7 +39,7 @@ class AdditionalEntityMappingsTests {
     @Test
     @DisplayName("스냅샷 부모 관계는 복합 키로 조회하고 버전 초안·스냅샷 번호·현재 버전·제출본 출처를 저장한다")
     void storesWritingRelationships() {
-        var question = new EssayQuestion(createApplication(), "지원 동기", 500, 1);
+        var question = new EssayQuestion(createApplicationSet(), "지원 동기", 500, 1);
         entityManager.persist(question);
         var version = new WritingVersion(question, "기본", 1);
         entityManager.persist(version);
@@ -83,7 +84,7 @@ class AdditionalEntityMappingsTests {
     @Test
     @DisplayName("제출본을 수정하면 데이터베이스가 수정 시각을 갱신한다")
     void updatesSubmissionTimestamp() {
-        var question = new EssayQuestion(createApplication(), "지원 동기", 500, 1);
+        var question = new EssayQuestion(createApplicationSet(), "지원 동기", 500, 1);
         entityManager.persist(question);
         entityManager.persist(new SubmissionAnswer(question, "처음 제출본"));
         entityManager.flush();
@@ -106,11 +107,13 @@ class AdditionalEntityMappingsTests {
         assertEquals(transactionTime.toInstant(), stored.getUpdatedAt());
     }
 
-    private Application createApplication() {
+    private QuestionSet createApplicationSet() {
         var owner = new User("owner@example.com", "지원자");
         entityManager.persist(owner);
         var application = new Application(owner, "회사", "백엔드");
         entityManager.persist(application);
-        return application;
+        var questionSet = new QuestionSet(owner.getId(), QuestionSet.Kind.APPLICATION, application.getId());
+        entityManager.persist(questionSet);
+        return questionSet;
     }
 }

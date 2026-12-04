@@ -82,13 +82,34 @@ class ApplicationVersionControllerTests {
                 .andExpect(status().isOk()).andExpect(header().string("ETag", "\"3\""));
         mvc.perform(json(put(base + "/progress"), "{\"status\": \"writing\"}").header(IF_MATCH, "\"3\""))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
-        mvc.perform(json(post(base + "/questions"), "{\"prompt\": \"입사 후 포부\"}").header(IF_MATCH, "\"4\""))
-                .andExpect(status().isCreated()).andExpect(header().string("ETag", "\"5\""));
+        mvc.perform(get(base).header(AUTHORIZATION, key))
+                .andExpect(header().string("ETag", "\"4\"")).andExpect(jsonPath("$.version").value(4));
+        mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$[0].version").value(4));
+    }
+
+    @Test
+    @DisplayName("문항을 추가하거나 지원 상태를 바꿔도 다른 쪽의 버전은 유지된다")
+    void keepsApplicationAndQuestionSetVersionsIndependent() throws Exception {
+        long id = register();
+        var base = "/api/applications/" + id;
+        var added = mvc.perform(json(post(base + "/questions"), "{\"prompt\": \"입사 후 포부\"}")
+                        .header(IF_MATCH, "\"0\""))
+                .andExpect(status().isCreated()).andExpect(header().string("ETag", "\"1\"")).andReturn();
+        var question = ((Number) JsonPath.read(added.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.id")).longValue();
 
         mvc.perform(get(base).header(AUTHORIZATION, key))
-                .andExpect(header().string("ETag", "\"5\"")).andExpect(jsonPath("$.version").value(5));
+                .andExpect(header().string("ETag", "\"0\"")).andExpect(jsonPath("$.version").value(0))
+                .andExpect(jsonPath("$.questionSetVersion").value(1));
+        mvc.perform(json(put(base + "/progress"), "{\"status\": \"writing\"}").header(IF_MATCH, "\"0\""))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.questionSetVersion").value(1));
+        mvc.perform(json(put(base + "/questions/" + question), "{\"prompt\": \"고친 문항\"}").header(IF_MATCH, "\"1\""))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", "\"2\""));
+        mvc.perform(json(put(base + "/questions/" + question), "{\"prompt\": \"오래된 문항\"}").header(IF_MATCH, "\"1\""))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("QUESTION_SET_CONFLICT"));
         mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
-                .andExpect(jsonPath("$[0].version").value(5));
+                .andExpect(jsonPath("$[0].version").value(1)).andExpect(jsonPath("$[0].questionSetVersion").value(2));
     }
 
     @Test
@@ -102,8 +123,6 @@ class ApplicationVersionControllerTests {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("APPLICATION_CONFLICT"));
         mvc.perform(json(put(base + "/stages"), "{\"stages\": []}").header(IF_MATCH, "\"0\""))
                 .andExpect(status().isConflict());
-        mvc.perform(json(post(base + "/questions"), "{\"prompt\": \"새 문항\"}").header(IF_MATCH, "\"0\""))
-                .andExpect(status().isConflict());
         mvc.perform(delete(base).header(AUTHORIZATION, key).header(IF_MATCH, "\"0\""))
                 .andExpect(status().isConflict());
 
@@ -115,7 +134,7 @@ class ApplicationVersionControllerTests {
     }
 
     @Test
-    @DisplayName("문항 수정·삭제·순서 변경도 버전을 확인하고 올린다")
+    @DisplayName("문항 수정·삭제·순서 변경은 문항 묶음 버전을 확인하고 올린다")
     void checksVersionOnQuestionChanges() throws Exception {
         long id = register();
         var base = "/api/applications/" + id;
@@ -154,7 +173,7 @@ class ApplicationVersionControllerTests {
     }
 
     @Test
-    @DisplayName("마지막으로 연 문항을 기억해도 지원 건 버전은 오르지 않는다")
+    @DisplayName("마지막으로 연 문항은 목록과 상세에 나오고 두 버전은 그대로다")
     void activeVersionDoesNotIncreaseVersion() throws Exception {
         long id = register();
         var detail = mvc.perform(get("/api/applications/" + id).header(AUTHORIZATION, key)).andReturn()
@@ -167,6 +186,10 @@ class ApplicationVersionControllerTests {
         mvc.perform(json(put("/api/questions/" + question + "/active-version"), "{\"versionId\": " + version + "}"))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/applications/" + id).header(AUTHORIZATION, key))
-                .andExpect(jsonPath("$.lastQuestionId").value(question)).andExpect(jsonPath("$.version").value(0));
+                .andExpect(jsonPath("$.lastQuestionId").value(question)).andExpect(jsonPath("$.version").value(0))
+                .andExpect(jsonPath("$.questionSetVersion").value(0));
+        mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$[0].lastQuestionId").value(question))
+                .andExpect(jsonPath("$[0].questionSetVersion").value(0));
     }
 }

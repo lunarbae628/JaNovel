@@ -47,7 +47,8 @@ class WritingHistoryStartTests {
                 SELECT q.id AS question_id, q.active_version_id, v.id AS version_id, v.name, v.position,
                        v.draft_body, v.draft_revision, v.base_snapshot_id, v.from_snapshot_id
                 FROM essay_questions q JOIN writing_versions v ON v.question_id = q.id
-                WHERE q.application_id = ? ORDER BY q.position, v.position
+                JOIN question_sets qs ON qs.id = q.set_id
+                WHERE qs.application_id = ? ORDER BY q.position, v.position
                 """).param(applicationId).query().listOfRows();
     }
 

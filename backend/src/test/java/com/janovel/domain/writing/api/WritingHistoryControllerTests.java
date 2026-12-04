@@ -3,7 +3,9 @@ package com.janovel.domain.writing.api;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -26,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -39,6 +42,9 @@ class WritingHistoryControllerTests {
 
     @Autowired
     private TestUsers testUsers;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Test
     @DisplayName("새 문항의 작성 이력에서 현재 버전과 빈 초안을 읽는다")
@@ -99,6 +105,42 @@ class WritingHistoryControllerTests {
             history(entry).andExpect(jsonPath("$.versions[0].draft.body").value(body))
                     .andExpect(jsonPath("$.versions[0].draft.revision").value(1));
         }
+    }
+
+    @Test
+    @DisplayName("지원 건 삭제와 작성 중인 글 저장이 겹쳐도 글이 남지 않는다")
+    void deletesApplicationAndWritingDuringConcurrentSave() throws Exception {
+        var entry = createQuestion();
+        long version = versionId(entry);
+        long setId = jdbc.sql("SELECT set_id FROM essay_questions WHERE id = ?")
+                .param(entry.questionId()).query(Long.class).single();
+        var start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var saveRequest = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return draft(entry.key(), version, """
+                        {"body":"쓰던 글","revision":0}
+                        """).andReturn().getResponse().getStatus();
+            });
+            var deleteRequest = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return mvc.perform(delete("/api/applications/{id}", entry.applicationId())
+                                .header(AUTHORIZATION, entry.key()))
+                        .andReturn().getResponse().getStatus();
+            });
+
+            assertTrue(List.of(200, 404).contains(saveRequest.get(10, TimeUnit.SECONDS)));
+            assertEquals(204, deleteRequest.get(10, TimeUnit.SECONDS));
+        }
+
+        assertEquals(0L, jdbc.sql("SELECT count(*) FROM question_sets WHERE id = ?").param(setId).query(Long.class).single());
+        assertEquals(0L, jdbc.sql("SELECT count(*) FROM essay_questions WHERE id = ?")
+                .param(entry.questionId()).query(Long.class).single());
+        assertEquals(0L, jdbc.sql("SELECT count(*) FROM writing_versions WHERE id = ?").param(version).query(Long.class).single());
+        draft(entry.key(), version, """
+                {"body":"삭제 후 글","revision":0}
+                """).andExpect(status().isNotFound());
     }
 
     @Test
@@ -256,7 +298,8 @@ class WritingHistoryControllerTests {
                                 {"company":"예시 회사","role":"백엔드","questions":[{"prompt":"지원 동기"}]}
                                 """))
                 .andExpect(status().isCreated()).andReturn();
-        return new Entry(key, id(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.questions[0].id"));
+        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return new Entry(key, id(body, "$.id"), id(body, "$.questions[0].id"));
     }
 
     private ResultActions history(Entry entry) throws Exception {
@@ -282,6 +325,6 @@ class WritingHistoryControllerTests {
         return ((Number) JsonPath.read(json, path)).longValue();
     }
 
-    private record Entry(String key, long questionId) {
+    private record Entry(String key, long applicationId, long questionId) {
     }
 }

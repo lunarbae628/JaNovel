@@ -84,11 +84,7 @@ public class Application {
     @Column(name = "outcome_stage_name", columnDefinition = "text")
     private String outcomeStageName;
 
-    /** 마지막으로 연 문항. 지원 건을 다시 열면 이 문항으로 간다. 문항을 지우면 비워진다. */
-    @Column(name = "last_question_id")
-    private Long lastQuestionId;
-
-    /** 낙관적 잠금 버전. 지원 건과 항목·전형·문항을 고칠 때마다 1씩 오른다. 마지막 문항 기억은 올리지 않는다. */
+    /** 지원 건 정보와 항목·전형을 고칠 때 확인하는 버전. */
     @Column(nullable = false)
     private long version;
 
@@ -239,14 +235,6 @@ public class Application {
 
     public void setOutcomeStageName(String outcomeStageName) {
         this.outcomeStageName = outcomeStageName;
-    }
-
-    public Long getLastQuestionId() {
-        return lastQuestionId;
-    }
-
-    public void setLastQuestionId(Long lastQuestionId) {
-        this.lastQuestionId = lastQuestionId;
     }
 
     public long getVersion() {

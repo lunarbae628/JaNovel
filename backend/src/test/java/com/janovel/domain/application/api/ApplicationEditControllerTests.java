@@ -298,7 +298,7 @@ class ApplicationEditControllerTests {
     }
 
     @Test
-    @DisplayName("지원 건을 삭제하면 상세·목록에서 사라지고 항목·전형·문항도 함께 지워진다")
+    @DisplayName("지원 건을 삭제하면 상세·목록에서 사라지고 항목·전형·문항 묶음도 함께 지워진다")
     void deletesApplication() throws Exception {
         var key = testUsers.bearer();
         long id = register(key);
@@ -311,7 +311,7 @@ class ApplicationEditControllerTests {
         mvc.perform(get("/api/applications/" + id).header(AUTHORIZATION, key))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
         mvc.perform(get("/api/applications").header(AUTHORIZATION, key)).andExpect(jsonPath("$.length()").value(0));
-        for (var table : List.of("application_sections", "application_stages", "essay_questions")) {
+        for (var table : List.of("application_sections", "application_stages", "question_sets")) {
             assertEquals(0L, jdbc.sql("SELECT count(*) FROM " + table + " WHERE application_id = ?").param(id)
                     .query(Long.class).single());
         }
