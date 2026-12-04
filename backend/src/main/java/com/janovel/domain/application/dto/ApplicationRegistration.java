@@ -42,15 +42,22 @@ public record ApplicationRegistration(
     @Schema(name = "ApplicationQuestionInput", description = "자소서 문항")
     public record Question(
             @Schema(description = "문항. 앞뒤 공백을 제거한 뒤 1~2,000자", example = "지원 동기를 알려 주세요.") @NotBlank @Size(max = 2000) @Pattern(regexp = "[^\\x00]*") String prompt,
-            @Schema(description = "글자 수 제한. 모르면 생략하거나 `null`이고 값이 있으면 1~100,000", nullable = true) @Min(1) @Max(100000) Integer limit) {
+            @Schema(description = "글자 수 제한. 모르면 생략하거나 `null`이고 값이 있으면 1~100,000", nullable = true) @Min(1) @Max(100000) Integer limit,
+            @Schema(description = "지원 건 등록 때 기본 버전에서 이어 쓸 글. 최대 20,000자", nullable = true)
+            @Size(max = 20000) @Pattern(regexp = "[^\\x00]*") String draftBody) {
 
         public Question {
             prompt = prompt == null ? null : prompt.strip();
         }
 
         @JsonCreator
-        public static Question fromJson(@JsonProperty("prompt") JsonNode prompt, @JsonProperty("limit") JsonNode limit) {
-            return new Question(prompt == null ? null : prompt.stringValue(), CharLimit.parse(limit));
+        public static Question fromJson(@JsonProperty("prompt") JsonNode prompt, @JsonProperty("limit") JsonNode limit,
+                                        @JsonProperty("draftBody") JsonNode draftBody) {
+            if (draftBody != null && !draftBody.isNull() && !draftBody.isString()) {
+                throw new IllegalArgumentException("draftBody에는 문자열을 보내 주세요.");
+            }
+            return new Question(prompt == null ? null : prompt.stringValue(), CharLimit.parse(limit),
+                    draftBody == null ? null : draftBody.stringValue());
         }
     }
 }

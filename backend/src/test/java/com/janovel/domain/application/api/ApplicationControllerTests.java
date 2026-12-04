@@ -15,6 +15,7 @@ import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -184,6 +185,48 @@ class ApplicationControllerTests {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    @DisplayName("지원 건 등록 때 첫 글을 주면 기본 버전의 작성 중인 글로 그대로 저장한다")
+    void startsDefaultVersionWithRegisteredDraftBody() throws Exception {
+        String key = testUsers.bearer();
+        var response = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"company":"예시 회사","role":"백엔드","questions":[
+                                    {"prompt":"지원 동기","draftBody":" 첫 문단\\n\\n둘째 문단 "},
+                                    {"prompt":"협업 경험","draftBody":null},
+                                    {"prompt":"입사 후 포부"}
+                                ]}
+                                """)).andExpect(status().isCreated()).andReturn().getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+        long first = ((Number) JsonPath.read(response, "$.questions[0].id")).longValue();
+
+        mvc.perform(get("/api/questions/{id}/writing", first).header(AUTHORIZATION, key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.versions[0].name").value("기본"))
+                .andExpect(jsonPath("$.versions[0].draft.body").value(" 첫 문단\n\n둘째 문단 "))
+                .andExpect(jsonPath("$.versions[0].draft.dirty").value(true))
+                .andExpect(jsonPath("$.versions[0].draft.revision").value(0))
+                .andExpect(jsonPath("$.versions[0].draft.baseSnapshotId").value(nullValue()));
+        for (int index = 1; index <= 2; index++) {
+            long question = ((Number) JsonPath.read(response, "$.questions[" + index + "].id")).longValue();
+            mvc.perform(get("/api/questions/{id}/writing", question).header(AUTHORIZATION, key))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.versions[0].draft.body").value(""))
+                    .andExpect(jsonPath("$.versions[0].draft.dirty").value(false));
+        }
+    }
+
+    @Test
+    @DisplayName("지원 건 등록 때 20,001자나 NUL이 든 첫 글은 400으로 거절한다")
+    void rejectsInvalidFirstDraftBody() throws Exception {
+        var key = testUsers.bearer();
+        for (String invalid : List.of("가".repeat(20_001), "본문\\u0000")) {
+            mvc.perform(post("/api/applications").header(AUTHORIZATION, key).contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"company":"예시 회사","role":"백엔드","questions":[{"prompt":"문항","draftBody":"%s"}]}
+                                    """.formatted(invalid)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        }
     }
 
     @Test

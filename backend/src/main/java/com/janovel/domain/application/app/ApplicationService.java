@@ -89,11 +89,12 @@ public class ApplicationService {
         var stages = stageRepository.saveAll(IntStream.range(0, request.stages().size())
                 .mapToObj(index -> new ApplicationStage(application, request.stages().get(index), index + 1))
                 .toList());
-        var questions = questionRepository.saveAll(IntStream.range(0, request.questions().size())
-                .mapToObj(index -> new EssayQuestion(questionSet, request.questions().get(index).prompt(),
-                        request.questions().get(index).limit(), index + 1))
-                .toList());
-        writingHistory.start(questions);
+        var questions = IntStream.range(0, request.questions().size()).mapToObj(index -> {
+            var input = request.questions().get(index);
+            var question = questionRepository.save(new EssayQuestion(questionSet, input.prompt(), input.limit(), index + 1));
+            writingHistory.start(question, Objects.requireNonNullElse(input.draftBody(), ""));
+            return question;
+        }).toList();
         return ApplicationDetail.of(application, questionSet, sections, stages, questions);
     }
 

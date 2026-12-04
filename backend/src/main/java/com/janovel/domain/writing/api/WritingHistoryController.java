@@ -2,6 +2,7 @@ package com.janovel.domain.writing.api;
 
 import com.janovel.domain.writing.app.WritingHistory;
 import com.janovel.domain.writing.dto.ActiveVersionChange;
+import com.janovel.domain.writing.dto.ApplicationSubmission;
 import com.janovel.domain.writing.dto.CombinationCreate;
 import com.janovel.domain.writing.dto.DraftConflictResponse;
 import com.janovel.domain.writing.dto.DraftWrite;
@@ -22,6 +23,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -215,6 +217,15 @@ public class WritingHistoryController {
             @PathVariable long questionId) {
         writing.clearSubmission(userId, questionId);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @Operation(summary = "지원 건 제출본 목록", description = "제출본을 지정한 문항만 문항 순서대로 읽는다. 지정한 제출본이 없으면 빈 배열을 반환한다.")
+    @ApiResponse(responseCode = "200", description = "지원 건의 문항별 제출본")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND: 없거나 내 것이 아닌 지원 건")
+    @GetMapping("/applications/{applicationId}/submissions")
+    public ResponseEntity<List<ApplicationSubmission>> submissions(@LoginUser long userId, @PathVariable long applicationId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(writing.submissions(userId, applicationId));
     }
 
     @ExceptionHandler(DraftConflictException.class)

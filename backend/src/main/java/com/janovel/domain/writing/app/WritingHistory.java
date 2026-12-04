@@ -6,6 +6,7 @@ import com.janovel.domain.writing.dao.SnapshotParentRepository;
 import com.janovel.domain.writing.dao.SnapshotRepository;
 import com.janovel.domain.writing.dao.SubmissionAnswerRepository;
 import com.janovel.domain.writing.dao.WritingVersionRepository;
+import com.janovel.domain.writing.dto.ApplicationSubmission;
 import com.janovel.domain.writing.dto.CombinationCreate;
 import com.janovel.domain.writing.dto.DraftWrite;
 import com.janovel.domain.writing.dto.SnapshotCreate;
@@ -24,6 +25,7 @@ import com.janovel.domain.writing.entity.WritingVersion;
 import com.janovel.domain.writing.exception.DraftConflictException;
 import com.janovel.domain.writing.exception.WritingErrorCode;
 import com.janovel.global.exception.CustomException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -32,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -52,27 +55,26 @@ public class WritingHistory {
     private final SnapshotRepository snapshotRepository;
     private final SnapshotParentRepository parentRepository;
     private final SubmissionAnswerRepository submissionRepository;
+    private final JdbcClient jdbc;
 
     public WritingHistory(WritingVersionRepository versionRepository, EssayQuestionRepository questionRepository,
                           QuestionSets questionSets, SnapshotRepository snapshotRepository,
-                          SnapshotParentRepository parentRepository, SubmissionAnswerRepository submissionRepository) {
+                          SnapshotParentRepository parentRepository, SubmissionAnswerRepository submissionRepository,
+                          JdbcClient jdbc) {
         this.versionRepository = versionRepository;
         this.questionRepository = questionRepository;
         this.questionSets = questionSets;
         this.snapshotRepository = snapshotRepository;
         this.parentRepository = parentRepository;
         this.submissionRepository = submissionRepository;
+        this.jdbc = jdbc;
     }
 
-    /** 새 문항마다 빈 "기본" 버전을 만들고 현재 버전으로 지정한다. 문항을 저장한 같은 트랜잭션에서 부른다. */
+    /** 문항을 저장한 트랜잭션에서 저장 번호 0인 기본 버전을 만든다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void start(List<EssayQuestion> questions) {
-        var versions = versionRepository.saveAll(questions.stream()
-                .map(question -> new WritingVersion(question, DEFAULT_VERSION_NAME, 1))
-                .toList());
-        for (var version : versions) {
-            version.getQuestion().setActiveVersionId(version.getId());
-        }
+    public void start(EssayQuestion question, String draftBody) {
+        var version = versionRepository.save(new WritingVersion(question, DEFAULT_VERSION_NAME, 1, draftBody));
+        question.setActiveVersionId(version.getId());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -326,6 +328,40 @@ public class WritingHistory {
     public void clearSubmission(long userId, long questionId) {
         requireApplicationQuestion(lockQuestion(userId, questionId));
         submissionRepository.findById(questionId).ifPresent(submissionRepository::delete);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApplicationSubmission> submissions(long userId, long applicationId) {
+        return jdbc.sql("""
+                SELECT q.id AS question_id, q.position, q.prompt, s.body, s.label,
+                       s.source_version_id, s.source_snapshot_id, s.updated_at
+                FROM applications a
+                LEFT JOIN (
+                    question_sets qs
+                    JOIN essay_questions q ON q.set_id = qs.id
+                    JOIN submission_answers s ON s.question_id = q.id
+                ) ON qs.application_id = a.id
+                WHERE a.id = :applicationId AND a.user_id = :userId
+                ORDER BY q.position
+                """)
+                .param("applicationId", applicationId).param("userId", userId)
+                .query(rows -> {
+                    if (!rows.next()) {
+                        throw new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND);
+                    }
+                    List<ApplicationSubmission> submissions = new ArrayList<>();
+                    do {
+                        var questionId = rows.getObject("question_id", Long.class);
+                        if (questionId != null) {
+                            submissions.add(new ApplicationSubmission(questionId, rows.getInt("position"),
+                                    rows.getString("prompt"), rows.getString("body"), rows.getString("label"),
+                                    rows.getObject("source_version_id", Long.class),
+                                    rows.getObject("source_snapshot_id", Long.class),
+                                    rows.getObject("updated_at", OffsetDateTime.class).toInstant()));
+                        }
+                    } while (rows.next());
+                    return submissions;
+                });
     }
 
     private static void requireApplicationQuestion(EssayQuestion question) {

@@ -25,7 +25,7 @@ public class ApplicationQuestionService {
                                                      ApplicationRegistration.Question request) {
         var set = questionSets.beginApplication(userId, applicationId, expectedVersion);
         var question = questionSets.add(set, request);
-        writingHistory.start(List.of(question));
+        writingHistory.start(question, "");
         return new Versioned<>(ApplicationDetail.Question.from(question), set.getVersion());
     }
 

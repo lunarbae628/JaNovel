@@ -246,6 +246,57 @@ class WritingCombinationAndSubmissionTests {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("SUBMISSION_NOT_ALLOWED"));
     }
 
+    @Test
+    @DisplayName("지원 건의 제출본 목록은 지정한 문항만 문항 순서대로 보여 준다")
+    void readsOnlyDesignatedSubmissionsInQuestionOrder() throws Exception {
+        String key = testUsers.bearer();
+        String registered = send(post("/api/applications"), key, """
+                {"company":"예시 회사","role":"백엔드","questions":[
+                    {"prompt":"지원 동기"},{"prompt":"협업 경험"},{"prompt":"입사 후 포부"}
+                ]}
+                """).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        long applicationId = number(registered, "$.id");
+        long second = number(registered, "$.questions[1].id");
+        long third = number(registered, "$.questions[2].id");
+        String path = "/api/applications/{id}/submissions";
+
+        send(get(path, applicationId), key, null).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+
+        long thirdVersion = id(send(get("/api/questions/{id}/writing", third), key, null), "$.activeVersionId");
+        send(put("/api/questions/{id}/submission", third), key,
+                "{\"versionId\":" + thirdVersion + ",\"versionBody\":\"세 번째 답변\"}")
+                .andExpect(status().isOk());
+
+        long secondVersion = id(send(get("/api/questions/{id}/writing", second), key, null), "$.activeVersionId");
+        long snapshot = id(send(post("/api/versions/{id}/snapshots", secondVersion), key,
+                "{\"body\":\"두 번째 답변\",\"revision\":0,\"title\":\"제출 전\"}"), "$.snapshot.id");
+        send(put("/api/questions/{id}/submission", second), key, "{\"snapshotId\":" + snapshot + "}")
+                .andExpect(status().isOk());
+
+        send(get(path, applicationId), key, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].questionId").value(second)).andExpect(jsonPath("$[0].position").value(2))
+                .andExpect(jsonPath("$[0].prompt").value("협업 경험")).andExpect(jsonPath("$[0].body").value("두 번째 답변"))
+                .andExpect(jsonPath("$[0].label").value("제출 전"))
+                .andExpect(jsonPath("$[0].sourceVersionId").value(secondVersion))
+                .andExpect(jsonPath("$[0].sourceSnapshotId").value(snapshot))
+                .andExpect(jsonPath("$[0].updatedAt").isNotEmpty())
+                .andExpect(jsonPath("$[1].questionId").value(third)).andExpect(jsonPath("$[1].position").value(3))
+                .andExpect(jsonPath("$[1].body").value("세 번째 답변"))
+                .andExpect(jsonPath("$[1].sourceSnapshotId").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("제출본 목록은 없거나 다른 사용자의 지원 건이면 404로 응답한다")
+    void doesNotExposeSubmissionsFromOtherApplications() throws Exception {
+        var entry = register();
+
+        send(get("/api/applications/{id}/submissions", entry.applicationId()), testUsers.bearer(), null)
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
+        send(get("/api/applications/{id}/submissions", 999999999L), entry.key(), null)
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
+    }
+
     private long addTemplateQuestion(String key) throws Exception {
         return id(send(post("/api/me/essay-template/questions").header(IF_MATCH, "0"), key, "{\"prompt\":\"지원 동기\"}")
                 .andExpect(status().isOk()), "$.id");

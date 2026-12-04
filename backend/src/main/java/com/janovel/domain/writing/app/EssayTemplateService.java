@@ -58,7 +58,7 @@ public class EssayTemplateService {
     public Versioned<ApplicationDetail.Question> add(long userId, long version, ApplicationRegistration.Question request) {
         var set = questionSets.beginTemplate(userId, version, true);
         var question = questionSets.add(set, request);
-        writingHistory.start(List.of(question));
+        writingHistory.start(question, "");
         return new Versioned<>(ApplicationDetail.Question.from(question), set.getVersion());
     }
 

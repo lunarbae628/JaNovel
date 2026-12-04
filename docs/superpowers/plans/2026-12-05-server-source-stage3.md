@@ -87,8 +87,8 @@
 - `GET /api/applications/{applicationId}/submissions` → `List<ApplicationSubmission>`, `ApplicationSubmission(long questionId, int position, String prompt, String body, String label, Long sourceVersionId, Long sourceSnapshotId, Instant updatedAt)`. 제출본이 있는 문항만 문항 순서대로 준다. 없거나 남의 지원 건이면 404 `APPLICATION_NOT_FOUND`. 쿼리 하나로 읽는다. 면접 준비 자료가 쓴다.
 - `ApplicationRegistration.Question`에 선택 필드 `draftBody`(최대 20,000자, NUL 금지, 생략·`null`은 빈 글)를 더한다. 등록 때 각 문항의 기본 버전이 이 글로 시작한다(저장 번호 0, 기준 스냅샷 없음, `dirty`는 글이 비어 있지 않을 때 `true`). 공고 등록의 **내 공통 자소서 불러오기**가 쓴다.
 
-- [ ] MockMvc: 문항 3개 중 2·3번에만 제출본을 지정하면 목록이 2번·3번 순서로 나온다. 다른 사용자는 404다. `draftBody`를 준 문항의 작성 이력에서 작성 중인 글이 그 글이고 `dirty`가 `true`다. 20,001자는 400이다.
-- [ ] 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시켜 `feat: 지원 건 제출본 목록과 등록 첫 글 받기`로 커밋한다.
+- [x] MockMvc: 문항 3개 중 2·3번에만 제출본을 지정하면 목록이 2번·3번 순서로 나온다. 다른 사용자는 404다. `draftBody`를 준 문항의 작성 이력에서 작성 중인 글이 그 글이고 `dirty`가 `true`다. 20,001자는 400이다.
+- [x] 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시켜 `feat: 지원 건 제출본 목록과 등록 첫 글 받기`로 커밋한다.
 
 ## Task 4. 작성 이력 쿼리와 작성 중인 글 저장 도우미
 

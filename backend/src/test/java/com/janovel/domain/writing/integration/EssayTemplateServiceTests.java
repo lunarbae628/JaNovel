@@ -39,7 +39,7 @@ class EssayTemplateServiceTests {
     @DisplayName("마지막으로 연 버전을 고르지 않은 문항은 첫 버전의 글과 줄바꿈을 그대로 읽는다")
     void returnsFirstDraftWithoutActiveVersion() {
         long userId = testUsers.create();
-        long question = templates.add(userId, 0, new ApplicationRegistration.Question("지원 동기", 700)).body().id();
+        long question = templates.add(userId, 0, new ApplicationRegistration.Question("지원 동기", 700, null)).body().id();
         String body = " 첫째 문단\n\n둘째 문단 ";
         entityManager.flush();
         jdbc.update("UPDATE essay_questions SET active_version_id = NULL WHERE id = ?", question);

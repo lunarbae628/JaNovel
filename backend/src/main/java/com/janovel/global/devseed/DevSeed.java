@@ -97,7 +97,7 @@ public class DevSeed implements ApplicationRunner {
         var detail = applications.register(userId, valid(new ApplicationRegistration(sample.company(), sample.role(),
                 sample.deadline(), null, null, sample.sections(), sample.stages(),
                 sample.questions().stream().map(question ->
-                        new ApplicationRegistration.Question(question.prompt(), question.limit())).toList())));
+                        new ApplicationRegistration.Question(question.prompt(), question.limit(), null)).toList())));
         applications.changeProgress(userId, detail.id(), detail.version(),
                 valid(progressOf(sample.status(), detail.stages())));
         for (int index = 0; index < sample.questions().size(); index++) {
