@@ -1,14 +1,13 @@
 import React, {useState} from 'react';
-import {ArrowLeft} from 'lucide-react';
 import googleLogo from '../assets/google-g.png';
 import {auth} from '../auth.js';
 import {Notice} from '../components/UI.jsx';
 import './auth.css';
 
-export default function Auth({query, navigate}) {
+export default function Auth({query, returnPath, navigate}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const returnPath = query.get('return') || '/applications';
+  const target = /^\/(?![/\\])/.test(returnPath ?? '') ? returnPath : '/applications';
   const message = error || (query.get('error') === 'oauth' ? 'Google 로그인에 실패했어요.'
     : query.get('expired') === '1' ? '다시 로그인해 주세요.' : '');
 
@@ -18,7 +17,7 @@ export default function Auth({query, navigate}) {
     try {
       await auth.devLogin();
       auth.takeReturnPath();
-      navigate('/applications');
+      navigate(target);
     } catch {
       setError('개발 계정으로 로그인하지 못했어요.');
     } finally {
@@ -37,11 +36,10 @@ export default function Auth({query, navigate}) {
     </aside>
     <main className="auth-side">
       <div className="auth-form">
-        <a className="auth-back" href="#/applications"><ArrowLeft size={14} aria-hidden="true"/>둘러보기</a>
         <h2>로그인</h2>
         {message && <Notice type="error">{message}</Notice>}
         <button type="button" className="oauth-google" disabled={pending}
-          onClick={() => auth.startGoogleLogin(returnPath)}>
+          onClick={() => auth.startGoogleLogin(target)}>
           <img src={googleLogo} alt="" width="20" height="20"/>Google로 계속하기
         </button>
         {import.meta.env.DEV && <button type="button" className="button auth-dev" disabled={pending} onClick={devLogin}>

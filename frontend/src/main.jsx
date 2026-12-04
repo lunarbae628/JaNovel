@@ -1,5 +1,6 @@
 import React, {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {QueryClientProvider} from '@tanstack/react-query';
 import Auth from './pages/Auth.jsx';
 import Schedule from './pages/Schedule.jsx';
 import {interviewFor} from './interview.js';
@@ -21,6 +22,8 @@ import {keepNewerScheduleSync} from './schedule-sync.js';
 import {keepNewerInterviewServer} from './interview-sync.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
+import {rootView} from './root-state.js';
+import {createQueryClient} from './query-client.js';
 import {useServerSync} from './use-server-sync.js';
 import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
 import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
@@ -41,10 +44,9 @@ const Social = lazy(() => import('./pages/Social.jsx'));
 const pageTitles = {
   applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
   posting: '공고 등록', write: '작성', merge: '병합', submissions: '제출본', 'essay-template': '내 공통 자소서',
-  login: '로그인', application: '공고 정보',
+  application: '공고 정보',
 };
-const retiredAuthPages = ['signup', 'signup-details', 'reset'];
-const emptyTemplate = [];
+const authPaths = ['/login', '/signup', '/signup-details', '/reset'];
 
 class ErrorBoundary extends React.Component {
   state = {error: false};
@@ -102,14 +104,12 @@ function App({user, workspace}) {
     openedVersion.current = openedVersion.current.then(() => send('PUT', '/api/questions/' + questionId + '/active-version',
       {versionId}, undefined, {keepalive: true})).catch(() => {});
   }, [user]);
-  const templateQuestions = getEssayTemplateQuestions(store) ?? (user ? undefined : emptyTemplate);
+  const templateQuestions = getEssayTemplateQuestions(store);
   const templatePayload = templateQuestions && JSON.stringify(essayTemplateItems(templateQuestions));
   const application = templateRoute ? (templateQuestions && {
     id:ESSAY_TEMPLATE_ID, company:'내 공통 자소서', role:'', questions:templateQuestions, submissions:[],
   }) : store.applications.find(item => item.id === aid);
   const question = application?.questions.find(item => item.id === qid) || application?.questions[0];
-  const retiredAuthPage = retiredAuthPages.includes(kind);
-  const isAuth = kind === 'login' || retiredAuthPage;
   const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
 
   useEffect(() => {
@@ -215,10 +215,6 @@ function App({user, workspace}) {
     navigate(pageRoute);
   }, [legacySocialRoute, originalPath, pageRoute, navigate]);
 
-  useEffect(() => {
-    if (retiredAuthPage) navigate('/login');
-  }, [retiredAuthPage, navigate]);
-
   const openEssayTemplate = () => {
     setTemplateReturnPath(location.hash.slice(1));
     navigate('/essay-template');
@@ -255,9 +251,7 @@ function App({user, workspace}) {
     ? practiceSession : null;
   const expiredPractice = practice && materialMode && !matchingSession;
   let content;
-  if (isAuth) {
-    content = <Auth key={pageRoute} query={query} navigate={navigate}/>;
-  } else if (practice && !expiredPractice) {
+  if (practice && !expiredPractice) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
       session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}
       onOpen={serverSync.pullInterview} beforeRecord={user ? () => serverSync.ensureInterviewPulled(aid) : null}/>;
@@ -359,9 +353,31 @@ function App({user, workspace}) {
   </>;
 }
 
+function AppWorkspace({user, workspace}) {
+  const [queryClient] = useState(createQueryClient);
+  useEffect(() => () => queryClient.clear(), [queryClient]);
+
+  return <QueryClientProvider client={queryClient}>
+    <App user={user} workspace={workspace}/>
+  </QueryClientProvider>;
+}
+
 function Root() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [route, navigate] = useHashRoute();
+  const [path, search] = route.split('?');
+  const authPage = authPaths.includes(path);
+  const query = new URLSearchParams(authPage ? search : '');
+
+  useEffect(() => {
+    if (!user || !authPage) return;
+    const currentPath = decodeURI(location.hash.slice(1).split('?')[0]);
+    if (authPaths.includes(currentPath)) location.hash = '/applications';
+  }, [user, authPage]);
+
   useEffect(() => {
     let active = true;
     let current = auth.user();
@@ -379,8 +395,8 @@ function Root() {
         if (target) location.hash = target;
       }
       setUser(account);
-    }).catch(() => {
-      // 서버가 응답하지 않아도 둘러보기 작업공간은 사용할 수 있다.
+    }).catch(error => {
+      if (active) setError(error);
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -388,11 +404,27 @@ function Root() {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [attempt]);
 
-  if (loading) return <div className="page" role="status">불러오는 중</div>;
-  const workspace = workspaceKey(user?.accountId);
-  return <App key={workspace} user={user} workspace={workspace}/>;
+  const view = rootView({loading, user, error});
+  if (view === 'loading' || (view === 'app' && authPage)) {
+    return <div className="page" role="status">불러오는 중</div>;
+  }
+  if (view === 'unreachable') {
+    return <main className="page">
+      <Notice type="error">서버에 연결하지 못했어요</Notice>
+      <button type="button" className="button" onClick={() => {
+        setError(null);
+        setLoading(true);
+        setAttempt(value => value + 1);
+      }}>다시 시도</button>
+    </main>;
+  }
+  if (view === 'login') {
+    return <Auth key={route} query={query} returnPath={authPage ? query.get('return') : route} navigate={navigate}/>;
+  }
+  const workspace = workspaceKey(user.accountId);
+  return <AppWorkspace key={workspace} user={user} workspace={workspace}/>;
 }
 
 createRoot(document.getElementById('root')).render(<ErrorBoundary><Root/></ErrorBoundary>);

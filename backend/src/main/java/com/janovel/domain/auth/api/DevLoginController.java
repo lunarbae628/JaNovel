@@ -2,7 +2,7 @@ package com.janovel.domain.auth.api;
 
 import com.janovel.domain.auth.app.AuthCookies;
 import com.janovel.domain.auth.app.AuthSessions;
-import com.janovel.domain.auth.app.OAuthUsers;
+import com.janovel.domain.auth.app.DevAccount;
 import com.janovel.domain.auth.app.RefreshTokens;
 import com.janovel.domain.auth.dto.AuthSession;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,13 +22,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class DevLoginController {
 
-    private final OAuthUsers users;
+    private final DevAccount devAccount;
     private final AuthSessions sessions;
     private final AuthCookies cookies;
     private final RefreshTokens refreshTokens;
 
-    public DevLoginController(OAuthUsers users, AuthSessions sessions, AuthCookies cookies, RefreshTokens refreshTokens) {
-        this.users = users;
+    public DevLoginController(DevAccount devAccount, AuthSessions sessions, AuthCookies cookies, RefreshTokens refreshTokens) {
+        this.devAccount = devAccount;
         this.sessions = sessions;
         this.cookies = cookies;
         this.refreshTokens = refreshTokens;
@@ -41,7 +41,7 @@ public class DevLoginController {
     public AuthSession login(@CookieValue(name = AuthCookies.PENDING_NAME, required = false) String pendingToken,
             HttpServletRequest request, HttpServletResponse response) {
         cookies.requireAllowedOrigin(request);
-        long userId = users.findOrCreate("dev", "local-dev", "dev@janovel.local", "개발 사용자");
+        long userId = devAccount.findOrCreate();
         var session = sessions.start(userId);
         if (pendingToken != null) {
             refreshTokens.revoke(pendingToken);
