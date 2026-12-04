@@ -20,18 +20,15 @@ import {forgetPreviewKeys, loadStore, saveStore, storeFromOtherTab, workspaceKey
 import {keepNewerServer} from './server-sync.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
-import {appendPracticeRecord} from './interview-query.js';
+import {appendPracticeRecord, interviewAddressState} from './interview-query.js';
 import {useSchedule} from './use-schedule.js';
 import {ServerState} from './components/ServerState.jsx';
 import {serverErrorMessage} from './server-errors.js';
-import {keepNewerInterviewServer} from './interview-sync.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
 import {rootView} from './root-state.js';
 import {createQueryClient} from './query-client.js';
 import {useServerSync} from './use-server-sync.js';
-import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
-import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
 import {updateQuestion} from './model.js';
 import {usePreviewState} from './community-preview.js';
 import {initialSocial} from './social-preview.js';
@@ -68,20 +65,14 @@ class ErrorBoundary extends React.Component {
 
 function App({user, workspace}) {
   const [initial] = useState(() => loadStore(workspace, {userName: user?.name}));
-  const [sample] = useState(() => {
-    if (!import.meta.env.DEV) return null;
-    const name = new URLSearchParams(location.search).get('sample');
-    if (name === MONOLAB_COMPARISON_SAMPLE) return addMonolabComparisonSample(initial);
-    return name === 'comparison' ? addComparisonSample(initial) : null;
-  });
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
-  const [workspaceStore, setStore] = useState(sample ? sample.store : initial);
+  const [workspaceStore, setStore] = useState(initial);
   const schedules = useSchedule(workspaceStore);
 
   const [storageError, setStorageError] = useState('');
   const serverSync = useServerSync({store:workspaceStore, setStore, enabled: Boolean(user), workspace});
   const store = {...schedules.store, applications:schedules.store.applications.map(item => ({...item,
-    interview:serverSync.interviewViews[item.server?.id] || emptyInterview(),
+    interview:emptyInterview(),
   }))};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateLoadFailed, setTemplateLoadFailed] = useState(false);
@@ -91,11 +82,6 @@ function App({user, workspace}) {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
-  useEffect(() => {
-    if (!sample) return;
-    history.replaceState(null, '', location.pathname + location.hash);
-    navigate('/write/' + sample.applicationId + '/' + sample.questionId);
-  }, [sample]);
   const [originalPath, originalSearch] = route.split('?');
   const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
   const pageRoute = legacySocialRoute ? '/friends' +
@@ -174,7 +160,7 @@ function App({user, workspace}) {
       const incoming = storeFromOtherTab(event, workspace);
       if (!incoming) return;
       setStore(current => {
-        const next = keepNewerInterviewServer(current, keepNewerServer(current, incoming));
+        const next = keepNewerServer(current, incoming);
         // 받은 그대로면 다시 쓰지 않고, 이 탭의 서버 번호를 더했으면 다른 탭도 받도록 다시 쓴다.
         received.current = next === incoming ? next : null;
         return next;
@@ -286,7 +272,7 @@ function App({user, workspace}) {
             setPracticeSession({...session, applicationId: aid});
             navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
           }}/> :
-        <Interviews store={store} navigate={navigate} query={query} onOpen={serverSync.pullInterviews}
+        <Interviews store={store} navigate={navigate} query={query} 
           onApplicationChange={changeApplication} schedules={schedules} onInterviewChange={updateInterview}/>}
     </CareerLayout>;
   } else if (templateRoute && !question) {
@@ -333,14 +319,14 @@ function App({user, workspace}) {
   // 예: "A, B 지원 건이", "A 지원 건과 일정이", "일정과 B 면접 준비가"
   const companiesOf = ids => store.applications.filter(item => ids.includes(item.id)).map(item => item.company).join(', ');
   const conflictNames = [serverSync.conflicts.length > 0 && (companiesOf(serverSync.conflicts) + ' 지원 건').trim(),
-    serverSync.interviewConflicts.length > 0 && (companiesOf(serverSync.interviewConflicts) + ' 면접 준비').trim()].filter(Boolean);
+    false].filter(Boolean);
   const hasFinalConsonant = name => (name.charCodeAt(name.length - 1) - 0xAC00) % 28 > 0;
   const conflictSubject = conflictNames.map((name, index) => name +
     (index < conflictNames.length - 1 ? (hasFinalConsonant(name) ? '과 ' : '와 ') : (hasFinalConsonant(name) ? '이' : '가'))).join('');
 
   if (kind === 'interviews' && interviewApplicationId && application?.server?.id != null && preparation.query.isPending) content = <ServerState query={preparation.query}/>;
   if (kind === 'interviews' && interviewApplicationId && preparation.query.isError) content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
-  if (kind === 'interviews' && interviewApplicationId && application?.server?.id == null) content = <Notice>지원 건을 서버에 연결하고 있어요.</Notice>;
+  if (kind === 'interviews' && interviewApplicationId && interviewAddressState(baseApplication)!=='ready') content = <Empty title={!baseApplication ? '면접 준비를 찾을 수 없어요' : '서버에 연결되지 않은 지원 건이에요'} action={<a className="button" href="#/applications">지원 현황으로 가기</a>}/>;
   return <>
     {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
       <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>

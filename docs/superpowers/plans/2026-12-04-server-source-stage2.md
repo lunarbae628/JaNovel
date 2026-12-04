@@ -133,12 +133,12 @@
 
 **파일** — `frontend/src/interview-query.js`, `frontend/src/pages/Interviews.jsx`, `frontend/src/main.jsx`, `frontend/src/{use-server-sync,server-sync,interview-sync,interview,comparison-sample}.js` 및 관련 테스트. 새 `frontend/test/interview-list.test.js`.
 
-- [ ] 지원 건 1개와 20개에서 목록 GET이 각각 1회이고 면접 상세 GET이 0회인지 검사한다. 준비 카드의 예정·날짜 미정 일정, 최근 연습 3건, 전체 기록 정렬, 기록 상세 링크, 삭제한 지원 건 제외를 검증한다. 서버 예시 질문이 그대로 보이고 두 sample URL로 로그인해도 지원 건·문항 개수와 저장 요청 수가 늘지 않아야 한다.
-- [ ] `node --test frontend/test/interview-list.test.js` 실행. 기존 목록이 지원 건마다 면접을 받는 경로를 실패로 확인한다.
-- [ ] 준비 목록과 기록 탭은 `['interviews']` 요약으로 그린다. 면접 추가는 기존 지원 건 선택과 Task 2B의 일정 저장을 쓴다. `?tab=records&application=…&record=…`로 특정 기록을 열 때만 그 지원 건의 상세를 읽는다. Task 4의 상세 저장 성공과 지원 건 삭제 반영 때 요약 캐시를 무효화한다.
-- [ ] 목록 pull·동기화 메타데이터 병합·storage 이벤트의 면접 쓰기를 걷어낸다. 남은 지원 건 동기화의 잠금·충돌·삭제 처리는 보존한다. `?sample=comparison`과 `?sample=monolab-comparison`의 자동 생성을 없앤다. 개발용 예시 JSON 생성과 테스트가 쓰는 데이터 함수는 남긴다.
-- [ ] 헤더 없이 면접 준비를 고치는 호출이 없어졌으므로 `PUT /api/applications/{id}/interview`의 `If-Match`를 필수로 바꾼다. `InterviewControllerTests`에 헤더 없는 PUT이 400 `INVALID_VERSION`이고 저장된 내용이 그대로인지를 더한다. `InterviewPreparations.save`의 `expected == null`은 `DevSeed`가 쓰므로 서비스에는 남긴다. OpenAPI 설명을 고친다.
-- [ ] interview-sync에 남은 호출을 찾아 대체한 뒤 모듈과 전용 테스트를 지운다. 위 명령과 `./gradlew test --tests '*InterviewControllerTests'`, `node --test frontend/test/server-sync.test.js frontend/test/root-state.test.js`, 빌드 통과 후 `refactor: 면접 목록을 요약 조회로 전환하고 예시 생성 경로 제거`로 커밋한다.
+- [x] 지원 건 1개와 20개에서 목록 GET이 각각 1회이고 면접 상세 GET이 0회인지 검사한다. 준비 카드의 예정·날짜 미정 일정, 최근 연습 3건, 전체 기록 정렬, 기록 상세 링크, 삭제한 지원 건 제외를 검증한다. 서버 예시 질문이 그대로 보이고 두 sample URL로 로그인해도 지원 건·문항 개수와 저장 요청 수가 늘지 않아야 한다.
+- [x] `node --test frontend/test/interview-list.test.js` 실행. 기존 목록이 지원 건마다 면접을 받는 경로를 실패로 확인한다.
+- [x] 준비 목록과 기록 탭은 `['interviews']` 요약으로 그린다. 면접 추가는 기존 지원 건 선택과 Task 2B의 일정 저장을 쓴다. `?tab=records&application=…&record=…`로 특정 기록을 열 때만 그 지원 건의 상세를 읽는다. Task 4의 상세 저장 성공과 지원 건 삭제 반영 때 요약 캐시를 무효화한다.
+- [x] 목록 pull·동기화 메타데이터 병합·storage 이벤트의 면접 쓰기를 걷어낸다. 남은 지원 건 동기화의 잠금·충돌·삭제 처리는 보존한다. `?sample=comparison`과 `?sample=monolab-comparison`의 자동 생성을 없앤다. 개발용 예시 JSON 생성과 테스트가 쓰는 데이터 함수는 남긴다.
+- [x] 헤더 없이 면접 준비를 고치는 호출이 없어졌으므로 `PUT /api/applications/{id}/interview`의 `If-Match`를 필수로 바꾼다. `InterviewControllerTests`에 헤더 없는 PUT이 400 `INVALID_VERSION`이고 저장된 내용이 그대로인지를 더한다. `InterviewPreparations.save`의 `expected == null`은 `DevSeed`가 쓰므로 서비스에는 남긴다. OpenAPI 설명을 고친다.
+- [x] interview-sync에 남은 호출을 찾아 대체한 뒤 모듈과 전용 테스트를 지운다. 위 명령과 `./gradlew test --tests '*InterviewControllerTests'`, `node --test frontend/test/server-sync.test.js frontend/test/root-state.test.js`, 빌드 통과 후 `refactor: 면접 목록을 요약 조회로 전환하고 예시 생성 경로 제거`로 커밋한다.
 
 ## Task 7. 질문 저장 후 녹음 업로드·재생
 

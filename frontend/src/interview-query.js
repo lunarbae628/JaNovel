@@ -9,6 +9,7 @@ export function interviewBody(view) {
 export function interviewApi(send) {
   const path = id => '/api/applications/' + id + '/interview';
   return {
+    async list() {return (await send('GET','/api/interviews')).body;},
     async get(id) {return (await send('GET',path(id))).body;},
     async save(id,body,version) {
       if (!Number.isInteger(id)) throw new Error('지원 건을 서버에 저장한 뒤 다시 시도해 주세요.');
@@ -72,3 +73,9 @@ export function leaveInterview(flush, navigate, path) {
   flush().catch(() => {});
   navigate(path);
 }
+
+export const interviewListOptions = api => ({queryKey:['interviews'],queryFn:()=>api.list()});
+export const interviewList = (applications, rows) => applications.map(application => ({application,
+  ...(rows.find(row => row.applicationId===application.server?.id) || {questionCount:0,records:[]}),
+}));
+export const interviewAddressState = application => !application ? 'notFound' : application.server?.id == null ? 'unlinked' : 'ready';

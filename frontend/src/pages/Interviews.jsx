@@ -1,4 +1,6 @@
-import {leaveInterview} from '../interview-query.js';
+import {useQuery} from '@tanstack/react-query';
+import {ServerState} from '../components/ServerState.jsx';
+import {leaveInterview, interviewApi, interviewListOptions, interviewList} from '../interview-query.js';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, CalendarDays, Mic, Plus, Trash2} from 'lucide-react';
 import {Field, Modal, Notice} from '../components/UI.jsx';
@@ -7,7 +9,6 @@ import AnswerRecording from '../components/AnswerRecording.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
-import {interviewPullKey, interviewsToPull} from '../interview-sync.js';
 import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, practiceModeLabels, timecode} from '../interview.js';
 import {designatedSubmissionAnswers, uid, writingPath, answerLabel} from '../model.js';
 import {useApplicationSubmissionHistory} from '../submission-sync.js';
@@ -55,27 +56,21 @@ function AddInterview({applications, onSave, onClose}) {
 export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange, onOpen, schedules}) {
   const [adding, setAdding] = useState(false);
   const {applications} = store;
-  // 로그인 작업공간이면 열 때 서버에 등록된 지원 건의 면접 준비를 받는다. 목록을 받은 뒤 서버 번호가 생긴 지원 건도 한 번씩 받는다.
-  const requested = useRef(new Set());
-  useEffect(() => {
-    if (!onOpen) return;
-    const next = interviewsToPull(applications, requested.current);
-    if (!next.length) return;
-    next.forEach(item => requested.current.add(interviewPullKey(item)));
-    onOpen(next.map(item => item.id));
-  }, [applications, onOpen]);
-  const records = applications.flatMap(application => interviewFor(application).records
-    .map(record => ({application, record}))).sort((a, b) => b.record.createdAt.localeCompare(a.record.createdAt));
-  const planned = applications.map(application => ({application, events: plannedInterviews(application)}))
-    .filter(({application, events}) => events.length || designatedSubmissionAnswers(application).length ||
-      interviewFor(application).questions.length ||
-      ['서류 전형', '작성 중', '최종 면접', '기술 면접'].includes(application.status));
+  const api=useMemo(()=>interviewApi(serverRequest()),[]);
+  const listQuery=useQuery(interviewListOptions(api));
+  const summaries=interviewList(applications,listQuery.data || []);
+  const records=summaries.flatMap(({application,records})=>records.map(record=>({application,record})))
+    .sort((a,b)=>b.record.createdAt.localeCompare(a.record.createdAt));
+  const planned=summaries.map(summary=>({...summary,events:plannedInterviews(summary.application)}))
+    .filter(({application,events,questionCount})=>events.length || questionCount ||
+      ['서류 전형','작성 중','최종 면접','기술 면접'].includes(application.status));
   const tab = query.get('tab') === 'records' ? 'records' : 'planned';
   const recordsPath = '/interviews?tab=records';
   const opened = tab === 'records' && records.find(({application, record}) =>
     application.id === query.get('application') && record.id === query.get('record'));
   const open = (id, record) => navigate(recordsPath + '&' + new URLSearchParams({application: id, record}));
 
+  if(listQuery.isPending || listQuery.isError)return <ServerState query={listQuery} onRetry={listQuery.refetch}/>;
   return <>
     <div className="career-content interview-list">
       <h1 className="visually-hidden">면접 준비</h1>
@@ -90,15 +85,12 @@ export function Interviews({store, navigate, query, onApplicationChange, onInter
       </div>
       {tab === 'planned' ? <>
         <section className="interview-cards" aria-label="준비할 면접">
-          {planned.map(({application, events}) => {
-            const count = interviewFor(application).questions.length;
-            const submitted = application.submissions.filter(item => item.submitted).at(-1);
+          {planned.map(({application, events, questionCount}) => {
+            const count = questionCount;
             return <article className="interview-card" key={application.id}>
               <div className="interview-card-identity">
                 <h2>{application.company}</h2><p>{application.role}</p>
-                {(count > 0 || submitted) && <small>{[
-                  count > 0 && '예상 질문 ' + count + '개', submitted && '제출본 ' + recordDate(submitted.createdAt),
-                ].filter(Boolean).join(' · ')}</small>}
+                {count > 0 && <small>예상 질문 {count}개</small>}
               </div>
               <div className="interview-card-schedule">
                 <CalendarDays size={17} strokeWidth={1.65} aria-hidden="true"/>

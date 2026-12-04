@@ -69,10 +69,21 @@ class InterviewControllerTests {
     private ResultActions putInterview(String key, long applicationId, String body, String ifMatch) throws Exception {
         var request = put("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key)
                 .contentType(MediaType.APPLICATION_JSON).content(body);
-        if (ifMatch != null) {
-            request.header(IF_MATCH, ifMatch);
-        }
+        request.header(IF_MATCH, ifMatch == null ? "0" : ifMatch);
         return mvc.perform(request);
+    }
+
+    @Test
+    @DisplayName("버전 없이 면접을 저장하면 400이고 원본은 그대로다")
+    void rejectsMissingVersion() throws Exception {
+        var key=testUsers.bearer();
+        var id=register(key);
+        putInterview(key,id,BODY,"0").andExpect(status().isOk());
+        mvc.perform(put("/api/applications/"+id+"/interview").header(AUTHORIZATION,key)
+                .contentType(MediaType.APPLICATION_JSON).content(ONLY_FIRST))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        mvc.perform(get("/api/applications/"+id+"/interview").header(AUTHORIZATION,key))
+                .andExpect(jsonPath("$.questions",hasSize(2))).andExpect(jsonPath("$.version").value(1));
     }
 
     private UUID attachRecording(long userId, long applicationId, String clientId) {

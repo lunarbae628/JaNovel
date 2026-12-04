@@ -1,4 +1,4 @@
-// 한 문항을 여러 번 고쳐 쓴 흐름을 흉내 낸 비교 연습용 본문. 개발 서버에서 ?sample=comparison으로 열거나 테스트에서 쓴다.
+// 한 문항을 여러 번 고쳐 쓴 흐름을 흉내 낸 비교 연습용 본문. 개발 계정 예시 생성과 테스트에서 쓴다.
 // 실제 자소서처럼 버전마다 단어·수치·문장 하나씩 조금씩 바뀐다.
 import {createQuestion,updateDraft,snapshot,branchFrom,uid} from './model.js';
 import {createApplication} from './seed.js';

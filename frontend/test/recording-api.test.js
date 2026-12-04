@@ -111,28 +111,6 @@ test('브라우저에도 남기지 못하면 kept가 거짓이다', async () => 
   assert.equal(error.kept, false);
 });
 
-test('질문이 이미 서버에 있으면 면접 준비를 보내지 않는다', async () => {
-  let synced = 0;
-  const application = {interviewServer: {synced: {questions: [{id: 'q1'}]}}};
-  await ensureQuestionSynced({application: () => application, questionId: 'q1', syncNow: async () => { synced++; }});
-  assert.equal(synced, 0);
-});
-
-test('면접 준비를 보낸 뒤 최신 지원 건으로 다시 확인한다', async () => {
-  let current = {interviewServer: null};
-  const syncNow = async () => { current = {interviewServer: {synced: {questions: [{id: 'q1'}]}}}; };
-  await ensureQuestionSynced({application: () => current, questionId: 'q1', syncNow});
-});
-
-test('보낸 뒤에도 질문이 서버에 없으면 오류를 던진다', async () => {
-  let synced = 0;
-  await assert.rejects(ensureQuestionSynced({application: () => ({interviewServer: null}), questionId: 'q1', syncNow: async () => { synced++; }}),
-    {message: '질문을 먼저 저장하지 못했어요.'});
-  assert.equal(synced, 1);
-  await assert.rejects(ensureQuestionSynced({application: () => undefined, questionId: 'q1', syncNow: async () => {}}),
-    {message: '질문을 먼저 저장하지 못했어요.'});
-});
-
 test('녹음 오류 문구는 서버가 알려 준 이유를 먼저 보인다', () => {
   assert.equal(recordingErrorMessage(Object.assign(new Error('녹음은 10MB까지 올릴 수 있어요.'),
     {status: 413, code: 'RECORDING_TOO_LARGE', body: {message: '녹음은 10MB까지 올릴 수 있어요.'}})), '녹음은 10MB까지 올릴 수 있어요.');

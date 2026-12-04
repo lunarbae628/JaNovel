@@ -1,4 +1,3 @@
-import {isQuestionSynced} from './interview-sync.js';
 import {deleteAttachment, putAttachment} from './storage.js';
 
 const QUESTION_NOT_SYNCED = '질문을 먼저 저장하지 못했어요.';
@@ -31,20 +30,10 @@ export function recordingApi(send, serverApplicationId, questionId) {
 
 // 녹음은 서버에 있는 질문에만 올릴 수 있다. 질문이 아직 없으면 면접 준비를 한 번 보낸 뒤 최신 지원 건으로 다시 확인한다.
 // application은 값이 아니라 최신 지원 건을 돌려주는 함수다. 보낸 결과는 그 뒤에야 보이기 때문이다.
-export async function ensureQuestionSynced({application, questionId, syncNow, flush, saved}) {
-  if (flush) {
-    await flush();
-    if (saved()?.questions.some(question => question.id === questionId)) return;
-    throw Object.assign(new Error(QUESTION_NOT_SYNCED), {code:'QUESTION_NOT_SYNCED'});
-  }
-  const synced = () => {
-    const current = application();
-    return Boolean(current) && isQuestionSynced(current, questionId);
-  };
-  if (synced()) return;
-  await syncNow();
-  if (synced()) return;
-  throw Object.assign(new Error(QUESTION_NOT_SYNCED), {code: 'QUESTION_NOT_SYNCED'});
+export async function ensureQuestionSynced({questionId, flush, saved}) {
+  await flush();
+  if(saved()?.questions.some(question=>question.id===questionId))return;
+  throw Object.assign(new Error(QUESTION_NOT_SYNCED),{code:'QUESTION_NOT_SYNCED'});
 }
 
 const browserAttachments = {put: putAttachment, delete: deleteAttachment};

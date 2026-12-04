@@ -13,7 +13,7 @@ export function useInterview(application, enabled) {
   const timers=useRef(new Map()), errors=useRef(new Map()), saving=useRef(new Set()), active=useRef(true);
   const editor=enabled && query.data ? sessions.open(id,()=>createInterviewEditor(api,id,query.data,{
     onChange:()=>{if(active.current)render(value=>value+1);},
-    onSaved:view=>client.setQueryData(interviewKey(id),view),
+    onSaved:view=>{client.setQueryData(interviewKey(id),view);client.invalidateQueries({queryKey:['interviews']});},
   })) : null;
   useEffect(()=>{if(query.data)editor?.receive(query.data);},[query.data,editor]);
   useEffect(()=>()=>{
