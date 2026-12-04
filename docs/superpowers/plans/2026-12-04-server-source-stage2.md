@@ -50,14 +50,14 @@
 
 **만드는 것** — `scheduleApi(send)`: `list() → ScheduleItemView[]`, `save(clientId, body, version) → ScheduleItemView`(version 0은 생성), `remove(clientId, version) → void`. 쿼리 키 `['schedule-items']`. 기존 `schedule-sync.js`의 변환(`scheduleBody`·`eventBody`·`scheduleFromView`·`eventFromView`)을 이 모듈로 옮기고, 화면용 목록에서 브라우저 사본에 없는 지원 건의 일정을 빼는 함수를 둔다.
 
-- [ ] 요청을 기록하는 가짜 서버로 테스트를 쓴다.
+- [x] 요청을 기록하는 가짜 서버로 테스트를 쓴다.
   - 목록 1회, 개인 일정의 `applicationId=null`, 지원 건 일정의 숫자 ID, 날짜 미정, 시간·색·반복 종료일·완료/건너뛴 회차의 왕복.
   - 지원 건 서버 번호가 아직 없으면 요청 0회.
   - 연속 체크가 앞 응답 버전을 쓰고, 한 항목의 저장 실패가 다른 항목의 완료를 되돌리지 않는다.
   - 브라우저 사본에 없는 지원 건의 일정은 화면용 목록에서 빠진다.
-- [ ] `node --test frontend/test/schedule-query.test.js`에서 새 모듈이 없어 실패하는지 확인한다.
-- [ ] 구현한다. 체크는 clientId별로 직렬화하고 실패 시 그 항목만 되돌린다.
-- [ ] 테스트 통과 후 `feat: 일정 서버 조회·저장 도우미 추가`로 커밋한다.
+- [x] `node --test frontend/test/schedule-query.test.js`에서 새 모듈이 없어 실패하는지 확인한다.
+- [x] 구현한다. 체크는 clientId별로 직렬화하고 실패 시 그 항목만 되돌린다.
+- [x] 테스트 통과 후 `feat: 일정 서버 조회·저장 도우미 추가`로 커밋한다.
 
 ## Task 2B. 일정이 보이는 모든 화면을 일정 API에 연결
 
