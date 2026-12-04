@@ -1,24 +1,26 @@
 import React,{lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
+import {useQueries,useQueryClient} from '@tanstack/react-query';
 import {Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Sparkles,Undo2,Redo2,ChevronRight,Loader2} from 'lucide-react';
-import {BackLink,ApplyLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,copyText} from '../components/UI.jsx';
+import {BackLink,ApplyLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import PanelResizer from '../components/PanelResizer.jsx';
 import OptionHistory from '../components/OptionHistory.jsx';
 import VersionGraph from '../components/VersionGraph.jsx';
 import {optionView,comparisonSearch,comparisonReference} from '../option-route.js';
-import {createWritingOption,newVersionName,renameWritingOption,editOptionSnapshot,optionSources,sourceName} from '../writing-options.js';
+import {newVersionName,editOptionSnapshot,optionSources,sourceName} from '../writing-options.js';
 import AIChat from '../components/AIChat.jsx';
 import AIReview from '../components/AIReview.jsx';
 import useWritingChat from '../components/use-writing-chat.js';
 import {draftRequestBranch} from '../ai-review.js';
-import {useWritingSync} from '../use-writing-sync.js';
-import {saveQuestionSubmission,useApplicationSubmissionHistory} from '../submission-sync.js';
-import {writingVersionId} from '../writing-sync.js';
+import {ServerState} from '../components/ServerState.jsx';
+import {serverRequest} from '../server-api.js';
+import {submitWritingAnswer,useWriting,writingHistoryOptions} from '../use-writing.js';
+import {submissionChange,versionIdOf,writingApi,writingQuestion} from '../writing-query.js';
 import {InlineComparison,MergeDraft,ChangeCards} from '../components/Diff.jsx';
 import {createMergeState,chooseAllRegions,choiceOf,editMergeText,followRanges,isIntact,toggleCard,draftHighlights} from '../merge-state.js';
 import {differingRanges} from '../comparison.js';
 import {createHistory,recordText,undoText,redoText} from '../text-history.js';
-import {resolveRecord,updateDraft,snapshot,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,recordKey} from '../model.js';
+import {resolveRecord,updateDraft,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,recordKey} from '../model.js';
 import {canDeleteSnapshot,deleteSnapshot,deleteBranch} from '../history-actions.js';
 
 const EssayPdf = lazy(() => import('../components/EssayPdf.jsx'));
@@ -47,22 +49,33 @@ export function RecordSelect({question, value, onChange, label = '비교할 버�
  return <Dropdown className="record-select" label={label} value={value} options={options} onChange={onChange} field={field} disabled={disabled}/>;
 }
 
-export function QuestionSubmissions({application, currentQuestion, initialKey, profile, onSave, onClose}) {
+export function QuestionSubmissions({application, currentQuestion, initialKey, currentDrafts, onClose}) {
  const [exporting,setExporting]=useState(false);
- const history=useApplicationSubmissionHistory({application,profile,onSave,includeVersions:true});
- if(exporting)return <Suspense fallback={null}><EssayPdf application={application}
-  currentQuestionId={currentQuestion.id} onClose={()=>setExporting(false)}/></Suspense>;
- if(history.phase!=='ready')return <Modal title="자소서 제출본" className="essay-submissions-modal" onClose={onClose}>
-  {history.phase==='loading'?<Notice>서버 제출본을 불러오는 중이에요.</Notice>:<>
-   <Notice type="error">서버 제출본을 불러오지 못했어요.</Notice>
-   <button type="button" className="button" onClick={history.retry}>다시 불러오기</button>
-  </>}
+ const client=useQueryClient();
+ const api=useMemo(()=>writingApi(serverRequest()),[]);
+ const questions=application.example?[]:application.questions.flatMap(question=>{
+  const id=application.server?.questions[question.id];
+  return id==null?[]:[{id,question}];
+ });
+ const results=useQueries({queries:questions.map(({id})=>writingHistoryOptions(api,id))});
+ const failed=results.some(result=>result.isError),loading=results.some(result=>result.isPending);
+ if(failed||loading)return <Modal title="자소서 제출본" className="essay-submissions-modal" onClose={onClose}>
+  {failed?<><Notice type="error">서버 제출본을 불러오지 못했어요.</Notice>
+   <button type="button" className="button" onClick={()=>results.forEach(result=>{if(result.isError)void result.refetch();})}>다시 불러오기</button>
+  </>:<Notice>서버 제출본을 불러오는 중이에요.</Notice>}
  </Modal>;
- return <QuestionSubmissionDialog application={application} currentQuestion={currentQuestion}
-  initialKey={initialKey} profile={profile} onSave={onSave} onClose={onClose} onExport={()=>setExporting(true)}/>;
+ const view={...application,questions:questions.map(({question},index)=>writingQuestion(results[index].data,
+  {question,drafts:question.id===currentQuestion?.id?currentDrafts:undefined}))};
+ const currentQuestionId=currentQuestion?.id;
+ if(exporting)return <Suspense fallback={null}><EssayPdf application={view}
+  currentQuestionId={currentQuestionId} onClose={()=>setExporting(false)}/></Suspense>;
+ const submit=(question,change)=>submitWritingAnswer(api,client,application.server.questions[question.id],
+  application.server.id,change);
+ return <QuestionSubmissionDialog application={view} currentQuestionId={currentQuestionId}
+  initialKey={initialKey} submit={submit} onClose={onClose} onExport={()=>setExporting(true)}/>;
 }
 
-function QuestionSubmissionDialog({application, currentQuestion, initialKey, profile, onSave, onExport, onClose}) {
+function QuestionSubmissionDialog({application, currentQuestionId, initialKey, submit, onExport, onClose}) {
  const [editing,setEditing]=useState(null);
  const [saving,setSaving]=useState(false);
  const request=useRef(false);
@@ -87,7 +100,7 @@ function QuestionSubmissionDialog({application, currentQuestion, initialKey, pro
 
  function start(question, recent) {
   let key=defaultRecordKey(question,question.activeBranchId||question.branches[0].id);
-  if(question.id===currentQuestion.id&&initialKey){
+  if(question.id===currentQuestionId&&initialKey){
    try{resolveRecord(question,initialKey);key=initialKey;}catch{}
   }
   setEditing({
@@ -108,8 +121,7 @@ function QuestionSubmissionDialog({application, currentQuestion, initialKey, pro
   setSaving(true);
   setEditing({...editing,error:''});
   try {
-   await saveQuestionSubmission({question,serverQuestionId:application.example?null:application.server?.questions[question.id],
-    profile,onSave,record:preview,text:editing.text});
+   await submit(question,submissionChange(preview,editing.text));
    stopEditing();
   } catch(problem){setEditing({...editing,error:recordSaveError(problem)});}
   finally{request.current=false;setSaving(false);}
@@ -117,15 +129,14 @@ function QuestionSubmissionDialog({application, currentQuestion, initialKey, pro
 
  return <Modal title="자소서 제출본" className="essay-submissions-modal" onClose={()=>{if(!request.current)onClose();}}>
   <div className="essay-submission-list">
+   {!application.questions.length&&<Notice>서버에 연결된 문항이 없어요.</Notice>}
    {application.questions.map((question,index)=>{
     const recent=question.submissionHistory?.at(-1);
     const active=editingId===question.id;
     const writing=active&&editingMode==='write';
     let preview=null;
     if(active&&!writing){try{preview=resolveRecord(question,editing.key);}catch{}}
-    const serverBacked=!application.example&&application.server?.questions[question.id]!=null;
-    const sameVersion=preview&&(!serverBacked||recent?.id.startsWith('server-submission-'))&&
-     recent?.source.kind===preview.kind&&recent.source.id===preview.id&&recent.text===preview.text;
+    const sameVersion=preview&&recent?.source.kind===preview.kind&&recent.source.id===preview.id&&recent.text===preview.text;
     const updateEditing=patch=>setEditing({...editing,confirming:false,error:'',...patch});
     return <section className="essay-submission-section" key={question.id}>
      <div className="essay-submission-heading">
@@ -183,10 +194,10 @@ function DraftSyncNotice({status}){
   </div>
  </div>;
  if(status.retry)return <div className="notice draft-sync-notice" role="alert">
-  <p>{status.phase==='load-error'?'서버 이력을 불러오지 못했어요. 이 브라우저에 글을 저장하고 있어요.':'서버에 저장하지 못했어요. 이 브라우저에 글이 남아 있어요.'}</p>
+  <p>서버에 저장하지 못했어요. 이 브라우저에 글이 남아 있어요.</p>
   <button type="button" className="button" onClick={status.retry}>다시 시도</button>
  </div>;
- const label={loading:'서버 이력 불러오는 중',local:'이 브라우저에 저장',pending:'저장 대기 중',saving:'저장 중',saved:'서버에 저장됨'};
+ const label={pending:'저장 대기 중',saving:'저장 중',saved:'서버에 저장됨'};
  return <p className="draft-sync-status" role="status">{label[status.phase]}</p>;
 }
 
@@ -203,17 +214,20 @@ function recordSaveError(problem){
  return problem.body?.message||'서버에 저장하지 못했어요. 다시 시도해 주세요.';
 }
 
-export default function Editor({serverQuestionId, ...props}){
- const question=props.question;
- const sync=useWritingSync({question,serverQuestionId,profile:props.profile,onSave:props.onSave});
- const waitForHistory=useRef(serverQuestionId!=null);
- if(waitForHistory.current&&sync.phase==='loading')return <div className="page" role="status">작성 이력을 불러오는 중이에요.</div>;
- waitForHistory.current=false;
- return <EditorWorkspace {...props} serverQuestionId={serverQuestionId} draftSync={sync}/>;
+export default function Editor({serverQuestionId, userId, sessions, onMessages, onOpenVersion, ...props}){
+ const client=useQueryClient();
+ const api=useMemo(()=>writingApi(serverRequest()),[userId]);
+ const writing=useWriting({questionId:serverQuestionId,question:props.question,userId,sessions,onMessages,onOpenVersion});
+ if(serverQuestionId==null)return <Empty title="서버에 연결되지 않은 문항이에요"><BackLink to="/applications">지원 현황</BackLink></Empty>;
+ if(writing.phase==='loading')return <div className="page" role="status">작성 이력을 불러오는 중이에요.</div>;
+ if(writing.phase==='load-error')return <div className="page"><ServerState query={writing.query} onRetry={writing.reload}/></div>;
+ const submitAnswer=record=>submitWritingAnswer(api,client,serverQuestionId,props.application.server?.id,submissionChange(record));
+ return <EditorWorkspace {...props} serverQuestionId={serverQuestionId} question={writing.question} onSave={writing.save}
+  onOpenVersion={onOpenVersion} submitAnswer={submitAnswer} draftSync={writing}/>;
 }
 
-function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTemplate,onPreferences,preferences,query,profile,
- essayTemplate,onEditTemplateQuestions,templateReturnPath,draftSync,serverQuestionId,onOpenVersion}){
+function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTemplate,onPreferences,preferences,query,
+ essayTemplate,onEditTemplateQuestions,templateReturnPath,draftSync,serverQuestionId,onOpenVersion,submitAnswer}){
  const valid=key=>{try{resolveRecord(q,key);return true}catch{return false}};
  const view=optionView(q,query),initialBranch=view.branchId,initialKey=view.comparing?view.target:view.key,initialRecord=resolveRecord(q,initialKey);
  const[workingId,setWorkingId]=useState(initialBranch);
@@ -234,10 +248,12 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const closeForm=()=>{if(!recordRequest.current){setFormError('');setModal('');}};
  const[deletingBranch,setDeletingBranch]=useState(null),[renamingId,setRenamingId]=useState(null),[sourcePreview,setSourcePreview]=useState(null);
  const activeId=q.branches.some(b=>b.id===workingId)?workingId:view.branchId;
- const openVersionId=writingVersionId(q,activeId);
  useEffect(()=>{
-  if(draftSync.phase==='ready'&&openVersionId!=null)onOpenVersion(serverQuestionId,openVersionId);
- },[serverQuestionId,openVersionId,draftSync.phase,onOpenVersion]);
+  const opened=versionIdOf(initialBranch);
+  if(opened==null)return;
+  if(initialBranch===q.activeBranchId)onOpenVersion?.(serverQuestionId,opened);
+  else onSave(current=>activateBranch(current,initialBranch));
+ },[serverQuestionId]);
  const work=resolveRecord(q,'draft:'+activeId),activeBranch=q.branches.find(b=>b.id===activeId),sources=optionSources(q,activeId),renaming=q.branches.find(b=>b.id===renamingId);
  const record=resolveRecord(q,valid(selected)?selected:'draft:'+activeId);
  const right=resolveRecord(q,valid(target)?target:'draft:'+activeId),comparing=mode==='compare';
@@ -261,7 +277,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   return kept?compareSession.state:createMergeState(source.text,right.text,'right');
  },[editingDraft,compareSession,compareScope,source.text,right.text]);
  const qi=a.questions.findIndex(n=>n.id===q.id),lw=preferences.leftWidth||240,rw=preferences.rightWidth||320;
- const limit=essayTemplate ? q.templateLimit : q.limit;
+ const limit=q.limit;
  const backPath=essayTemplate && templateReturnPath ? templateReturnPath : '/applications';
  const backLabel=backPath==='/applications' ? '지원 현황' : '이전 자소서';
  const count=text=>text.length.toLocaleString()+(limit==null?'':' / '+limit.toLocaleString())+'자';
@@ -339,15 +355,13 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  function editRecord(text,asNew=false){
   try{
-   if(asNew&&draftSync.phase!=='local'){continueAsServerVersion(text);return;}
-   if(asNew){let next=createWritingOption(q,activeBranch.name+' 다른 안','',{auto:true});const id=next.activeBranchId;next=updateDraft(next,id,text);acceptEdit(next,id);setModal('');}
-   else{const next=editOptionSnapshot(q,record.id,text);if(next!==q)acceptEdit(next,record.branchId,record.id);}
+   if(asNew){continueAsServerVersion(text);return;}
+   const next=editOptionSnapshot(q,record.id,text);
+   if(next!==q)acceptEdit(next,record.branchId,record.id);
   }catch(e){if(e.message==='DRAFT_CONFLICT'){setPending(text);setError('');setModal('conflict');}else setError(errorMessage(e));}
  }
  function continueComparisonSnapshot(){
-  if(draftSync.phase!=='local'){continueAsServerVersion(snapshotCompareText,openComparisonDraft);return;}
-  const next=createWritingOption(q,activeBranch.name+' 다른 안','',{auto:true}),id=next.activeBranchId;
-  onSave(updateDraft(next,id,snapshotCompareText));openComparisonDraft(id);
+  continueAsServerVersion(snapshotCompareText,openComparisonDraft);
  }
  // 서버와 연결된 문항은 고친 글을 이어 쓸 새 버전을 서버에 만들고, 그 글은 자동 저장으로 올린다. 실패하면 창을 남겨 고친 글을 잃지 않는다.
  function continueAsServerVersion(text,openVersion=id=>openRecord(id,'draft:'+id)){
@@ -376,39 +390,29 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  function addOption(name,description){
   return saveRecord(async()=>{
-   let id;
-   if(draftSync.phase==='local'){
-    const next=createWritingOption(q,name,description);id=next.activeBranchId;onSave(next);
-   }else{
-    id=await draftSync.createVersion(newVersionName(q,name),description);
-   }
+   const id=await draftSync.createVersion(newVersionName(q,name),description);
    if(mounted.current)openRecord(id,'draft:'+id);
   });
  }
- // 서버와 연결된 문항의 기록은 모두 서버에 있으므로 만들고 고치고 지우는 일은 서버에 요청한다.
- const onServer=draftSync.phase!=='local';
  function renameOption(name,description){
   const id=renaming.id;
   return saveRecord(async()=>{
-   const next=renameWritingOption(q,id,name,description);
-   if(onServer)await draftSync.renameVersion(id,name,description);else onSave(next);
+   await draftSync.renameVersion(id,name,description);
    if(mounted.current)setModal('');
   });
  }
  // 삭제 규칙은 화면에서 먼저 확인해 요청 전에 이유를 알린다.
- function removeRecord(preview,onServer){
-  const bid=preview.branches.some(b=>b.id===activeId)?activeId:preview.branches[0].id;
-  if(!onServer){applyCleanup(preview);return;}
+ function removeRecord(remove){
   saveRecord(async()=>{
-   await onServer();
-   if(!mounted.current)return;
+   const next=await remove();
+   if(!next||!mounted.current)return;
+   const bid=next.branches.some(b=>b.id===activeId)?activeId:next.activeBranchId;
    onSave(current=>current.branches.some(b=>b.id===bid)?activateBranch(current,bid):current);
-   openRecord(bid,defaultRecordKey(preview,bid));
+   openRecord(bid,defaultRecordKey(next,bid));
   },message=>{if(message){setError(message);setModal('');}});
  }
  function addSnapshot(name,description){
   return saveRecord(async()=>{
-   if(!onServer){applyCleanup(snapshot(q,activeId,name,description));return;}
    const id=await draftSync.saveSnapshot(activeId,work.text,name,description);
    if(!mounted.current)return;
    if(!id){setSnapshotInput({branchId:activeId,name,description});setModal('');return;}
@@ -437,7 +441,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  // 적용하기 전 본문을 스냅샷으로 남길지는 검토 화면에서 묻는다. 이미 스냅샷과 같은 본문이면 묻지 않고 바로 적용한다.
  function applyReview({text,snapshot:keep}){
   if(recordRequest.current)return;
-  if(keep&&onServer){
+  if(keep){
    return saveRecord(async()=>{
     const review=aiReference;
     const id=await draftSync.saveSnapshot(activeId,work.text,review.kind==='draft'?'AI 초안 적용 전':'AI 수정안 적용 전','');
@@ -453,10 +457,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    },setError);
   }
   try{
-   let next=q;
-   if(keep)next=snapshot(next,activeId,aiReference.kind==='draft'?'AI 초안 적용 전':'AI 수정안 적용 전');
    historyKind.current='apply';
-   acceptEdit(updateDraft(next,activeId,text),activeId);
+   acceptEdit(updateDraft(q,activeId,text),activeId);
   }catch(e){setError(errorMessage(e));}
   setAiReference(null);
  }
@@ -519,8 +521,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   :'';
  const comparisonPreview=<InlineComparison key={compareScope} before={source.text} after={right.text} plain={!!comparisonNote} onEdit={editInlineComparison}/>;
  const submission=q.submissionHistory?.at(-1);
- const isCurrentSubmission=(!onServer||submission?.id.startsWith('server-submission-'))&&
-  submission?.source.kind===shown.kind&&submission.source.id===shown.id&&submission.text===shown.text;
+ const isCurrentSubmission=submission?.source.kind===shown.kind&&submission.source.id===shown.id&&submission.text===shown.text;
 
  function designateShown(confirmed=false) {
   if(isCurrentSubmission||!shown.text.trim())return;
@@ -530,25 +531,21 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    return;
   }
   return saveRecord(async()=>{
-   await saveQuestionSubmission({question:q,serverQuestionId,profile,onSave,record:shown});
+   await submitAnswer(shown);
    if(mounted.current){setError('');setModal('');}
   },confirmed?setFormError:setError);
  }
  const deletable=shown.kind==='snapshot'&&canDeleteSnapshot(q,shown.id);
  const branchToDelete=q.branches.find(b=>b.id===deletingBranch);
- function applyCleanup(next){
-  const bid=next.branches.some(b=>b.id===activeId)?activeId:next.branches[0].id;
-  onSave(activateBranch(next,bid));openRecord(bid,defaultRecordKey(next,bid));
- }
  function removeSnapshot(){
-  const id=shown.id;let preview;
-  try{preview=deleteSnapshot(q,id);}catch(e){setError(errorMessage(e));setModal('');return;}
-  removeRecord(preview,onServer&&(()=>draftSync.deleteSnapshot(id)));
+  const id=shown.id;
+  try{deleteSnapshot(q,id);}catch(e){setError(errorMessage(e));setModal('');return;}
+  removeRecord(()=>draftSync.deleteSnapshot(id));
  }
  function removeBranch(){
-  const id=deletingBranch;let preview;
-  try{preview=deleteBranch(q,id);}catch(e){setError(errorMessage(e));setModal('');return;}
-  removeRecord(preview,onServer&&(()=>draftSync.deleteVersion(id)));
+  const id=deletingBranch;
+  try{deleteBranch(q,id);}catch(e){setError(errorMessage(e));setModal('');return;}
+  removeRecord(()=>draftSync.deleteVersion(id));
  }
  // 본문을 쓰기 시작한 뒤의 경험으로 초안 받기는 AI 채팅 입력 칸 옆에 둔다. 빈 문항은 본문 자리의 경험 고르기를 쓴다.
  const draftAction=starterAvailable&&mode==='write'&&!showStarter&&<button type="button" className="text-button chat-draft-action" disabled={drafting}
@@ -600,7 +597,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
      <div className="essay-question-title"><h1>{q.prompt}</h1>{!comparing&&!aiReference&&<span className={limit!=null&&shown.text.length>limit?'over-limit':''}>{count(shown.text)}</span>}</div>
      {/* 본문 도구는 문항 제목 줄 오른쪽에 둬서 본문 위에 따로 한 줄을 쓰지 않는다. */}
      {!comparing&&!aiReference&&<div className="record-tools">
-      {!essayTemplate&&<button type="button" className="text-button submission-star" disabled={!shown.text.trim()||recordSaving||(onServer&&draftSync.phase!=='ready')}
+      {!essayTemplate&&<button type="button" className="text-button submission-star" disabled={!shown.text.trim()||recordSaving}
        aria-disabled={isCurrentSubmission||undefined} data-designated={isCurrentSubmission} onClick={()=>designateShown()}>
        <Star size={15} fill={isCurrentSubmission?'currentColor':'none'} aria-hidden="true"/>
        {isCurrentSubmission?'현재 제출본':'제출본 지정'}
@@ -614,7 +611,15 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
       <IconButton label="본문 복사" onClick={copyBody}><Copy size={14}/></IconButton>
       {shown.kind==='snapshot'&&<IconButton label={deletable?'스냅샷 삭제':'스냅샷 삭제 · 뒤에 이어진 기록이나 분기를 먼저 삭제하세요'} disabled={!deletable} onClick={()=>setModal('delete-snapshot')}><Trash2 size={15}/></IconButton>}
      </div>}
-    </div><DraftSyncNotice status={draftSync.forBranch(activeId)}/>{error&&<Notice type="error">{error}</Notice>}
+    </div>{draftSync.recovery?<div className="notice draft-sync-notice" role="alert">
+      <p>저장 안 된 글이 있어요.</p>
+      <div className="draft-sync-actions">
+       <button type="button" className="button" onClick={draftSync.discardRecovery}>버리기</button>
+       <button type="button" className="button primary" onClick={()=>{
+        const id=draftSync.recover();if(id)openRecord(id,'draft:'+id);
+       }}>복구</button>
+      </div>
+     </div>:<DraftSyncNotice status={draftSync.forBranch(activeId)}/>}{error&&<Notice type="error">{error}</Notice>}
      {aiReference?<AIReview key={aiReference.id} message={aiReference} draftText={work.text} limit={limit} canSnapshot={canSnapshotDraft}
       onApply={applyReview} applying={recordSaving} onCancel={()=>setAiReference(null)} onDirtyChange={setReviewDirty}/>:<>
      {comparing&&<div className="comparison-toolbar">
@@ -681,8 +686,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    </aside>
   </div>
   {modal==='submission'&&<QuestionSubmissions application={a} currentQuestion={q}
+   currentDrafts={new Map(q.branches.map(branch=>[versionIdOf(branch.id),branch.draft.text]))}
    initialKey={mode==='write'?'draft:'+activeId:comparing?basisKey:recordKey(record)}
-   profile={profile} onSave={onSave} onClose={()=>setModal('')}/>}
+   onClose={()=>setModal('')}/>}
   {draftDialog&&<Suspense fallback={null}><ExperienceDraftDialog application={a} question={q}
    onDraft={experiences=>{setDraftDialog(false);makeDraft(experiences);}} onClose={()=>setDraftDialog(false)}/></Suspense>}
   {pendingLeave&&<Modal title="검토 중인 내용을 버릴까요?" onClose={()=>setPendingLeave(null)}>
@@ -715,7 +721,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   {sourcePreview&&<Modal title={sourcePreview.optionName+' · '+sourceName(sourcePreview)} onClose={()=>setSourcePreview(null)}><small className="muted">조합할 때 참고한 본문</small><p className="document-body source-preview">{sourcePreview.text}</p></Modal>}
 
   {modal==='conflict'&&<Modal title="작성 중인 글이 있어요" onClose={()=>{if(!recordRequest.current)setModal('')}}><p>작성 중인 글을 이어 쓰거나, 방금 수정한 내용을 새 버전으로 남길 수 있어요.</p>{error&&<Notice type="error">{error}</Notice>}
-   {(draftSync.phase==='load-error'||draftSync.phase==='loading')&&<button type="button" className="text-button" disabled={draftSync.phase==='loading'} onClick={()=>{setError('');draftSync.reload();}}>{draftSync.phase==='loading'?'서버 이력을 불러오는 중…':'서버 이력 다시 불러오기'}</button>}<div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>{setModal('');setError('');chooseBranch(record.branchId)}}>작성 중인 글 열기</button><button className="button primary" disabled={recordSaving} onClick={()=>editRecord(pending,true)}>{recordSaving?'저장 중…':'새 버전으로 이어 쓰기'}</button></div></Modal>}
+<div className="form-actions"><button className="button" disabled={recordSaving} onClick={()=>{setModal('');setError('');chooseBranch(record.branchId)}}>작성 중인 글 열기</button><button className="button primary" disabled={recordSaving} onClick={()=>editRecord(pending,true)}>{recordSaving?'저장 중…':'새 버전으로 이어 쓰기'}</button></div></Modal>}
   {confirmingComparisonSnapshot&&<Modal
    title={activeBranch.draft.dirty?'작성 중인 글이 있어요':'스냅샷에서 이어 쓰기'}
    onClose={dismissComparisonSnapshot}>

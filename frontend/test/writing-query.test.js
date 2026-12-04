@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {colors} from '../src/model.js';
+import {branchColor, colors} from '../src/model.js';
+import {recoveryFor, withRenamedVersion, withSnapshot, withVersion} from '../src/use-writing.js';
 import {
   createDraftWriter, createWritingSessions, draftBackup, snapshotIdOf, snapshotKey, submissionsKey,
-  versionIdOf, versionKey, writingApi, writingChanges, writingKey, writingQuestion,
+  submissionChange, versionIdOf, versionKey, writingApi, writingChanges, writingKey, writingQuestion,
 } from '../src/writing-query.js';
 
 const question = {id: 'question-1', prompt: '지원 동기', limit: 500, messages: []};
@@ -269,4 +270,58 @@ test('복구 사본은 사용자와 버전별 키 하나에 담고 대기열은 
   assert.equal(sessions.writer(13, () => ({text: () => '다른 글'})), writer);
   sessions.drop(13);
   assert.notEqual(sessions.writer(13, () => ({text: () => '다른 글'})), writer);
+});
+
+
+test('서버에서 받은 첫 버전은 지정한 첫 번째 색으로 보인다', () => {
+  const view = writingQuestion(history, {question});
+
+  assert.equal(branchColor(view.branches[0]), colors[0]);
+  assert.equal(branchColor(view.branches[1]), colors[1]);
+});
+
+test('서버 글과 다른 복구 사본만 먼저 보여 준다', () => {
+  const {backup} = backupStorage();
+  backup.write(13, {body: '첫 글', revision: 4});
+  backup.write(18, {body: '저장 못 한 글', revision: 0});
+  backup.write(999, {body: '다른 문항의 글', revision: 0});
+
+  assert.deepEqual(recoveryFor(backup, history), {versionId: 18, body: '저장 못 한 글'});
+  backup.remove(18);
+  assert.equal(recoveryFor(backup, history), null);
+});
+
+test('새 버전 응답을 이력에 넣고 그 버전을 연다', () => {
+  const added = {id: 26, name: '새 버전', description: '', position: 3, createdAt: date,
+    fromSnapshotId: null, snapshots: [], draft: draft('', 0)};
+  const next = withVersion(history, added);
+
+  assert.equal(next.activeVersionId, 26);
+  assert.deepEqual(next.versions, [...history.versions, added]);
+  assert.deepEqual(withVersion(next, added).versions, next.versions);
+});
+
+test('늦게 도착한 스냅샷 응답은 스냅샷만 넣고 더 새 작성 중인 글을 보존한다', () => {
+  const added = snapshot(71, 4, '버튼을 눌렀을 때');
+  const latest = {...history, versions: [{...history.versions[0], draft: draft('누른 뒤에 적은 글', 7, 71)},
+    history.versions[1]]};
+  const next = withSnapshot(latest, 13, {snapshot: added, draft: draft('버튼을 눌렀을 때', 6, 71)});
+
+  assert.equal(next.versions[0].draft.body, '누른 뒤에 적은 글');
+  assert.equal(next.versions[0].draft.revision, 7);
+  assert.deepEqual(next.versions[0].snapshots.map(item => item.id), [51, 56, 71]);
+  assert.equal(next.activeVersionId, 18);
+});
+
+test('이름 수정 응답은 해당 버전의 이름과 설명만 바꾼다', () => {
+  const next = withRenamedVersion(history, {id: 18, name: '짧은 안 2', description: null});
+  assert.deepEqual(next.versions[1], {...history.versions[1], name: '짧은 안 2', description: null});
+  assert.equal(next.versions[0], history.versions[0]);
+});
+
+test('제출본은 스냅샷 출처와 화면에서 고른 작성 중인 글, 직접 수정 본문을 구분한다', () => {
+  assert.deepEqual(submissionChange({kind: 'snapshot', id: 'server-snapshot-51'}), {snapshotId: 51});
+  assert.deepEqual(submissionChange({kind: 'draft', branchId: 'server-version-13', text: '화면에서 고친 글'}),
+    {versionId: 13, versionBody: '화면에서 고친 글'});
+  assert.deepEqual(submissionChange(null, '직접 고친 글'), {body: '직접 고친 글'});
 });

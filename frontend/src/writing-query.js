@@ -101,6 +101,15 @@ export function writingChanges(before, after) {
   return {drafts, activeVersionId, messages};
 }
 
+export function submissionChange(record, text) {
+  if (!record) return {body: text};
+  const snapshotId = record.kind === 'snapshot' ? snapshotIdOf(record.id) : null;
+  if (snapshotId != null) return {snapshotId};
+  const versionId = record.kind === 'draft' ? versionIdOf(record.branchId) : null;
+  if (versionId != null) return {versionId, versionBody: record.text};
+  throw new Error('WRITING_HISTORY_UNAVAILABLE');
+}
+
 export function draftBackup(storage, userId) {
   const key = versionId => 'janovel.writing-draft.' + userId + '.' + versionId;
   return {
@@ -269,9 +278,17 @@ export function createDraftWriter(api, versionId, draft, {onSaved, onConflict, b
 
 export function createWritingSessions() {
   const writers = new Map();
+  const listeners = new Set();
   return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    notify() {
+      listeners.forEach(listener => listener());
+    },
     writer(versionId, create) {
-      if (!writers.has(versionId)) writers.set(versionId, create());
+      if (create && !writers.has(versionId)) writers.set(versionId, create());
       return writers.get(versionId);
     },
     each(fn) {

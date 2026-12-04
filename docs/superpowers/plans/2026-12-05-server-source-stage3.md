@@ -147,10 +147,10 @@
 - 면접 준비: `materialAnswers(rows)`가 `GET /api/applications/{id}/submissions` 응답을 `{questionId, number: position, title: prompt, label, text: body}`로 바꾼다. 자료 칸·자료 기반 연습이 이 쿼리(`submissionsKey(application.server.id)`)를 읽는다. 조회 중·실패 표시는 지금 문구를 쓴다.
 - `saveQuestion`으로 제출본을 작업공간에 옮기던 경로(`onSaveQuestion`, 2단계 리뷰 5번)를 없앤다.
 
-- [ ] use-writing의 순수 부분(복구 판단 `recoveryFor(backup, history)`, 캐시 갱신 `withVersion`·`withSnapshot`·`withRenamedVersion`)을 `writing-query.test.js`에 테스트로 더해 실패를 확인한다.
-- [ ] `materialAnswers`가 순서·제목·본문을 맞추고 빈 목록이면 빈 배열인지 확인한다. `submissionChange`가 세 경우를 맞추는 테스트를 더하고 먼저 실패를 확인한다.
-- [ ] 작업공간 검증에서 옛 `writingServer` 필드를 읽는 코드를 제거한다. 위 변경을 구현한다. `rg -n "writing-sync|use-writing-sync|submission-sync|writingServer|phase==='local'" frontend/src`가 비어 있어야 한다.
-- [ ] `npm --prefix frontend test`, `npm --prefix frontend run build`를 통과시켜 `feat: 작성 화면이 작성 이력을 서버에서 바로 읽고 쓰기`로 커밋한다.
+- [x] use-writing의 순수 부분(복구 판단 `recoveryFor(backup, history)`, 캐시 갱신 `withVersion`·`withSnapshot`·`withRenamedVersion`)을 `writing-query.test.js`에 테스트로 더해 실패를 확인한다.
+- [x] `materialAnswers`가 순서·제목·본문을 맞추고 빈 목록이면 빈 배열인지 확인한다. `submissionChange`가 세 경우를 맞추는 테스트를 더하고 먼저 실패를 확인한다.
+- [x] 작업공간 검증에서 옛 `writingServer` 필드를 읽는 코드를 제거한다. 위 변경을 구현한다. `rg -n "writing-sync|use-writing-sync|submission-sync|writingServer|phase==='local'" frontend/src`가 비어 있어야 한다.
+- [x] `npm --prefix frontend test`, `npm --prefix frontend run build`를 통과시켜 `feat: 작성 화면이 작성 이력을 서버에서 바로 읽고 쓰기`로 커밋한다.
 
 ## Task 6. 옛 제출본 묶음 화면과 주소 정리
 

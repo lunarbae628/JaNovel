@@ -11,7 +11,7 @@ import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
 import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, materialsBesideEditor, practiceModeLabels, timecode} from '../interview.js';
 import {writingPath, answerLabel} from '../model.js';
-import {useApplicationSubmissionHistory} from '../submission-sync.js';
+import {submissionsKey,writingApi} from '../writing-query.js';
 import {todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
 
@@ -119,7 +119,7 @@ export function Interviews({store, navigate, query, onApplicationChange, onInter
   </>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion, sync, preparation}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, sync, preparation}) {
   const interview = interviewFor(application);
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
@@ -136,11 +136,17 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const [materialsOpen,setMaterialsOpen]=useState(materialsBesideEditor);
   const showEditor=()=>{if(!materialsBesideEditor())setMaterialsOpen(false);};
   useEffect(()=>{setPromptInputs({});setAddingQuestion(false);},[preparation.reloadCount]);
-  const submissions = useApplicationSubmissionHistory({application, profile, onSave: onSaveQuestion});
   // 서버에 저장한 질문의 녹음만 다룬다.
   const loggedIn = Boolean(sync);
   const send = useMemo(() => loggedIn ? serverRequest() : null, [loggedIn]);
   const serverId = loggedIn && !application.example ? application.server?.id : undefined;
+  const submissionApi=useMemo(()=>send&&writingApi(send),[send]);
+  const submissions=useQuery({
+    queryKey: submissionsKey(serverId),
+    queryFn: () => submissionApi.submissions(serverId),
+    enabled: serverId!=null,
+  });
+  const loadingSubmissions=serverId!=null&&submissions.isPending;
   const recordingServer = serverId != null && question ? {
     api: (()=>{
       const api=recordingApi(send,serverId,question.id);
@@ -167,7 +173,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       setDialog('');
     }
   }
-  const designated = materialAnswers(application);
+  const designated = materialAnswers(submissions.data??[]);
   const practiceMode = query.get('mode') || (designated.length ? 'materials' : 'expected');
 
   return <>
@@ -192,12 +198,12 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         {tab !== 'practice' && <button className="career-button near-action" aria-expanded={materialsOpen} onClick={() => setMaterialsOpen(value=>!value)}>자료</button>}
       </div>
       {error && <Notice type="error">{error}</Notice>}
-      {submissions.phase === 'load-error' && <Notice type="error">서버 제출본을 불러오지 못했어요.{' '}
-        <button type="button" className="text-button" onClick={submissions.retry}>다시 불러오기</button>
+      {submissions.isError && <Notice type="error">서버 제출본을 불러오지 못했어요.{' '}
+        <button type="button" className="text-button" onClick={()=>void submissions.refetch()}>다시 불러오기</button>
       </Notice>}
       {record ? <InterviewRecord key={record.id} record={record} application={application} backPath={recordsPath} onChange={onChange}/> :
         tab === 'records' ? <InterviewRecords records={interview.records.map(record => ({record, application}))}
-        onOpen={(_, id) => go(root + '/' + id)}/> : tab === 'practice' && submissions.phase === 'loading' ?
+        onOpen={(_, id) => go(root + '/' + id)}/> : tab === 'practice' && loadingSubmissions ?
         <Notice>서버 제출본을 불러오는 중이에요.</Notice> : tab === 'practice' ?
         <InterviewSetup key={practiceMode} application={application} designated={designated} questions={interview.questions}
           initialMode={practiceMode === 'materials' ? 'materials' : 'expected'} expired={query.has('expired')}
@@ -240,7 +246,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           {materialsOpen && <aside className="interview-material-panel" aria-label="제출본 자소서">
             <div className="interview-material-heading"><h2>자소서</h2><button className="career-button" onClick={()=>setMaterialsOpen(false)}>닫기</button></div>
             <a href={'#/application/'+application.id}>채용 공고 · {application.company}</a>
-            {submissions.phase==='loading' ? <Notice>제출본을 불러오는 중이에요.</Notice> : designated.length ? designated.map(answer=><section key={answer.questionId}>
+            {loadingSubmissions ? <Notice>제출본을 불러오는 중이에요.</Notice> : designated.length ? designated.map(answer=><section key={answer.questionId}>
               <h3>문항 {answer.number} · {answer.title || answerLabel(answer.label)}</h3><p>{answer.text}</p>
             </section>) : <Notice>참고할 제출본이 설정되지 않았어요.<br/><a href={'#/submissions/'+application.id}>제출본 설정하러 가기</a></Notice>}
           </aside>}

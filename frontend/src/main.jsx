@@ -30,6 +30,7 @@ import {rootView} from './root-state.js';
 import {createQueryClient} from './query-client.js';
 import {useServerSync} from './use-server-sync.js';
 import {updateQuestion} from './model.js';
+import {createWritingSessions} from './writing-query.js';
 import {usePreviewState} from './community-preview.js';
 import {initialSocial} from './social-preview.js';
 import './styles.css';
@@ -67,6 +68,8 @@ function App({user, workspace}) {
   const [initial] = useState(() => loadStore(workspace, {userName: user?.name}));
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
   const [workspaceStore, setStore] = useState(initial);
+  const [writingSessions] = useState(createWritingSessions);
+  useEffect(() => () => writingSessions.dispose(), [writingSessions]);
   const schedules = useSchedule(workspaceStore);
 
   const [storageError, setStorageError] = useState('');
@@ -107,7 +110,7 @@ function App({user, workspace}) {
   }) : store.applications.find(item => item.id === (interviewApplicationId || aid));
   const preparation = useInterview(baseApplication, kind === 'interviews' && Boolean(interviewApplicationId));
   const application = preparation.value ? {...baseApplication, interview:preparation.value} : baseApplication;
-  const question = application?.questions.find(item => item.id === qid) || application?.questions[0];
+  const question = application?.questions.find(item => item.id === (qid || application.lastQuestionId)) || application?.questions[0];
   const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
 
   useEffect(() => {
@@ -189,22 +192,16 @@ function App({user, workspace}) {
     if (kind !== 'interviews' || qid !== 'practice') setPracticeSession(null);
   }, [kind, aid, qid]);
 
-  // 작성 화면을 열면 최근 작성한 지원 건과 그 지원 건에서 마지막으로 연 문항을 기억한다.
   useEffect(() => {
     if (kind !== 'write' || !application || templateRoute) return;
     setStore(previous => {
       const recent = previous.preferences?.recentApplications ?? [];
-      const current = previous.applications.find(item => item.id === aid);
-      const remembers = !qid || !current?.questions.some(question => question.id === qid) || current.lastQuestionId === qid;
-      if (recent[0] === aid && remembers) return previous;
-      return {
-        ...previous,
-        applications: remembers ? previous.applications
-          : previous.applications.map(item => item.id === aid ? {...item, lastQuestionId: qid} : item),
+      if (recent[0] === aid) return previous;
+      return {...previous,
         preferences: {...previous.preferences, recentApplications: [aid, ...recent.filter(id => id !== aid)].slice(0, 2)},
       };
     });
-  }, [kind, aid, qid, Boolean(application), templateRoute]);
+  }, [kind, aid, Boolean(application), templateRoute]);
 
   useEffect(() => {
     if (!legacySocialRoute) return;
@@ -239,6 +236,8 @@ function App({user, workspace}) {
     }
   };
 
+  const saveMessages = messages => saveQuestion(current => ({...current, messages}));
+
   const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
   const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
   const practice = kind === 'interviews' && qid === 'practice' && application;
@@ -263,7 +262,7 @@ function App({user, workspace}) {
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
-        application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
+        application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate}
           preparation={preparation} sync={preparation.editor ? {flush:preparation.flush, saved:preparation.editor.saved} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
           record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)} storageError={storageError}
@@ -299,20 +298,19 @@ function App({user, workspace}) {
           const removed = previous.applications.find(item => item.id === id);
           return {...previous, applications: previous.applications.filter(item => item.id !== id),
             ...(removed?.server ? {serverDeletes: [...(previous.serverDeletes || []), removed.server.id]} : {})};
-        })}
-        profile={store.profile} onSaveQuestion={saveQuestion}/>;
+        })}/>;
     } else if (kind === 'submissions') {
       content = <Submissions key={aid} application={application} onSave={saveApplication}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
-      content = <Editor key={application.id + question.id + search} application={application} question={question} query={query} profile={store.profile}
+      content = <Editor key={application.id + question.id + search} application={application} question={question} query={query}
         serverQuestionId={templateRoute || application.example ? null : application.server?.questions[question.id]}
-        navigate={navigate} onSave={saveQuestion} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={store.preferences || {}}
+        navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={store.preferences || {}}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
         onPreferences={preferences => setStore(previous => ({...previous, preferences: {...previous.preferences, ...preferences}}))}/>;
     } else if (question && kind === 'merge') {
       content = <Merge key={aid + question.id + search} application={application} question={question} query={query}
         serverQuestionId={templateRoute || application.example ? null : application.server?.questions[question.id]}
-        profile={store.profile} essayTemplate={templateRoute} navigate={navigate} onSave={saveQuestion}/>;
+        userId={user.id} sessions={writingSessions} navigate={navigate}/>;
     }
   }
 

@@ -2,7 +2,7 @@ import {isInterview} from './interview.js';
 import {isScheduleItem, scheduleColors} from './schedule.js';
 const previousColors=['#2563EB','#D97706','#7C3AED','#0D9488','#DB2777','#6A7F16','#0891B2','#9A3412'];
 export const colors=['#274690','#39816F','#A4753E','#8869A4','#63758C','#657D55','#4B7E97','#9B5E77'];
-export function branchColor(b){if(!previousColors.includes(b.color)&&!colors.includes(b.color))return b.color;return colors[b.order]||`hsl(${Math.round(b.order*137.508)%360} 30% 44%)`;}
+export function branchColor(b){if(b.id?.startsWith('server-version-'))return b.color;if(!previousColors.includes(b.color)&&!colors.includes(b.color))return b.color;return colors[b.order]||`hsl(${Math.round(b.order*137.508)%360} 30% 44%)`;}
 
 export const uid=(prefix='id')=>prefix+'-'+crypto.randomUUID();
 // 지원 건을 열면 마지막으로 쓰던 문항으로 간다. 그 문항이 지워졌거나 기록이 없으면 첫 문항이다.
@@ -131,14 +131,6 @@ export function validateStore(data){
   check(list(questions)&&unique(questions.map(q=>q?.id)));
   for(const q of questions){
    check(object(q)&&str(q.id)&&q.id&&str(q.prompt)&&limit(q.limit)&&list(q.branches)&&q.branches.length>0&&list(q.snapshots)&&list(q.messages));
-   if(q.writingServer!==undefined){
-    const state=q.writingServer;
-    check(object(state)&&str(state.key)&&list(state.seenSnapshots)&&state.seenSnapshots.every(Number.isSafeInteger)
-     &&object(state.versions)&&Object.entries(state.versions).every(([id,saved])=>/^\d+$/.test(id)&&object(saved)
-      &&str(saved.branchId)&&str(saved.body)&&Number.isSafeInteger(saved.revision)&&saved.revision>=0
-      &&typeof saved.conflict==='boolean'&&typeof saved.dirty==='boolean'&&timestamp(saved.updatedAt)
-      &&(saved.baseSnapshotId==null||Number.isSafeInteger(saved.baseSnapshotId))&&(saved.unconfirmed===undefined||str(saved.unconfirmed))));
-   }
    if(q.templateLimit!=null)check(limit(q.templateLimit));
    if(q.submissionHistory!==undefined)check(list(q.submissionHistory)&&unique(q.submissionHistory.map(answer=>answer?.id))&&
     q.submissionHistory.every(answer=>frozenAnswer(answer)&&answer.questionId===q.id&&str(answer.id)&&answer.id&&timestamp(answer.createdAt)));

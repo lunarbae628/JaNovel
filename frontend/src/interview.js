@@ -60,11 +60,9 @@ export function addQuestionFromDraft(interview, draft) {
   if (!draft.prompt.trim()) return null;
   return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,basis:draft.basis || '',answer:draft.answer || ''}]};
 }
-export function materialAnswers(application) {
-  return application.questions.flatMap((question,index) => {
-    const answer=question.submissionHistory?.at(-1);
-    return answer ? [{questionId:question.id,number:index+1,title:question.title ?? question.prompt,label:answer.label,text:answer.text}] : [];
-  });
+export function materialAnswers(rows) {
+  return rows.map(({questionId, position, prompt, label, body}) =>
+    ({questionId, number: position, title: prompt, label, text: body}));
 }
 // career.css의 1120px 이하에서는 자소서 칸이 질문 편집 칸 자리를 대신한다. 이때는 편집 칸을 먼저 보인다.
 export const materialsBesideEditor = (media = globalThis.matchMedia) => !media?.('(max-width: 1120px)').matches;
