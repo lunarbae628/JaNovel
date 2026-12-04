@@ -66,3 +66,5 @@ export function materialAnswers(application) {
     return answer ? [{questionId:question.id,number:index+1,title:question.title ?? question.prompt,label:answer.label,text:answer.text}] : [];
   });
 }
+// career.css의 1120px 이하에서는 자소서 칸이 질문 편집 칸 자리를 대신한다. 이때는 편집 칸을 먼저 보인다.
+export const materialsBesideEditor = (media = globalThis.matchMedia) => !media?.('(max-width: 1120px)').matches;

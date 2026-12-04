@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
 import {leaveInterview, interviewApi, interviewListOptions, interviewList} from '../interview-query.js';
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowLeft, ArrowRight, CalendarDays, Mic, Plus, Trash2} from 'lucide-react';
 import {Field, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
@@ -9,8 +9,8 @@ import AnswerRecording from '../components/AnswerRecording.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
-import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, practiceModeLabels, timecode} from '../interview.js';
-import {designatedSubmissionAnswers, uid, writingPath, answerLabel} from '../model.js';
+import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, materialsBesideEditor, practiceModeLabels, timecode} from '../interview.js';
+import {writingPath, answerLabel} from '../model.js';
 import {useApplicationSubmissionHistory} from '../submission-sync.js';
 import {todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
@@ -53,7 +53,7 @@ function AddInterview({applications, onSave, onClose}) {
   </Modal>;
 }
 
-export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange, onOpen, schedules}) {
+export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange, schedules}) {
   const [adding, setAdding] = useState(false);
   const {applications} = store;
   const api=useMemo(()=>interviewApi(serverRequest()),[]);
@@ -133,7 +133,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const [addingQuestion,setAddingQuestion]=useState(false);
   const [draft,setDraft]=useState({prompt:'',basis:'',answer:''});
   const [promptInputs,setPromptInputs]=useState({});
-  const [materialsOpen,setMaterialsOpen]=useState(true);
+  const [materialsOpen,setMaterialsOpen]=useState(materialsBesideEditor);
+  const showEditor=()=>{if(!materialsBesideEditor())setMaterialsOpen(false);};
   useEffect(()=>{setPromptInputs({});setAddingQuestion(false);},[preparation.reloadCount]);
   const submissions = useApplicationSubmissionHistory({application, profile, onSave: onSaveQuestion});
   // 서버에 저장한 질문의 녹음만 다룬다.
@@ -150,7 +151,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   } : null;
 
   function go(path) {leaveInterview(preparation.flush,navigate,path);}
-  function select(id) {setAddingQuestion(false); go(root + '?question=' + encodeURIComponent(id));}
+  function select(id) {setAddingQuestion(false); showEditor(); go(root + '?question=' + encodeURIComponent(id));}
   function updateQuestion(patch) {
     onChange(current => patchInterviewQuestion(current, question.id, patch));
   }
@@ -204,7 +205,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         <div className={'interview-workspace' + (materialsOpen ? ' with-materials' : '')}>
           <aside className="interview-questions">
             <div className="interview-question-header"><h2>질문 <span>{interview.questions.length}</span></h2>
-              <button className="career-button" onClick={()=>{preparation.flush().catch(()=>{});setDraft({prompt:'',basis:'',answer:''});setAddingQuestion(true);}}><Plus size={13}/>질문</button>
+              <button className="career-button" onClick={()=>{preparation.flush().catch(()=>{});setDraft({prompt:'',basis:'',answer:''});setAddingQuestion(true);showEditor();}}><Plus size={13}/>질문</button>
             </div>
             <ol>{interview.questions.map((item,index)=><li key={item.id}>
               <button aria-current={!addingQuestion && item.id===question?.id ? 'true' : undefined} onClick={()=>select(item.id)}>

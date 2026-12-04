@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {emptyInterview, isInterview, materialQuestions, patchInterviewQuestion, startPracticeRecord} from '../src/interview.js';
+import {emptyInterview, isInterview, materialQuestions, materialsBesideEditor, patchInterviewQuestion, startPracticeRecord} from '../src/interview.js';
 
 const a = {id: 'a', prompt: '첫 질문', basis: 'Q1', answer: ''};
 const b = {id: 'b', prompt: '둘째 질문', basis: '', answer: '다른 답변'};
@@ -57,4 +57,10 @@ test('문항별 지정 제출본의 본문 전체를 문항 순서대로 보여 
 test('새 질문의 문구보다 먼저 적은 답변도 보존한다',async()=>{
   const {addQuestionFromDraft}=await import('../src/interview.js');
   assert.equal(addQuestionFromDraft(interview,{prompt:'새 질문',basis:'',answer:'먼저 쓴 답변'}).questions.at(-1).answer,'먼저 쓴 답변');
+});
+
+test('the submission panel starts closed when it would hide the question editor', () => {
+  assert.equal(materialsBesideEditor(() => ({matches: true})), false);
+  assert.equal(materialsBesideEditor(() => ({matches: false})), true);
+  assert.equal(materialsBesideEditor(undefined), true);
 });

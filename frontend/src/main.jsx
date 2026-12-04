@@ -316,10 +316,9 @@ function App({user, workspace}) {
     }
   }
 
-  // 예: "A, B 지원 건이", "A 지원 건과 일정이", "일정과 B 면접 준비가"
+  // 예: "A, B 지원 건이"
   const companiesOf = ids => store.applications.filter(item => ids.includes(item.id)).map(item => item.company).join(', ');
-  const conflictNames = [serverSync.conflicts.length > 0 && (companiesOf(serverSync.conflicts) + ' 지원 건').trim(),
-    false].filter(Boolean);
+  const conflictNames = [serverSync.conflicts.length > 0 && (companiesOf(serverSync.conflicts) + ' 지원 건').trim()].filter(Boolean);
   const hasFinalConsonant = name => (name.charCodeAt(name.length - 1) - 0xAC00) % 28 > 0;
   const conflictSubject = conflictNames.map((name, index) => name +
     (index < conflictNames.length - 1 ? (hasFinalConsonant(name) ? '과 ' : '와 ') : (hasFinalConsonant(name) ? '이' : '가'))).join('');
