@@ -67,3 +67,8 @@ export function createInterviewSessions() {
     dispose() {editors.forEach(editor=>editor.dispose());editors.clear();},
   };
 }
+
+export function leaveInterview(flush, navigate, path) {
+  flush().catch(() => {});
+  navigate(path);
+}

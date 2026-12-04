@@ -67,3 +67,10 @@ test('같은 계정에서 화면을 나갔다 돌아와도 미저장 입력을 �
   sessions.dispose();
   assert.notEqual(sessions.open(7,()=>createInterviewEditor({},7,view())),editor);
 });
+
+test('화면 안 이동은 저장이 지연되거나 충돌해도 마지막 입력을 큐에 넣고 바로 진행한다', async () => {
+  const {leaveInterview}=await import('../src/interview-query.js');
+  const gate=Promise.withResolvers(), order=[];
+  leaveInterview(()=>{order.push('queue');return gate.promise;},path=>order.push(path),'/next');
+  assert.deepEqual(order,['queue','/next']); gate.reject(Object.assign(Error('충돌'),{status:409})); await Promise.resolve();
+});

@@ -71,3 +71,14 @@ export function isInterview(value) {
 export function timecode(seconds) {
   return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
 }
+
+export function addQuestionFromDraft(interview, draft) {
+  if (!draft.prompt.trim()) return null;
+  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,basis:draft.basis || '',answer:''}]};
+}
+export function materialAnswers(application) {
+  return application.questions.flatMap((question,index) => {
+    const answer=question.submissionHistory?.at(-1);
+    return answer ? [{questionId:question.id,number:index+1,title:question.title,label:answer.label,text:answer.text}] : [];
+  });
+}

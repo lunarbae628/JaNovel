@@ -117,17 +117,17 @@
 - `addQuestionFromDraft(interview, draft) → interview | null`: `draft.prompt.trim()`이 비면 null, 아니면 `{id: uid('question'), prompt, basis, answer: ''}`를 끝에 붙인다.
 - `materialAnswers(application) → [{questionId, number, title, label, text}]`: 지정한 제출본이 있는 문항만, 문항 순서대로.
 
-- [ ] 테스트: 공백만 쓴 새 질문은 null, 질문을 쓰면 끝에 붙는다. 제출본이 문항 1·3에만 있으면 `materialAnswers`가 번호 1·3과 본문 전체를 순서대로 준다. 제출본이 없으면 빈 배열이다.
-- [ ] `node --test frontend/test/interview.test.js`로 실패를 확인한다.
-- [ ] 두 함수를 구현한다.
-- [ ] 화면을 바꾼다.
+- [x] 테스트: 공백만 쓴 새 질문은 null, 질문을 쓰면 끝에 붙는다. 제출본이 문항 1·3에만 있으면 `materialAnswers`가 번호 1·3과 본문 전체를 순서대로 준다. 제출본이 없으면 빈 배열이다.
+- [x] `node --test frontend/test/interview.test.js`로 실패를 확인한다.
+- [x] 두 함수를 구현한다.
+- [x] 화면을 바꾼다.
   - **+ 질문**은 가운데 칸에 빈 질문을 연다. 질문을 쓰면 `addQuestionFromDraft`로 목록에 생기고 Task 4의 저장 대기열로 간다. `QuestionDialog`와 **편집** 버튼을 없앤다.
   - 가운데 칸에서 질문·참고 내용·답변을 바로 고친다. 삭제는 확인 창을 남긴다.
   - **자료** 버튼은 자소서 칸을 열고 닫는다. 처음에는 열려 있고 상태는 컴포넌트에만 둔다. 질문의 참고 내용을 누르면 칸이 열린다.
   - 자소서 칸은 `materialAnswers`의 본문 전체를 읽기 전용으로 보인다. 위에 채용 공고 링크(`/application/<id>`)를 둔다. 비어 있으면 "참고할 제출본이 설정되지 않았어요"와 **제출본 설정하러 가기**(`/submissions/<id>`)를 보인다.
   - 너비 1120px 이하(`career.css`에 있는 기준)에서는 자소서 칸을 열면 가운데 칸 자리를 대신한다. 760px 이하에서 칸을 한 줄로 쌓는 기존 규칙은 그대로 둔다.
   - `Materials` 팝업, **변경**, 연습 기준 창을 지운다. 면접 목록의 표시 조건에서 `application.submissions.length`를 뺀다.
-- [ ] 위 명령과 프론트 빌드를 통과시켜 `feat: 면접 준비에서 자소서를 보며 예상 질문 쓰기`로 커밋한다.
+- [x] 위 명령과 프론트 빌드를 통과시켜 `feat: 면접 준비에서 자소서를 보며 예상 질문 쓰기`로 커밋한다.
 
 ## Task 6. 면접 목록 전환과 브라우저 예시 진입점 정리
 
