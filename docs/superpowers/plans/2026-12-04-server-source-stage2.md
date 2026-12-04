@@ -98,7 +98,7 @@
 - [x] 면접 push를 끈다. 목록은 Task 6 전까지 기존 pull로 그리므로, 이 커밋과 Task 6 사이에는 새로 저장한 기록이 목록에 늦게 보일 수 있다. 녹음의 질문 존재 확인은 이 작업의 `flush()`와 저장된 상세 응답으로 잇는다. 지원 건 서버 번호가 없으면 저장하지 않는다.
 - [x] 위 명령과 `node --test frontend/test/interview.test.js`, 프론트 빌드를 통과시켜 `feat: 면접 질문과 연습 기록을 서버에 직접 저장`으로 커밋한다.
 
-**검증 기록 (Task 1~4 중간 완료)** — 백엔드 전체 311개, 프론트 전체 299개와 빌드 통과. 독립 리뷰 4건 처리와 실패→통과 기록은 [의사결정 로그](../../DECISION_LOG.md)에 남겼다. 사용자 요청에 따라 여기서 멈추며 Task 5~8은 시작하지 않는다. 공통 조건을 지키기 위한 녹음 화면의 IndexedDB 제거는 Task 4에 포함했고, Task 7의 나머지 정리·검증은 남긴다.
+**검증 기록 (Task 1~4 중간 완료)** — 백엔드 전체 311개, 프론트 전체 299개와 빌드 통과. 독립 리뷰 4건 처리와 실패→통과 기록은 [의사결정 로그](../../DECISION_LOG.md)에 남겼다. 이 문장은 Task 4 종료 당시 중간 기록이다. 이후 사용자 지시로 Task 5~8을 이어서 진행했다. 공통 조건을 지키기 위한 녹음 화면의 IndexedDB 제거는 Task 4에 포함했고, Task 7의 나머지 정리·검증은 남긴다.
 
 ## Task 5. 면접 준비 화면을 팝업 없는 세 칸으로
 
@@ -114,7 +114,7 @@
 ```
 
 **만드는 것** (`interview.js`)
-- `addQuestionFromDraft(interview, draft) → interview | null`: `draft.prompt.trim()`이 비면 null, 아니면 `{id: uid('question'), prompt, basis, answer: ''}`를 끝에 붙인다.
+- `addQuestionFromDraft(interview, draft) → interview | null`: `draft.prompt.trim()`이 비면 null, 아니면 `{id: uid('question'), prompt, basis, answer: draft.answer || ''}`를 끝에 붙인다.
 - `materialAnswers(application) → [{questionId, number, title, label, text}]`: 지정한 제출본이 있는 문항만, 문항 순서대로.
 
 - [x] 테스트: 공백만 쓴 새 질문은 null, 질문을 쓰면 끝에 붙는다. 제출본이 문항 1·3에만 있으면 `materialAnswers`가 번호 1·3과 본문 전체를 순서대로 준다. 제출본이 없으면 빈 배열이다.
@@ -152,10 +152,10 @@
 
 ## Task 8. 브라우저 검증과 문서 반영
 
-- [ ] 쓰기 검증은 공유 개발 DB와 분리한 테스트 DB·파일 저장소에서 한다. 기존 compose 실행 상태를 기록하고 이번에 시작한 서비스만 종료한다. 볼륨 삭제와 공유 DB 초기화는 하지 않는다. local 백엔드의 `JANOVEL_AUTH_ALLOWED_ORIGINS`에 `http://127.0.0.1:5174`를 넣고 MinIO 키는 출력하지 않는다. 프론트는 frontend에서 `npx vite --host 127.0.0.1 --port 5174 --strictPort`로 실행한다.
-- [ ] 격리된 브라우저 컨텍스트 A·B에서 같은 계정으로 로그인한다. A에서 일정을 추가하고 B에서 조회·수정한다. A에서 예전 버전으로 수정·삭제해 409 안내를 확인하고 다시 불러온다. 면접 답변·연습 기록·메모도 같은 순서로 확인한다. 통신 차단으로 조회 실패와 저장 실패를 각각 재현하고 재시도 후 서버 값을 확인한다. 일정이 있는 지원 건을 지운 뒤 달력·면접 목록에서 사라지는지 본다.
-- [ ] 면접 준비 화면에서 자소서 칸을 연 채로 질문을 추가·수정·삭제하고, 팝업 없이 자소서가 계속 보이는지 본다. 제출본이 없는 지원 건에서 안내와 **제출본 설정하러 가기**를 누른다. 좁은 창에서 칸 전환을 확인한다.
-- [ ] 새 질문을 만든 직후 녹음해 질문 PUT 성공 → 녹음 PUT 순서를 확인한다. 녹음 PUT만 실패시켜 같은 화면에서 재시도한 뒤 B에서 재생한다. 준비 목록과 기록 탭을 열어 면접 목록 GET 1회·상세 GET 0회를 차가운 캐시에서 확인한다. Swagger UI에서 목록·일정의 응답과 오류 설명을 확인한다.
-- [ ] 두 sample URL을 직접 열어 중복 생성이 없는지, 모노랩 비교 문항·솔빛테크 면접이 개발 계정에서 열리는지 확인한다. 이전 계정에서 지연된 응답을 둔 채 로그아웃하고 다른 계정으로 로그인해 캐시·저장이 섞이지 않는지 본다.
-- [ ] 제품 기획의 현재 구현과 면접 준비 설명, 해당 실행 가이드, 의사결정 로그에 실제 확인한 결과와 남은 항목을 반영한다. `rg -n 'schedule-sync|interview-sync|sample=comparison|sample=monolab-comparison|연습 기준|면접 목록|녹음|IndexedDB' docs frontend/README.md backend/README.md AGENTS.md`로 현재 설명과 과거 기록을 구별한다.
-- [ ] `cd backend && ./gradlew test`, 루트의 `npm --prefix frontend test`, `npm --prefix frontend run build`를 모두 실행한다. 명령, 최종 개수, 브라우저 결과를 기록하고 `docs: 일정과 면접 서버 전환 검증 결과 기록`으로 커밋한다.
+- [x] 쓰기 검증은 공유 개발 DB와 분리한 테스트 DB·파일 저장소에서 한다. 기존 compose 실행 상태를 기록하고 이번에 시작한 서비스만 종료한다. 볼륨 삭제와 공유 DB 초기화는 하지 않는다. local 백엔드의 `JANOVEL_AUTH_ALLOWED_ORIGINS`에 `http://127.0.0.1:5174`를 넣고 MinIO 키는 출력하지 않는다. 프론트는 frontend에서 `npx vite --host 127.0.0.1 --port 5174 --strictPort`로 실행한다.
+- [x] 격리된 브라우저 컨텍스트 A·B에서 같은 계정으로 로그인한다. A에서 일정을 추가하고 B에서 조회·수정한다. A에서 예전 버전으로 수정·삭제해 409 안내를 확인하고 다시 불러온다. 면접 답변·연습 기록·메모도 같은 순서로 확인한다. 통신 차단으로 조회 실패와 저장 실패를 각각 재현하고 재시도 후 서버 값을 확인한다. 일정이 있는 지원 건을 지운 뒤 달력·면접 목록에서 사라지는지 본다.
+- [x] 면접 준비 화면에서 자소서 칸을 연 채로 질문을 추가·수정·삭제하고, 팝업 없이 자소서가 계속 보이는지 본다. 제출본이 없는 지원 건에서 안내와 **제출본 설정하러 가기**를 누른다. 좁은 창에서 칸 전환을 확인한다.
+- [x] 새 질문을 만든 직후 녹음해 질문 PUT 성공 → 녹음 PUT 순서를 확인한다. 녹음 PUT만 실패시켜 같은 화면에서 재시도한 뒤 B에서 재생한다. 준비 목록과 기록 탭을 열어 면접 목록 GET 1회·상세 GET 0회를 차가운 캐시에서 확인한다. Swagger UI에서 목록·일정의 응답과 오류 설명을 확인한다.
+- [x] 두 sample URL을 직접 열어 중복 생성이 없는지, 모노랩 비교 문항·솔빛테크 면접이 개발 계정에서 열리는지 확인한다. 이전 계정에서 지연된 응답을 둔 채 로그아웃하고 다른 계정으로 로그인해 캐시·저장이 섞이지 않는지 본다.
+- [x] 제품 기획의 현재 구현과 면접 준비 설명, 해당 실행 가이드, 의사결정 로그에 실제 확인한 결과와 남은 항목을 반영한다. `rg -n 'schedule-sync|interview-sync|sample=comparison|sample=monolab-comparison|연습 기준|면접 목록|녹음|IndexedDB' docs frontend/README.md backend/README.md AGENTS.md`로 현재 설명과 과거 기록을 구별한다.
+- [x] `cd backend && ./gradlew test`, 루트의 `npm --prefix frontend test`, `npm --prefix frontend run build`를 모두 실행한다. 명령, 최종 개수, 브라우저 결과를 기록하고 `docs: 일정과 면접 서버 전환 검증 결과 기록`으로 커밋한다.
