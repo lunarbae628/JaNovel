@@ -211,6 +211,51 @@ class ScheduleItemControllerTests {
     }
 
     @Test
+    @DisplayName("읽은 버전으로만 삭제하고 삭제한 일정을 수정으로 되살리지 않는다")
+    void conditionalDeleteAndUpdateDoNotResurrect() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "versioned", PERSONAL, "0").andExpect(status().isOk())
+                .andExpect(header().string(ETAG, "\"1\""));
+        putItem(key, "versioned", PERSONAL, "1").andExpect(status().isOk());
+        mvc.perform(delete("/api/schedule-items/versioned").header(AUTHORIZATION, key).header(IF_MATCH, "1"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("SCHEDULE_CONFLICT"));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$[0].version").value(2));
+        mvc.perform(delete("/api/schedule-items/versioned").header(AUTHORIZATION, key).header(IF_MATCH, "2"))
+                .andExpect(status().isNoContent());
+        putItem(key, "versioned", PERSONAL, "2").andExpect(status().isConflict());
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("버전 0 재생성은 소속이 달라도 충돌이고 다른 계정에는 영향을 주지 않는다")
+    void createOnlyAndDeleteAreScopedToOwner() throws Exception {
+        var alice = testUsers.bearer();
+        var bob = testUsers.bearer();
+        putItem(alice, "shared", interview(register(alice)), "0").andExpect(status().isOk());
+        putItem(alice, "shared", PERSONAL, "0").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_CONFLICT"));
+        mvc.perform(delete("/api/schedule-items/shared").header(AUTHORIZATION, bob).header(IF_MATCH, "1"))
+                .andExpect(status().isConflict());
+        putItem(bob, "shared", PERSONAL, "0").andExpect(status().isOk());
+        mvc.perform(delete("/api/schedule-items/shared").header(AUTHORIZATION, bob).header(IF_MATCH, "1"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, alice)).andExpect(jsonPath("$", hasSize(1)));
+        mvc.perform(delete("/api/schedule-items/shared").header(AUTHORIZATION, alice).header(IF_MATCH, "abc"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+    }
+
+    @Test
+    @DisplayName("삭제된 일정은 양수 버전 저장으로 다시 생성되지 않는다")
+    void deletedItemCannotBeUpdated() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "deleted", PERSONAL, "0").andExpect(status().isOk());
+        mvc.perform(delete("/api/schedule-items/deleted").header(AUTHORIZATION, key)).andExpect(status().isNoContent());
+        putItem(key, "deleted", PERSONAL, "1").andExpect(status().isConflict());
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
     @DisplayName("비로그인은 401이다")
     void requiresLogin() throws Exception {
         mvc.perform(get("/api/schedule-items")).andExpect(status().isUnauthorized())

@@ -35,14 +35,14 @@
 
 **파일** — `schedule/api/ScheduleItemController.java`, `schedule/app/ScheduleItems.java`, `schedule/api/ScheduleItemControllerTests.java`.
 
-- [ ] MockMvc 테스트를 쓴다.
+- [x] MockMvc 테스트를 쓴다.
   - 버전 0 생성 → 1, 같은 ID로 다시 버전 0 → 409 `SCHEDULE_CONFLICT`(기존 행의 지원 건이 달라도 409), 1 → 2 수정.
   - 버전 1을 읽은 뒤 2로 수정한다. 버전 1로 DELETE하면 409이고 GET 결과가 버전 2다. 버전 2로 삭제한 뒤 버전 2로 PUT하면 409이고 목록이 비어 있다.
   - 다른 사용자의 같은 clientId, 헤더 없는 DELETE의 204, 잘못된 헤더의 400.
-- [ ] `./gradlew test --tests '*ScheduleItemControllerTests'` 실행. 기존 DELETE가 버전을 읽지 않아 204가 나오고, 버전을 준 PUT이 지운 행을 다시 삽입하는 실패를 확인한다.
-- [ ] `DELETE /api/schedule-items/{clientId}`에 선택적 `If-Match`를 받아 소유자·clientId·버전을 같은 DELETE의 조건으로 쓴다. 조건을 준 삭제가 0건이면 409다.
-- [ ] PUT의 `If-Match`가 0이면 INSERT만(같은 ID가 있으면 409), 양수면 그 버전의 기존 행만 UPDATE한다. 헤더 생략 시 지금의 upsert와 지원 건 고정 규칙을 그대로 둔다. Task 2B 전까지 기존 동기화가 헤더 없이 만들기 때문이며, Task 2B에서 필수로 바꾼다. OpenAPI에 조건과 응답을 반영한다.
-- [ ] 테스트 통과 후 `fix: 일정 수정과 삭제에서 읽어 둔 버전 확인`으로 커밋한다.
+- [x] `./gradlew test --tests '*ScheduleItemControllerTests'` 실행. 기존 DELETE가 버전을 읽지 않아 204가 나오고, 버전을 준 PUT이 지운 행을 다시 삽입하는 실패를 확인한다.
+- [x] `DELETE /api/schedule-items/{clientId}`에 선택적 `If-Match`를 받아 소유자·clientId·버전을 같은 DELETE의 조건으로 쓴다. 조건을 준 삭제가 0건이면 409다.
+- [x] PUT의 `If-Match`가 0이면 INSERT만(같은 ID가 있으면 409), 양수면 그 버전의 기존 행만 UPDATE한다. 헤더 생략 시 지금의 upsert와 지원 건 고정 규칙을 그대로 둔다. Task 2B 전까지 기존 동기화가 헤더 없이 만들기 때문이며, Task 2B에서 필수로 바꾼다. OpenAPI에 조건과 응답을 반영한다.
+- [x] 테스트 통과 후 `fix: 일정 수정과 삭제에서 읽어 둔 버전 확인`으로 커밋한다.
 
 ## Task 2A. 일정 조회·저장 도우미
 

@@ -48,7 +48,7 @@ public class ScheduleItemController {
     }
 
     @Operation(summary = "일정 저장",
-            description = "`clientId`의 일정을 통째로 저장한다. 없으면 만들고 있으면 바꾼다. 지원 건은 만든 뒤 바꿀 수 없다.")
+            description = "`clientId`의 일정을 통째로 저장한다. `If-Match` 0은 생성, 양수는 읽은 버전의 수정이다. 생략하면 없을 때 만들고 있을 때 바꾼다. 지원 건은 만든 뒤 바꿀 수 없다.")
     @ApiResponse(responseCode = "200", description = "저장한 일정. `ETag`에 새 버전이 있다.")
     @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값·날짜 규칙 오류. `SCHEDULE_APPLICATION_FIXED`: 만든 일정의 지원 건을 바꾸려 했다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
@@ -66,14 +66,18 @@ public class ScheduleItemController {
                 .body(saved);
     }
 
-    @Operation(summary = "일정 삭제", description = "없는 일정이어도 `204`로 응답한다.")
+    @Operation(summary = "일정 삭제", description = "`If-Match`가 있으면 읽은 버전만 삭제하고 없거나 바뀌었으면 409다. 헤더를 생략하면 없는 일정도 204다.")
     @ApiResponse(responseCode = "204", description = "삭제했다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "400", description = "`INVALID_VERSION`: 버전 번호가 아닌 If-Match")
+    @ApiResponse(responseCode = "409", description = "`SCHEDULE_CONFLICT`: 없거나 읽은 버전과 다른 일정")
     @DeleteMapping("/{clientId}")
     public ResponseEntity<Void> delete(
             @LoginUser long userId,
+            @Parameter(description = "삭제할 일정의 버전. 생략하면 버전을 확인하지 않는다.")
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId) {
-        items.delete(userId, clientId);
+        items.delete(userId, clientId, EntityVersion.parse(ifMatch, ScheduleErrorCode.INVALID_VERSION));
         return ResponseEntity.noContent().build();
     }
 }
