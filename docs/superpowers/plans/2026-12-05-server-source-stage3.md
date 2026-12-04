@@ -96,7 +96,7 @@
 
 **만드는 것** (`writing-query.js`)
 - 키: `writingKey(questionId) = ['writing', questionId]`, `submissionsKey(applicationId) = ['submissions', applicationId]`. 화면 키: `versionKey(id) = 'server-version-' + id`, `snapshotKey(id) = 'server-snapshot-' + id`, `versionIdOf(branchId) → number|null`, `snapshotIdOf(key) → number|null`.
-- `writingApi(send)` → `history(questionId, {signal})`, `saveDraft(versionId, {body, revision}, {keepalive})`, `snapshot(versionId, {body, revision, title, description})`, `createVersion(questionId, {name, description})`, `renameVersion(versionId, {name, description})`, `deleteVersion(versionId)`(이력 반환), `deleteSnapshot(snapshotId)`(이력 반환), `combine(questionId, {body, name, description})`, `openVersion(questionId, versionId)`, `submit(questionId, change)`, `clearSubmission(questionId)`, `submissions(applicationId)`. 404인 삭제는 이력을 다시 읽어 돌려준다(지금 `deleted`와 같다).
+- `writingApi(send)` → `history(questionId, {signal})`, `saveDraft(versionId, {body, revision}, {keepalive})`, `snapshot(versionId, {body, revision, title, description})`, `createVersion(questionId, {name, description})`, `renameVersion(versionId, {name, description})`, `deleteVersion(versionId)`(이력 반환), `deleteSnapshot(snapshotId)`(이력 반환), `combine(questionId, {body, name, description})`, `openVersion(questionId, versionId)`, `submit(questionId, change)`, `clearSubmission(questionId)`, `submissions(applicationId)`. 두 삭제 함수는 성공하면 응답 이력을 반환하고, 404를 포함한 실패는 오류를 던진다.
 - `writingQuestion(history, {question, drafts = new Map()}) → question`: 서버 이력을 기존 `model.js` 문항 모양으로 바꾼다. 읽기 전용이다. `question`에서 `id`·`prompt`·`limit`·`messages`를 가져오고, 아래는 서버 값으로 만든다.
   - 분기: 버전마다 `{id: versionKey, name, description, color: colors[(position - 1) % colors.length], order: position, createdAt, snapshotIds, fromIds: fromSnapshotId가 있으면 [snapshotKey], draft}`.
   - 작성 중인 글: `text`는 `drafts.get(versionId) ?? draft.body`, `baseIds`는 기준 스냅샷, `dirty`는 지금 `writing-sync.js`의 `followServerBase`와 같은 규칙(글이 기준 스냅샷 글과 다르거나 마지막 스냅샷이 기준이 아님), `closed = !dirty`, `updatedAt`.
@@ -114,15 +114,15 @@
 - `draftBackup(storage, userId) → {read(versionId), write(versionId, {body, revision}), remove(versionId)}`. 키는 `janovel.writing-draft.<userId>.<versionId>`. 이 단계에서 쓰는 유일한 브라우저 저장소다.
 - `createWritingSessions() → {writer(versionId, create), each(fn), drop(versionId), dispose()}`: 화면을 다시 그려도 버전별 저장 도우미를 이어 쓰게 한다. 계정마다 하나다.
 
-- [ ] writing-query 테스트(가짜 `api`·`storage`·타이머):
+- [x] writing-query 테스트(가짜 `api`·`storage`·타이머):
   - 서버 이력(버전 2개, 스냅샷 3개, 부모 연결, 제출본)을 바꾸면 분기 순서·색·스냅샷 번호·`baseIds`·`dirty`·`activeBranchId`·`submissionHistory`가 위 규칙대로다. `drafts`의 글이 서버 글보다 앞선다.
   - `writingChanges`가 글 변경·연 버전 변경·대화 변경을 뽑고, 분기를 더한 변경은 던진다.
   - 저장 번호 4에서 A 저장 중 B·C 입력 → A·C만 가고 `revision`은 4·5다.
   - 스냅샷 요청 중 D를 입력하면 스냅샷 본문은 요청 시점 글이고, D는 스냅샷 응답의 `revision`으로 저장된다(409 없음).
   - 다른 곳에서 바뀐 `revision` 7 이력을 `receive`하면, 보낼 글이 없을 때 다음 입력이 7로 간다. 보낼 글이 있으면 그대로 두고, 저장이 409면 충돌 상태가 된다. `resolve('local')`은 서버 `revision`으로 내 글을 보내고, `resolve('server')`는 사본을 지운다.
   - 저장 실패(500, 404) 뒤 사본이 남고 자동 재시도가 없다. 성공 뒤 사본이 지워진다.
-- [ ] `node --test frontend/test/writing-query.test.js frontend/test/save-queue.test.js`로 실패를 확인하고 구현해 통과시킨다.
-- [ ] `feat: 작성 이력 쿼리와 작성 중인 글 저장 도우미`로 커밋한다.
+- [x] `node --test frontend/test/writing-query.test.js frontend/test/save-queue.test.js`로 실패를 확인하고 구현해 통과시킨다.
+- [x] `feat: 작성 이력 쿼리와 작성 중인 글 저장 도우미`로 커밋한다.
 
 ## Task 5. 작성·병합·제출본을 서버 조회에 연결
 
@@ -133,6 +133,7 @@
 - `save(update)`: `update`(다음 문항 또는 함수)를 `writingChanges`로 나눠 작성 중인 글은 도우미의 `change`, 연 버전은 쿼리 캐시의 `activeVersionId`를 바꾼 뒤 `onOpenVersion`, 대화는 `onMessages`로 보낸다.
 - `forBranch(branchId)` → `DraftSyncNotice`가 받는 `{phase, retry?, serverBody?, choose?}`.
 - `createVersion(name, description) → branchId`, `saveSnapshot(branchId, text, title, description) → snapshotKey|null`(글이 도우미의 글과 다르면 먼저 `change(text)`), `renameVersion(branchId, name, description)`, `deleteVersion(branchId)`, `deleteSnapshot(snapshotKey)`, `combine({body, name, description}) → {branchId, snapshotKey}`. 성공 응답으로 쿼리 캐시를 고친다(버전·스냅샷 응답은 해당 항목을, 삭제 응답은 이력 전체를 넣는다). 지운 버전의 도우미와 복구용 사본을 지운다.
+- 삭제가 404면 `useWriting`이 `writingKey(questionId)` 쿼리를 다시 받아 화면을 맞춘다. 삭제 404 안내는 띄우지 않는다.
 - `recovery`(`{versionId, body}|null`), `recover()`, `discardRecovery()`: 이력을 받았을 때 복구용 사본이 서버 글과 다르면 묻고, 같으면 조용히 지운다.
 - 쿼리는 `writingKey(questionId)`, 화면을 열 때 다시 받고(`refetchOnMount: 'always'`) 창 포커스 때도 받는다. 받은 이력은 각 버전 도우미의 `receive`로 넘긴다. `pagehide`와 화면을 떠날 때 보낼 글은 `flush({keepalive: true})`로 보낸다.
 
@@ -191,6 +192,7 @@
   - 스냅샷 요청을 늦춘 채 계속 입력해 글이 잃지 않는지 본다.
   - 저장 요청을 막고 입력한 뒤 탭을 닫았다가 다시 열어 **복구**·**버리기**를 확인한다.
   - 새 버전·이름 바꾸기·삭제·합치기, 제출본 지정·교체를 A에서 하고 B에서 확인한다.
+  - 탭 A·B에서 같은 버전 또는 스냅샷을 지우면 늦게 지운 쪽도 삭제 오류 안내 없이 화면에서 사라진다.
   - 면접 준비 자료 칸이 제출본 목록 한 번으로 그려지는지 네트워크 탭에서 본다.
 - [ ] 공통 자소서: 문항 추가(첫 문항은 `If-Match: 0`), 버전·스냅샷, 다른 탭의 동시 첫 추가(한쪽 409), 제출본 지정이 보이지 않는지, 공고 등록의 **내 공통 자소서 불러오기**로 만든 지원 건의 작성 중인 글이 서버에 남는지 확인한다.
 - [ ] Swagger UI에서 문항 묶음 버전 설명, 공통 자소서 API, 제출본 목록, `SUBMISSION_NOT_ALLOWED`를 확인한다.
