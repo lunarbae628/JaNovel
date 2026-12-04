@@ -59,6 +59,10 @@ public class QuestionSet {
         return id;
     }
 
+    public Kind getKind() {
+        return kind;
+    }
+
     public Long getApplicationId() {
         return applicationId;
     }

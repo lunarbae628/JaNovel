@@ -1,56 +1,125 @@
 package com.janovel.domain.writing.api;
 
+import com.janovel.domain.application.app.ApplicationVersion;
+import com.janovel.domain.application.app.Versioned;
+import com.janovel.domain.application.dto.ApplicationDetail;
+import com.janovel.domain.application.dto.ApplicationRegistration;
+import com.janovel.domain.application.dto.QuestionOrder;
+import com.janovel.domain.application.exception.ApplicationErrorCode;
 import com.janovel.domain.writing.app.EssayTemplateService;
 import com.janovel.domain.writing.dto.EssayTemplate;
+import com.janovel.global.exception.CustomException;
 import com.janovel.global.openapi.OpenApiConfig;
 import com.janovel.global.security.LoginUser;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.context.annotation.Profile;
+import java.util.List;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "내 공통 자소서", description = "자주 쓰는 문항과 답변 초안을 하나의 세트로 저장한다. 로그인한 사용자별로 저장하며 `local` 프로필에서만 켜진다.")
+@Tag(name = "내 공통 자소서", description = "로그인한 사용자별 공통 자소서 문항 묶음을 관리한다.")
 @SecurityRequirement(name = OpenApiConfig.BEARER_JWT)
-@Profile("local")
 @RestController
 @RequestMapping("/api/me/essay-template")
 public class EssayTemplateController {
 
+    private static final String VERSION = "조회 때 받은 문항 묶음 버전";
     private final EssayTemplateService templates;
 
     public EssayTemplateController(EssayTemplateService templates) {
         this.templates = templates;
     }
 
-    @Operation(summary = "공통 자소서 조회", description = "저장한 내용이 없으면 빈 배열을 반환한다.")
-    @ApiResponse(responseCode = "200", description = "저장한 공통 자소서")
-    @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료",
-            headers = @Header(name = "WWW-Authenticate", description = "`Bearer`"))
+    @Operation(summary = "공통 자소서 조회", description = "문항과 마지막으로 연 버전의 작성 중인 글을 읽는다. 묶음이 없으면 빈 문항 목록과 버전 0을 반환한다.")
+    @ApiResponse(responseCode = "200", description = "공통 자소서 문항 묶음")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
     @GetMapping
     public ResponseEntity<EssayTemplate> find(@LoginUser long userId) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(templates.find(userId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(templates.find(userId));
     }
 
-    @Operation(summary = "공통 자소서 저장", description = "세트 전체를 저장한 순서대로 교체한다. 빈 배열은 현재 세트를 비운다.")
-    @ApiResponse(responseCode = "204", description = "저장했다.")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 배열 또는 항목 형식이나 길이 범위 오류")
-    @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료",
-            headers = @Header(name = "WWW-Authenticate", description = "`Bearer`"))
-    @PutMapping
-    public ResponseEntity<Void> replace(@LoginUser long userId, @Valid @RequestBody EssayTemplate request) {
-        templates.replace(userId, request.items());
-        return ResponseEntity.noContent().build();
+    @Operation(summary = "공통 문항 추가", description = "문항을 맨 뒤에 추가한다. 처음 추가할 때 If-Match에 0을 보내면 묶음을 만든다.")
+    @ApiResponse(responseCode = "200", description = "추가한 문항과 ETag의 새 문항 묶음 버전")
+    @ApiResponse(responseCode = "400", description = "INVALID_VERSION: 버전 누락·형식 오류. INVALID_REQUEST: 문항 형식 오류")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "409", description = "QUESTION_SET_CONFLICT: 묶음 버전 충돌. QUESTION_LIMIT_EXCEEDED: 문항이 이미 30개다")
+    @PostMapping("/questions")
+    public ResponseEntity<ApplicationDetail.Question> add(
+            @LoginUser long userId,
+            @Parameter(description = VERSION, required = true)
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @Valid @RequestBody ApplicationRegistration.Question request) {
+        return versioned(templates.add(userId, requireVersion(ifMatch), request));
     }
 
+    @Operation(summary = "공통 문항 수정", description = "문항 내용과 글자 수 제한을 바꾼다.")
+    @ApiResponse(responseCode = "200", description = "수정한 문항과 ETag의 새 문항 묶음 버전")
+    @ApiResponse(responseCode = "400", description = "INVALID_VERSION: 버전 누락·형식 오류. INVALID_REQUEST: 문항 형식 오류")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "404", description = "QUESTION_NOT_FOUND: 내 묶음에 없는 문항")
+    @ApiResponse(responseCode = "409", description = "QUESTION_SET_CONFLICT: 묶음 버전 충돌")
+    @PutMapping("/questions/{questionId}")
+    public ResponseEntity<ApplicationDetail.Question> update(
+            @LoginUser long userId, @PathVariable long questionId,
+            @Parameter(description = VERSION, required = true)
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @Valid @RequestBody ApplicationRegistration.Question request) {
+        return versioned(templates.update(userId, questionId, requireVersion(ifMatch), request));
+    }
+
+    @Operation(summary = "공통 문항 삭제", description = "문항과 딸린 작성 이력을 삭제한다.")
+    @ApiResponse(responseCode = "204", description = "삭제 성공. ETag에 새 문항 묶음 버전이 있다.")
+    @ApiResponse(responseCode = "400", description = "INVALID_VERSION: 버전 누락·형식 오류")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "404", description = "QUESTION_NOT_FOUND: 내 묶음에 없는 문항")
+    @ApiResponse(responseCode = "409", description = "QUESTION_SET_CONFLICT: 묶음 버전 충돌")
+    @DeleteMapping("/questions/{questionId}")
+    public ResponseEntity<Void> delete(
+            @LoginUser long userId, @PathVariable long questionId,
+            @Parameter(description = VERSION, required = true)
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
+        long version = templates.delete(userId, questionId, requireVersion(ifMatch));
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).eTag(ApplicationVersion.tag(version)).build();
+    }
+
+    @Operation(summary = "공통 문항 순서 변경", description = "현재 문항 번호를 원하는 순서대로 한 번씩 보낸다.")
+    @ApiResponse(responseCode = "200", description = "재배치한 문항과 ETag의 새 문항 묶음 버전")
+    @ApiResponse(responseCode = "400", description = "INVALID_VERSION: 버전 누락·형식 오류. QUESTION_ORDER_MISMATCH 또는 INVALID_REQUEST: 순서 형식 오류")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "409", description = "QUESTION_SET_CONFLICT: 묶음 버전 충돌")
+    @PutMapping("/questions/order")
+    public ResponseEntity<List<ApplicationDetail.Question>> reorder(
+            @LoginUser long userId,
+            @Parameter(description = VERSION, required = true)
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @Valid @RequestBody QuestionOrder request) {
+        return versioned(templates.reorder(userId, requireVersion(ifMatch), request.ids()));
+    }
+
+    private static long requireVersion(String ifMatch) {
+        Long version = ApplicationVersion.parse(ifMatch);
+        if (version == null) {
+            throw new CustomException(ApplicationErrorCode.INVALID_VERSION);
+        }
+        return version;
+    }
+
+    private static <T> ResponseEntity<T> versioned(Versioned<T> result) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(ApplicationVersion.tag(result.version()))
+                .body(result.body());
+    }
 }

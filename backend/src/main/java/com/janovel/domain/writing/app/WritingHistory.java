@@ -15,6 +15,7 @@ import com.janovel.domain.writing.dto.VersionCreate;
 import com.janovel.domain.writing.dto.VersionUpdate;
 import com.janovel.domain.writing.dto.WritingHistoryDetail;
 import com.janovel.domain.writing.entity.EssayQuestion;
+import com.janovel.domain.writing.entity.QuestionSet;
 import com.janovel.domain.writing.entity.Snapshot;
 import com.janovel.domain.writing.entity.SnapshotParent;
 import com.janovel.domain.writing.entity.SnapshotParentId;
@@ -283,6 +284,7 @@ public class WritingHistory {
     @Transactional
     public WritingHistoryDetail.Submission changeSubmission(long userId, long questionId, SubmissionChange request) {
         var question = lockQuestion(userId, questionId);
+        requireApplicationQuestion(question);
         var existing = submissionRepository.findById(questionId);
         String body;
         Long sourceVersionId;
@@ -322,8 +324,14 @@ public class WritingHistory {
 
     @Transactional
     public void clearSubmission(long userId, long questionId) {
-        lockQuestion(userId, questionId);
+        requireApplicationQuestion(lockQuestion(userId, questionId));
         submissionRepository.findById(questionId).ifPresent(submissionRepository::delete);
+    }
+
+    private static void requireApplicationQuestion(EssayQuestion question) {
+        if (question.getSet().getKind() == QuestionSet.Kind.TEMPLATE) {
+            throw new CustomException(WritingErrorCode.SUBMISSION_NOT_ALLOWED);
+        }
     }
 
     private WritingHistoryDetail history(EssayQuestion question) {
@@ -340,7 +348,9 @@ public class WritingHistory {
                 .map(version -> versionDetail(version, snapshotById.get(version.getBaseSnapshotId()),
                         snapshotsByVersion.getOrDefault(version.getId(), List.of())))
                 .toList();
-        var submission = submissionRepository.findById(questionId).map(WritingHistory::submissionDetail).orElse(null);
+        var submission = question.getSet().getKind() == QuestionSet.Kind.APPLICATION
+                ? submissionRepository.findById(questionId).map(WritingHistory::submissionDetail).orElse(null)
+                : null;
         return new WritingHistoryDetail(questionId, question.getActiveVersionId(), versions, submission);
     }
 

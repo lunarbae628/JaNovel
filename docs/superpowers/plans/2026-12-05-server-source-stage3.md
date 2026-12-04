@@ -75,9 +75,9 @@
 - `WritingErrorCode.SUBMISSION_NOT_ALLOWED(400, "공통 자소서에는 제출본을 지정할 수 없어요.")`. 공통 문항의 `PUT·DELETE /api/questions/{id}/submission`은 이 오류다. 공통 문항의 작성 이력 응답 `submission`은 항상 `null`이다.
 - `user_essay_template_items`, 옛 `PUT /api/me/essay-template`(전체 교체)와 그 DTO 검증을 없앤다.
 
-- [ ] MockMvc: 빈 계정의 `GET`이 빈 목록·버전 0이다. `If-Match: 0` 첫 추가 → 200과 `ETag: "1"`, 같은 요청을 다시 `0`으로 보내면 409이고 묶음은 하나다. 수정·삭제·순서 바꾸기와 31번째 추가(409 `QUESTION_LIMIT_EXCEEDED`), `If-Match` 생략(400). 공통 문항에서 버전 만들기·스냅샷 남기기·조합·연 버전이 동작하고 `GET`의 `draftBody`·`lastQuestionId`에 반영된다. 다른 사용자의 공통 문항·버전·스냅샷은 작성 이력 API에서 404다. 공통 문항 제출본 지정·해제는 400 `SUBMISSION_NOT_ALLOWED`다. `local`이 아닌 프로필에서도 200이다.
-- [ ] 위 테스트로 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시킨다. Swagger 설명(`@Operation`, 성공·오류 `@ApiResponse`)을 새 동작에 맞춘다.
-- [ ] `feat: 공통 자소서 문항을 문항 묶음 API로`로 커밋한다.
+- [x] MockMvc: 빈 계정의 `GET`이 빈 목록·버전 0이다. `If-Match: 0` 첫 추가 → 200과 `ETag: "1"`, 같은 요청을 다시 `0`으로 보내면 409이고 묶음은 하나다. 수정·삭제·순서 바꾸기와 31번째 추가(409 `QUESTION_LIMIT_EXCEEDED`), `If-Match` 생략(400). 공통 문항에서 버전 만들기·스냅샷 남기기·조합·연 버전이 동작하고 `GET`의 `draftBody`·`lastQuestionId`에 반영된다. 다른 사용자의 공통 문항·버전·스냅샷은 작성 이력 API에서 404다. 공통 문항 제출본 지정·해제는 400 `SUBMISSION_NOT_ALLOWED`다. `local`이 아닌 프로필에서도 200이다.
+- [x] 위 테스트로 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시킨다. Swagger 설명(`@Operation`, 성공·오류 `@ApiResponse`)을 새 동작에 맞춘다.
+- [x] `feat: 공통 자소서 문항을 문항 묶음 API로`로 커밋한다.
 
 ## Task 3. 지원 건 제출본 목록과 등록 때의 첫 글
 

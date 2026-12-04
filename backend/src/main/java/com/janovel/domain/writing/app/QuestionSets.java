@@ -30,6 +30,19 @@ public class QuestionSets {
     public QuestionSet beginApplication(long userId, long applicationId, Long expectedVersion) {
         var set = setRepository.findWithLockByApplicationIdAndUserId(applicationId, userId)
                 .orElseThrow(() -> new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND));
+        return advance(set, expectedVersion);
+    }
+
+    QuestionSet beginTemplate(long userId, long expectedVersion, boolean canCreate) {
+        if (expectedVersion == 0 && (!canCreate || setRepository.insertTemplateIfMissing(userId) == 0)) {
+            throw new CustomException(ApplicationErrorCode.QUESTION_SET_CONFLICT);
+        }
+        var set = setRepository.findWithLockByUserIdAndKind(userId, QuestionSet.Kind.TEMPLATE)
+                .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_SET_CONFLICT));
+        return advance(set, expectedVersion);
+    }
+
+    private static QuestionSet advance(QuestionSet set, Long expectedVersion) {
         if (expectedVersion != null && expectedVersion != set.getVersion()) {
             throw new CustomException(ApplicationErrorCode.QUESTION_SET_CONFLICT);
         }
