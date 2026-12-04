@@ -66,6 +66,7 @@ export function scheduleApi(send) {
 // 체크·수정·삭제는 같은 항목의 앞 응답 버전을 이어받는다.
 export function createScheduleWriter(api, {read, update}) {
   const tails = new Map();
+  const owned = new Map();
   function enqueue(id, action) {
     const pending = (tails.get(id) || Promise.resolve()).then(action);
     tails.set(id, pending);
@@ -74,13 +75,20 @@ export function createScheduleWriter(api, {read, update}) {
   }
   const put = async (id, body, version) => {
     const saved = await api.save(id, body, version);
+    const chain=owned.get(id);
+    owned.set(id,{base:chain?.version===version ? chain.base : version,version:saved.version});
     update(rows => [...rows.filter(row => row.clientId !== id),saved]);
     return saved;
   };
+  // 캐시의 버전이 이 탭의 성공 응답일 때만 승격한다. 포커스 재조회가 받은 다른 탭 버전은 쓰지 않는다.
+  function latestOwnVersion(id,version) {
+    const row=read().find(row=>row.clientId===id),chain=owned.get(id);
+    return chain && row?.version===chain.version && version>=chain.base && version<=chain.version ? row.version : version;
+  }
   return {
-    save:(id,body,version=0) => enqueue(id, () => put(id,body,read().find(row => row.clientId === id)?.version ?? version)),
+    save:(id,body,version=0) => enqueue(id, () => put(id,body,latestOwnVersion(id,version))),
     remove:(id,version) => enqueue(id, async () => {
-      await api.remove(id,read().find(row => row.clientId === id)?.version ?? version);
+      await api.remove(id,latestOwnVersion(id,version));
       update(rows => rows.filter(row => row.clientId !== id));
     }),
     change:(id,change) => enqueue(id, async () => {

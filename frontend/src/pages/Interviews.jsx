@@ -134,6 +134,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const [draft,setDraft]=useState({prompt:'',basis:'',answer:''});
   const [promptInputs,setPromptInputs]=useState({});
   const [materialsOpen,setMaterialsOpen]=useState(true);
+  useEffect(()=>{setPromptInputs({});setAddingQuestion(false);},[preparation.reloadCount]);
   const submissions = useApplicationSubmissionHistory({application, profile, onSave: onSaveQuestion});
   // 서버에 저장한 질문의 녹음만 다룬다.
   const loggedIn = Boolean(sync);
@@ -211,7 +212,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
               </button></li>)}</ol>
           </aside>
           {question || addingQuestion ? <section className="interview-answer" aria-label="질문 편집">
-            <Field label="질문"><textarea className="interview-prompt" autoFocus={addingQuestion} rows={2} maxLength={1000}
+            <Field label="질문"><textarea aria-label="질문" className="interview-prompt" autoFocus={addingQuestion} rows={2} maxLength={1000}
               value={addingQuestion ? draft.prompt : promptInputs[question.id] ?? question.prompt}
               onChange={event=>{
                 const prompt=event.target.value;

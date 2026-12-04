@@ -9,6 +9,7 @@ export function useInterview(application, enabled) {
   const api=useMemo(()=>interviewApi(serverRequest()),[]);
   const query=useQuery({queryKey:interviewKey(id),queryFn:()=>api.get(id),enabled:enabled && id!=null});
   const [,render]=useState(0);
+  const [reloadCount,setReloadCount]=useState(0);
   const sessions=useMemo(createInterviewSessions,[]);
   const timers=useRef(new Map()), errors=useRef(new Map()), saving=useRef(new Set()), active=useRef(true);
   const editor=enabled && query.data ? sessions.open(id,()=>createInterviewEditor(api,id,query.data,{
@@ -30,7 +31,7 @@ export function useInterview(application, enabled) {
     finally {saving.current.delete(id);if(active.current)render(value=>value+1);}
   }
   return {
-    query, error:errors.current.get(id), saving:saving.current.has(id), editor, value:editor?.value(),
+    query, reloadCount, error:errors.current.get(id), saving:saving.current.has(id), editor, value:editor?.value(),
     change(action) {
       if(!editor)return;
       editor.change(action); clearTimeout(timers.current.get(id));
@@ -44,7 +45,7 @@ export function useInterview(application, enabled) {
     async reload() {
       clearTimeout(timers.current.get(id));
       const result=await query.refetch();
-      if(!result.isError){editor?.reset(result.data);errors.current.delete(id);render(value=>value+1);}
+      if(!result.isError){editor?.reset(result.data);errors.current.delete(id);setReloadCount(value=>value+1);render(value=>value+1);}
     },
   };
 }

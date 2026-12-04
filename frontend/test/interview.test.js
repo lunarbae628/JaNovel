@@ -52,3 +52,8 @@ test('문항별 지정 제출본의 본문 전체를 문항 순서대로 보여 
   assert.deepEqual(materialAnswers(app).map(v=>[v.number,v.text]),[[1,'본문 전체\n끝'],[3,'경험 전체']]);
   assert.deepEqual(materialAnswers({questions:[]}),[]);
 });
+
+test('새 질문의 문구보다 먼저 적은 답변도 보존한다',async()=>{
+  const {addQuestionFromDraft}=await import('../src/interview.js');
+  assert.equal(addQuestionFromDraft(interview,{prompt:'새 질문',basis:'',answer:'먼저 쓴 답변'}).questions.at(-1).answer,'먼저 쓴 답변');
+});

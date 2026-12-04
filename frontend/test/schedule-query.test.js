@@ -93,3 +93,12 @@ test('대체 일정 저장 실패 시 원래 반복 회차를 제외하지 않�
   await replaceScheduleOccurrence(async value=>{calls.push(value);return {...value,version:1};},item,'2026-12-12',{...item,id:'replacement'});
   assert.deepEqual(calls.map(v=>v.id),['replacement','s1']); assert.ok(calls[1].skipped.includes('2026-12-12'));
 });
+
+test('캐시가 다른 탭 버전으로 바뀌어도 열린 폼의 오래된 버전은 승격하지 않는다',async()=>{
+  const s=server(),api=scheduleApi(s.send);await api.save('s1',scheduleBody(item),0);
+  let rows=[await api.save('s1',{...scheduleBody(item),title:'다른 탭 제목'},1)];
+  const writer=createScheduleWriter(api,{read:()=>rows,update:fn=>{rows=fn(rows);}});
+  await assert.rejects(writer.save('s1',{...scheduleBody(item),note:'옛 폼'},1),{status:409});
+  await assert.rejects(writer.remove('s1',1),{status:409});
+  assert.equal(s.rows.get('s1').title,'다른 탭 제목');
+});

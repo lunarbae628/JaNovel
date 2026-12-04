@@ -58,7 +58,7 @@ export function timecode(seconds) {
 
 export function addQuestionFromDraft(interview, draft) {
   if (!draft.prompt.trim()) return null;
-  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,basis:draft.basis || '',answer:''}]};
+  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,basis:draft.basis || '',answer:draft.answer || ''}]};
 }
 export function materialAnswers(application) {
   return application.questions.flatMap((question,index) => {

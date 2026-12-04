@@ -45,10 +45,11 @@ function dateAtPointer(event) {
   return cell?.dataset.day;
 }
 
-function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepare}) {
+function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepare, onReload}) {
   const [data, setData] = useState(() => ({...scheduleFormDates(dialog.item), id:dialog.item.id || uid('event'), version:dialog.item.version ?? 0}));
   const [allDay, setAllDay] = useState(!data.time);
   const [error, setError] = useState('');
+  const [conflict,setConflict]=useState(false);
   const change = (key, value) => setData(previous => ({...previous, [key]: value}));
   const support = Boolean(data.applicationId);
   const deadline = Boolean(data.deadline);
@@ -60,7 +61,7 @@ function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepar
       const next = {...scheduleItemDates(data), title, time: allDay ? '' : data.time,
         endTime: allDay ? '' : data.endTime ?? ''};
       const problem = validateScheduleItem(next);
-      if (problem) setError(problem); else try {await onSave(next);} catch (cause) {setError(serverErrorMessage(cause));}
+      if (problem) setError(problem); else try {await onSave(next);} catch (cause) {setError(serverErrorMessage(cause));setConflict(cause.status===409);}
     }}>
       {!deadline && applications.length > 0 && <Dropdown field label="연결할 지원"
         value={data.applicationId || ''} disabled={Boolean(dialog.item.id)}
@@ -107,6 +108,7 @@ function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepar
       <Field label="메모"><textarea value={data.note} rows={2} maxLength={240}
         onChange={event => change('note', event.target.value)}/></Field>
       {error && <Notice type="error">{error}</Notice>}
+      {conflict && <button type="button" className="button" onClick={onReload}>다시 불러오기</button>}
       {onPrepare && <div className="schedule-context-actions">
         {onPrepare && <button type="button" className="button" onClick={onPrepare}>면접 준비</button>}
       </div>}
@@ -425,10 +427,12 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
       onToggle={completeEvent}
       onPrepare={dialog.event.type === '면접' ? () => navigate('/interviews/' + dialog.event.applicationId) : undefined}/>}
     {dialog?.type === 'form' && <ScheduleForm dialog={dialog} applications={applications} onClose={() => setDialog(null)}
-      onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
+      onReload={schedules.reload} onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
       onPrepare={dialog.item.type === '면접' ? () => navigate('/interviews/' + dialog.item.applicationId) : undefined}/>}
     {dialog?.type === 'remove' && <Modal title="일정 삭제" onClose={() => setDialog(null)}>
       <p>{dialog.item.title} 일정을 삭제할까요?</p>
+      {schedules.error && <Notice type="error">{serverErrorMessage(schedules.error)}</Notice>}
+      {schedules.error?.status===409 && <button className="button" onClick={schedules.reload}>다시 불러오기</button>}
       {dialog.item.deadline && <p className="muted">지원 건의 마감일과 마감 시간이 지워져요.</p>}
       {dialog.item.repeat && <p className="muted">이 일정의 모든 반복 날짜가 삭제돼요.</p>}
       <div className="form-actions"><button className="button" onClick={() => setDialog(dialog.from ? {type: 'detail', event: dialog.from} : {...dialog, type: 'form'})}>취소</button>
