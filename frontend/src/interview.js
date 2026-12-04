@@ -63,6 +63,6 @@ export function addQuestionFromDraft(interview, draft) {
 export function materialAnswers(application) {
   return application.questions.flatMap((question,index) => {
     const answer=question.submissionHistory?.at(-1);
-    return answer ? [{questionId:question.id,number:index+1,title:question.title,label:answer.label,text:answer.text}] : [];
+    return answer ? [{questionId:question.id,number:index+1,title:question.title ?? question.prompt,label:answer.label,text:answer.text}] : [];
   });
 }

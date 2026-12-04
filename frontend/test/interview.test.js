@@ -48,7 +48,8 @@ test('빈 새 질문은 보내지 않고 입력한 질문만 목록 끝에 추�
 });
 test('문항별 지정 제출본의 본문 전체를 문항 순서대로 보여 준다', async () => {
   const {materialAnswers}=await import('../src/interview.js');
-  const app={questions:[{id:'q1',title:'지원동기',submissionHistory:[{text:'본문 전체\n끝',label:'제출'}]},{id:'q2',title:'둘째'},{id:'q3',title:'경험',submissionHistory:[{text:'경험 전체',label:'최종'}]}]};
+  const app={questions:[{id:'q1',prompt:'지원동기',submissionHistory:[{text:'본문 전체\n끝',label:'제출'}]},{id:'q2',title:'둘째'},{id:'q3',title:'경험',submissionHistory:[{text:'경험 전체',label:'최종'}]}]};
+  assert.equal(materialAnswers(app)[0].title,'지원동기');
   assert.deepEqual(materialAnswers(app).map(v=>[v.number,v.text]),[[1,'본문 전체\n끝'],[3,'경험 전체']]);
   assert.deepEqual(materialAnswers({questions:[]}),[]);
 });
