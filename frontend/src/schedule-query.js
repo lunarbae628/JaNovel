@@ -63,31 +63,42 @@ export function scheduleApi(send) {
   };
 }
 
-// 체크는 항목별로 직렬화한다. 다른 항목의 성공 결과는 되돌리지 않는다.
+// 체크·수정·삭제는 같은 항목의 앞 응답 버전을 이어받는다.
 export function createScheduleWriter(api, {read, update}) {
   const tails = new Map();
-  return {
-    change(id, change) {
-      const run = async () => {
-        const before = read().find(row => row.clientId === id);
-        const next = change(before);
-        update(rows => rows.map(row => row.clientId === id ? next : row));
-        try {
-          const saved = await api.save(id, next, before.version);
-          update(rows => rows.map(row => row.clientId === id ? saved : row));
-          return saved;
-        } catch (error) {
-          update(rows => rows.map(row => row.clientId === id ? before : row));
-          throw error;
-        }
-      };
-      const pending = (tails.get(id) || Promise.resolve()).then(run);
-      // 실패 뒤에 대기하던 변경도 오래된 버전으로 보내지 않는다.
-      tails.set(id, pending);
-      pending.finally(() => { if (tails.get(id) === pending) tails.delete(id); }).catch(() => {});
-      return pending;
-    },
+  function enqueue(id, action) {
+    const pending = (tails.get(id) || Promise.resolve()).then(action);
+    tails.set(id, pending);
+    pending.finally(() => { if (tails.get(id) === pending) tails.delete(id); }).catch(() => {});
+    return pending;
+  }
+  const put = async (id, body, version) => {
+    const saved = await api.save(id, body, version);
+    update(rows => [...rows.filter(row => row.clientId !== id),saved]);
+    return saved;
   };
+  return {
+    save:(id,body,version=0) => enqueue(id, () => put(id,body,read().find(row => row.clientId === id)?.version ?? version)),
+    remove:(id,version) => enqueue(id, async () => {
+      await api.remove(id,read().find(row => row.clientId === id)?.version ?? version);
+      update(rows => rows.filter(row => row.clientId !== id));
+    }),
+    change:(id,change) => enqueue(id, async () => {
+      const before = read().find(row => row.clientId === id);
+      const next = change(before);
+      update(rows => rows.map(row => row.clientId === id ? next : row));
+      try { return await put(id,next,before.version); }
+      catch(error) {
+        update(rows => rows.map(row => row.clientId === id ? before : row));
+        throw error;
+      }
+    }),
+  };
+}
+
+export async function replaceScheduleOccurrence(save, original, date, replacement) {
+  await save({...replacement,version:0});
+  return save({...original,skipped:[...new Set([...original.skipped,date])]});
 }
 
 export function scheduleStore(store, rows) {

@@ -1,4 +1,4 @@
-import {moveScheduleItem} from '../schedule-query.js';
+import {moveScheduleItem, replaceScheduleOccurrence} from '../schedule-query.js';
 import {serverErrorMessage} from '../server-errors.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {Check, ChevronLeft, ChevronRight, ListChecks, Plus, Repeat2, CalendarDays} from 'lucide-react';
@@ -7,7 +7,7 @@ import {Field, Modal, Notice} from '../components/UI.jsx';
 import {allEvents} from './Applications.jsx';
 import {uid} from '../model.js';
 import {
-  addDays, applicationEventTypes, calendarSelection, calendarWeeks, completeOccurrence, isDateKey, packWeek, projectSchedule, replaceOccurrence,
+  applicationScheduleEvent, scheduleFormTitle, addDays, applicationEventTypes, calendarSelection, calendarWeeks, completeOccurrence, isDateKey, packWeek, projectSchedule, replaceOccurrence,
   saveApplicationEvent, scheduleColors, scheduleFormDates, scheduleFormRepeat, scheduleItemDates,
   scheduleTone, shiftDates, todayKey, validateScheduleItem, weekAgenda, weekDays,
 } from '../schedule.js';
@@ -53,7 +53,7 @@ function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepar
   const support = Boolean(data.applicationId);
   const deadline = Boolean(data.deadline);
 
-  return <Modal title={deadline ? '지원 마감 수정' : data.id ? '일정 수정' : '일정 추가'} onClose={onClose} className="schedule-modal">
+  return <Modal title={scheduleFormTitle(dialog.item)} onClose={onClose} className="schedule-modal">
     <form onSubmit={async event => {
       event.preventDefault();
       const title = support ? deadline ? data.title || '지원 마감' : data.type || '면접' : data.title.trim();
@@ -203,11 +203,9 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
     } else if (dialog.scope === 'date') {
       const [original, replacement] = replaceOccurrence(dialog.original, dialog.date,
         {...next, id:dialog.replacementId});
-      const saved = await schedules.save(original);
-      setDialog(current => ({...current, original:{...original, version:saved.version}}));
-      await schedules.save({...replacement, version:0});
+      await replaceScheduleOccurrence(schedules.save,dialog.original,dialog.date,replacement);
     } else {
-      await schedules.save(application ? {...next, date:next.start, endDate:next.end} : moveScheduleItem({...next,start:dialog.item.start}, {start:next.start,end:next.end}), application);
+      await schedules.save(application ? applicationScheduleEvent(next) : moveScheduleItem({...next,start:dialog.item.start}, {start:next.start,end:next.end}), application);
     }
     if (next.start) {jump(next.start); setWeekAnchor(next.start);}
     setDialog(null);

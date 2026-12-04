@@ -25,9 +25,8 @@ export function useSchedule(store) {
     const body = application ? eventBody(item, application.server?.id) : scheduleBody(item);
     return run(async () => {
       await client.cancelQueries({queryKey:scheduleKey});
-      const saved = await api.save(id, body, item.version ?? 0);
+      const saved = await writer.save(id, body, item.version ?? 0);
       if (!active.current) return saved;
-      client.setQueryData(scheduleKey, rows => [...(rows || []).filter(row => row.clientId !== id), saved]);
       await client.invalidateQueries({queryKey:scheduleKey});
       return saved;
     });
@@ -36,7 +35,7 @@ export function useSchedule(store) {
     query, error, reloadCount, store:scheduleStore(store, query.data || []), save,
     reload:async () => { const result = await query.refetch(); if (!result.isError) {setError(null); setReloadCount(value => value + 1);} },
     remove:item => run(async () => {
-      await api.remove(item.id, item.version);
+      await writer.remove(item.id, item.version);
       await client.invalidateQueries({queryKey:scheduleKey});
     }),
     complete:(id, date, done) => run(async () => {

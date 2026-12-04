@@ -77,3 +77,19 @@ test('완료한 단일 체크리스트의 날짜를 옮겨도 완료 상태를 �
   assert.deepEqual(moveScheduleItem({...item,completed:[],repeat:false},{start:'2026-12-12',end:'2026-12-12'}).completed,[]);
   assert.deepEqual(moveScheduleItem(item,{start:'2026-12-12',end:'2026-12-12'}).completed,item.completed);
 });
+
+test('같은 일정의 이동·수정·삭제는 앞 응답 버전을 이어받아 순서대로 보낸다', async () => {
+  const s=server(), api=scheduleApi(s.send); let rows=[await api.save('s1',scheduleBody(item),0)];
+  const writer=createScheduleWriter(api,{read:()=>rows,update:fn=>{rows=fn(rows);}});
+  await Promise.all([writer.save('s1',{...scheduleBody(item),startDate:'2026-12-12'},1),writer.save('s1',{...scheduleBody(item),startDate:'2026-12-13'},1),writer.remove('s1',1)]);
+  assert.deepEqual(s.calls.map(c=>c.version),[0,1,2,3]); assert.equal(rows.length,0);
+});
+test('대체 일정 저장 실패 시 원래 반복 회차를 제외하지 않는다', async () => {
+  const {replaceScheduleOccurrence}=await import('../src/schedule-query.js');
+  const calls=[];
+  await assert.rejects(replaceScheduleOccurrence(async value=>{calls.push(value);throw Error('업로드 실패');},item,'2026-12-12',{...item,id:'replacement',repeat:false}));
+  assert.equal(calls.length,1); assert.equal(calls[0].id,'replacement'); assert.equal(calls[0].version,0);
+  calls.length=0;
+  await replaceScheduleOccurrence(async value=>{calls.push(value);return {...value,version:1};},item,'2026-12-12',{...item,id:'replacement'});
+  assert.deepEqual(calls.map(v=>v.id),['replacement','s1']); assert.ok(calls[1].skipped.includes('2026-12-12'));
+});
