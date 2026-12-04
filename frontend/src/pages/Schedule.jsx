@@ -1,3 +1,4 @@
+import {moveScheduleItem} from '../schedule-query.js';
 import {serverErrorMessage} from '../server-errors.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {Check, ChevronLeft, ChevronRight, ListChecks, Plus, Repeat2, CalendarDays} from 'lucide-react';
@@ -206,7 +207,7 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
       setDialog(current => ({...current, original:{...original, version:saved.version}}));
       await schedules.save({...replacement, version:0});
     } else {
-      await schedules.save(application ? {...next, date:next.start, endDate:next.end} : next, application);
+      await schedules.save(application ? {...next, date:next.start, endDate:next.end} : moveScheduleItem({...next,start:dialog.item.start}, {start:next.start,end:next.end}), application);
     }
     if (next.start) {jump(next.start); setWeekAnchor(next.start);}
     setDialog(null);
@@ -231,7 +232,7 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
       return;
     }
     const application = applications.find(item => item.id === event.applicationId);
-    const item = application ? {...event, date:start, endDate:end} : {...items.find(item => item.id === event.id), start, end};
+    const item = application ? {...event, date:start, endDate:end} : moveScheduleItem(items.find(item => item.id === event.id), {start,end});
     schedules.save(item, application).catch(() => {});
   }
   async function remove() {

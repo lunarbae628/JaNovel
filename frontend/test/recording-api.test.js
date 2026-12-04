@@ -141,3 +141,10 @@ test('녹음 오류 문구는 서버가 알려 준 이유를 먼저 보인다', 
   assert.equal(recordingErrorMessage(Object.assign(new Error('x'), {status: 503, body: {message: '저장소'}})), '녹음을 올리지 못했어요. 다시 시도해 주세요.');
   assert.equal(recordingErrorMessage(new TypeError('Failed to fetch')), '녹음을 올리지 못했어요. 다시 시도해 주세요.');
 });
+
+test('상세 저장 flush가 끝난 뒤 질문 존재를 확인하고 충돌이면 녹음을 보내지 않는다', async () => {
+  const gate=Promise.withResolvers(); let saved={questions:[]}, done=false;
+  const ensuring=ensureQuestionSynced({questionId:'q1',flush:async()=>{await gate.promise;saved={questions:[{id:'q1'}]};},saved:()=>saved}).then(()=>{done=true;});
+  await Promise.resolve(); assert.equal(done,false); gate.resolve(); await ensuring;
+  await assert.rejects(ensureQuestionSynced({questionId:'q1',flush:async()=>{throw Object.assign(new Error('충돌'),{status:409});},saved:()=>saved}),{status:409});
+});

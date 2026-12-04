@@ -100,3 +100,7 @@ export function scheduleStore(store, rows) {
     })),
   };
 }
+
+export function moveScheduleItem(item, dates) {
+  return {...item,...dates,completed:item.repeat || dates.start===item.start ? item.completed : item.completed.length ? [dates.start] : []};
+}

@@ -1,5 +1,5 @@
 import {serverErrorMessage} from '../server-errors.js';
-import React,{useLayoutEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {QuestionSubmissions} from './Editor.jsx';
 import {Plus,ChevronRight,Search,ArrowUp,ArrowDown,Trash2,CalendarDays,FileText,Pencil} from 'lucide-react';
 import {BackLink,IconButton,Modal,Field,Notice,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
@@ -77,6 +77,7 @@ export function Applications({store, navigate, onApplicationChange, schedules}) 
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
   const [scheduleId, setScheduleId] = useState('');
+  useEffect(() => setScheduleId(''), [schedules.reloadCount]);
   const {applications} = store;
   const events = upcomingEvents(applications);
   const stages = [...new Set(applications.flatMap(stageOptions))];
@@ -252,7 +253,7 @@ export function EventForm({event, allowUndated = false, fixedType, children, onS
     </div>
   </form>;
 }
-export function Detail({application:a,navigate,onSave,onDelete,onSaveQuestion,profile,schedules}){const[submissionOpen,setSubmissionOpen]=useState(false),[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([...a.stages]),[remove,setRemove]=useState(false),[image,setImage]=useState('');React.useEffect(()=>{let url='',active=true;if(a.attachmentId)getAttachment(a.attachmentId).then(file=>{if(file&&active){url=URL.createObjectURL(file);setImage(url)}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url)}},[a.attachmentId]);return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div>{a.example&&<span className="example-badge">예시 지원</span>}</div><p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages([...a.stages]);setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
+export function Detail({application:a,navigate,onSave,onDelete,onSaveQuestion,profile,schedules}){const[submissionOpen,setSubmissionOpen]=useState(false),[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([...a.stages]),[remove,setRemove]=useState(false),[image,setImage]=useState('');React.useEffect(()=>setEvent(null),[schedules.reloadCount]);React.useEffect(()=>{let url='',active=true;if(a.attachmentId)getAttachment(a.attachmentId).then(file=>{if(file&&active){url=URL.createObjectURL(file);setImage(url)}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url)}},[a.attachmentId]);return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div>{a.example&&<span className="example-badge">예시 지원</span>}</div><p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages([...a.stages]);setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
  {postingSections(a).length>0&&<div className="posting-detail-sections">
   {postingSections(a).map(section=><Field label={section.title} key={section.id}>
    <textarea rows={Math.min(6,Math.max(2,section.body.split('\n').length))} value={section.body}

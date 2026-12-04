@@ -69,3 +69,11 @@ test('서버 응답의 버전과 clientId는 저장 본문에 섞이지 않는�
   assert.equal(calls[0][2].version, undefined);
   assert.equal(calls[0][3], 1);
 });
+
+test('완료한 단일 체크리스트의 날짜를 옮겨도 완료 상태를 유지한다', async () => {
+  const {moveScheduleItem}=await import('../src/schedule-query.js');
+  const moved=moveScheduleItem({...item,repeat:false},{start:'2026-12-12',end:'2026-12-12'});
+  assert.deepEqual(moved.completed,['2026-12-12']);
+  assert.deepEqual(moveScheduleItem({...item,completed:[],repeat:false},{start:'2026-12-12',end:'2026-12-12'}).completed,[]);
+  assert.deepEqual(moveScheduleItem(item,{start:'2026-12-12',end:'2026-12-12'}).completed,item.completed);
+});

@@ -89,14 +89,16 @@
 
 **만드는 것** — 쿼리 키 `['interview', serverApplicationId]`, `interviewApi(send)`: `get(serverApplicationId) → InterviewPreparationView`, `save(serverApplicationId, body, version) → InterviewPreparationView`.
 
-- [ ] save-queue 테스트: 시작 버전 4가 첫 저장에 쓰이고 다음은 5다. 409 뒤 `push`가 save를 부르지 않는다. `reset(7)` 뒤 저장은 7로 나간다.
-- [ ] interview-query 테스트: 버전 4에서 답변 A 저장 중 B·C 입력 → A와 C만 전송, `If-Match`는 4·5. 포커스 재조회가 5를 반환해도 편집 중인 답변은 그대로다. 일반 실패 후 마지막 입력 재시도, 질문 전환 직전 입력 보존, 연습 종료를 두 번 눌러도 같은 기록 하나만 저장된다.
-- [ ] `node --test frontend/test/save-queue.test.js frontend/test/interview-query.test.js`로 실패를 확인한다.
-- [ ] 질문·참고 내용·답변·연습 기록·메모를 기존 DTO 전체로 PUT한다. `source`는 받은 값 그대로 보낸다. `hasRecording`은 읽기 전용이다. 처음 작성하는 면접은 버전 0부터 시작한다. 늦은 응답이 더 최근 입력을 덮지 않게 한다.
-- [ ] 답변·메모는 입력이 멎으면 저장하고, 질문 변경·연습 시작·기록 보기로 이동할 때 마지막 입력을 대기열에 넣는다. **다시 불러오기** 뒤에는 `reset`으로 새 응답부터 편집한다. 연습 종료는 같은 기록 ID로 재시도하고 서버 성공 후 기록 화면을 연다.
-- [ ] 자료 기반 연습은 지정한 제출본(`designatedSubmissionAnswers`)을 쓰고, 제출본이 없으면 연습 설정의 **현재 작성본 추가**로 고른다. `application.submissions` 묶음과 `selectedSource`를 쓰지 않는다. 진행 중인 연습의 질문 순서는 시작할 때 정한다.
-- [ ] 면접 push를 끈다. 목록은 Task 6 전까지 기존 pull로 그리므로, 이 커밋과 Task 6 사이에는 새로 저장한 기록이 목록에 늦게 보일 수 있다. 녹음의 질문 존재 확인은 이 작업의 `flush()`와 저장된 상세 응답으로 잇는다. 지원 건 서버 번호가 없으면 저장하지 않는다.
-- [ ] 위 명령과 `node --test frontend/test/interview.test.js`, 프론트 빌드를 통과시켜 `feat: 면접 질문과 연습 기록을 서버에 직접 저장`으로 커밋한다.
+- [x] save-queue 테스트: 시작 버전 4가 첫 저장에 쓰이고 다음은 5다. 409 뒤 `push`가 save를 부르지 않는다. `reset(7)` 뒤 저장은 7로 나간다.
+- [x] interview-query 테스트: 버전 4에서 답변 A 저장 중 B·C 입력 → A와 C만 전송, `If-Match`는 4·5. 포커스 재조회가 5를 반환해도 편집 중인 답변은 그대로다. 일반 실패 후 마지막 입력 재시도, 질문 전환 직전 입력 보존, 연습 종료를 두 번 눌러도 같은 기록 하나만 저장된다.
+- [x] `node --test frontend/test/save-queue.test.js frontend/test/interview-query.test.js`로 실패를 확인한다.
+- [x] 질문·참고 내용·답변·연습 기록·메모를 기존 DTO 전체로 PUT한다. `source`는 받은 값 그대로 보낸다. `hasRecording`은 읽기 전용이다. 처음 작성하는 면접은 버전 0부터 시작한다. 늦은 응답이 더 최근 입력을 덮지 않게 한다.
+- [x] 답변·메모는 입력이 멎으면 저장하고, 질문 변경·연습 시작·기록 보기로 이동할 때 마지막 입력을 대기열에 넣는다. **다시 불러오기** 뒤에는 `reset`으로 새 응답부터 편집한다. 연습 종료는 같은 기록 ID로 재시도하고 서버 성공 후 기록 화면을 연다.
+- [x] 자료 기반 연습은 지정한 제출본(`designatedSubmissionAnswers`)을 쓰고, 제출본이 없으면 연습 설정의 **현재 작성본 추가**로 고른다. `application.submissions` 묶음과 `selectedSource`를 쓰지 않는다. 진행 중인 연습의 질문 순서는 시작할 때 정한다.
+- [x] 면접 push를 끈다. 목록은 Task 6 전까지 기존 pull로 그리므로, 이 커밋과 Task 6 사이에는 새로 저장한 기록이 목록에 늦게 보일 수 있다. 녹음의 질문 존재 확인은 이 작업의 `flush()`와 저장된 상세 응답으로 잇는다. 지원 건 서버 번호가 없으면 저장하지 않는다.
+- [x] 위 명령과 `node --test frontend/test/interview.test.js`, 프론트 빌드를 통과시켜 `feat: 면접 질문과 연습 기록을 서버에 직접 저장`으로 커밋한다.
+
+**검증 기록 (Task 1~4 중간 완료)** — 백엔드 전체 311개, 프론트 전체 299개와 빌드 통과. 독립 리뷰 4건 처리와 실패→통과 기록은 [의사결정 로그](../../DECISION_LOG.md)에 남겼다. 사용자 요청에 따라 여기서 멈추며 Task 5~8은 시작하지 않는다. 공통 조건을 지키기 위한 녹음 화면의 IndexedDB 제거는 Task 4에 포함했고, Task 7의 나머지 정리·검증은 남긴다.
 
 ## Task 5. 면접 준비 화면을 팝업 없는 세 칸으로
 

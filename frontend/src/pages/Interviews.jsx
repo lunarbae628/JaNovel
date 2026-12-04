@@ -4,14 +4,13 @@ import {Field, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
-import {deleteAttachment} from '../storage.js';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
 import {interviewPullKey, interviewsToPull} from '../interview-sync.js';
 import {interviewFor, patchInterviewQuestion, practiceModeLabels, timecode} from '../interview.js';
 import {designatedSubmissionAnswers, uid, writingPath, answerLabel} from '../model.js';
 import {useApplicationSubmissionHistory} from '../submission-sync.js';
-import {saveApplicationEvent, todayKey} from '../schedule.js';
+import {todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
 
 const timeLabel = (day, time) => new Intl.DateTimeFormat('ko-KR', {
@@ -154,45 +153,16 @@ function QuestionDialog({question, onSave, onDelete, onClose}) {
   </Modal>;
 }
 
-function Materials({application, designated, source, onChange, onClose, navigate}) {
-  const saved = application.submissions.find(record => record.id === source);
-  const [choosing, setChoosing] = useState(false);
-  const [draft, setDraft] = useState(saved?.id || '');
-
-  return <Modal title={choosing ? '연습 기준' : '자료'} onClose={onClose} className="interview-modal">
-    {choosing ? <>
-      <p>제출한 내용 또는 현재 작성본을 선택하세요.</p>
-      <div className="interview-materials">
-        {application.submissions.map(record => <label key={record.id}>
-          <input type="radio" name="materials" checked={draft === record.id} onChange={() => setDraft(record.id)}/>
-          <span><strong>{record.name}</strong><small>{record.answers.length}개 문항 · 제출본</small></span>
-        </label>)}
-        <label><input type="radio" name="materials" checked={!draft} onChange={() => setDraft('')}/>
-          <span><strong>현재 작성본</strong><small>현재 편집 중인 자소서</small></span></label>
-      </div>
-      <div className="form-actions"><button className="button" onClick={() => setChoosing(false)}>취소</button>
-        <button className="button primary" onClick={() => {onChange(draft); setChoosing(false);}}>선택</button></div>
-    </> : <>
-      {designated.length > 0 && <div className="interview-designated">
-        <h3>문항별 제출본</h3>
-        {designated.map(answer => <details key={answer.questionId}>
-          <summary>문항 {answer.number} · {answerLabel(answer.label)}</summary>
-          <p>{answer.text}</p>
-        </details>)}
-      </div>}
-      <div className="interview-materials">
-        <button className="button" onClick={() => navigate(saved ? '/submissions/' + application.id : writingPath(application))}>
-          {saved?.name || '현재 작성본'}
-        </button>
-        <button className="button" onClick={() => navigate('/application/' + application.id)}>채용 공고 · {application.company}</button>
-      </div>
-      <div className="form-actions"><button className="button" onClick={() => setChoosing(true)}>변경</button>
-        <button className="button primary" onClick={onClose}>닫기</button></div>
-    </>}
+function Materials({application, designated, onClose, navigate}) {
+  return <Modal title="자료" onClose={onClose} className="interview-modal">
+    {designated.length ? designated.map(answer => <section key={answer.questionId}>
+      <h3>문항 {answer.number} · {answerLabel(answer.label)}</h3><p style={{whiteSpace:'pre-wrap'}}>{answer.text}</p>
+    </section>) : <Notice>참고할 제출본이 설정되지 않았어요. <a href={'#/submissions/' + application.id}>제출본 설정하러 가기</a></Notice>}
+    <button className="button" onClick={() => navigate('/application/' + application.id)}>채용 공고 · {application.company}</button>
   </Modal>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion, onOpen, sync}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, profile, onSaveQuestion, sync, preparation}) {
   const interview = interviewFor(application);
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
@@ -204,26 +174,23 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const [dialog, setDialog] = useState('');
   const [error, setError] = useState('');
   const submissions = useApplicationSubmissionHistory({application, profile, onSave: onSaveQuestion});
-  // 로그인 작업공간이면 열 때 서버의 면접 준비를 받아 합친다.
-  useEffect(() => { onOpen?.(application.id); }, [application.id, onOpen]);
-  // 로그인 작업공간에서 서버에 등록된 지원 건이면 녹음을 서버에 둔다. 예시 지원 건과 로그아웃한 체험은 브라우저에 둔다.
+  // 서버에 저장한 질문의 녹음만 다룬다.
   const loggedIn = Boolean(sync);
   const send = useMemo(() => loggedIn ? serverRequest() : null, [loggedIn]);
   const serverId = loggedIn && !application.example ? application.server?.id : undefined;
   const recordingServer = serverId != null && question ? {
     api: recordingApi(send, serverId, question.id),
-    ensureQuestionSynced: () => ensureQuestionSynced({questionId: question.id, syncNow: sync.syncNow,
-      application: () => sync.currentStore().applications.find(item => item.id === application.id)}),
+    ensureQuestionSynced: () => ensureQuestionSynced({questionId: question.id, flush:sync.flush, saved:sync.saved}),
   } : null;
 
-  function select(id) { navigate(root + '?question=' + encodeURIComponent(id)); }
+  async function select(id) {try {await preparation.flush(); navigate(root + '?question=' + encodeURIComponent(id));} catch {}}
   function updateQuestion(patch) {
     onChange(current => patchInterviewQuestion(current, question.id, patch));
   }
   async function removeQuestion() {
     try {
       // 서버 녹음은 질문을 뺀 면접 준비를 보낼 때 서버가 지운다.
-      if (!recordingServer) await deleteAttachment(recordingKey(application, question));
+
       onChange(current => ({...current, questions: current.questions.filter(item => item.id !== question.id)}));
       navigate(root);
       setDialog('');
@@ -232,12 +199,16 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       setDialog('');
     }
   }
-  const selectedSource = application.submissions.find(record => record.id === interview.source);
   const designated = designatedSubmissionAnswers(application);
   const practiceMode = query.get('mode') || (designated.length ? 'materials' : 'expected');
 
   return <>
-    <div className="career-content interview-content">
+    <div className="career-content interview-content" onClickCapture={event => {
+      const link=event.target.closest('a[href^="#/interviews/"]');
+      if(!link)return;
+      event.preventDefault();
+      preparation.flush().then(()=>navigate(link.getAttribute('href').slice(1))).catch(()=>{});
+    }}>
       <div className="interview-context">
         <h1>{application.company}</h1>
         <p>{[application.role, plannedInterviews(application)[0]?.title].filter(Boolean).join(' · ')}</p>
@@ -260,7 +231,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         tab === 'records' ? <InterviewRecords records={interview.records.map(record => ({record, application}))}
         onOpen={(_, id) => navigate(root + '/' + id)}/> : tab === 'practice' && submissions.phase === 'loading' ?
         <Notice>서버 제출본을 불러오는 중이에요.</Notice> : tab === 'practice' ?
-        <InterviewSetup key={practiceMode} application={application} source={selectedSource} designated={designated} questions={interview.questions}
+        <InterviewSetup key={practiceMode} application={application} designated={designated} questions={interview.questions}
           initialMode={practiceMode === 'materials' ? 'materials' : 'expected'} expired={query.has('expired')}
           questionsPath={questionsPath} onStart={onPracticeStart}/> :
         <div className="interview-workspace">
@@ -285,8 +256,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           {question.basis && <button className="interview-basis" onClick={() => setDialog('materials')}>{question.basis}</button>}
           <div className="interview-answer-heading">
             <label htmlFor="interview-answer">답변</label>
-            <span role="status">{storageError ? '저장 실패' : question.answer ? '저장됨' : ''}</span>
-            <button className="career-button" onClick={() => setDialog('audio')}><Mic size={16} strokeWidth={1.5}/>녹음</button>
+            <span role="status">{preparation.error ? '저장 실패' : preparation.saving ? '저장 중' : question.answer ? '저장됨' : ''}</span>
+            <button className="career-button" disabled={!recordingServer} onClick={() => setDialog('audio')}><Mic size={16} strokeWidth={1.5}/>녹음</button>
           </div>
           <textarea id="interview-answer" value={question.answer} maxLength={12000}
             placeholder="답변을 적어 보세요." onChange={event => updateQuestion({answer: event.target.value})}/>
@@ -307,9 +278,9 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         }
         setDialog('');
       }}/>}
-    {dialog === 'materials' && <Materials application={application} designated={designated} source={interview.source} navigate={path => {
+    {dialog === 'materials' && <Materials application={application} designated={designated} navigate={path => {
       setDialog(''); navigate(path);
-    }} onChange={source => onChange(current => ({...current, source}))} onClose={() => setDialog('')}/>}
+    }} onClose={() => setDialog('')}/>}
     {dialog === 'audio' && question && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
       storageKey={recordingKey(application, question)} server={recordingServer} onClose={() => setDialog('')}/>}
   </>;

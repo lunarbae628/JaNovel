@@ -2,15 +2,13 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Pause, Play} from 'lucide-react';
 import {Modal, Notice} from './UI.jsx';
 import {timecode} from '../interview.js';
-import {deleteAttachment, getAttachment, putAttachment} from '../storage.js';
-import {recordingErrorMessage, saveRecording} from '../recording-api.js';
+import {recordingErrorMessage} from '../recording-api.js';
 
 function stopTracks(stream) {
   stream?.getTracks().forEach(track => track.stop());
 }
 
-// server가 없으면 녹음을 브라우저(IndexedDB)에 둔다. 있으면 서버에 올리고 서명 주소로 재생한다.
-// 서버에 올리지 못한 녹음은 브라우저에 남겨 두었다가 다시 열 때 보이고 다시 시도한다.
+// 녹음은 서버에 올리고 실패한 파일은 이 화면에서만 유지한다.
 export default function AnswerRecording({storageKey, server = null, onClose}) {
   const [saved, setSaved] = useState(null);
   const [phase, setPhase] = useState('loading');
@@ -36,15 +34,6 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
   const serverMode = Boolean(server);
 
   async function loadServer() {
-    const local = await getAttachment(storageKey).catch(() => null);
-    if (!active.current) return;
-    if (local) {
-      pending.current = local;
-      setKept(true);
-      setSaved(local);
-      setPhase('failed');
-      return;
-    }
     const link = await serverRef.current.api.link();
     if (!active.current) return;
     setSaved(link);
@@ -53,11 +42,7 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
 
   useEffect(() => {
     active.current = true;
-    (serverRef.current ? loadServer() : getAttachment(storageKey).then(value => {
-      if (!active.current) return;
-      setSaved(value || null);
-      setPhase('idle');
-    })).catch(() => {
+    loadServer().catch(() => {
       if (!active.current) return;
       setError('저장된 녹음을 불러오지 못했어요.');
       setPhase('unavailable');
@@ -99,8 +84,8 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
     setPhase('saving');
     setError('');
     try {
-      if (serverMode) await saveRecording({server: serverRef.current, blob: value.blob, duration: value.duration, storageKey});
-      else await putAttachment(storageKey, value);
+      await serverRef.current.ensureQuestionSynced();
+      await serverRef.current.api.upload(value.blob);
       if (!active.current) return;
       pending.current = null;
       setKept(false);
@@ -115,7 +100,7 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
         return;
       }
       // 올리지 못한 녹음을 들어 볼 수 있게 보인다.
-      setKept(problem.kept);
+      setKept(false);
       setSaved(value);
       setPosition(0);
       setError(recordingErrorMessage(problem));
@@ -188,8 +173,7 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
     setPhase('saving');
     setConfirmation('');
     try {
-      if (serverMode) await serverRef.current.api.remove();
-      else await deleteAttachment(storageKey);
+      await serverRef.current.api.remove();
       if (!active.current) return;
       setSaved(null);
       setPosition(0);
@@ -200,19 +184,11 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
       if (active.current) setPhase('idle');
     }
   }
-  // 브라우저에 남겨 둔, 서버에 올리지 못한 녹음을 버리고 서버에 있는 녹음으로 돌아간다.
+  // 전송하지 못한 녹음을 버리고 서버 녹음으로 돌아간다.
   async function discard() {
     setConfirmation('');
     setPhase('loading');
     setError('');
-    try {
-      await deleteAttachment(storageKey);
-    } catch {
-      if (!active.current) return;
-      setError('녹음을 삭제하지 못했어요. 다시 시도해 주세요.');
-      setPhase('failed');
-      return;
-    }
     pending.current = null;
     setKept(false);
     setSaved(null);

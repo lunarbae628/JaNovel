@@ -6,7 +6,7 @@ import {materialExcerpts, materialKinds, materialQuestions, practiceModeLabels} 
 import {readMaterialFile} from '../interview-material-file.js';
 import {uid, answerLabel} from '../model.js';
 
-export default function InterviewSetup({application, source, designated, questions, questionsPath, initialMode, expired, onStart}) {
+export default function InterviewSetup({application, designated, questions, questionsPath, initialMode, expired, onStart}) {
   const [mode, setMode] = useState(initialMode);
   const [includeDesignated, setIncludeDesignated] = useState(true);
   const [documents, setDocuments] = useState([]);
@@ -20,11 +20,11 @@ export default function InterviewSetup({application, source, designated, questio
     return materialQuestions([...answers, ...documents]);
   }, [designated, documents, includeDesignated]);
   const activeQuestions = mode === 'materials' ? tailored : questions;
-  const savedText = source ? source.answers.map(answer => answer.text).join('\n') : application.questions.map(question => {
+  const savedText = application.questions.map(question => {
     const branch = question.branches.find(item => item.id === question.activeBranchId) || question.branches[0];
     return branch.draft.text;
   }).join('\n');
-  const savedName = source?.name || '현재 작성본';
+  const savedName = '현재 작성본';
 
   function addDocument(name, text, materialKind) {
     if (!materialExcerpts(text).length) {
@@ -85,7 +85,7 @@ export default function InterviewSetup({application, source, designated, questio
       <div className="practice-material-actions">
         <button className="career-button" aria-expanded={pasteOpen} onClick={() => setPasteOpen(!pasteOpen)}>본문 붙여넣기</button>
         {savedText.trim() && <button className="career-button" disabled={documents.some(doc => doc.text === savedText)}
-          onClick={() => addDocument(savedName, savedText, '자기소개서')}><Plus size={14}/>{source ? '선택한 제출본 추가' : '현재 작성본 추가'}</button>}
+          onClick={() => addDocument(savedName, savedText, '자기소개서')}><Plus size={14}/>현재 작성본 추가</button>}
       </div>
       {pasteOpen && <div className="practice-paste">
         <Field label={kind + ' 본문'}>
@@ -115,7 +115,7 @@ export default function InterviewSetup({application, source, designated, questio
       {mode === 'expected' && !questions.length ?
         <a className="career-button primary" href={'#' + questionsPath}>예상 질문 추가<ArrowRight size={15}/></a> :
         <button className="career-button primary" disabled={!activeQuestions.length || reading}
-          onClick={() => onStart({mode, questions: activeQuestions})}>면접 시작<ArrowRight size={15}/></button>}
+          onClick={async () => {try {await onStart({mode, questions:activeQuestions});} catch {setFeedback('면접 준비를 저장하지 못했어요. 다시 시도해 주세요.');}}}>면접 시작<ArrowRight size={15}/></button>}
     </footer>
   </section>;
 }

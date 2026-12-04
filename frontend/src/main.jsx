@@ -18,6 +18,9 @@ import {
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
 import {forgetPreviewKeys, loadStore, saveStore, storeFromOtherTab, workspaceKey} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
+import {useInterview} from './use-interview.js';
+import {emptyInterview} from './interview.js';
+import {appendPracticeRecord} from './interview-query.js';
 import {useSchedule} from './use-schedule.js';
 import {ServerState} from './components/ServerState.jsx';
 import {serverErrorMessage} from './server-errors.js';
@@ -74,10 +77,12 @@ function App({user, workspace}) {
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
   const [workspaceStore, setStore] = useState(sample ? sample.store : initial);
   const schedules = useSchedule(workspaceStore);
-  const store = schedules.store;
 
   const [storageError, setStorageError] = useState('');
   const serverSync = useServerSync({store:workspaceStore, setStore, enabled: Boolean(user), workspace});
+  const store = {...schedules.store, applications:schedules.store.applications.map(item => ({...item,
+    interview:serverSync.interviewViews[item.server?.id] || emptyInterview(),
+  }))};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateLoadFailed, setTemplateLoadFailed] = useState(false);
   const [templateRetry, setTemplateRetry] = useState(0);
@@ -110,9 +115,12 @@ function App({user, workspace}) {
   }, [user]);
   const templateQuestions = getEssayTemplateQuestions(store);
   const templatePayload = templateQuestions && JSON.stringify(essayTemplateItems(templateQuestions));
-  const application = templateRoute ? (templateQuestions && {
+  const interviewApplicationId = kind === 'interviews' ? aid || query.get('application') : null;
+  const baseApplication = templateRoute ? (templateQuestions && {
     id:ESSAY_TEMPLATE_ID, company:'내 공통 자소서', role:'', questions:templateQuestions, submissions:[],
-  }) : store.applications.find(item => item.id === aid);
+  }) : store.applications.find(item => item.id === (interviewApplicationId || aid));
+  const preparation = useInterview(baseApplication, kind === 'interviews' && Boolean(interviewApplicationId));
+  const application = preparation.value ? {...baseApplication, interview:preparation.value} : baseApplication;
   const question = application?.questions.find(item => item.id === qid) || application?.questions[0];
   const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
 
@@ -228,8 +236,7 @@ function App({user, workspace}) {
     applications: previous.applications.map(item => {
       if (item.id !== id) return item;
       const next = update(item);
-      return item.example && !item.interview && next.company !== item.company
-        ? {...next, events:item.events, interview: interviewFor(item)} : {...next, events:item.events};
+      return {...next, events:item.events, interview:item.interview};
     }),
   }));
   const saveApplication = next => changeApplication(next.id, () => next);
@@ -246,8 +253,8 @@ function App({user, workspace}) {
     }
   };
 
-  const updateInterview = (id, action) => changeApplication(id, item => ({...item, interview: action(interviewFor(item))}));
-  const interviewRecord = application && kind === 'interviews' && qid && interviewFor(application).records.find(item => item.id === qid);
+  const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
+  const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
   const practice = kind === 'interviews' && qid === 'practice' && application;
   const materialMode = query.get('mode') === 'materials';
   const matchingSession = practiceSession && practiceSession.applicationId === aid &&
@@ -257,8 +264,8 @@ function App({user, workspace}) {
   let content;
   if (practice && !expiredPractice) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
-      session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}
-      onOpen={serverSync.pullInterview} beforeRecord={user ? () => serverSync.ensureInterviewPulled(aid) : null}/>;
+      session={matchingSession} navigate={navigate} onChange={action => updateInterview(baseApplication.id, action)}
+      beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
     content = <CareerLayout section={section} store={store} user={user}
@@ -270,11 +277,12 @@ function App({user, workspace}) {
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
-        application ? <InterviewDetail key={aid} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
-          onOpen={serverSync.pullInterview} sync={user ? {syncNow: serverSync.syncNow, currentStore: serverSync.currentStore} : null}
+        application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
+          preparation={preparation} sync={preparation.editor ? {flush:preparation.flush, saved:preparation.editor.saved} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
-          record={interviewRecord} onChange={action => updateInterview(aid, action)} storageError={storageError}
-          onPracticeStart={session => {
+          record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)} storageError={storageError}
+          onPracticeStart={async session => {
+            await preparation.flush();
             setPracticeSession({...session, applicationId: aid});
             navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
           }}/> :
@@ -330,7 +338,13 @@ function App({user, workspace}) {
   const conflictSubject = conflictNames.map((name, index) => name +
     (index < conflictNames.length - 1 ? (hasFinalConsonant(name) ? '과 ' : '와 ') : (hasFinalConsonant(name) ? '이' : '가'))).join('');
 
+  if (kind === 'interviews' && interviewApplicationId && application?.server?.id != null && preparation.query.isPending) content = <ServerState query={preparation.query}/>;
+  if (kind === 'interviews' && interviewApplicationId && preparation.query.isError) content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
+  if (kind === 'interviews' && interviewApplicationId && application?.server?.id == null) content = <Notice>지원 건을 서버에 연결하고 있어요.</Notice>;
   return <>
+    {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
+      <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
+        {preparation.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
     {schedules.error && <div className="storage-banner" role="alert">{serverErrorMessage(schedules.error)}
       <button onClick={schedules.reload}>{schedules.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
     {storageError && <div className="storage-banner" role="alert">
