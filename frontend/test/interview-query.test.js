@@ -74,3 +74,10 @@ test('화면 안 이동은 저장이 지연되거나 충돌해도 마지막 입�
   leaveInterview(()=>{order.push('queue');return gate.promise;},path=>order.push(path),'/next');
   assert.deepEqual(order,['queue','/next']); gate.reject(Object.assign(Error('충돌'),{status:409})); await Promise.resolve();
 });
+
+test('녹음 갱신은 답변과 저장 기준 버전을 유지하고 녹음 여부만 바꾼다',()=>{
+  const editor=createInterviewEditor({},7,view());
+  editor.change(v=>({...v,source:'편집 중'}));editor.recordingChanged('q1',false);
+  assert.equal(editor.value().source,'편집 중');assert.equal(editor.value().questions[0].hasRecording,false);
+  assert.equal(editor.saved().version,4);
+});

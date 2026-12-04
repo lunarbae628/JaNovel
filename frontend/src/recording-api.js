@@ -1,4 +1,3 @@
-import {deleteAttachment, putAttachment} from './storage.js';
 
 const QUESTION_NOT_SYNCED = '질문을 먼저 저장하지 못했어요.';
 const UPLOAD_FAILED = '녹음을 올리지 못했어요. 다시 시도해 주세요.';
@@ -36,24 +35,10 @@ export async function ensureQuestionSynced({questionId, flush, saved}) {
   throw Object.assign(new Error(QUESTION_NOT_SYNCED),{code:'QUESTION_NOT_SYNCED'});
 }
 
-const browserAttachments = {put: putAttachment, delete: deleteAttachment};
-
-// 녹음을 서버에 올린다. 실패하면 브라우저에 남겨 다시 시도할 수 있게 하고(error.kept), 성공하면 남겨 둔 녹음을 지운다.
-export async function saveRecording({server, blob, duration, storageKey, attachments = browserAttachments}) {
-  try {
-    await server.ensureQuestionSynced();
-    await server.api.upload(blob);
-  } catch (error) {
-    try {
-      await attachments.put(storageKey, {blob, duration});
-      error.kept = true;
-    } catch {
-      error.kept = false;
-    }
-    throw error;
-  }
-  // 올렸으니 브라우저에 남은 녹음은 없어도 된다. 못 지우면 다음에 열 때 다시 올리게 될 뿐이다.
-  await attachments.delete(storageKey).catch(() => {});
+// 실패한 파일은 호출한 화면이 메모리에 유지하고 같은 Blob으로 재시도한다.
+export async function saveRecording({server, blob}) {
+  await server.ensureQuestionSynced();
+  await server.api.upload(blob);
 }
 
 // 크기·형식처럼 다시 시도해도 안 되는 이유는 서버 문구를 그대로 보인다.

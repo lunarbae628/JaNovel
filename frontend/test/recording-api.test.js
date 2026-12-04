@@ -76,10 +76,10 @@ test('질문이 서버에 없으면 업로드 전에 면접 준비를 먼저 보
   };
   await saveRecording({server, blob: new Blob(['a']), duration: 3, storageKey: 'key', attachments});
   assert.deepEqual(order, ['ensure', 'upload']);
-  assert.deepEqual(attachments.calls, [['delete', 'key']]);
+  assert.deepEqual(attachments.calls, []);
 });
 
-test('질문을 서버에 올리지 못하면 업로드하지 않고 녹음을 브라우저에 남긴다', async () => {
+test('질문 저장이 실패하면 업로드와 브라우저 저장을 하지 않는다', async () => {
   const attachments = fakeAttachments();
   let uploaded = false;
   const server = {
@@ -89,26 +89,17 @@ test('질문을 서버에 올리지 못하면 업로드하지 않고 녹음을 �
   const blob = new Blob(['a']);
   await assert.rejects(saveRecording({server, blob, duration: 3, storageKey: 'key', attachments}), {message: '질문을 먼저 저장하지 못했어요.'});
   assert.equal(uploaded, false);
-  assert.deepEqual(attachments.saved.get('key'), {blob, duration: 3});
+  assert.deepEqual(attachments.calls, []);
 });
 
-test('업로드가 실패하면 녹음을 브라우저에 남긴다', async () => {
+test('업로드 실패도 브라우저 저장소를 호출하지 않는다', async () => {
   const attachments = fakeAttachments();
   const blob = new Blob(['a']);
   const server = {ensureQuestionSynced: async () => {}, api: {upload: async () => { throw Object.assign(new Error('저장소'), {status: 503}); }}};
   const error = await saveRecording({server, blob, duration: 4, storageKey: 'key', attachments}).catch(problem => problem);
   assert.equal(error.status, 503);
-  assert.equal(error.kept, true);
-  assert.deepEqual(attachments.saved.get('key'), {blob, duration: 4});
-  assert.deepEqual(attachments.calls, [['put', 'key']]);
-});
-
-test('브라우저에도 남기지 못하면 kept가 거짓이다', async () => {
-  const server = {ensureQuestionSynced: async () => {}, api: {upload: async () => { throw new Error('끊김'); }}};
-  const attachments = {put: async () => { throw new Error('IndexedDB'); }, delete: async () => {}};
-  const error = await saveRecording({server, blob: new Blob(['a']), duration: 1, storageKey: 'key', attachments}).catch(problem => problem);
-  assert.equal(error.message, '끊김');
-  assert.equal(error.kept, false);
+  assert.equal(error.kept, undefined);
+  assert.deepEqual(attachments.calls, []);
 });
 
 test('녹음 오류 문구는 서버가 알려 준 이유를 먼저 보인다', () => {
@@ -125,4 +116,11 @@ test('상세 저장 flush가 끝난 뒤 질문 존재를 확인하고 충돌이�
   const ensuring=ensureQuestionSynced({questionId:'q1',flush:async()=>{await gate.promise;saved={questions:[{id:'q1'}]};},saved:()=>saved}).then(()=>{done=true;});
   await Promise.resolve(); assert.equal(done,false); gate.resolve(); await ensuring;
   await assert.rejects(ensureQuestionSynced({questionId:'q1',flush:async()=>{throw Object.assign(new Error('충돌'),{status:409});},saved:()=>saved}),{status:409});
+});
+
+test('업로드 한 번 실패 후 같은 Blob으로 다시 보낼 수 있다',async()=>{
+  const blob=new Blob(['녹음']);const sent=[];
+  const server={ensureQuestionSynced:async()=>{},api:{upload:async value=>{sent.push(value);if(sent.length===1)throw Error('연결 실패');}}};
+  await assert.rejects(saveRecording({server,blob}));await saveRecording({server,blob});
+  assert.equal(sent[0],blob);assert.equal(sent[1],blob);
 });

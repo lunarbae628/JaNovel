@@ -37,6 +37,10 @@ export function useInterview(application, enabled) {
       timers.current.set(id,setTimeout(()=>flush().catch(()=>{}),700));
     },
     flush,
+    recordingChanged(questionId,hasRecording) {
+      editor?.recordingChanged(questionId,hasRecording);
+      client.setQueryData(interviewKey(id),editor?.saved());
+    },
     async reload() {
       clearTimeout(timers.current.get(id));
       const result=await query.refetch();

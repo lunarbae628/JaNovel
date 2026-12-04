@@ -57,6 +57,10 @@ export function createInterviewEditor(api, id, initial, {onChange=()=>{},onSaved
       generation++;
       queue.reset(view.version); draft=saved=view; revision=savedRevision=0; queuedRevision=-1; onChange(draft);
     },
+    recordingChanged(questionId,hasRecording) {
+      const patch=view=>({...view,questions:view.questions.map(question=>question.id===questionId ? {...question,hasRecording} : question)});
+      draft=patch(draft);saved=patch(saved);onChange(draft);
+    },
     dispose() {disposed=true;},
   };
 }

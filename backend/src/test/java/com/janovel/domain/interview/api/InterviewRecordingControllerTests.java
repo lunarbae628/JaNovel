@@ -81,7 +81,7 @@ class InterviewRecordingControllerTests {
         userId = testUsers.create();
         key = testUsers.bearerFor(userId);
         applicationId = register(key);
-        mvc.perform(put("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key)
+        mvc.perform(put("/api/applications/" + applicationId + "/interview").header(AUTHORIZATION, key).header("If-Match", "0")
                 .contentType(MediaType.APPLICATION_JSON).content(QUESTIONS)).andExpect(status().isOk());
     }
 
@@ -264,7 +264,7 @@ class InterviewRecordingControllerTests {
     void interviewSaveRemovingQuestionDuringUploadMarksNewFile() throws Exception {
         var removeQuestion = "{\"source\":\"\",\"questions\":[],\"records\":[]}";
         var uploadStatus = uploadWhileRunning(() -> mvc.perform(put("/api/applications/" + applicationId + "/interview")
-                .header(AUTHORIZATION, key).contentType(MediaType.APPLICATION_JSON).content(removeQuestion))
+                .header(AUTHORIZATION, key).header("If-Match", "1").contentType(MediaType.APPLICATION_JSON).content(removeQuestion))
                 .andExpect(status().isOk()));
         assertThat(uploadStatus).isIn(204, 404);
         assertNoLiveRecording();

@@ -19,7 +19,7 @@ const timeLabel = (day, time) => new Intl.DateTimeFormat('ko-KR', {
   month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC',
 }).format(new Date(day)) + (time ? ' · ' + time : '');
 const recordDate = value => new Date(value).toLocaleDateString('ko-KR', {month: '2-digit', day: '2-digit'});
-export const recordingKey = (application, question) => 'interview-audio/' + application.id + '/' + question.id;
+
 
 function plannedInterviews(application) {
   const today = todayKey();
@@ -140,7 +140,11 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const send = useMemo(() => loggedIn ? serverRequest() : null, [loggedIn]);
   const serverId = loggedIn && !application.example ? application.server?.id : undefined;
   const recordingServer = serverId != null && question ? {
-    api: recordingApi(send, serverId, question.id),
+    api: (()=>{
+      const api=recordingApi(send,serverId,question.id);
+      return {...api,upload:async blob=>{await api.upload(blob);preparation.recordingChanged(question.id,true);},
+        remove:async()=>{await api.remove();preparation.recordingChanged(question.id,false);}};
+    })(),
     ensureQuestionSynced: () => ensureQuestionSynced({questionId: question.id, flush:sync.flush, saved:sync.saved}),
   } : null;
 
@@ -244,7 +248,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       <div className="form-actions"><button className="button" onClick={()=>setDialog('')}>취소</button><button className="button danger" onClick={removeQuestion}>삭제</button></div></Modal>}
 
     {dialog === 'audio' && question && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
-      storageKey={recordingKey(application, question)} server={recordingServer} onClose={() => setDialog('')}/>}
+      server={recordingServer} onClose={() => setDialog('')}/>}
   </>;
 }
 

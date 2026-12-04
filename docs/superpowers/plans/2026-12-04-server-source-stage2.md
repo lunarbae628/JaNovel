@@ -144,11 +144,11 @@
 
 **파일** — `frontend/src/recording-api.js`, `frontend/src/components/AnswerRecording.jsx`, `frontend/src/pages/Interviews.jsx`, `frontend/test/recording-api.test.js`. 기존 `interview/api/InterviewRecordingController.java`의 파일 API를 쓴다.
 
-- [ ] 질문 저장 Promise가 끝나기 전 업로드 0회, 저장 성공 후 1회, 409면 업로드 0회를 검증한다. 업로드 한 번 실패 후 같은 Blob으로 재시도해 성공한다. IndexedDB 함수(`putAttachment`·`getAttachment`·`deleteAttachment`)는 한 번도 불리지 않는다.
-- [ ] `node --test frontend/test/recording-api.test.js`에서 지금의 업로드 실패 경로가 IndexedDB에 파일을 쓰는 실패를 확인한다.
-- [ ] 녹음 파일과 재시도 상태는 컴포넌트 상태에만 둔다. `flush()` 후 서버 응답에 그 질문이 있을 때만 업로드한다. 성공하면 상세의 녹음 여부를 갱신하고, 재생은 만료 시 다시 받은 서명 URL로 한다. 길이는 오디오 메타데이터로 읽는다. 녹음 삭제와 질문 삭제 후 다시 열기도 확인한다.
-- [ ] `AnswerRecording`의 브라우저 저장 모드(서버 없이 IndexedDB에 두는 경로)와 `recordingKey`를 지운다. 지원 건 서버 번호가 없으면 녹음 버튼을 막는다.
-- [ ] 위 명령과 `./gradlew test --tests '*InterviewRecordingControllerTests'` 통과 후 `feat: 질문 저장 뒤 녹음 업로드와 재시도 연결`로 커밋한다.
+- [x] 질문 저장 Promise가 끝나기 전 업로드 0회, 저장 성공 후 1회, 409면 업로드 0회를 검증한다. 업로드 한 번 실패 후 같은 Blob으로 재시도해 성공한다. IndexedDB 함수(`putAttachment`·`getAttachment`·`deleteAttachment`)는 한 번도 불리지 않는다.
+- [x] `node --test frontend/test/recording-api.test.js`에서 지금의 업로드 실패 경로가 IndexedDB에 파일을 쓰는 실패를 확인한다.
+- [x] 녹음 파일과 재시도 상태는 컴포넌트 상태에만 둔다. `flush()` 후 서버 응답에 그 질문이 있을 때만 업로드한다. 성공하면 상세의 녹음 여부를 갱신하고, 재생은 만료 시 다시 받은 서명 URL로 한다. 길이는 오디오 메타데이터로 읽는다. 녹음 삭제와 질문 삭제 후 다시 열기도 확인한다.
+- [x] `AnswerRecording`의 브라우저 저장 모드(서버 없이 IndexedDB에 두는 경로)와 `recordingKey`를 지운다. 지원 건 서버 번호가 없으면 녹음 버튼을 막는다.
+- [x] 위 명령과 `./gradlew test --tests '*InterviewRecordingControllerTests'` 통과 후 `feat: 질문 저장 뒤 녹음 업로드와 재시도 연결`로 커밋한다.
 
 ## Task 8. 브라우저 검증과 문서 반영
 

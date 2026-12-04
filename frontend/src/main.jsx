@@ -272,7 +272,7 @@ function App({user, workspace}) {
             setPracticeSession({...session, applicationId: aid});
             navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
           }}/> :
-        <Interviews store={store} navigate={navigate} query={query} 
+        <Interviews store={store} navigate={navigate} query={query}
           onApplicationChange={changeApplication} schedules={schedules} onInterviewChange={updateInterview}/>}
     </CareerLayout>;
   } else if (templateRoute && !question) {
