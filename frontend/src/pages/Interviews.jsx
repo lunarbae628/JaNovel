@@ -10,7 +10,7 @@ import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
 import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, materialsBesideEditor, practiceModeLabels, timecode} from '../interview.js';
-import {writingPath, answerLabel} from '../model.js';
+import {applicationSubmissionsPath, writingPath, answerLabel} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
 import {todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
@@ -248,7 +248,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
             <a href={'#/application/'+application.id}>채용 공고 · {application.company}</a>
             {loadingSubmissions ? <Notice>제출본을 불러오는 중이에요.</Notice> : designated.length ? designated.map(answer=><section key={answer.questionId}>
               <h3>문항 {answer.number} · {answer.title || answerLabel(answer.label)}</h3><p>{answer.text}</p>
-            </section>) : <Notice>참고할 제출본이 설정되지 않았어요.<br/><a href={'#/submissions/'+application.id}>제출본 설정하러 가기</a></Notice>}
+            </section>) : <Notice>참고할 제출본이 설정되지 않았어요.<br/><a href={'#'+applicationSubmissionsPath(application.id)}>제출본 설정하러 가기</a></Notice>}
           </aside>}
         </div>}
     </div>

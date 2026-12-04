@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {questionPayload, questionPublication, reportableQuestions} from '../src/posting-questions.js';
-import {freezeSubmission, updateDraft, validateStore, writingPath} from '../src/model.js';
+import {updateDraft, validateStore, writingPath} from '../src/model.js';
 import {createApplication, seedStore} from '../src/seed.js';
 
 const questions = [{prompt:'지원 동기를 알려 주세요.', limit:null}];
@@ -14,7 +14,6 @@ test('문항 없이 등록한 공고를 저장하고 문항 추가 화면으로 
   assert.deepEqual(application.questions, []);
   assert.equal(validateStore(JSON.parse(JSON.stringify(store))).applications.at(-1).id, application.id);
   assert.equal(writingPath(application), '/posting/' + application.id);
-  assert.throws(() => freezeSubmission(application, {}), /EMPTY_TEXT/);
 });
 
 test('문항이 있는 지원 건은 첫 문항의 작성 화면으로 이동한다', () => {
@@ -22,19 +21,15 @@ test('문항이 있는 지원 건은 첫 문항의 작성 화면으로 이동한
   assert.equal(writingPath(application), '/write/' + application.id + '/' + application.questions[0].id);
 });
 
-test('글자 수를 비운 문항과 그 제출본을 제한 없이 저장하고 다시 읽는다', () => {
+test('글자 수를 비운 문항의 작성 중인 글을 보존한다', () => {
   const application = createApplication({company:'예시 회사', role:'개발',
     questions:[{prompt:'지원 동기를 알려 주세요.', limit:''}, {prompt:'협업 경험을 써 주세요.', limit:'700'}]});
-  const selections = {};
-  application.questions = application.questions.map(question => {
-    const branchId = question.branches[0].id;
-    selections[question.id] = 'draft:' + branchId;
-    return updateDraft(question, branchId, '가'.repeat(1100));
-  });
-  application.submissions = [freezeSubmission(application, selections)];
+  const text = '가'.repeat(1100);
+  const [first] = application.questions;
+  application.questions[0] = updateDraft(first, first.branches[0].id, text);
   const saved = validateStore(JSON.parse(JSON.stringify({version:1, applications:[application]}))).applications[0];
   assert.deepEqual(saved.questions.map(question => question.limit), [null, 700]);
-  assert.deepEqual(saved.submissions[0].answers.map(answer => answer.limit), [null, 700]);
+  assert.equal(saved.questions[0].branches[0].draft.text, text);
 });
 
 test('조회가 끝나기 전에도 문항 공유 안내에 쓰는 상태를 반환한다', () => {

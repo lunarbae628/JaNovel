@@ -160,9 +160,9 @@
 - 이름 붙은 제출본 묶음 화면(`Submissions.jsx`, `freezeSubmission`)과 `#/submissions/<id>` 경로를 없앤다. 작업공간 검증에서도 옛 제출본 묶음을 읽지 않는다.
 - 지원 건 상세는 `?submissions=open`이면 서버 제출본 창을 연다. 면접 준비의 **제출본 설정하러 가기**는 `#/application/<id>?submissions=open`으로 간다.
 
-- [ ] 지원 건 상세의 `submissions=open` 쿼리에서 제출본 창을 열고, 쿼리를 생략하면 닫혀 있는지 테스트한다.
-- [ ] 실패를 확인하고 구현한다. `rg -n "submission-sync|freezeSubmission|application\.submissions|/submissions/|pages/Submissions" frontend/src`가 비어 있어야 한다.
-- [ ] 프론트 테스트와 빌드를 통과시켜 `feat: 제출본을 서버에서 바로 읽고 지정하기`로 커밋한다.
+- [x] 지원 건 상세의 `submissions=open` 쿼리에서 제출본 창을 열고, 쿼리를 생략하면 닫혀 있는지 테스트한다.
+- [x] 실패를 확인하고 구현한다. `rg -n "submission-sync|freezeSubmission|application\.submissions|/submissions/|pages/Submissions" frontend/src`가 비어 있어야 한다.
+- [x] 프론트 테스트와 빌드를 통과시켜 `feat: 제출본을 서버에서 바로 읽고 지정하기`로 커밋한다.
 
 ## Task 7. 공통 자소서 화면과 불러오기
 

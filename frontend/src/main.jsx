@@ -8,7 +8,6 @@ import {Applications, Detail} from './pages/Applications.jsx';
 import Posting from './pages/Posting.jsx';
 import Editor from './pages/Editor.jsx';
 import Merge from './pages/Merge.jsx';
-import Submissions from './pages/Submissions.jsx';
 import {CareerLayout} from './components/CareerLayout.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {
@@ -46,7 +45,7 @@ const Social = lazy(() => import('./pages/Social.jsx'));
 
 const pageTitles = {
   applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
-  posting: '공고 등록', write: '작성', merge: '병합', submissions: '제출본', 'essay-template': '내 공통 자소서',
+  posting: '공고 등록', write: '작성', merge: '병합', 'essay-template': '내 공통 자소서',
   application: '공고 정보',
 };
 const authPaths = ['/login', '/signup', '/signup-details', '/reset'];
@@ -106,7 +105,7 @@ function App({user, workspace}) {
   const templatePayload = templateQuestions && JSON.stringify(essayTemplateItems(templateQuestions));
   const interviewApplicationId = kind === 'interviews' ? aid || query.get('application') : null;
   const baseApplication = templateRoute ? (templateQuestions && {
-    id:ESSAY_TEMPLATE_ID, company:'내 공통 자소서', role:'', questions:templateQuestions, submissions:[],
+    id:ESSAY_TEMPLATE_ID, company:'내 공통 자소서', role:'', questions:templateQuestions,
   }) : store.applications.find(item => item.id === (interviewApplicationId || aid));
   const preparation = useInterview(baseApplication, kind === 'interviews' && Boolean(interviewApplicationId));
   const application = preparation.value ? {...baseApplication, interview:preparation.value} : baseApplication;
@@ -293,14 +292,12 @@ function App({user, workspace}) {
       onAdd={item => setStore(previous => ({...previous, applications: [item, ...previous.applications]}))}/>;
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
-      content = <Detail schedules={schedules} key={aid} application={application} navigate={navigate} onSave={saveApplication}
+      content = <Detail schedules={schedules} key={aid} application={application} query={query} navigate={navigate} onSave={saveApplication}
         onDelete={id => setStore(previous => {
           const removed = previous.applications.find(item => item.id === id);
           return {...previous, applications: previous.applications.filter(item => item.id !== id),
             ...(removed?.server ? {serverDeletes: [...(previous.serverDeletes || []), removed.server.id]} : {})};
         })}/>;
-    } else if (kind === 'submissions') {
-      content = <Submissions key={aid} application={application} onSave={saveApplication}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + question.id + search} application={application} question={question} query={query}
         serverQuestionId={templateRoute || application.example ? null : application.server?.questions[question.id]}
