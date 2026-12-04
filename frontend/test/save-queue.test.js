@@ -94,3 +94,20 @@ test('flush는 남은 저장이 모두 끝나면 끝난다', async () => {
   await flushed;
   assert.equal(queue.pending(), false);
 });
+
+test('처음 읽은 버전부터 보내고 충돌 후에는 다시 불러오기 전까지 저장하지 않는다', async () => {
+  const calls = [];
+  const conflict = Object.assign(new Error('충돌'), {status:409});
+  const queue = createSaveQueue(async (value, version) => {
+    calls.push([value,version]);
+    if (value === '충돌 글') throw conflict;
+    return {version:version + 1};
+  }, {version:4});
+  await queue.push('A'); await queue.push('B');
+  assert.deepEqual(calls, [['A',4],['B',5]]);
+  await assert.rejects(queue.push('충돌 글'), conflict);
+  await assert.rejects(queue.push('새 입력'), conflict);
+  assert.equal(calls.length,3);
+  queue.reset(7); await queue.push('다시 작성');
+  assert.deepEqual(calls.at(-1), ['다시 작성',7]);
+});

@@ -164,3 +164,6 @@ export function packWeek(events, days) {
     return {...segment, lane};
   });
 }
+
+export const scheduleFormTitle = item => item.deadline ? '지원 마감 수정' : item.id ? '일정 수정' : '일정 추가';
+export const applicationScheduleEvent = item => ({...item,type:item.type || '면접',date:item.start,endDate:item.end});

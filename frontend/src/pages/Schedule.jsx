@@ -1,12 +1,14 @@
-import React, {useRef, useState} from 'react';
+import {moveScheduleItem, replaceScheduleOccurrence} from '../schedule-query.js';
+import {serverErrorMessage} from '../server-errors.js';
+import React, {useEffect, useRef, useState} from 'react';
 import {Check, ChevronLeft, ChevronRight, ListChecks, Plus, Repeat2, CalendarDays} from 'lucide-react';
 import Dropdown from '../components/Dropdown.jsx';
 import {Field, Modal, Notice} from '../components/UI.jsx';
 import {allEvents} from './Applications.jsx';
 import {uid} from '../model.js';
 import {
-  addDays, applicationEventTypes, calendarSelection, calendarWeeks, completeOccurrence, isDateKey, packWeek, projectSchedule, replaceOccurrence,
-  removeApplicationEvent, saveApplicationEvent, scheduleColors, scheduleFormDates, scheduleFormRepeat, scheduleItemDates,
+  applicationScheduleEvent, scheduleFormTitle, addDays, applicationEventTypes, calendarSelection, calendarWeeks, completeOccurrence, isDateKey, packWeek, projectSchedule, replaceOccurrence,
+  saveApplicationEvent, scheduleColors, scheduleFormDates, scheduleFormRepeat, scheduleItemDates,
   scheduleTone, shiftDates, todayKey, validateScheduleItem, weekAgenda, weekDays,
 } from '../schedule.js';
 
@@ -43,25 +45,26 @@ function dateAtPointer(event) {
   return cell?.dataset.day;
 }
 
-function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepare}) {
-  const [data, setData] = useState(() => scheduleFormDates(dialog.item));
+function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepare, onReload}) {
+  const [data, setData] = useState(() => ({...scheduleFormDates(dialog.item), id:dialog.item.id || uid('event'), version:dialog.item.version ?? 0}));
   const [allDay, setAllDay] = useState(!data.time);
   const [error, setError] = useState('');
+  const [conflict,setConflict]=useState(false);
   const change = (key, value) => setData(previous => ({...previous, [key]: value}));
   const support = Boolean(data.applicationId);
   const deadline = Boolean(data.deadline);
 
-  return <Modal title={deadline ? '지원 마감 수정' : data.id ? '일정 수정' : '일정 추가'} onClose={onClose} className="schedule-modal">
-    <form onSubmit={event => {
+  return <Modal title={scheduleFormTitle(dialog.item)} onClose={onClose} className="schedule-modal">
+    <form onSubmit={async event => {
       event.preventDefault();
       const title = support ? deadline ? data.title || '지원 마감' : data.type || '면접' : data.title.trim();
       const next = {...scheduleItemDates(data), title, time: allDay ? '' : data.time,
         endTime: allDay ? '' : data.endTime ?? ''};
       const problem = validateScheduleItem(next);
-      if (problem) setError(problem); else onSave(next);
+      if (problem) setError(problem); else try {await onSave(next);} catch (cause) {setError(serverErrorMessage(cause));setConflict(cause.status===409);}
     }}>
       {!deadline && applications.length > 0 && <Dropdown field label="연결할 지원"
-        value={data.applicationId || ''} disabled={Boolean(data.id)}
+        value={data.applicationId || ''} disabled={Boolean(dialog.item.id)}
         options={[{value: '', label: '개인 일정'}, ...applications.map(item => ({value: item.id, label: item.company + ' · ' + item.role}))]}
         onChange={applicationId => setData(previous => applicationId
           ? {...scheduleFormRepeat(previous, false), applicationId, kind:'event'} : {...previous, applicationId})}/>}
@@ -105,6 +108,7 @@ function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepar
       <Field label="메모"><textarea value={data.note} rows={2} maxLength={240}
         onChange={event => change('note', event.target.value)}/></Field>
       {error && <Notice type="error">{error}</Notice>}
+      {conflict && <button type="button" className="button" onClick={onReload}>다시 불러오기</button>}
       {onPrepare && <div className="schedule-context-actions">
         {onPrepare && <button type="button" className="button" onClick={onPrepare}>면접 준비</button>}
       </div>}
@@ -139,7 +143,7 @@ function ScheduleDetail({event, onClose, onEdit, onRemove, onToggle, onPrepare})
   </Modal>;
 }
 
-export default function Schedule({store, initialDate, navigate, onItemsChange, onApplicationChange}) {
+export default function Schedule({store, initialDate, navigate, schedules, onApplicationChange}) {
   const today = todayKey();
   const [selected, setSelected] = useState(isDateKey(initialDate) ? initialDate : today);
   const [month, setMonth] = useState(selected.slice(0, 7) + '-01');
@@ -153,6 +157,7 @@ export default function Schedule({store, initialDate, navigate, onItemsChange, o
   const selection = drag && calendarSelection(drag.start, drag.end);
   const weeklyColumn = selection?.repeat === 'weekly' ? new Date(selection.start).getUTCDay() : null;
   const [dialog, setDialog] = useState(null);
+  useEffect(() => setDialog(null), [schedules.reloadCount]);
   const items = store.scheduleItems || [];
   const applications = store.applications;
   const supportEvents = applications.flatMap(allEvents).map(item => ({
@@ -191,24 +196,20 @@ export default function Schedule({store, initialDate, navigate, onItemsChange, o
       setDialog({type: item.repeat ? 'repeat' : 'form', item, date: event.date, done: event.done});
     }
   }
-  function save(next) {
-    const id = next.id || uid('event');
-    if (next.applicationId) {
-      onApplicationChange(next.applicationId, application => saveApplicationEvent(application, {
-        id, title: next.title, type: next.type || '면접', date: next.start, endDate: next.end,
-        time: next.time, endTime: next.endTime, note: next.note, color: next.color,
-        ...(next.deadline && {deadline: true}),
+  async function save(next) {
+    const application = applications.find(item => item.id === next.applicationId);
+    if (next.deadline) {
+      onApplicationChange(next.applicationId, current => saveApplicationEvent(current, {
+        ...next, deadline:true, date:next.start, endDate:next.end,
       }));
     } else if (dialog.scope === 'date') {
-      onItemsChange(previous => previous.flatMap(item => item.id === dialog.original.id
-        ? replaceOccurrence(item, dialog.date, {...next, id: uid('event')}) : [item]));
+      const [original, replacement] = replaceOccurrence(dialog.original, dialog.date,
+        {...next, id:dialog.replacementId});
+      await replaceScheduleOccurrence(schedules.save,dialog.original,dialog.date,replacement);
     } else {
-      const updated = {...next, id, completed: next.repeat || next.start === dialog.item.start
-        ? next.completed : next.completed.length ? [next.start] : []};
-      onItemsChange(previous => next.id ? previous.map(item => item.id === id ? updated : item) : [...previous, updated]);
+      await schedules.save(application ? applicationScheduleEvent(next) : moveScheduleItem({...next,start:dialog.item.start}, {start:next.start,end:next.end}), application);
     }
-    jump(next.start);
-    setWeekAnchor(next.start);
+    if (next.start) {jump(next.start); setWeekAnchor(next.start);}
     setDialog(null);
   }
   function showDetail(event) {
@@ -217,41 +218,34 @@ export default function Schedule({store, initialDate, navigate, onItemsChange, o
   }
   function removeTarget(event) {
     setDialog({type: 'remove', from: event,
-      item: event.applicationId ? event : items.find(item => item.id === event.id)});
+      item: event});
   }
   function completeEvent(event) {
-    onItemsChange(previous => previous.map(item => item.id === event.id
-      ? completeOccurrence(item, event.date, !event.done) : item));
-    setDialog(previous => previous?.type === 'detail' ? {...previous, event: {...previous.event, done: !event.done}} : previous);
+    schedules.complete(event.id, event.date, !event.done).then(() => {
+      setDialog(previous => previous?.type === 'detail' ? {...previous, event:{...previous.event, done:!event.done}} : previous);
+    }).catch(() => {});
   }
   function moveEvent(event, {start, end}) {
-    if (event.applicationId) {
-      onApplicationChange(event.applicationId, application => saveApplicationEvent(application, {
-        id: event.id, title: event.title, type: event.type || '면접', date: start, endDate: end,
-        time: event.time, endTime: event.endTime ?? '', note: event.note ?? '', color: event.color ?? 'default',
-        ...(event.deadline && {deadline: true}),
-      }));
-    } else {
-      onItemsChange(previous => previous.map(item => item.id !== event.id ? item : {...item, start, end,
-        completed: start === item.start ? item.completed : item.completed.length ? [start] : []}));
+    if (event.deadline) {
+      onApplicationChange(event.applicationId, application => saveApplicationEvent(application,
+        {...event, date:start, endDate:end}));
+      return;
     }
+    const application = applications.find(item => item.id === event.applicationId);
+    const item = application ? {...event, date:start, endDate:end} : moveScheduleItem(items.find(item => item.id === event.id), {start,end});
+    schedules.save(item, application).catch(() => {});
   }
-  function remove() {
+  async function remove() {
     const item = dialog.item;
-    if (dialog.scope === 'date') {
-      onItemsChange(previous => previous.flatMap(item => item.id === dialog.original.id
-        ? replaceOccurrence(item, dialog.date) : [item]));
-    } else if (item.applicationId) {
-      onApplicationChange(item.applicationId, application => removeApplicationEvent(application, item));
-    } else {
-      onItemsChange(previous => previous.filter(event => event.id !== item.id));
-    }
-    setDialog(null);
+    try {
+      if (item.deadline) onApplicationChange(item.applicationId, application => saveApplicationEvent(application, {deadline:true, date:''}));
+      else if (dialog.scope === 'date') await schedules.save(replaceOccurrence(dialog.original, dialog.date)[0]);
+      else await schedules.remove(item);
+      setDialog(null);
+    } catch {}
   }
   function toggleComplete() {
-    onItemsChange(previous => previous.map(item => item.id === dialog.item.id
-      ? completeOccurrence(item, dialog.date, !dialog.done) : item));
-    setDialog(null);
+    schedules.complete(dialog.item.id, dialog.date, !dialog.done).then(() => setDialog(null)).catch(() => {});
   }
 
   function clearDrag() {
@@ -433,10 +427,12 @@ export default function Schedule({store, initialDate, navigate, onItemsChange, o
       onToggle={completeEvent}
       onPrepare={dialog.event.type === '면접' ? () => navigate('/interviews/' + dialog.event.applicationId) : undefined}/>}
     {dialog?.type === 'form' && <ScheduleForm dialog={dialog} applications={applications} onClose={() => setDialog(null)}
-      onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
+      onReload={schedules.reload} onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
       onPrepare={dialog.item.type === '면접' ? () => navigate('/interviews/' + dialog.item.applicationId) : undefined}/>}
     {dialog?.type === 'remove' && <Modal title="일정 삭제" onClose={() => setDialog(null)}>
       <p>{dialog.item.title} 일정을 삭제할까요?</p>
+      {schedules.error && <Notice type="error">{serverErrorMessage(schedules.error)}</Notice>}
+      {schedules.error?.status===409 && <button className="button" onClick={schedules.reload}>다시 불러오기</button>}
       {dialog.item.deadline && <p className="muted">지원 건의 마감일과 마감 시간이 지워져요.</p>}
       {dialog.item.repeat && <p className="muted">이 일정의 모든 반복 날짜가 삭제돼요.</p>}
       <div className="form-actions"><button className="button" onClick={() => setDialog(dialog.from ? {type: 'detail', event: dialog.from} : {...dialog, type: 'form'})}>취소</button>
@@ -447,12 +443,11 @@ export default function Schedule({store, initialDate, navigate, onItemsChange, o
         {dialog.item.kind === 'task' && <button className="button primary" onClick={toggleComplete}>
           {dialog.done ? '완료 취소' : '이 날짜 완료 표시'}
         </button>}
-        <button className="button" onClick={() => setDialog({...dialog, type: 'form', scope: 'date', original: dialog.item,
+        <button className="button" onClick={() => setDialog({...dialog, type: 'form', scope: 'date', original: dialog.item, replacementId:uid('event'),
           item: {...dialog.item, start: dialog.date, end: dialog.date, repeat: false}})}>이 날짜만 수정</button>
         <button className="button" onClick={() => setDialog({...dialog, type: 'form'})}>전체 반복 수정</button>
         <button className="button" onClick={() => {
-          onItemsChange(previous => previous.flatMap(item => item.id === dialog.item.id ? replaceOccurrence(item, dialog.date) : [item]));
-          setDialog(null);
+          schedules.save(replaceOccurrence(dialog.item, dialog.date)[0]).then(() => setDialog(null)).catch(() => {});
         }}>이 날짜만 건너뛰기</button>
       </div>
     </Modal>}

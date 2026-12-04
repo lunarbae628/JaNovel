@@ -751,3 +751,22 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
 @media (max-width: 600px) {
   .dashboard-recent li a { padding-inline: 12px; }
 }
+
+.interview-workspace.with-materials { grid-template-columns: minmax(180px,.65fr) minmax(260px,1.2fr) minmax(260px,1fr); }
+.interview-material-panel { min-width:0; min-height:0; overflow:auto; border:1px solid var(--career-border); border-radius:12px; background:white; padding:18px; }
+.interview-material-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
+.interview-material-panel h2 { font-size:16px; }
+.interview-material-panel h3 { font-size:15px; margin:22px 0 10px; }
+.interview-material-panel p { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; line-height:1.8; }
+.interview-answer .interview-prompt { flex:none; min-height:80px; resize:vertical; }
+.interview-answer .field { flex:none; margin-bottom:12px; }
+.interview-delete { align-self:flex-start; margin-top:12px; }
+@media (min-width:761px) and (max-width:1120px) {
+  .interview-workspace.with-materials { grid-template-columns:minmax(180px,.4fr) minmax(0,1fr); }
+  .interview-workspace.with-materials > .interview-answer { display:none; }
+}
+@media (max-width:760px) {
+  .interview-workspace.with-materials { grid-template-columns:minmax(0,1fr); }
+  .interview-workspace.with-materials > .interview-answer { display:none; }
+  .interview-material-panel { max-height:70dvh; }
+}

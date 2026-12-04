@@ -145,3 +145,10 @@ test('일정을 끌어 놓으면 시작일과 종료일이 같은 일수만큼 �
   assert.deepEqual(shiftDates({start: '2026-11-28', end: '2026-11-28'}, '2026-11-28', '2026-11-25'),
     {start: '2026-11-25', end: '2026-11-25'});
 });
+
+test('지원 건 일정은 종류 미선택 시 면접이며 새 일정 폼은 추가 제목이다', async () => {
+  const {applicationScheduleEvent,scheduleFormTitle}=await import('../src/schedule.js');
+  assert.equal(applicationScheduleEvent({start:'2026-12-12',end:'2026-12-12'}).type,'면접');
+  assert.equal(applicationScheduleEvent({type:'과제'}).type,'과제');
+  assert.equal(scheduleFormTitle({}),'일정 추가'); assert.equal(scheduleFormTitle({id:'old'}),'일정 수정');
+});

@@ -2,16 +2,14 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Pause, Play} from 'lucide-react';
 import {Modal, Notice} from './UI.jsx';
 import {timecode} from '../interview.js';
-import {deleteAttachment, getAttachment, putAttachment} from '../storage.js';
 import {recordingErrorMessage, saveRecording} from '../recording-api.js';
 
 function stopTracks(stream) {
   stream?.getTracks().forEach(track => track.stop());
 }
 
-// server가 없으면 녹음을 브라우저(IndexedDB)에 둔다. 있으면 서버에 올리고 서명 주소로 재생한다.
-// 서버에 올리지 못한 녹음은 브라우저에 남겨 두었다가 다시 열 때 보이고 다시 시도한다.
-export default function AnswerRecording({storageKey, server = null, onClose}) {
+// 녹음은 서버에 올리고 실패한 파일은 이 화면에서만 유지한다.
+export default function AnswerRecording({server, onClose}) {
   const [saved, setSaved] = useState(null);
   const [phase, setPhase] = useState('loading');
   const [confirmation, setConfirmation] = useState('');
@@ -21,7 +19,6 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
   const [position, setPosition] = useState(0);
   const [url, setUrl] = useState('');
   const [length, setLength] = useState(null);
-  const [kept, setKept] = useState(false);
   const recorder = useRef(null);
   const stream = useRef(null);
   const audio = useRef(null);
@@ -33,18 +30,8 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
   // 서명 주소는 재생 직전에 새로 받을 수 있다. 바꾼 주소는 audio에 바로 넣고 화면 상태에는 두지 않는다.
   // React가 src를 다시 쓰면 재생 중인 녹음을 처음부터 다시 불러오기 때문이다.
   const expiresAt = useRef(null);
-  const serverMode = Boolean(server);
 
   async function loadServer() {
-    const local = await getAttachment(storageKey).catch(() => null);
-    if (!active.current) return;
-    if (local) {
-      pending.current = local;
-      setKept(true);
-      setSaved(local);
-      setPhase('failed');
-      return;
-    }
     const link = await serverRef.current.api.link();
     if (!active.current) return;
     setSaved(link);
@@ -53,11 +40,7 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
 
   useEffect(() => {
     active.current = true;
-    (serverRef.current ? loadServer() : getAttachment(storageKey).then(value => {
-      if (!active.current) return;
-      setSaved(value || null);
-      setPhase('idle');
-    })).catch(() => {
+    loadServer().catch(() => {
       if (!active.current) return;
       setError('저장된 녹음을 불러오지 못했어요.');
       setPhase('unavailable');
@@ -70,7 +53,7 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
       }
       stopTracks(stream.current);
     };
-  }, [storageKey]);
+  }, []);
 
   useEffect(() => {
     setLength(null);
@@ -99,23 +82,15 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
     setPhase('saving');
     setError('');
     try {
-      if (serverMode) await saveRecording({server: serverRef.current, blob: value.blob, duration: value.duration, storageKey});
-      else await putAttachment(storageKey, value);
+      await saveRecording({server:serverRef.current,blob:value.blob});
       if (!active.current) return;
       pending.current = null;
-      setKept(false);
       setSaved(value);
       setPosition(0);
       setPhase('idle');
     } catch (problem) {
       if (!active.current) return;
       setPhase('failed');
-      if (!serverMode) {
-        setError('녹음은 유지하고 있어요. 다시 시도해 주세요.');
-        return;
-      }
-      // 올리지 못한 녹음을 들어 볼 수 있게 보인다.
-      setKept(problem.kept);
       setSaved(value);
       setPosition(0);
       setError(recordingErrorMessage(problem));
@@ -181,15 +156,14 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
   }
   function close() {
     if (confirmation) setConfirmation('');
-    else if (phase === 'recording' || (phase === 'failed' && !kept)) setConfirmation('cancel');
+    else if (phase === 'recording' || phase === 'failed') setConfirmation('cancel');
     else if (phase !== 'saving') onClose();
   }
   async function remove() {
     setPhase('saving');
     setConfirmation('');
     try {
-      if (serverMode) await serverRef.current.api.remove();
-      else await deleteAttachment(storageKey);
+      await serverRef.current.api.remove();
       if (!active.current) return;
       setSaved(null);
       setPosition(0);
@@ -200,21 +174,12 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
       if (active.current) setPhase('idle');
     }
   }
-  // 브라우저에 남겨 둔, 서버에 올리지 못한 녹음을 버리고 서버에 있는 녹음으로 돌아간다.
+  // 전송하지 못한 녹음을 버리고 서버 녹음으로 돌아간다.
   async function discard() {
     setConfirmation('');
     setPhase('loading');
     setError('');
-    try {
-      await deleteAttachment(storageKey);
-    } catch {
-      if (!active.current) return;
-      setError('녹음을 삭제하지 못했어요. 다시 시도해 주세요.');
-      setPhase('failed');
-      return;
-    }
     pending.current = null;
-    setKept(false);
     setSaved(null);
     setPosition(0);
     try {
@@ -251,7 +216,7 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
   }
   const confirmTitles = {replace: '다시 녹음할까요?', delete: '녹음을 삭제할까요?', discard: '녹음을 삭제할까요?', cancel: '녹음을 취소할까요?'};
   const shownDuration = saved?.duration ?? length;
-  const showPlayer = saved && (phase === 'idle' || (serverMode && phase === 'failed'));
+  const showPlayer = saved && (phase === 'idle' || phase === 'failed');
 
   return <Modal title={confirmTitles[confirmation] || (phase === 'failed' ? '녹음을 저장하지 못했어요' : '답변 녹음')}
     className="recording-modal" showClose={false} onClose={close}>
@@ -289,7 +254,7 @@ export default function AnswerRecording({storageKey, server = null, onClose}) {
           <button className="button primary" onClick={() => {if (recorder.current?.state === 'recording') {setPhase('saving'); recorder.current.stop();}}}>녹음 끝내기</button>
         </> : phase === 'failed' ? <>
           <button className="button" onClick={close}>닫기</button>
-          {kept && <button className="button" onClick={() => {audio.current?.pause(); setConfirmation('discard');}}>삭제</button>}
+          {<button className="button" onClick={() => {audio.current?.pause(); setConfirmation('discard');}}>삭제</button>}
           <button className="button primary" onClick={() => {audio.current?.pause(); persist(pending.current);}}>다시 시도</button>
         </> : <>
           {phase === 'idle' && saved && <>

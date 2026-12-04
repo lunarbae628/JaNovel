@@ -9,7 +9,6 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +39,17 @@ public class ScheduleItems {
         if (write.applicationId() != null && !ownsApplication(userId, write.applicationId())) {
             throw new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND);
         }
-        var saved = jdbc.sql("""
+        var update = """
+                UPDATE schedule_items SET type = :type, kind = :kind, title = :title,
+                    start_date = :startDate, end_date = :endDate, start_time = :startTime, end_time = :endTime,
+                    color = :color, note = :note, repeat = :repeat, repeat_until = :repeatUntil,
+                    completed_dates = CAST(:completed AS date[]), skipped_dates = CAST(:skipped AS date[]),
+                    version = version + 1, updated_at = now()
+                WHERE user_id = :userId AND client_id = :clientId AND version = :expected
+                    AND application_id IS NOT DISTINCT FROM CAST(:applicationId AS bigint)
+                RETURNING
+                """;
+        var saved = jdbc.sql((expected != null && expected > 0 ? update : """
                 INSERT INTO schedule_items (user_id, client_id, application_id, kind, type, title, start_date, end_date,
                     start_time, end_time, color, note, repeat, repeat_until, completed_dates, skipped_dates, version)
                 VALUES (:userId, :clientId, :applicationId, :kind, :type, :title, :startDate, :endDate,
@@ -53,9 +62,9 @@ public class ScheduleItems {
                     completed_dates = EXCLUDED.completed_dates, skipped_dates = EXCLUDED.skipped_dates,
                     version = schedule_items.version + 1, updated_at = now()
                 WHERE schedule_items.application_id IS NOT DISTINCT FROM EXCLUDED.application_id
-                    AND (CAST(:expected AS bigint) IS NULL OR schedule_items.version = CAST(:expected AS bigint))
+                    AND CAST(:expected AS bigint) IS NULL
                 RETURNING
-                """ + COLUMNS)
+                """) + COLUMNS)
                 .param("userId", userId).param("clientId", clientId)
                 .param("applicationId", write.applicationId()).param("kind", write.kind()).param("type", write.type())
                 .param("title", write.title()).param("startDate", write.startDate()).param("endDate", write.endDate())
@@ -69,19 +78,25 @@ public class ScheduleItems {
         if (saved.isPresent()) {
             return saved.get();
         }
-        var existing = jdbc.sql("SELECT application_id FROM schedule_items WHERE user_id = :userId AND client_id = :clientId")
-                .param("userId", userId).param("clientId", clientId)
-                .query((row, index) -> row.getObject("application_id", Long.class)).optional();
-        if (existing.isPresent() && !Objects.equals(existing.get(), write.applicationId())) {
+        if (!Long.valueOf(0).equals(expected) && jdbc.sql("""
+                SELECT count(*) FROM schedule_items WHERE user_id = :userId AND client_id = :clientId
+                    AND application_id IS DISTINCT FROM CAST(:applicationId AS bigint)
+                """).param("userId", userId).param("clientId", clientId).param("applicationId", write.applicationId())
+                .query(Long.class).single() > 0) {
             throw new CustomException(ScheduleErrorCode.SCHEDULE_APPLICATION_FIXED);
         }
         throw new CustomException(ScheduleErrorCode.SCHEDULE_CONFLICT);
     }
 
     @Transactional
-    public void delete(long userId, String clientId) {
-        jdbc.sql("DELETE FROM schedule_items WHERE user_id = :userId AND client_id = :clientId")
-                .param("userId", userId).param("clientId", clientId).update();
+    public void delete(long userId, String clientId, Long expected) {
+        int deleted = jdbc.sql("""
+                DELETE FROM schedule_items WHERE user_id = :userId AND client_id = :clientId
+                    AND (CAST(:expected AS bigint) IS NULL OR version = CAST(:expected AS bigint))
+                """).param("userId", userId).param("clientId", clientId).param("expected", expected).update();
+        if (expected != null && deleted == 0) {
+            throw new CustomException(ScheduleErrorCode.SCHEDULE_CONFLICT);
+        }
     }
 
     private boolean ownsApplication(long userId, long applicationId) {

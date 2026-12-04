@@ -5,9 +5,10 @@ import {Modal, Notice} from '../components/UI.jsx';
 import {interviewFor, practiceModeLabels, startPracticeRecord, timecode} from '../interview.js';
 import {uid} from '../model.js';
 
-export function InterviewPractice({application, session, navigate, onChange, onOpen, beforeRecord}) {
+export function InterviewPractice({application, session, navigate, onChange, onOpen, beforeRecord, saveRecord}) {
   const [questions, setQuestions] = useState(() => session?.questions || interviewFor(application).questions);
   const finishing = useRef(false);
+  const finishedRecord = useRef(null);
   const mode = session?.mode || 'expected';
   const [index, setIndex] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -93,12 +94,14 @@ export function InterviewPractice({application, session, navigate, onChange, onO
     }
     if (finishing.current) return;
     finishing.current = true;
-    // 서버 면접 준비를 아직 받지 못했으면 받은 뒤 그 위에 기록을 더한다. 받기 전에 더하면 서버 값과 충돌해 기록을 잃을 수 있다.
-    await beforeRecord?.();
-    const id = uid('practice');
-    const record = startPracticeRecord(id, questions.slice(0, index + 1), elapsed, new Date().toISOString(), mode);
-    onChange(previous => ({...previous, records: [record, ...previous.records]}));
-    navigate(root + '/' + id);
+    try {
+      await beforeRecord?.();
+      finishedRecord.current ??= startPracticeRecord(uid('practice'), questions.slice(0,index+1),elapsed,new Date().toISOString(),mode);
+      await saveRecord(finishedRecord.current);
+      navigate(root + '/' + finishedRecord.current.id);
+    } catch(cause) {
+      setError(cause.message || '연습 기록을 저장하지 못했어요. 다시 시도해 주세요.');
+    } finally {finishing.current=false;}
   }
 
   function nextQuestion() {

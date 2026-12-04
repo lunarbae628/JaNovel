@@ -1,24 +1,8 @@
-const examples = [
-  '실패한 요청의 복구 경로를 어떻게 설계했나요?',
-  '정합성이 개선됐다는 것을 어떻게 확인했나요?',
-  '의견이 달랐을 때 어떻게 조율했나요?',
-  '작업 기록 자체가 실패하면 어떻게 처리하나요?',
-  '서버 운영에 이 경험을 어떻게 활용하겠나요?',
-  '이 회사와 직무를 선택한 이유는 무엇인가요?',
-];
-
 export const emptyInterview = () => ({questions: [], records: [], source: ''});
 
 export function interviewFor(application) {
   if (application.interview) return application.interview;
-  const value = emptyInterview();
-  if (application.example && application.company === '솔빛테크') {
-    value.questions = examples.map((prompt, index) => ({
-      id: 'example-' + (index + 1), prompt, basis: !index ? '제출본 Q2' : '',
-      answer: !index ? '실패 유형을 나누어 확인한 뒤 복구에 필요한 정보를 작업 시작 전에 남겼습니다.\n\n복구 동작과 반복 실행 시 중복 처리 여부를 통합 테스트로 확인했습니다.' : '',
-    }));
-  }
-  return value;
+  return emptyInterview();
 }
 
 export function patchInterviewQuestion(interview, id, patch) {
@@ -71,3 +55,16 @@ export function isInterview(value) {
 export function timecode(seconds) {
   return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
 }
+
+export function addQuestionFromDraft(interview, draft) {
+  if (!draft.prompt.trim()) return null;
+  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,basis:draft.basis || '',answer:draft.answer || ''}]};
+}
+export function materialAnswers(application) {
+  return application.questions.flatMap((question,index) => {
+    const answer=question.submissionHistory?.at(-1);
+    return answer ? [{questionId:question.id,number:index+1,title:question.title ?? question.prompt,label:answer.label,text:answer.text}] : [];
+  });
+}
+// career.css의 1120px 이하에서는 자소서 칸이 질문 편집 칸 자리를 대신한다. 이때는 편집 칸을 먼저 보인다.
+export const materialsBesideEditor = (media = globalThis.matchMedia) => !media?.('(max-width: 1120px)').matches;

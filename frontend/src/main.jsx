@@ -18,15 +18,17 @@ import {
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
 import {forgetPreviewKeys, loadStore, saveStore, storeFromOtherTab, workspaceKey} from './storage.js';
 import {keepNewerServer} from './server-sync.js';
-import {keepNewerScheduleSync} from './schedule-sync.js';
-import {keepNewerInterviewServer} from './interview-sync.js';
+import {useInterview} from './use-interview.js';
+import {emptyInterview} from './interview.js';
+import {appendPracticeRecord, interviewAddressState} from './interview-query.js';
+import {useSchedule} from './use-schedule.js';
+import {ServerState} from './components/ServerState.jsx';
+import {serverErrorMessage} from './server-errors.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
 import {rootView} from './root-state.js';
 import {createQueryClient} from './query-client.js';
 import {useServerSync} from './use-server-sync.js';
-import {addComparisonSample,addMonolabComparisonSample} from './comparison-sample.js';
-import {MONOLAB_COMPARISON_SAMPLE} from './monolab-comparison-sample.js';
 import {updateQuestion} from './model.js';
 import {usePreviewState} from './community-preview.js';
 import {initialSocial} from './social-preview.js';
@@ -63,17 +65,15 @@ class ErrorBoundary extends React.Component {
 
 function App({user, workspace}) {
   const [initial] = useState(() => loadStore(workspace, {userName: user?.name}));
-  const [sample] = useState(() => {
-    if (!import.meta.env.DEV) return null;
-    const name = new URLSearchParams(location.search).get('sample');
-    if (name === MONOLAB_COMPARISON_SAMPLE) return addMonolabComparisonSample(initial);
-    return name === 'comparison' ? addComparisonSample(initial) : null;
-  });
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
-  const [store, setStore] = useState(sample ? sample.store : initial);
+  const [workspaceStore, setStore] = useState(initial);
+  const schedules = useSchedule(workspaceStore);
 
   const [storageError, setStorageError] = useState('');
-  const serverSync = useServerSync({store, setStore, enabled: Boolean(user), workspace});
+  const serverSync = useServerSync({store:workspaceStore, setStore, enabled: Boolean(user), workspace});
+  const store = {...schedules.store, applications:schedules.store.applications.map(item => ({...item,
+    interview:emptyInterview(),
+  }))};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateLoadFailed, setTemplateLoadFailed] = useState(false);
   const [templateRetry, setTemplateRetry] = useState(0);
@@ -82,11 +82,6 @@ function App({user, workspace}) {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
-  useEffect(() => {
-    if (!sample) return;
-    history.replaceState(null, '', location.pathname + location.hash);
-    navigate('/write/' + sample.applicationId + '/' + sample.questionId);
-  }, [sample]);
   const [originalPath, originalSearch] = route.split('?');
   const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
   const pageRoute = legacySocialRoute ? '/friends' +
@@ -106,9 +101,12 @@ function App({user, workspace}) {
   }, [user]);
   const templateQuestions = getEssayTemplateQuestions(store);
   const templatePayload = templateQuestions && JSON.stringify(essayTemplateItems(templateQuestions));
-  const application = templateRoute ? (templateQuestions && {
+  const interviewApplicationId = kind === 'interviews' ? aid || query.get('application') : null;
+  const baseApplication = templateRoute ? (templateQuestions && {
     id:ESSAY_TEMPLATE_ID, company:'내 공통 자소서', role:'', questions:templateQuestions, submissions:[],
-  }) : store.applications.find(item => item.id === aid);
+  }) : store.applications.find(item => item.id === (interviewApplicationId || aid));
+  const preparation = useInterview(baseApplication, kind === 'interviews' && Boolean(interviewApplicationId));
+  const application = preparation.value ? {...baseApplication, interview:preparation.value} : baseApplication;
   const question = application?.questions.find(item => item.id === qid) || application?.questions[0];
   const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
 
@@ -162,7 +160,7 @@ function App({user, workspace}) {
       const incoming = storeFromOtherTab(event, workspace);
       if (!incoming) return;
       setStore(current => {
-        const next = keepNewerInterviewServer(current, keepNewerScheduleSync(current, keepNewerServer(current, incoming)));
+        const next = keepNewerServer(current, incoming);
         // 받은 그대로면 다시 쓰지 않고, 이 탭의 서버 번호를 더했으면 다른 탭도 받도록 다시 쓴다.
         received.current = next === incoming ? next : null;
         return next;
@@ -173,14 +171,14 @@ function App({user, workspace}) {
   }, [workspace]);
 
   useEffect(() => {
-    if (store === received.current) return;
+    if (workspaceStore === received.current) return;
     try {
-      saveStore(workspace, store);
+      saveStore(workspace, workspaceStore);
       setStorageError('');
     } catch {
       setStorageError('브라우저에 저장하지 못했어요. 화면의 입력은 유지하고 있어요.');
     }
-  }, [store, workspace]);
+  }, [workspaceStore, workspace]);
 
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
@@ -224,8 +222,7 @@ function App({user, workspace}) {
     applications: previous.applications.map(item => {
       if (item.id !== id) return item;
       const next = update(item);
-      return item.example && !item.interview && next.company !== item.company
-        ? {...next, interview: interviewFor(item)} : next;
+      return {...next, events:item.events, interview:item.interview};
     }),
   }));
   const saveApplication = next => changeApplication(next.id, () => next);
@@ -242,8 +239,8 @@ function App({user, workspace}) {
     }
   };
 
-  const updateInterview = (id, action) => changeApplication(id, item => ({...item, interview: action(interviewFor(item))}));
-  const interviewRecord = application && kind === 'interviews' && qid && interviewFor(application).records.find(item => item.id === qid);
+  const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
+  const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
   const practice = kind === 'interviews' && qid === 'practice' && application;
   const materialMode = query.get('mode') === 'materials';
   const matchingSession = practiceSession && practiceSession.applicationId === aid &&
@@ -253,30 +250,30 @@ function App({user, workspace}) {
   let content;
   if (practice && !expiredPractice) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
-      session={matchingSession} navigate={navigate} onChange={action => updateInterview(aid, action)}
-      onOpen={serverSync.pullInterview} beforeRecord={user ? () => serverSync.ensureInterviewPulled(aid) : null}/>;
+      session={matchingSession} navigate={navigate} onChange={action => updateInterview(baseApplication.id, action)}
+      beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
     content = <CareerLayout section={section} store={store} user={user}
       inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
       unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
-      {section === '/applications' ? <Applications store={store} navigate={navigate} onApplicationChange={changeApplication}/> : section === '/schedule' ?
+      {section === '/applications' ? <Applications store={store} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}/> : section === '/schedule' ?
         <Schedule key={search} store={store} initialDate={query.get('date')} navigate={navigate}
-          onItemsChange={update => setStore(previous => ({...previous, scheduleItems: update(previous.scheduleItems || [])}))}
-          onApplicationChange={changeApplication}/> : section === '/community' ?
+          onApplicationChange={changeApplication} schedules={schedules}/> : section === '/community' ?
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
-        application ? <InterviewDetail key={aid} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
-          onOpen={serverSync.pullInterview} sync={user ? {syncNow: serverSync.syncNow, currentStore: serverSync.currentStore} : null}
+        application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate} profile={store.profile} onSaveQuestion={saveQuestion}
+          preparation={preparation} sync={preparation.editor ? {flush:preparation.flush, saved:preparation.editor.saved} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
-          record={interviewRecord} onChange={action => updateInterview(aid, action)} storageError={storageError}
-          onPracticeStart={session => {
+          record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)} storageError={storageError}
+          onPracticeStart={async session => {
+            await preparation.flush();
             setPracticeSession({...session, applicationId: aid});
             navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
           }}/> :
-        <Interviews store={store} navigate={navigate} query={query} onOpen={serverSync.pullInterviews}
-          onApplicationChange={changeApplication} onInterviewChange={updateInterview}/>}
+        <Interviews store={store} navigate={navigate} query={query}
+          onApplicationChange={changeApplication} schedules={schedules} onInterviewChange={updateInterview}/>}
     </CareerLayout>;
   } else if (templateRoute && !question) {
     content = <main className="page essay-template-page">
@@ -297,7 +294,7 @@ function App({user, workspace}) {
       onAdd={item => setStore(previous => ({...previous, applications: [item, ...previous.applications]}))}/>;
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
-      content = <Detail key={aid} application={application} navigate={navigate} onSave={saveApplication}
+      content = <Detail schedules={schedules} key={aid} application={application} navigate={navigate} onSave={saveApplication}
         onDelete={id => setStore(previous => {
           const removed = previous.applications.find(item => item.id === id);
           return {...previous, applications: previous.applications.filter(item => item.id !== id),
@@ -319,16 +316,22 @@ function App({user, workspace}) {
     }
   }
 
-  // 예: "A, B 지원 건이", "A 지원 건과 일정이", "일정과 B 면접 준비가"
+  // 예: "A, B 지원 건이"
   const companiesOf = ids => store.applications.filter(item => ids.includes(item.id)).map(item => item.company).join(', ');
-  const conflictNames = [serverSync.conflicts.length > 0 && (companiesOf(serverSync.conflicts) + ' 지원 건').trim(),
-    serverSync.scheduleConflicts.length > 0 && '일정',
-    serverSync.interviewConflicts.length > 0 && (companiesOf(serverSync.interviewConflicts) + ' 면접 준비').trim()].filter(Boolean);
+  const conflictNames = [serverSync.conflicts.length > 0 && (companiesOf(serverSync.conflicts) + ' 지원 건').trim()].filter(Boolean);
   const hasFinalConsonant = name => (name.charCodeAt(name.length - 1) - 0xAC00) % 28 > 0;
   const conflictSubject = conflictNames.map((name, index) => name +
     (index < conflictNames.length - 1 ? (hasFinalConsonant(name) ? '과 ' : '와 ') : (hasFinalConsonant(name) ? '이' : '가'))).join('');
 
+  if (kind === 'interviews' && interviewApplicationId && application?.server?.id != null && preparation.query.isPending) content = <ServerState query={preparation.query}/>;
+  if (kind === 'interviews' && interviewApplicationId && preparation.query.isError) content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
+  if (kind === 'interviews' && interviewApplicationId && interviewAddressState(baseApplication)!=='ready') content = <Empty title={!baseApplication ? '면접 준비를 찾을 수 없어요' : '서버에 연결되지 않은 지원 건이에요'} action={<a className="button" href="#/applications">지원 현황으로 가기</a>}/>;
   return <>
+    {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
+      <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
+        {preparation.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
+    {schedules.error && <div className="storage-banner" role="alert">{serverErrorMessage(schedules.error)}
+      <button onClick={schedules.reload}>{schedules.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
     {storageError && <div className="storage-banner" role="alert">
       {storageError}
     </div>}
@@ -341,7 +344,7 @@ function App({user, workspace}) {
       <button onClick={serverSync.retry}>다시 시도</button>
     </div>}
     {serverSync.error && <div className="storage-banner" role="alert">서버에 저장하지 못했어요. {serverSync.error}</div>}
-    <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
+    <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{(careerPage || kind === 'application') ? <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState> : content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>

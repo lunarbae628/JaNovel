@@ -13,14 +13,15 @@
 </head>
 <body id="top">
 <div class="reading-line" aria-hidden="true"></div>
-<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.04 · v1.35</span></header>
+<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.05 · v1.37</span></header>
 <div class="layout"><aside aria-label="문서 목차"><div class="nav-label">CONTENTS</div><div class="toc-group"><a class="chapter-link" href="#plan">제품 기획</a><div class="sub-links"><a href="#plan-1">현재 구현</a><a href="#plan-2">확정한 제품 계획</a><a href="#plan-3">설계 선택과 미결 항목</a><a href="#plan-4">개발 순서와 완료 확인</a></div></div><div class="toc-group"><a class="chapter-link" href="#review">제품 검증 계획</a><div class="sub-links"><a href="#review-1">핵심 흐름 검증</a><a href="#review-2">개인 실사용</a><a href="#review-3">다른 사용자와 AI 평가</a><a href="#review-4">후속 추천 검증</a></div></div><div class="toc-group"><a class="chapter-link" href="#sources">조사 근거와 한계</a><div class="sub-links"><a href="#sources-1">티오와의 비교</a></div></div><div class="note">기능별 요구와 현재 브라우저 구현을 확인할 수 있습니다.</div></aside>
-<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.35</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
+<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.37</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
 <article id="plan"><div class="chapter-kicker">01 / PRODUCT PLAN<a href="01-product-plan.md" download>Markdown 원문 ↗</a></div><h1>JaNovel 제품 기획</h1>
-<p>작성일 2026-10-15 · 수정일 2026-12-04 · v1.35 · 서버를 원본으로 바꾸기 1단계</p>
+<p>작성일 2026-10-15 · 수정일 2026-12-05 · v1.37 · 서버를 원본으로 바꾸기 2단계</p>
 <p>JaNovel은 공고, 자소서 수정 이력, 제출본, 일정과 면접 준비를 지원 건별로 관리한다. 핵심은 <strong>자소서에서 무엇이 바뀌었는지 빠르게 확인하고, 제출할 답변을 면접에 다시 쓰는 것</strong>이다. 첫 사용자는 여러 공고에 지원하며 자소서를 반복해서 수정하는 본인이다. <a href="../../frontend/README.md">프론트 실행</a> · <a href="../../backend/README.md">백엔드 실행</a> · <a href="../design/27-frontend-handoff-review.md">Figma 참고 화면</a></p>
 <h2 id="plan-1">현재 구현</h2>
-<p>React 미리보기와 지원 건·자소서 문항 동기화를 구현했다. 작성 화면에서는 서버 이력을 불러오고 새 버전과 서버 버전의 스냅샷을 저장하며, 서버 버전의 이름·설명 수정과 버전·스냅샷 삭제, 충돌 때 새 버전으로 이어 쓰기와 조합도 서버에 반영한다. 새 버전을 포함해 서버에 연결된 버전의 작성 중인 글은 자동 저장한다. 서버에 연결된 문항의 제출본과 마지막으로 연 문항·버전도 서버에 저장한다. 일정(개인 일정·체크리스트, 지원 건 일정, 마감 일정의 제목·메모·색), 면접 준비(예상 질문·답변·자료 출처·연습 기록)와 질문별 녹음도 로그인한 계정에서 서버와 동기화한다. 녹음은 S3 호환 저장소(개발은 Docker Compose의 MinIO)에 올리고 5분짜리 서명 주소로 재생한다. <a href="14-schedule-interview-sync.md">일정·면접 준비·녹음 설계</a> 백엔드는 PostgreSQL에 Flyway 초기 마이그레이션 하나(V1)를 적용하고 JPA 엔티티와 JdbcClient로 다룬다. 공개 공고에서 읽은 본문과 첨부 이미지를 GPT-5.4 mini로 구조화한다. 같은 링크 공고는 저장한 추출 결과를 6시간(마감 24시간 이내면 1시간) 동안 바로 보여 주고, 다시 가져오기로 새로 추출할 수 있다. Google 로그인과 토큰 갱신·로그아웃을 화면과 서버에 연결했고 실제 Google 계정으로 확인했다. 지원 건과 자소서는 로그인한 계정에서 동기화한다. AI 채팅과 내 공통 자소서 API는 <code>local</code> 프로필에서만 켜진다. 공고 문항 자동 채움은 서로 다른 계정 3명이 같은 문항을 넣은 공고·직무에서만 채운다. <a href="../../backend/README.md">백엔드 가이드</a> · <a href="12-writing-history-api.md#프론트-연결">작성 이력</a></p>
+<p>React 미리보기와 지원 건·자소서 문항 동기화를 구현했다. 작성 화면에서는 서버 이력을 불러오고 새 버전과 서버 버전의 스냅샷을 저장하며, 서버 버전의 이름·설명 수정과 버전·스냅샷 삭제, 충돌 때 새 버전으로 이어 쓰기와 조합도 서버에 반영한다. 새 버전을 포함해 서버에 연결된 버전의 작성 중인 글은 자동 저장한다. 서버에 연결된 문항의 제출본과 마지막으로 연 문항·버전도 서버에 저장한다. 일정 목록과 면접 상세(예상 질문·답변·자료 출처·연습 기록)는 서버 API로 조회·저장한다. 질문별 녹음도 질문 저장 뒤 서버에 올린다. 일정·면접·녹음의 새 데이터는 브라우저 저장소에 두지 않는다. 면접 목록은 요약 API 한 번으로 표시하고 기록을 열 때만 상세를 읽는다. 녹음은 S3 호환 저장소(개발은 Docker Compose의 MinIO)에 올리고 5분짜리 서명 주소로 재생한다. <a href="14-schedule-interview-sync.md">일정·면접 준비·녹음 설계</a> 백엔드는 PostgreSQL에 Flyway 초기 마이그레이션 하나(V1)를 적용하고 JPA 엔티티와 JdbcClient로 다룬다. 공개 공고에서 읽은 본문과 첨부 이미지를 GPT-5.4 mini로 구조화한다. 같은 링크 공고는 저장한 추출 결과를 6시간(마감 24시간 이내면 1시간) 동안 바로 보여 주고, 다시 가져오기로 새로 추출할 수 있다. Google 로그인과 토큰 갱신·로그아웃을 화면과 서버에 연결했고 실제 Google 계정으로 확인했다. 지원 건과 자소서는 로그인한 계정에서 동기화한다. AI 채팅과 내 공통 자소서 API는 <code>local</code> 프로필에서만 켜진다. 공고 문항 자동 채움은 서로 다른 계정 3명이 같은 문항을 넣은 공고·직무에서만 채운다. <a href="../../backend/README.md">백엔드 가이드</a> · <a href="12-writing-history-api.md#프론트-연결">작성 이력</a></p>
+<p>일정 화면은 서버 일정 목록을 공유하고 조건부 수정·삭제를 보낸다. 새 일정 데이터는 브라우저 저장소에 두지 않는다. 면접 준비는 질문 목록·질문 편집·제출본의 세 칸이며, 제출본 본문 전체를 보면서 질문을 쓴다.</p>
 <h3>공고와 지원 현황</h3>
 <ul>
 <li>공개 공고 링크를 가져오면 읽을 수 있는 회사·직무·마감일과 공고 항목을 확인 화면에 채운다. HTML에서 본문을 못 읽으면 브라우저로 렌더링한다. 이미지로 게시된 본문은 나눠서 같은 모델에 전달한다. 모집 직무가 여러 개면 지원할 직무를 고른다. 확인 화면에서 회사·직무·마감일과 선택 시각, 공고 항목, 채용 단계, 자소서 문항과 글자 수 제한을 수정한다. 글자 수 제한을 비워 두면 제한 없이 작성할 수 있다. 주요 업무·지원 요건·우대 사항 같은 공고 항목은 제목과 본문을 자유롭게 정해 추가·수정·삭제·재정렬한다. 저장된 본문과 첨부 이미지는 지원 상세에서 확인한다.</li>
@@ -41,7 +42,7 @@
 </ul>
 <h3>면접 준비와 모의면접</h3>
 <ul>
-<li>지원 건별로 예상 질문과 텍스트 답변을 관리한다. 질문을 고르면 같은 화면에서 본문을 바꾸며 질문마다 녹음을 남겨 다시 듣거나 교체·삭제할 수 있다.</li>
+<li>지원 건별로 예상 질문과 텍스트 답변을 관리한다. 질문을 고르면 같은 화면에서 질문·참고 내용·답변을 바꾸며 질문마다 녹음을 남겨 다시 듣거나 교체·삭제할 수 있다.</li>
 <li>모의면접은 <strong>예상 질문 연습</strong>과 <strong>자료 기반 연습</strong>으로 나뉜다. 자료 기반 연습은 지정 제출본, 붙여넣은 이력서·포트폴리오·자소서 본문, 텍스트를 읽을 수 있는 PDF·TXT·MD에서 브라우저 규칙으로 질문을 만든다. 질문에 인용된 부분은 연습 기록에 남는다. 음성 합성이 질문을 읽을 때만 남색 입자 구가 움직인다. 듣기·일시정지·다음 질문·종료를 질문 옆에 모았고 연습한 질문과 진행 시간을 기록한다. 실제 답변 인식·AI 꼬리 질문과 전사는 AI 음성 연결 계획에 속한다. <a href="../../frontend/src/pages/Interviews.jsx">면접 준비</a> · <a href="../../frontend/src/components/InterviewSetup.jsx">자료 입력</a> · <a href="../../frontend/src/pages/InterviewPractice.jsx">연습 진행</a></li>
 </ul>
 <h3>친구·커뮤니티·수신함</h3>
@@ -52,7 +53,7 @@
 <h3>AI 피드백·인증·저장</h3>
 <ul>
 <li>로컬 작성 화면의 AI 채팅과 초안 만들기는 기본으로 예시 응답을 보여 준다. 프론트를 <code>VITE_WRITING_AI=live</code>로 실행하고 백엔드에 <code>OPENAI_API_KEY</code>를 설정하면 OpenAI에 초안·후속 답변을 요청한다. 빈 문항은 본문 자리에서 경험을 골라 초안을 받고, AI 수정안은 작성 중 본문 위에서 한 곳씩 반영한 뒤 적용한다. 추천 경험은 개발용 샘플을 사용한다. 개인 경험 저장과 제품용 MCP 서버는 설계 단계다. <a href="../../frontend/README.md#실행">프론트 실행 가이드</a></li>
-<li>JaNovel을 쓰려면 로그인해야 한다. 로그인 확인 중 서버에 연결하지 못하면 오류와 다시 시도를 보여 준다. 로컬 백엔드는 개발 계정의 지원 건이 없을 때 예시 지원 건 4건과 작성 이력·일정·면접 준비를 넣는다. 개발 프론트의 개발 계정 로그인으로 확인할 수 있다. 계정별 TanStack Query를 도입했고, 지원·작성·일정·면접은 기존 브라우저 작업공간과 동기화를 쓴다. 첨부 공고 이미지는 IndexedDB에 두고, 서버에 저장된 면접 질문의 녹음은 서버로 올린다. <a href="../../frontend/src/components/AIChat.jsx">AI 채팅</a> · <a href="../../frontend/src/pages/Auth.jsx">인증 화면</a> · <a href="15-server-source-frontend.md">서버 기준 전환</a></li>
+<li>JaNovel을 쓰려면 로그인해야 한다. 로그인 확인 중 서버에 연결하지 못하면 오류와 다시 시도를 보여 준다. 로컬 백엔드는 개발 계정의 지원 건이 없을 때 예시 지원 건 4건과 작성 이력·일정·면접 준비를 넣는다. 개발 프론트의 개발 계정 로그인으로 확인할 수 있다. 계정별 TanStack Query를 도입했다. 일정·면접 준비·녹음은 서버에서 바로 읽고 쓰며, 지원 건·작성 이력은 아직 기존 브라우저 작업공간과 동기화를 쓴다. 첨부 공고 이미지는 IndexedDB에 둔다. <a href="../../frontend/src/components/AIChat.jsx">AI 채팅</a> · <a href="../../frontend/src/pages/Auth.jsx">인증 화면</a> · <a href="15-server-source-frontend.md">서버 기준 전환</a></li>
 </ul>
 <h2 id="plan-2">확정한 제품 계획</h2>
 <h3>공고 수집과 지원 상태</h3>
