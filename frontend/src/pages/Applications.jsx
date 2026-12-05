@@ -75,7 +75,9 @@ function StagePicker({application, outcomes, onSave, ...props}) {
   return <Dropdown {...props} value={draft ?? application.status} options={stageOptions(application, outcomes)}
     onChange={value => {
       setDraft(value);
-      void onSave(value).then(() => setDraft(current => current === value ? null : current)).catch(() => {});
+      // 고른 단계를 바로 보이고, 저장이 끝나거나 실패하면 서버 값으로 돌아간다. 실패 안내는 저장 안내 칸이 맡는다.
+      const settle = () => setDraft(current => current === value ? null : current);
+      void onSave(value).then(settle, settle);
     }}/>;
 }
 
