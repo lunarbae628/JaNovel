@@ -98,12 +98,10 @@ export function validateStore(data){
   for(const e of a.events)check(object(e)&&str(e.id)&&str(e.title)&&str(e.type)&&date(e.date)&&time(e.time)&&str(e.note)&&
    (e.color===undefined||scheduleColors.includes(e.color)));
  }
- if(data.essayTemplates!==undefined)check(object(data.essayTemplates));
- for(const questions of [...data.applications.map(a=>a.questions),...Object.values(data.essayTemplates??{})]){
+ for(const {questions} of data.applications){
   check(list(questions)&&unique(questions.map(q=>q?.id)));
   for(const q of questions){
    check(object(q)&&str(q.id)&&q.id&&str(q.prompt)&&limit(q.limit)&&list(q.branches)&&q.branches.length>0&&list(q.snapshots)&&list(q.messages));
-   if(q.templateLimit!=null)check(limit(q.templateLimit));
    check(unique(q.snapshots.map(s=>s?.id))&&unique(q.branches.map(b=>b?.id))&&unique(q.messages.map(m=>m?.id)));
    const snapshots=new Set(q.snapshots.map(s=>s.id)),branches=new Set(q.branches.map(b=>b.id));
    if(q.activeBranchId!==undefined)check(str(q.activeBranchId)&&branches.has(q.activeBranchId));

@@ -1,26 +1,59 @@
-import {authorizedFetch} from './auth.js';
-import {createPostingQuestion} from './model.js';
+import {normalizeQuestionLimit} from './model.js';
 
 export const ESSAY_TEMPLATE_ID = 'essay-template';
+export const templateKey = ['essay-template'];
 
-export function essayTemplateOwner(profile) {
-  return typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : '';
+export function essayTemplateApi(send) {
+  const path = '/api/me/essay-template';
+  const questions = path + '/questions';
+  return {
+    async get({signal} = {}) {
+      return (await send('GET', path, undefined, undefined, {signal})).body;
+    },
+    add: (input, version) => send('POST', questions, input, version),
+    update: (id, input, version) => send('PUT', questions + '/' + id, input, version),
+    remove: (id, version) => send('DELETE', questions + '/' + id, undefined, version),
+    order: (ids, version) => send('PUT', questions + '/order', {ids}, version),
+  };
 }
 
-export function getEssayTemplateQuestions(store, profile = store.profile) {
-  const owner = essayTemplateOwner(profile);
-  return store.essayTemplates && Object.hasOwn(store.essayTemplates, owner) ? store.essayTemplates[owner] : undefined;
+export function templateApplication(view) {
+  return {
+    id: ESSAY_TEMPLATE_ID,
+    company: '내 공통 자소서',
+    role: '',
+    questions: view.questions.map(({id, prompt, limit}) => ({
+      id: String(id), serverId: id, prompt, limit, messages: [],
+    })),
+    lastQuestionId: view.lastQuestionId == null ? null : String(view.lastQuestionId),
+  };
 }
 
-export function createEssayTemplateQuestion(item) {
-  return {...createPostingQuestion(item), templateLimit:item.limit ?? null};
-}
-
-export function essayTemplateItems(questions) {
-  return questions.map(question => {
-    const active = question.branches.find(branch => branch.id === question.activeBranchId) ?? question.branches[0];
-    return {prompt:question.prompt, limit:question.templateLimit ?? null, draftBody:active.draft.text};
+export function templateQuestionChanges(questions, fields) {
+  const existing = new Map(questions.map(question => [String(question.id), question]));
+  return fields.flatMap(field => {
+    const question = existing.get(String(field.key));
+    const prompt = field.prompt.trim();
+    const limit = normalizeQuestionLimit(field.limit);
+    if (!prompt || (question?.prompt === prompt && question.limit === limit)) return [];
+    const input = {prompt, limit};
+    return question ? [{kind: 'update', questionId: question.serverId ?? Number(question.id), input}]
+      : [{kind: 'add', input}];
   });
+}
+
+export async function saveTemplateQuestions(api, changes, version) {
+  for (const change of changes) {
+    const result = change.kind === 'add' ? await api.add(change.input, version)
+      : await api.update(change.questionId, change.input, version);
+    if (!Number.isSafeInteger(result.version)) throw new Error('INVALID_VERSION');
+    version = result.version;
+  }
+  return version;
+}
+
+export function importItems(view) {
+  return view.questions.map(({prompt, limit, draftBody}) => ({prompt, limit, draftBody}));
 }
 
 export function appendEssayTemplate(questions, items) {
@@ -33,17 +66,4 @@ export function appendEssayTemplate(questions, items) {
     prompts.add(prompt);
   }
   return additions.length ? [...questions.filter(question => question.id || question.prompt.trim()), ...additions] : questions;
-}
-
-export async function requestEssayTemplate({items, signal} = {}, send = authorizedFetch) {
-  const timeout = AbortSignal.timeout(5_000);
-  const response = await send('/api/me/essay-template', {
-    method:items === undefined ? 'GET' : 'PUT',
-    headers:{'Content-Type':'application/json'},
-    body:items === undefined ? undefined : JSON.stringify({items}),
-    cache:'no-store',
-    signal:signal ? AbortSignal.any([signal, timeout]) : timeout,
-  });
-  if (!response.ok) throw new Error('ESSAY_TEMPLATE_UNAVAILABLE');
-  return items === undefined ? (await response.json()).items : undefined;
 }

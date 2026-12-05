@@ -180,9 +180,9 @@
 - `Posting`: `templateQuestions` 대신 `essayTemplateApi.get()`과 `importItems`를 쓴다.
 - `server-sync.js`: 새 지원 건 등록 요청(`POST /api/applications`)의 문항에 그 문항 첫 분기의 작성 중인 글을 `draftBody`로 더한다(비면 뺀다). 다른 동기화 동작은 바꾸지 않는다.
 
-- [ ] 테스트: `templateQuestionChanges`가 새 문항·고친 문항만 뽑는다. `saveTemplateQuestions`가 버전 0 → 1 → 2로 이어 보내고 409에서 멈춘다. `importItems`가 순서와 `draftBody`를 지킨다. 등록 요청 본문에 `draftBody`가 들어가고 빈 글이면 빠진다(`server-sync.test.js`).
-- [ ] 실패를 확인하고 구현한다. `rg -n "essayTemplates|requestEssayTemplate|templateLimit|getEssayTemplateQuestions" frontend/src`가 비어 있어야 한다.
-- [ ] 프론트 테스트와 빌드를 통과시켜 `feat: 공통 자소서를 서버 문항 묶음으로 쓰기`로 커밋한다.
+- [x] 테스트: `templateQuestionChanges`가 새 문항·고친 문항만 뽑는다. `saveTemplateQuestions`가 버전 0 → 1 → 2로 이어 보내고 409에서 멈춘다. `importItems`가 순서와 `draftBody`를 지킨다. 등록 요청 본문에 `draftBody`가 들어가고 빈 글이면 빠진다(`server-sync.test.js`).
+- [x] 실패를 확인하고 구현한다. `rg -n "essayTemplates|requestEssayTemplate|templateLimit|getEssayTemplateQuestions" frontend/src`가 비어 있어야 한다.
+- [x] 프론트 테스트와 빌드를 통과시켜 `feat: 공통 자소서를 서버 문항 묶음으로 쓰기`로 커밋한다.
 
 ## Task 8. 브라우저 검증과 문서 반영
 

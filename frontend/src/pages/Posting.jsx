@@ -3,7 +3,8 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, Image, Link, Plus, Trash2, Upload, X} from 'lucide-react';
 import {BackLink, Field, IconButton, Modal, Notice} from '../components/UI.jsx';
 import {createPostingQuestion, normalizeQuestionLimit, postingSections, safeUrl, uid, writingPath} from '../model.js';
-import {appendEssayTemplate, essayTemplateItems, requestEssayTemplate} from '../essay-template.js';
+import {appendEssayTemplate, essayTemplateApi, importItems} from '../essay-template.js';
+import {serverRequest} from '../server-api.js';
 import {questionPayload, questionPublication, reportableQuestions} from '../posting-questions.js';
 import {createApplication} from '../seed.js';
 import {putAttachment} from '../storage.js';
@@ -258,7 +259,7 @@ function SharedQuestionReport({version, scopeKey, questions, onReported}) {
   </div>;
 }
 
-export default function Posting({onAdd, navigate, existing, profile, onSave, templateQuestions}) {
+export default function Posting({onAdd, navigate, existing, profile, onSave}) {
   const [type, setType] = useState(existing?.source || 'link');
   const [review, setReview] = useState(Boolean(existing));
   const [url, setUrl] = useState(existing?.url || '');
@@ -300,7 +301,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
   const latestQuestionKey = useRef(questionKey);
   latestQuestionKey.current = questionKey;
   const publication = questionPublication(questionKey, manualQuestionKey, lookup, displayedQuestions);
-  const canLoadTemplate = !displayedQuestions.some(question => question.personalTemplate) && (!questionKey || lookup);
+  const canLoadTemplate = !existing && !displayedQuestions.some(question => question.personalTemplate) && (!questionKey || lookup);
   const preparedSource = useRef(null);
   const importedSource = useRef(null);
   const importRequest = useRef(null);
@@ -350,8 +351,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave, tem
     templateRequest.current = request;
     setTemplateStatus('loading');
     try {
-      const items = templateQuestions === undefined ? await requestEssayTemplate({signal:request.signal})
-        : essayTemplateItems(templateQuestions);
+      const items = importItems(await essayTemplateApi(serverRequest()).get({signal:request.signal}));
       if (request.signal.aborted) return;
       if (!items.length) {
         setTemplateStatus('empty');
