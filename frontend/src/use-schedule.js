@@ -3,7 +3,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {serverRequest} from './server-api.js';
 import {createScheduleWriter, eventBody, scheduleApi, scheduleBody, scheduleKey, scheduleStore} from './schedule-query.js';
 
-export function useSchedule(store) {
+export function useSchedule(applications) {
   const client = useQueryClient();
   const api = useMemo(() => scheduleApi(serverRequest()), []);
   const query = useQuery({queryKey:scheduleKey, queryFn:() => api.list()});
@@ -22,7 +22,7 @@ export function useSchedule(store) {
   }
   async function save(item, application) {
     const id = item.id;
-    const body = application ? eventBody(item, application.server?.id) : scheduleBody(item);
+    const body = application ? eventBody(item, application.id) : scheduleBody(item);
     return run(async () => {
       await client.cancelQueries({queryKey:scheduleKey});
       const saved = await writer.save(id, body, item.version ?? 0);
@@ -32,7 +32,7 @@ export function useSchedule(store) {
     });
   }
   return {
-    query, error, reloadCount, store:scheduleStore(store, query.data || []), save,
+    query, error, reloadCount, view:scheduleStore({applications}, query.data || []), save,
     reload:async () => { const result = await query.refetch(); if (!result.isError) {setError(null); setReloadCount(value => value + 1);} },
     remove:item => run(async () => {
       await writer.remove(item.id, item.version);

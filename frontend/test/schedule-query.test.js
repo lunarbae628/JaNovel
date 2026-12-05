@@ -34,7 +34,7 @@ test('날짜 미정 지원 건 일정은 숫자 서버 번호로 왕복하고 �
   const saved = await api.save('e1', eventBody(event, 7), 0);
   assert.equal(saved.applicationId, 7); assert.deepEqual(eventFromView(saved), event);
   assert.equal(visibleSchedule([saved], []).length, 0);
-  assert.equal(visibleSchedule([saved], [{server:{id:7}}]).length, 1);
+  assert.equal(visibleSchedule([saved], [{id:7}]).length, 1);
 });
 test('같은 일정 체크를 순서대로 보내고 실패한 일정만 되돌린다', async () => {
   const s = server(), api = scheduleApi(s.send);
@@ -51,7 +51,7 @@ test('같은 일정 체크를 순서대로 보내고 실패한 일정만 되돌�
 
 test('서버 일정만 화면에 투영하고 브라우저 사본은 변경하지 않는다', async () => {
   const {scheduleStore} = await import('../src/schedule-query.js');
-  const old = {scheduleItems:[item], applications:[{id:'local', server:{id:7}, events:[{id:'old'}], deadline:'2026-12-20'}]};
+  const old = {scheduleItems:[item], applications:[{id:7, events:[{id:'old'}], deadline:'2026-12-20'}]};
   const row = {clientId:'server', version:4, ...eventBody({title:'새 면접', type:'면접', date:'', time:''},7)};
   const projected = scheduleStore(old,[row]);
   assert.deepEqual(projected.scheduleItems,[]);

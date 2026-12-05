@@ -88,7 +88,7 @@
 
 ## Task 4. 목록·상세·일정·면접을 서버 조회에
 
-**파일** — `frontend/src/main.jsx`, `frontend/src/pages/{Applications,Schedule,Interviews}.jsx`, `frontend/src/components/CareerLayout.jsx`, `frontend/src/{schedule-query,use-schedule,use-interview,interview-query}.js`, 새 `frontend/src/use-applications.js`. 테스트는 기존 `frontend/test/{schedule-query,interview}.test.js`와 Task 3 테스트.
+**파일** — `frontend/src/main.jsx`, `frontend/src/pages/{Applications,Schedule,Interviews}.jsx`, `frontend/src/components/CareerLayout.jsx`, `frontend/src/{schedule-query,use-schedule,use-interview,interview-query}.js`, 새 `frontend/src/use-applications.js`. 테스트는 기존 `frontend/test/{schedule-query,interview-list}.test.js`와 Task 3 테스트.
 
 **인터페이스**
 - `useApplications()` → `{query, outcomes, applications}`: 목록과 결과 선택지 쿼리를 받아 `applicationView`로 바꾼 목록을 준다.
@@ -101,9 +101,9 @@
 - 일정·면접: `scheduleStore`·`visibleSchedule`·`interviewList`·`useInterview`·녹음·제출본이 `application.server?.id` 대신 `application.id`를 쓴다. 일정 연결 선택지와 면접 추가는 목록 쿼리의 지원 건을 쓴다.
 - 409는 상세 쿼리 위에 "다른 곳에서 바뀌었어요"와 **다시 불러오기**로 보인다. 다시 불러오면 버전 줄을 새 버전으로 `reset`한다.
 
-- [ ] `schedule-query.test.js`·`interview.test.js`의 서버 id 짝짓기 테스트를 `application.id` 기준으로 고쳐 실패를 확인한다.
-- [ ] 구현한다. `rg -n "application\.server|\.server\?\.id|serverDeletes" frontend/src`에서 남은 곳은 Task 5·6 범위(Posting·Editor·Merge·Detail 제출본)뿐이어야 한다.
-- [ ] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
+- [x] `schedule-query.test.js`·`interview-list.test.js`의 서버 id 짝짓기 테스트를 `application.id` 기준으로 고쳐 실패를 확인한다.
+- [x] 구현한다. 전환한 화면과 호출부에 `rg -n "application\.server|\.server\?\.id|serverDeletes"`를 실행한다. Task 5의 작성 화면·제출본 연결과 Task 6의 브라우저 작업공간은 각 작업에서 정리한다.
+- [x] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 5. 공고 등록·수정, 작성 화면 연결, 화면 설정
 

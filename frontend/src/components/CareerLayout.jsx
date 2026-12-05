@@ -19,8 +19,8 @@ export function recentApplications(store) {
     application.questions.some(question => question.branches.some(branch => branch.draft.text))).slice(0, 2);
 }
 
-export function CareerLayout({section, store, user, unreadCount, inboxOpen, onOpenInbox, children}) {
-  const recent = recentApplications(store);
+export function CareerLayout({section, view, user, unreadCount, inboxOpen, onOpenInbox, children}) {
+  const recent = recentApplications(view);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
 

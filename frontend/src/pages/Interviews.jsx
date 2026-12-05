@@ -10,6 +10,7 @@ import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
 import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, materialsBesideEditor, practiceModeLabels, timecode} from '../interview.js';
+import {routeId} from '../applications-query.js';
 import {applicationSubmissionsPath, writingPath, answerLabel} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
 import {todayKey} from '../schedule.js';
@@ -53,9 +54,9 @@ function AddInterview({applications, onSave, onClose}) {
   </Modal>;
 }
 
-export function Interviews({store, navigate, query, onApplicationChange, onInterviewChange, schedules}) {
+export function Interviews({view, navigate, query, onInterviewChange, schedules}) {
   const [adding, setAdding] = useState(false);
-  const {applications} = store;
+  const {applications} = view;
   const api=useMemo(()=>interviewApi(serverRequest()),[]);
   const listQuery=useQuery(interviewListOptions(api));
   const summaries=interviewList(applications,listQuery.data || []);
@@ -67,7 +68,7 @@ export function Interviews({store, navigate, query, onApplicationChange, onInter
   const tab = query.get('tab') === 'records' ? 'records' : 'planned';
   const recordsPath = '/interviews?tab=records';
   const opened = tab === 'records' && records.find(({application, record}) =>
-    application.id === query.get('application') && record.id === query.get('record'));
+    application.id === routeId(query.get('application')) && record.id === query.get('record'));
   const open = (id, record) => navigate(recordsPath + '&' + new URLSearchParams({application: id, record}));
 
   if(listQuery.isPending || listQuery.isError)return <ServerState query={listQuery} onRetry={listQuery.refetch}/>;
@@ -119,7 +120,7 @@ export function Interviews({store, navigate, query, onApplicationChange, onInter
   </>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, storageError, sync, preparation}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, sync, preparation}) {
   const interview = interviewFor(application);
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
@@ -139,7 +140,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   // 서버에 저장한 질문의 녹음만 다룬다.
   const loggedIn = Boolean(sync);
   const send = useMemo(() => loggedIn ? serverRequest() : null, [loggedIn]);
-  const serverId = loggedIn && !application.example ? application.server?.id : undefined;
+  const serverId = loggedIn ? application.id : undefined;
   const submissionApi=useMemo(()=>send&&writingApi(send),[send]);
   const submissions=useQuery({
     queryKey: submissionsKey(serverId),
