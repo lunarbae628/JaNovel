@@ -46,12 +46,17 @@ test('빈 새 질문은 보내지 않고 입력한 질문만 목록 끝에 추�
   assert.equal(next.questions.at(-1).prompt,'새 질문'); assert.equal(next.questions.at(-1).answer,'');
   assert.equal(next.questions.length,3); assert.ok(next.questions.at(-1).id);
 });
-test('문항별 지정 제출본의 본문 전체를 문항 순서대로 보여 준다', async () => {
+test('서버 제출본의 문항 번호와 제목, 전체 본문을 자료에 보여 준다', async () => {
   const {materialAnswers}=await import('../src/interview.js');
-  const app={questions:[{id:'q1',prompt:'지원동기',submissionHistory:[{text:'본문 전체\n끝',label:'제출'}]},{id:'q2',title:'둘째'},{id:'q3',title:'경험',submissionHistory:[{text:'경험 전체',label:'최종'}]}]};
-  assert.equal(materialAnswers(app)[0].title,'지원동기');
-  assert.deepEqual(materialAnswers(app).map(v=>[v.number,v.text]),[[1,'본문 전체\n끝'],[3,'경험 전체']]);
-  assert.deepEqual(materialAnswers({questions:[]}),[]);
+  const rows=[
+    {questionId:31,position:1,prompt:'지원동기',body:'본문 전체\n끝',label:'제출'},
+    {questionId:38,position:3,prompt:'경험',body:'경험 전체',label:'최종'},
+  ];
+  assert.deepEqual(materialAnswers(rows),[
+    {questionId:31,number:1,title:'지원동기',text:'본문 전체\n끝',label:'제출'},
+    {questionId:38,number:3,title:'경험',text:'경험 전체',label:'최종'},
+  ]);
+  assert.deepEqual(materialAnswers([]),[]);
 });
 
 test('새 질문의 문구보다 먼저 적은 답변도 보존한다',async()=>{

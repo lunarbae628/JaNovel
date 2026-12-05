@@ -18,7 +18,9 @@ import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.user.dao.UserRepository;
 import com.janovel.domain.writing.app.WritingHistory;
 import com.janovel.domain.writing.dao.EssayQuestionRepository;
+import com.janovel.domain.writing.dao.QuestionSetRepository;
 import com.janovel.domain.writing.entity.EssayQuestion;
+import com.janovel.domain.writing.entity.QuestionSet;
 import com.janovel.global.exception.CustomException;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.HashSet;
@@ -38,6 +40,7 @@ public class ApplicationService {
     private final ApplicationSectionRepository sectionRepository;
     private final ApplicationStageRepository stageRepository;
     private final EssayQuestionRepository questionRepository;
+    private final QuestionSetRepository setRepository;
     private final UserRepository userRepository;
     private final WritingHistory writingHistory;
     private final ApplicationChanges changes;
@@ -46,13 +49,15 @@ public class ApplicationService {
     public ApplicationService(ApplicationRepository applicationRepository,
                               ApplicationSectionRepository sectionRepository,
                               ApplicationStageRepository stageRepository,
-                              EssayQuestionRepository questionRepository, UserRepository userRepository,
+                              EssayQuestionRepository questionRepository, QuestionSetRepository setRepository,
+                              UserRepository userRepository,
                               WritingHistory writingHistory, ApplicationChanges changes,
                               InterviewPreparations interviews) {
         this.applicationRepository = applicationRepository;
         this.sectionRepository = sectionRepository;
         this.stageRepository = stageRepository;
         this.questionRepository = questionRepository;
+        this.setRepository = setRepository;
         this.userRepository = userRepository;
         this.writingHistory = writingHistory;
         this.changes = changes;
@@ -75,6 +80,7 @@ public class ApplicationService {
         application.setSourceUrl(request.sourceUrl());
         application.setSourceText(request.sourceText());
         applicationRepository.save(application);
+        var questionSet = setRepository.save(new QuestionSet(userId, QuestionSet.Kind.APPLICATION, application.getId()));
 
         var sections = sectionRepository.saveAll(IntStream.range(0, request.sections().size())
                 .mapToObj(index -> new ApplicationSection(application, request.sections().get(index).title(),
@@ -83,12 +89,13 @@ public class ApplicationService {
         var stages = stageRepository.saveAll(IntStream.range(0, request.stages().size())
                 .mapToObj(index -> new ApplicationStage(application, request.stages().get(index), index + 1))
                 .toList());
-        var questions = questionRepository.saveAll(IntStream.range(0, request.questions().size())
-                .mapToObj(index -> new EssayQuestion(application, request.questions().get(index).prompt(),
-                        request.questions().get(index).limit(), index + 1))
-                .toList());
-        writingHistory.start(questions);
-        return ApplicationDetail.of(application, sections, stages, questions);
+        var questions = IntStream.range(0, request.questions().size()).mapToObj(index -> {
+            var input = request.questions().get(index);
+            var question = questionRepository.save(new EssayQuestion(questionSet, input.prompt(), input.limit(), index + 1));
+            writingHistory.start(question, Objects.requireNonNullElse(input.draftBody(), ""));
+            return question;
+        }).toList();
+        return ApplicationDetail.of(application, questionSet, sections, stages, questions);
     }
 
     /** 지원 건과 항목·전형·문항을 한 시점의 스냅샷으로 읽어 수정·삭제와 겹쳐도 섞이지 않게 한다. */
@@ -202,9 +209,12 @@ public class ApplicationService {
 
     private ApplicationDetail detail(Application application) {
         long applicationId = application.getId();
-        return ApplicationDetail.of(application, sectionRepository.findAllByApplicationIdOrderByPosition(applicationId),
+        var questionSet = setRepository.findByApplicationIdAndUserId(applicationId, application.getUser().getId())
+                .orElseThrow();
+        return ApplicationDetail.of(application, questionSet,
+                sectionRepository.findAllByApplicationIdOrderByPosition(applicationId),
                 stageRepository.findAllByApplicationIdOrderByPosition(applicationId),
-                questionRepository.findAllByApplicationIdOrderByPosition(applicationId));
+                questionRepository.findAllBySetIdOrderByPosition(questionSet.getId()));
     }
 
     @Transactional
@@ -221,13 +231,16 @@ public class ApplicationService {
         var user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         var application = applicationRepository.save(new Application(user, companyName, roleName));
-        return ApplicationSummary.from(application);
+        var questionSet = setRepository.save(new QuestionSet(userId, QuestionSet.Kind.APPLICATION, application.getId()));
+        return ApplicationSummary.from(application, questionSet);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<ApplicationSummary> findAllByUser(long userId) {
+        var questionSets = setRepository.findAllByUserIdAndKind(userId, QuestionSet.Kind.APPLICATION).stream()
+                .collect(Collectors.toMap(QuestionSet::getApplicationId, Function.identity()));
         return applicationRepository.findAllByUserIdOrderByIdDesc(userId).stream()
-                .map(ApplicationSummary::from)
+                .map(application -> ApplicationSummary.from(application, questionSets.get(application.getId())))
                 .toList();
     }
 }

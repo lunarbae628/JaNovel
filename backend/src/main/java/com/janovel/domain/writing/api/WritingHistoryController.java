@@ -2,6 +2,7 @@ package com.janovel.domain.writing.api;
 
 import com.janovel.domain.writing.app.WritingHistory;
 import com.janovel.domain.writing.dto.ActiveVersionChange;
+import com.janovel.domain.writing.dto.ApplicationSubmission;
 import com.janovel.domain.writing.dto.CombinationCreate;
 import com.janovel.domain.writing.dto.DraftConflictResponse;
 import com.janovel.domain.writing.dto.DraftWrite;
@@ -22,6 +23,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -176,7 +178,7 @@ public class WritingHistoryController {
     }
 
     @Operation(summary = "연 버전 기억",
-            description = "작성 화면에서 연 버전을 이 문항의 현재 버전으로, 이 문항을 지원 건의 마지막 문항(`lastQuestionId`)으로 기억한다. 지원 건을 다시 열면 마지막 문항의 현재 버전으로 간다.")
+            description = "작성 화면에서 연 버전을 이 문항의 현재 버전으로, 이 문항을 문항 묶음의 마지막 문항(`lastQuestionId`)으로 기억한다. 지원 건을 다시 열면 마지막 문항의 현재 버전으로 간다.")
     @ApiResponse(responseCode = "204", description = "기억했다.")
     @ApiResponse(responseCode = "400", description = "`VERSION_MISMATCH`: 이 문항의 버전이 아니다. `INVALID_REQUEST`: 버전 누락·형식 오류")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
@@ -192,7 +194,7 @@ public class WritingHistoryController {
     @Operation(summary = "제출본 지정·교체·직접 수정",
             description = "`snapshotId`나 `versionId`를 보내면 그 본문을 복사해 문항의 제출본으로 지정하거나 교체한다. `versionId`와 `versionBody`를 함께 보내면 화면에서 선택한 본문을 복사한다. `body`를 보내면 지정된 제출본의 본문만 고치고 이름이 `직접 수정`이 된다. 원본 버전을 고쳐도 제출본은 바뀌지 않는다.")
     @ApiResponse(responseCode = "200", description = "제출본")
-    @ApiResponse(responseCode = "400", description = "`EMPTY_TEXT`: 빈 본문. `SNAPSHOT_MISMATCH`·`VERSION_MISMATCH`: 이 문항의 기록이 아니다. `INVALID_REQUEST`: 셋 중 하나만 보내지 않았거나 형식 오류")
+    @ApiResponse(responseCode = "400", description = "`EMPTY_TEXT`: 빈 본문. `SNAPSHOT_MISMATCH`·`VERSION_MISMATCH`: 이 문항의 기록이 아니다. `INVALID_REQUEST`: 셋 중 하나만 보내지 않았거나 형식 오류. `SUBMISSION_NOT_ALLOWED`: 공통 자소서 문항")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`QUESTION_NOT_FOUND`: 없거나 내 것이 아닌 문항")
     @ApiResponse(responseCode = "409", description = "`SUBMISSION_REQUIRED`: 지정된 제출본이 없는데 본문만 고치려 했다")
@@ -206,6 +208,7 @@ public class WritingHistoryController {
 
     @Operation(summary = "제출본 해제", description = "문항의 제출본 지정을 푸다. 지정된 제출본이 없어도 같은 응답이다.")
     @ApiResponse(responseCode = "204", description = "해제했다.")
+    @ApiResponse(responseCode = "400", description = "`SUBMISSION_NOT_ALLOWED`: 공통 자소서 문항")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`QUESTION_NOT_FOUND`: 없거나 내 것이 아닌 문항")
     @DeleteMapping("/questions/{questionId}/submission")
@@ -214,6 +217,15 @@ public class WritingHistoryController {
             @PathVariable long questionId) {
         writing.clearSubmission(userId, questionId);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @Operation(summary = "지원 건 제출본 목록", description = "제출본을 지정한 문항만 문항 순서대로 읽는다. 지정한 제출본이 없으면 빈 배열을 반환한다.")
+    @ApiResponse(responseCode = "200", description = "지원 건의 문항별 제출본")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND: 없거나 내 것이 아닌 지원 건")
+    @GetMapping("/applications/{applicationId}/submissions")
+    public ResponseEntity<List<ApplicationSubmission>> submissions(@LoginUser long userId, @PathVariable long applicationId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(writing.submissions(userId, applicationId));
     }
 
     @ExceptionHandler(DraftConflictException.class)

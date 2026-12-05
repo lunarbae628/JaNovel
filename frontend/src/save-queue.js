@@ -47,5 +47,6 @@ export function createSaveQueue(save, {version} = {}) {
       version = nextVersion;
     },
     pending: () => Boolean(running || queued),
+    version: () => version,
   };
 }

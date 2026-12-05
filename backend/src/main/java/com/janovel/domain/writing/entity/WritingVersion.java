@@ -45,7 +45,7 @@ public class WritingVersion {
     private Long fromSnapshotId;
 
     @Column(name = "draft_body", nullable = false, columnDefinition = "text")
-    private String draftBody = "";
+    private String draftBody;
 
     /** 초안이 이어 쓰는 스냅샷. 아직 스냅샷이 없으면 비어 있다. */
     @Column(name = "base_snapshot_id")
@@ -62,9 +62,14 @@ public class WritingVersion {
     }
 
     public WritingVersion(EssayQuestion question, String name, int position) {
+        this(question, name, position, "");
+    }
+
+    public WritingVersion(EssayQuestion question, String name, int position, String draftBody) {
         this.question = Objects.requireNonNull(question, "question");
         this.name = Objects.requireNonNull(name, "name");
         this.position = position;
+        this.draftBody = Objects.requireNonNull(draftBody, "draftBody");
     }
 
     public Long getId() {

@@ -1,6 +1,5 @@
 package com.janovel.domain.writing.entity;
 
-import com.janovel.domain.application.entity.Application;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -21,8 +20,8 @@ public class EssayQuestion {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "application_id", nullable = false)
-    private Application application;
+    @JoinColumn(name = "set_id", nullable = false)
+    private QuestionSet set;
 
     @Column(nullable = false, columnDefinition = "text")
     private String prompt;
@@ -40,8 +39,8 @@ public class EssayQuestion {
     protected EssayQuestion() {
     }
 
-    public EssayQuestion(Application application, String prompt, Integer charLimit, int position) {
-        this.application = Objects.requireNonNull(application, "application");
+    public EssayQuestion(QuestionSet set, String prompt, Integer charLimit, int position) {
+        this.set = Objects.requireNonNull(set, "set");
         this.prompt = Objects.requireNonNull(prompt, "prompt");
         this.charLimit = charLimit;
         this.position = position;
@@ -51,12 +50,8 @@ public class EssayQuestion {
         return id;
     }
 
-    public Application getApplication() {
-        return application;
-    }
-
-    public void setApplication(Application application) {
-        this.application = Objects.requireNonNull(application, "application");
+    public QuestionSet getSet() {
+        return set;
     }
 
     public String getPrompt() {

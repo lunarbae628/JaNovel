@@ -58,12 +58,12 @@
 - 작성 이력: 주인 확인 쿼리를 `q.set.userId` 기준으로 바꾸고(`EssayQuestionRepository.findByIdAndSetUserId`, 버전·스냅샷의 `findSetIdBy…AndOwner`), `lockQuestion`·`lockVersion`·`lockSnapshot`은 묶음 행을 잠근다. 연 버전 저장(`openVersion`)은 묶음의 `last_question_id`를 바꾼다. `ApplicationRepository` 의존을 없앤다.
 - `EssayQuestion`은 `application` 대신 `set`(`@ManyToOne(optional = false)`)을 가진다. `Application.lastQuestionId`를 없앤다.
 
-- [ ] 스키마 테스트(`InitialSchemaTests`): 지원 건 주인과 다른 `user_id`의 묶음, 사용자당 두 번째 공통 묶음, `kind = 'template'`인데 `application_id`가 있는 묶음을 DB가 거절한다. 지원 건을 지우면 묶음·문항·버전·스냅샷이 남지 않는다.
-- [ ] MockMvc: 문항 추가 응답 `ETag`가 `questionSetVersion`이고 지원 건 `version`은 그대로다. 문항을 추가한 뒤 받아 둔 지원 건 버전으로 지원 상태를 바꾸면 200이다. 반대로 지원 상태를 바꾼 뒤 받아 둔 `questionSetVersion`으로 문항을 고치면 200이다. 오래된 `questionSetVersion`은 409 `QUESTION_SET_CONFLICT`다. 목록·상세에 `questionSetVersion`이 있고, 작성 화면에서 연 문항이 `lastQuestionId`로 나온다. 다른 사용자의 지원 건 문항 API는 404다.
-- [ ] 동시성: 지원 건 삭제와 작성 중인 글 저장을 두 스레드로 겹친다. 저장은 200(삭제 전) 또는 404(삭제 후)로 끝나고, 끝난 뒤 그 지원 건의 묶음·문항·버전 행이 0개다.
-- [ ] `cd backend && ./gradlew test --tests '*InitialSchemaTests' --tests '*ApplicationQuestionControllerTests' --tests '*ApplicationVersionControllerTests' --tests '*WritingHistoryControllerTests'`로 실패를 확인한다.
-- [ ] V1·DBML·엔티티·저장소·서비스를 바꾼다. 개발 계정 예시(`DevSeed`)는 등록 서비스를 거치므로 묶음이 함께 생기는지만 확인한다.
-- [ ] `./gradlew test` 전체를 통과시켜 `feat: 문항을 지원 건 대신 문항 묶음에 두기`로 커밋한다.
+- [x] 스키마 테스트(`InitialSchemaTests`): 지원 건 주인과 다른 `user_id`의 묶음, 사용자당 두 번째 공통 묶음, `kind = 'template'`인데 `application_id`가 있는 묶음을 DB가 거절한다. 지원 건을 지우면 묶음·문항·버전·스냅샷이 남지 않는다.
+- [x] MockMvc: 문항 추가 응답 `ETag`가 `questionSetVersion`이고 지원 건 `version`은 그대로다. 문항을 추가한 뒤 받아 둔 지원 건 버전으로 지원 상태를 바꾸면 200이다. 반대로 지원 상태를 바꾼 뒤 받아 둔 `questionSetVersion`으로 문항을 고치면 200이다. 오래된 `questionSetVersion`은 409 `QUESTION_SET_CONFLICT`다. 목록·상세에 `questionSetVersion`이 있고, 작성 화면에서 연 문항이 `lastQuestionId`로 나온다. 다른 사용자의 지원 건 문항 API는 404다.
+- [x] 동시성: 지원 건 삭제와 작성 중인 글 저장을 두 스레드로 겹친다. 저장은 200(삭제 전) 또는 404(삭제 후)로 끝나고, 끝난 뒤 그 지원 건의 묶음·문항·버전 행이 0개다.
+- [x] `cd backend && ./gradlew test --tests '*InitialSchemaTests' --tests '*ApplicationQuestionControllerTests' --tests '*ApplicationVersionControllerTests' --tests '*WritingHistoryControllerTests'`로 실패를 확인한다.
+- [x] V1·DBML·엔티티·저장소·서비스를 바꾼다. 개발 계정 예시(`DevSeed`)는 등록 서비스를 거치므로 묶음이 함께 생기는지만 확인한다.
+- [x] `./gradlew test` 전체를 통과시켜 `feat: 문항을 지원 건 대신 문항 묶음에 두기`로 커밋한다.
 
 ## Task 2. 공통 자소서 API를 문항 묶음으로
 
@@ -75,9 +75,9 @@
 - `WritingErrorCode.SUBMISSION_NOT_ALLOWED(400, "공통 자소서에는 제출본을 지정할 수 없어요.")`. 공통 문항의 `PUT·DELETE /api/questions/{id}/submission`은 이 오류다. 공통 문항의 작성 이력 응답 `submission`은 항상 `null`이다.
 - `user_essay_template_items`, 옛 `PUT /api/me/essay-template`(전체 교체)와 그 DTO 검증을 없앤다.
 
-- [ ] MockMvc: 빈 계정의 `GET`이 빈 목록·버전 0이다. `If-Match: 0` 첫 추가 → 200과 `ETag: "1"`, 같은 요청을 다시 `0`으로 보내면 409이고 묶음은 하나다. 수정·삭제·순서 바꾸기와 31번째 추가(409 `QUESTION_LIMIT_EXCEEDED`), `If-Match` 생략(400). 공통 문항에서 버전 만들기·스냅샷 남기기·조합·연 버전이 동작하고 `GET`의 `draftBody`·`lastQuestionId`에 반영된다. 다른 사용자의 공통 문항·버전·스냅샷은 작성 이력 API에서 404다. 공통 문항 제출본 지정·해제는 400 `SUBMISSION_NOT_ALLOWED`다. `local`이 아닌 프로필에서도 200이다.
-- [ ] 위 테스트로 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시킨다. Swagger 설명(`@Operation`, 성공·오류 `@ApiResponse`)을 새 동작에 맞춘다.
-- [ ] `feat: 공통 자소서 문항을 문항 묶음 API로`로 커밋한다.
+- [x] MockMvc: 빈 계정의 `GET`이 빈 목록·버전 0이다. `If-Match: 0` 첫 추가 → 200과 `ETag: "1"`, 같은 요청을 다시 `0`으로 보내면 409이고 묶음은 하나다. 수정·삭제·순서 바꾸기와 31번째 추가(409 `QUESTION_LIMIT_EXCEEDED`), `If-Match` 생략(400). 공통 문항에서 버전 만들기·스냅샷 남기기·조합·연 버전이 동작하고 `GET`의 `draftBody`·`lastQuestionId`에 반영된다. 다른 사용자의 공통 문항·버전·스냅샷은 작성 이력 API에서 404다. 공통 문항 제출본 지정·해제는 400 `SUBMISSION_NOT_ALLOWED`다. `local`이 아닌 프로필에서도 200이다.
+- [x] 위 테스트로 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시킨다. Swagger 설명(`@Operation`, 성공·오류 `@ApiResponse`)을 새 동작에 맞춘다.
+- [x] `feat: 공통 자소서 문항을 문항 묶음 API로`로 커밋한다.
 
 ## Task 3. 지원 건 제출본 목록과 등록 때의 첫 글
 
@@ -87,8 +87,8 @@
 - `GET /api/applications/{applicationId}/submissions` → `List<ApplicationSubmission>`, `ApplicationSubmission(long questionId, int position, String prompt, String body, String label, Long sourceVersionId, Long sourceSnapshotId, Instant updatedAt)`. 제출본이 있는 문항만 문항 순서대로 준다. 없거나 남의 지원 건이면 404 `APPLICATION_NOT_FOUND`. 쿼리 하나로 읽는다. 면접 준비 자료가 쓴다.
 - `ApplicationRegistration.Question`에 선택 필드 `draftBody`(최대 20,000자, NUL 금지, 생략·`null`은 빈 글)를 더한다. 등록 때 각 문항의 기본 버전이 이 글로 시작한다(저장 번호 0, 기준 스냅샷 없음, `dirty`는 글이 비어 있지 않을 때 `true`). 공고 등록의 **내 공통 자소서 불러오기**가 쓴다.
 
-- [ ] MockMvc: 문항 3개 중 2·3번에만 제출본을 지정하면 목록이 2번·3번 순서로 나온다. 다른 사용자는 404다. `draftBody`를 준 문항의 작성 이력에서 작성 중인 글이 그 글이고 `dirty`가 `true`다. 20,001자는 400이다.
-- [ ] 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시켜 `feat: 지원 건 제출본 목록과 등록 첫 글 받기`로 커밋한다.
+- [x] MockMvc: 문항 3개 중 2·3번에만 제출본을 지정하면 목록이 2번·3번 순서로 나온다. 다른 사용자는 404다. `draftBody`를 준 문항의 작성 이력에서 작성 중인 글이 그 글이고 `dirty`가 `true`다. 20,001자는 400이다.
+- [x] 실패를 확인하고 구현한 뒤 `./gradlew test`를 통과시켜 `feat: 지원 건 제출본 목록과 등록 첫 글 받기`로 커밋한다.
 
 ## Task 4. 작성 이력 쿼리와 작성 중인 글 저장 도우미
 
@@ -96,7 +96,7 @@
 
 **만드는 것** (`writing-query.js`)
 - 키: `writingKey(questionId) = ['writing', questionId]`, `submissionsKey(applicationId) = ['submissions', applicationId]`. 화면 키: `versionKey(id) = 'server-version-' + id`, `snapshotKey(id) = 'server-snapshot-' + id`, `versionIdOf(branchId) → number|null`, `snapshotIdOf(key) → number|null`.
-- `writingApi(send)` → `history(questionId, {signal})`, `saveDraft(versionId, {body, revision}, {keepalive})`, `snapshot(versionId, {body, revision, title, description})`, `createVersion(questionId, {name, description})`, `renameVersion(versionId, {name, description})`, `deleteVersion(versionId)`(이력 반환), `deleteSnapshot(snapshotId)`(이력 반환), `combine(questionId, {body, name, description})`, `openVersion(questionId, versionId)`, `submit(questionId, change)`, `clearSubmission(questionId)`, `submissions(applicationId)`. 404인 삭제는 이력을 다시 읽어 돌려준다(지금 `deleted`와 같다).
+- `writingApi(send)` → `history(questionId, {signal})`, `saveDraft(versionId, {body, revision}, {keepalive})`, `snapshot(versionId, {body, revision, title, description})`, `createVersion(questionId, {name, description})`, `renameVersion(versionId, {name, description})`, `deleteVersion(versionId)`(이력 반환), `deleteSnapshot(snapshotId)`(이력 반환), `combine(questionId, {body, name, description})`, `openVersion(questionId, versionId)`, `submit(questionId, change)`, `clearSubmission(questionId)`, `submissions(applicationId)`. 두 삭제 함수는 성공하면 응답 이력을 반환하고, 404를 포함한 실패는 오류를 던진다.
 - `writingQuestion(history, {question, drafts = new Map()}) → question`: 서버 이력을 기존 `model.js` 문항 모양으로 바꾼다. 읽기 전용이다. `question`에서 `id`·`prompt`·`limit`·`messages`를 가져오고, 아래는 서버 값으로 만든다.
   - 분기: 버전마다 `{id: versionKey, name, description, color: colors[(position - 1) % colors.length], order: position, createdAt, snapshotIds, fromIds: fromSnapshotId가 있으면 [snapshotKey], draft}`.
   - 작성 중인 글: `text`는 `drafts.get(versionId) ?? draft.body`, `baseIds`는 기준 스냅샷, `dirty`는 지금 `writing-sync.js`의 `followServerBase`와 같은 규칙(글이 기준 스냅샷 글과 다르거나 마지막 스냅샷이 기준이 아님), `closed = !dirty`, `updatedAt`.
@@ -114,25 +114,26 @@
 - `draftBackup(storage, userId) → {read(versionId), write(versionId, {body, revision}), remove(versionId)}`. 키는 `janovel.writing-draft.<userId>.<versionId>`. 이 단계에서 쓰는 유일한 브라우저 저장소다.
 - `createWritingSessions() → {writer(versionId, create), each(fn), drop(versionId), dispose()}`: 화면을 다시 그려도 버전별 저장 도우미를 이어 쓰게 한다. 계정마다 하나다.
 
-- [ ] writing-query 테스트(가짜 `api`·`storage`·타이머):
+- [x] writing-query 테스트(가짜 `api`·`storage`·타이머):
   - 서버 이력(버전 2개, 스냅샷 3개, 부모 연결, 제출본)을 바꾸면 분기 순서·색·스냅샷 번호·`baseIds`·`dirty`·`activeBranchId`·`submissionHistory`가 위 규칙대로다. `drafts`의 글이 서버 글보다 앞선다.
   - `writingChanges`가 글 변경·연 버전 변경·대화 변경을 뽑고, 분기를 더한 변경은 던진다.
   - 저장 번호 4에서 A 저장 중 B·C 입력 → A·C만 가고 `revision`은 4·5다.
   - 스냅샷 요청 중 D를 입력하면 스냅샷 본문은 요청 시점 글이고, D는 스냅샷 응답의 `revision`으로 저장된다(409 없음).
   - 다른 곳에서 바뀐 `revision` 7 이력을 `receive`하면, 보낼 글이 없을 때 다음 입력이 7로 간다. 보낼 글이 있으면 그대로 두고, 저장이 409면 충돌 상태가 된다. `resolve('local')`은 서버 `revision`으로 내 글을 보내고, `resolve('server')`는 사본을 지운다.
   - 저장 실패(500, 404) 뒤 사본이 남고 자동 재시도가 없다. 성공 뒤 사본이 지워진다.
-- [ ] `node --test frontend/test/writing-query.test.js frontend/test/save-queue.test.js`로 실패를 확인하고 구현해 통과시킨다.
-- [ ] `feat: 작성 이력 쿼리와 작성 중인 글 저장 도우미`로 커밋한다.
+- [x] `node --test frontend/test/writing-query.test.js frontend/test/save-queue.test.js`로 실패를 확인하고 구현해 통과시킨다.
+- [x] `feat: 작성 이력 쿼리와 작성 중인 글 저장 도우미`로 커밋한다.
 
-## Task 5. 작성·병합 화면을 작성 이력 쿼리에 연결
+## Task 5. 작성·병합·제출본을 서버 조회에 연결
 
-**파일** — 새 `frontend/src/use-writing.js`. 기존 `frontend/src/pages/{Editor,Merge}.jsx`, `frontend/src/main.jsx`. 삭제: `frontend/src/{writing-sync,use-writing-sync}.js`, `frontend/test/{writing-sync,writing-cleanup}.test.js`.
+**파일** — 새 `frontend/src/use-writing.js`. 기존 `frontend/src/pages/{Editor,Merge,Applications,Interviews}.jsx`, `frontend/src/{main.jsx,model.js,writing-query.js,interview.js}`, `frontend/test/{writing-query,interview}.test.js`. 삭제: `frontend/src/{writing-sync,use-writing-sync,submission-sync}.js`, `frontend/test/{writing-sync,writing-cleanup}.test.js`.
 
 **만드는 것** — `useWriting({questionId, question, userId, sessions, onMessages, onOpenVersion})`. 반환값은 지금 `useWritingSync`의 이름을 지켜 Editor 변경을 줄인다.
 - `query`, `question`(Task 4 `writingQuestion`으로 만든 문항, 이력이 없으면 `null`), `phase`(`'loading'|'load-error'|'ready'`), `reload()`.
 - `save(update)`: `update`(다음 문항 또는 함수)를 `writingChanges`로 나눠 작성 중인 글은 도우미의 `change`, 연 버전은 쿼리 캐시의 `activeVersionId`를 바꾼 뒤 `onOpenVersion`, 대화는 `onMessages`로 보낸다.
 - `forBranch(branchId)` → `DraftSyncNotice`가 받는 `{phase, retry?, serverBody?, choose?}`.
 - `createVersion(name, description) → branchId`, `saveSnapshot(branchId, text, title, description) → snapshotKey|null`(글이 도우미의 글과 다르면 먼저 `change(text)`), `renameVersion(branchId, name, description)`, `deleteVersion(branchId)`, `deleteSnapshot(snapshotKey)`, `combine({body, name, description}) → {branchId, snapshotKey}`. 성공 응답으로 쿼리 캐시를 고친다(버전·스냅샷 응답은 해당 항목을, 삭제 응답은 이력 전체를 넣는다). 지운 버전의 도우미와 복구용 사본을 지운다.
+- 삭제가 404면 `useWriting`이 `writingKey(questionId)` 쿼리를 다시 받아 화면을 맞춘다. 삭제 404 안내는 띄우지 않는다.
 - `recovery`(`{versionId, body}|null`), `recover()`, `discardRecovery()`: 이력을 받았을 때 복구용 사본이 서버 글과 다르면 묻고, 같으면 조용히 지운다.
 - 쿼리는 `writingKey(questionId)`, 화면을 열 때 다시 받고(`refetchOnMount: 'always'`) 창 포커스 때도 받는다. 받은 이력은 각 버전 도우미의 `receive`로 넘긴다. `pagehide`와 화면을 떠날 때 보낼 글은 `flush({keepalive: true})`로 보낸다.
 
@@ -141,25 +142,27 @@
 - `Editor`: `serverQuestionId == null`이면 `Empty`("서버에 연결되지 않은 문항이에요", 지원 현황 링크). 이력 조회 중에는 지금 문구, 실패면 `ServerState`와 **다시 시도**. 준비되면 `question = writing.question`, `onSave = writing.save`, `draftSync = writing`으로 `EditorWorkspace`를 그린다.
 - `EditorWorkspace`: `draftSync.phase === 'local'`인 갈래(브라우저에서 버전·스냅샷 만들기·지우기, `createWritingOption`·`snapshot`·`applyCleanup`으로 바로 저장)를 없애고 서버 갈래만 둔다. `writingVersionId`는 `versionIdOf`로 바꾼다. 복구용 사본이 있으면 `DraftSyncNotice` 자리에 "저장 안 된 글이 있어요"와 **복구**·**버리기**를 보인다. 공통 자소서에서는 지금처럼 제출본 지정을 보이지 않는다.
 - `Merge`: 같은 훅의 `question`으로 그리고, **합쳐서 새 버전 만들기**는 `combine` 뒤 만든 스냅샷으로 이동한다. 브라우저 조합(`combineWritingOptions`)을 부르지 않는다.
-
-- [ ] use-writing의 순수 부분(복구 판단 `recoveryFor(backup, history)`, 캐시 갱신 `withVersion`·`withSnapshot`·`withRenamedVersion`)을 `writing-query.test.js`에 테스트로 더해 실패를 확인한다.
-- [ ] 위 변경을 구현한다. `rg -n "writing-sync|use-writing-sync|writingServer|phase==='local'" frontend/src`가 비어 있어야 한다.
-- [ ] `npm --prefix frontend test`, `npm --prefix frontend run build`를 통과시켜 `feat: 작성 화면이 작성 이력을 서버에서 바로 읽고 쓰기`로 커밋한다.
-
-## Task 6. 제출본을 서버에서 바로 읽기
-
-**파일** — `frontend/src/pages/{Editor,Applications,Interviews}.jsx`, `frontend/src/interview.js`, `frontend/src/main.jsx`, `frontend/src/model.js`, `frontend/test/{interview,model}.test.js`. 삭제: `frontend/src/submission-sync.js`, `frontend/src/pages/Submissions.jsx`.
-
-**바꾸는 것**
 - 제출본 창(`QuestionSubmissions`): 문항마다 `writingKey`로 이력을 받아(`useQueries`, 작성 화면과 같은 캐시) `writingQuestion`으로 그린다. 문항마다 버전을 골라야 해서 문항 수만큼 요청한다(최대 30). 지정·수정·교체는 `writingApi.submit` → 해당 이력 캐시의 `submission`을 바꾸고 `submissionsKey`를 무효화한다. `submissionChange(record)`(스냅샷이면 `{snapshotId}`, 작성 중인 글이면 `{versionId, versionBody}`, 직접 고친 글이면 `{body}`)는 `writing-query.js`에 둔다.
 - 작성 화면의 제출본 지정(별 버튼)도 같은 `submit`을 쓴다.
 - 면접 준비: `materialAnswers(rows)`가 `GET /api/applications/{id}/submissions` 응답을 `{questionId, number: position, title: prompt, label, text: body}`로 바꾼다. 자료 칸·자료 기반 연습이 이 쿼리(`submissionsKey(application.server.id)`)를 읽는다. 조회 중·실패 표시는 지금 문구를 쓴다.
-- 이름 붙은 제출본 묶음 화면(`#/submissions/<id>`, `Submissions.jsx`, `freezeSubmission`)을 없앤다. 지원 건 상세는 `?submissions=open`이면 제출본 창을 연다. 면접 준비의 **제출본 설정하러 가기**는 `#/application/<id>?submissions=open`으로 간다. 옛 주소는 같은 곳으로 바꿔 보낸다.
 - `saveQuestion`으로 제출본을 작업공간에 옮기던 경로(`onSaveQuestion`, 2단계 리뷰 5번)를 없앤다.
 
-- [ ] 테스트: `materialAnswers`가 순서·제목·본문을 맞추고 빈 목록이면 빈 배열이다. `submissionChange`가 세 경우를 맞춘다. 옛 주소 변환(`#/submissions/7` → `#/application/7?submissions=open`).
-- [ ] 실패를 확인하고 구현한다. `rg -n "submission-sync|freezeSubmission|application\.submissions|/submissions/" frontend/src`에서 남은 곳이 옛 주소 변환뿐인지 본다.
-- [ ] 프론트 테스트와 빌드를 통과시켜 `feat: 제출본을 서버에서 바로 읽고 지정하기`로 커밋한다.
+- [x] use-writing의 순수 부분(복구 판단 `recoveryFor(backup, history)`, 캐시 갱신 `withVersion`·`withSnapshot`·`withRenamedVersion`)을 `writing-query.test.js`에 테스트로 더해 실패를 확인한다.
+- [x] `materialAnswers`가 순서·제목·본문을 맞추고 빈 목록이면 빈 배열인지 확인한다. `submissionChange`가 세 경우를 맞추는 테스트를 더하고 먼저 실패를 확인한다.
+- [x] 작업공간 검증에서 옛 `writingServer` 필드를 읽는 코드를 제거한다. 위 변경을 구현한다. `rg -n "writing-sync|use-writing-sync|submission-sync|writingServer|phase==='local'" frontend/src`가 비어 있어야 한다.
+- [x] `npm --prefix frontend test`, `npm --prefix frontend run build`를 통과시켜 `feat: 작성 화면이 작성 이력을 서버에서 바로 읽고 쓰기`로 커밋한다.
+
+## Task 6. 옛 제출본 묶음 화면과 주소 정리
+
+**파일** — `frontend/src/pages/{Applications,Interviews}.jsx`, `frontend/src/{main.jsx,model.js}`, `frontend/test/model.test.js`. 삭제: `frontend/src/pages/Submissions.jsx`.
+
+**바꾸는 것**
+- 이름 붙은 제출본 묶음 화면(`Submissions.jsx`, `freezeSubmission`)과 `#/submissions/<id>` 경로를 없앤다. 작업공간 검증에서도 옛 제출본 묶음을 읽지 않는다.
+- 지원 건 상세는 `?submissions=open`이면 서버 제출본 창을 연다. 면접 준비의 **제출본 설정하러 가기**는 `#/application/<id>?submissions=open`으로 간다.
+
+- [x] 지원 건 상세의 `submissions=open` 쿼리에서 제출본 창을 열고, 쿼리를 생략하면 닫혀 있는지 테스트한다.
+- [x] 실패를 확인하고 구현한다. `rg -n "submission-sync|freezeSubmission|application\.submissions|/submissions/|pages/Submissions" frontend/src`가 비어 있어야 한다.
+- [x] 프론트 테스트와 빌드를 통과시켜 `feat: 제출본을 서버에서 바로 읽고 지정하기`로 커밋한다.
 
 ## Task 7. 공통 자소서 화면과 불러오기
 
@@ -177,20 +180,23 @@
 - `Posting`: `templateQuestions` 대신 `essayTemplateApi.get()`과 `importItems`를 쓴다.
 - `server-sync.js`: 새 지원 건 등록 요청(`POST /api/applications`)의 문항에 그 문항 첫 분기의 작성 중인 글을 `draftBody`로 더한다(비면 뺀다). 다른 동기화 동작은 바꾸지 않는다.
 
-- [ ] 테스트: `templateQuestionChanges`가 새 문항·고친 문항만 뽑는다. `saveTemplateQuestions`가 버전 0 → 1 → 2로 이어 보내고 409에서 멈춘다. `importItems`가 순서와 `draftBody`를 지킨다. 등록 요청 본문에 `draftBody`가 들어가고 빈 글이면 빠진다(`server-sync.test.js`).
-- [ ] 실패를 확인하고 구현한다. `rg -n "essayTemplates|requestEssayTemplate|templateLimit|getEssayTemplateQuestions" frontend/src`가 비어 있어야 한다.
-- [ ] 프론트 테스트와 빌드를 통과시켜 `feat: 공통 자소서를 서버 문항 묶음으로 쓰기`로 커밋한다.
+- [x] 테스트: `templateQuestionChanges`가 새 문항·고친 문항만 뽑는다. `saveTemplateQuestions`가 버전 0 → 1 → 2로 이어 보내고 409에서 멈춘다. `importItems`가 순서와 `draftBody`를 지킨다. 등록 요청 본문에 `draftBody`가 들어가고 빈 글이면 빠진다(`server-sync.test.js`).
+- [x] 실패를 확인하고 구현한다. `rg -n "essayTemplates|requestEssayTemplate|templateLimit|getEssayTemplateQuestions" frontend/src`가 비어 있어야 한다.
+- [x] 프론트 테스트와 빌드를 통과시켜 `feat: 공통 자소서를 서버 문항 묶음으로 쓰기`로 커밋한다.
 
 ## Task 8. 브라우저 검증과 문서 반영
 
-- [ ] **개발 DB 초기화에 대해 사용자 동의를 받는다.** 동의하지 않으면 2단계처럼 공유 개발 DB와 분리한 테스트 DB에서 검증한다. 기존 compose 실행 상태를 기록하고 이번에 시작한 서비스만 끈다.
-- [ ] 격리된 브라우저 컨텍스트 A·B에서 같은 계정으로 로그인한다.
+- [x] **개발 DB 초기화에 대해 사용자 동의를 받는다.** 동의하지 않으면 2단계처럼 공유 개발 DB와 분리한 테스트 DB에서 검증한다. 기존 compose 실행 상태를 기록하고 이번에 시작한 서비스만 끈다.
+- [x] 격리된 브라우저 컨텍스트 A·B에서 같은 계정으로 로그인한다.
   - A에서 글을 쓰고 스냅샷을 남기면 B를 새로 열었을 때 같은 이력이 보인다. 둘이 같은 버전을 고쳐 충돌 선택이 뜨고, 고른 글이 양쪽에 남는다.
-  - 스냅샷 요청을 늦춘 채 계속 입력해 글이 잃지 않는지 본다.
+  - 스냅샷 요청을 늦춘 채 본문을 계속 입력한다. 새로고침 뒤 스냅샷은 누른 시점의 글이고, 작성 중인 글에는 이후 입력까지 남는지 확인한다.
+  - 늦춘 스냅샷 요청을 실패시켜 창 밖 오류를 확인한다. 스냅샷 창을 다시 열어 이름과 설명이 남았는지 확인한다.
+  - 스냅샷 응답을 기다리며 다른 기록을 열었을 때 보고 있는 기록이 바뀌지 않는지 확인한다.
   - 저장 요청을 막고 입력한 뒤 탭을 닫았다가 다시 열어 **복구**·**버리기**를 확인한다.
   - 새 버전·이름 바꾸기·삭제·합치기, 제출본 지정·교체를 A에서 하고 B에서 확인한다.
+  - 탭 A·B에서 같은 버전 또는 스냅샷을 지우면 늦게 지운 쪽도 삭제 오류 안내 없이 화면에서 사라진다.
   - 면접 준비 자료 칸이 제출본 목록 한 번으로 그려지는지 네트워크 탭에서 본다.
-- [ ] 공통 자소서: 문항 추가(첫 문항은 `If-Match: 0`), 버전·스냅샷, 다른 탭의 동시 첫 추가(한쪽 409), 제출본 지정이 보이지 않는지, 공고 등록의 **내 공통 자소서 불러오기**로 만든 지원 건의 작성 중인 글이 서버에 남는지 확인한다.
-- [ ] Swagger UI에서 문항 묶음 버전 설명, 공통 자소서 API, 제출본 목록, `SUBMISSION_NOT_ALLOWED`를 확인한다.
-- [ ] 문서: 제품 기획 현재 구현(공유 HTML 포함), 프론트·백엔드 README, [작성 이력 API](../../planning/12-writing-history-api.md), [서버를 원본으로 바꾸기](../../planning/15-server-source-frontend.md)의 3단계 상태, [문항 묶음](../../planning/16-question-sets.md)을 실제 동작에 맞춘다. "공통 자소서 API는 `local` 프로필에서만"이라는 설명을 고친다. `rg -n 'writing-sync|submission-sync|essayTemplates|user_essay_template_items|local. 프로필|last_question_id|제출본 관리|제출본 묶음' docs frontend/README.md backend/README.md AGENTS.md`로 현재 설명과 과거 기록을 구별한다.
-- [ ] `cd backend && ./gradlew test`, `npm --prefix frontend test`, `npm --prefix frontend run build`를 실행해 명령·개수·브라우저 결과를 의사결정 로그에 남기고 `docs: 작성 이력 서버 전환 검증 결과 기록`으로 커밋한다.
+- [x] 공통 자소서: 문항 추가(첫 문항은 `If-Match: 0`), 버전·스냅샷, 다른 탭의 동시 첫 추가(한쪽 409), 제출본 지정이 보이지 않는지, 공고 등록의 **내 공통 자소서 불러오기**로 만든 지원 건의 작성 중인 글이 서버에 남는지 확인한다.
+- [x] Swagger UI에서 문항 묶음 버전 설명, 공통 자소서 API, 제출본 목록, `SUBMISSION_NOT_ALLOWED`를 확인한다.
+- [x] 문서: 제품 기획 현재 구현(공유 HTML 포함), 프론트·백엔드 README, [작성 이력 API](../../planning/12-writing-history-api.md), [서버를 원본으로 바꾸기](../../planning/15-server-source-frontend.md)의 3단계 상태, [문항 묶음](../../planning/16-question-sets.md)을 실제 동작에 맞춘다. "공통 자소서 API는 `local` 프로필에서만"이라는 설명을 고친다. `rg -n 'writing-sync|submission-sync|essayTemplates|user_essay_template_items|local. 프로필|last_question_id|제출본 관리|제출본 묶음' docs frontend/README.md backend/README.md AGENTS.md`로 현재 설명과 과거 기록을 구별한다.
+- [x] `cd backend && ./gradlew test`, `npm --prefix frontend test`, `npm --prefix frontend run build`를 실행해 명령·개수·브라우저 결과를 의사결정 로그에 남기고 `docs: 작성 이력 서버 전환 검증 결과 기록`으로 커밋한다.

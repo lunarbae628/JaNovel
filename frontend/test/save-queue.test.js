@@ -111,3 +111,12 @@ test('처음 읽은 버전부터 보내고 충돌 후에는 다시 불러오기 
   queue.reset(7); await queue.push('다시 작성');
   assert.deepEqual(calls.at(-1), ['다시 작성',7]);
 });
+
+test('다음 요청에 쓸 버전을 조회하고 스냅샷 응답 번호로 교체한다', async () => {
+  const queue = createSaveQueue(async (_value, version) => ({version: version + 1}), {version: 4});
+  assert.equal(queue.version(), 4);
+  await queue.push('글');
+  assert.equal(queue.version(), 5);
+  queue.reset(7);
+  assert.equal(queue.version(), 7);
+});

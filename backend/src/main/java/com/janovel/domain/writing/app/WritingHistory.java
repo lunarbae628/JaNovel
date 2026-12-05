@@ -1,12 +1,12 @@
 package com.janovel.domain.writing.app;
 
-import com.janovel.domain.application.dao.ApplicationRepository;
 import com.janovel.domain.application.exception.ApplicationErrorCode;
 import com.janovel.domain.writing.dao.EssayQuestionRepository;
 import com.janovel.domain.writing.dao.SnapshotParentRepository;
 import com.janovel.domain.writing.dao.SnapshotRepository;
 import com.janovel.domain.writing.dao.SubmissionAnswerRepository;
 import com.janovel.domain.writing.dao.WritingVersionRepository;
+import com.janovel.domain.writing.dto.ApplicationSubmission;
 import com.janovel.domain.writing.dto.CombinationCreate;
 import com.janovel.domain.writing.dto.DraftWrite;
 import com.janovel.domain.writing.dto.SnapshotCreate;
@@ -16,6 +16,7 @@ import com.janovel.domain.writing.dto.VersionCreate;
 import com.janovel.domain.writing.dto.VersionUpdate;
 import com.janovel.domain.writing.dto.WritingHistoryDetail;
 import com.janovel.domain.writing.entity.EssayQuestion;
+import com.janovel.domain.writing.entity.QuestionSet;
 import com.janovel.domain.writing.entity.Snapshot;
 import com.janovel.domain.writing.entity.SnapshotParent;
 import com.janovel.domain.writing.entity.SnapshotParentId;
@@ -24,6 +25,7 @@ import com.janovel.domain.writing.entity.WritingVersion;
 import com.janovel.domain.writing.exception.DraftConflictException;
 import com.janovel.domain.writing.exception.WritingErrorCode;
 import com.janovel.global.exception.CustomException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -32,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -48,36 +51,35 @@ public class WritingHistory {
 
     private final WritingVersionRepository versionRepository;
     private final EssayQuestionRepository questionRepository;
-    private final ApplicationRepository applicationRepository;
+    private final QuestionSets questionSets;
     private final SnapshotRepository snapshotRepository;
     private final SnapshotParentRepository parentRepository;
     private final SubmissionAnswerRepository submissionRepository;
+    private final JdbcClient jdbc;
 
     public WritingHistory(WritingVersionRepository versionRepository, EssayQuestionRepository questionRepository,
-                          ApplicationRepository applicationRepository, SnapshotRepository snapshotRepository,
-                          SnapshotParentRepository parentRepository, SubmissionAnswerRepository submissionRepository) {
+                          QuestionSets questionSets, SnapshotRepository snapshotRepository,
+                          SnapshotParentRepository parentRepository, SubmissionAnswerRepository submissionRepository,
+                          JdbcClient jdbc) {
         this.versionRepository = versionRepository;
         this.questionRepository = questionRepository;
-        this.applicationRepository = applicationRepository;
+        this.questionSets = questionSets;
         this.snapshotRepository = snapshotRepository;
         this.parentRepository = parentRepository;
         this.submissionRepository = submissionRepository;
+        this.jdbc = jdbc;
     }
 
-    /** 새 문항마다 빈 "기본" 버전을 만들고 현재 버전으로 지정한다. 문항을 저장한 같은 트랜잭션에서 부른다. */
+    /** 문항을 저장한 트랜잭션에서 저장 번호 0인 기본 버전을 만든다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void start(List<EssayQuestion> questions) {
-        var versions = versionRepository.saveAll(questions.stream()
-                .map(question -> new WritingVersion(question, DEFAULT_VERSION_NAME, 1))
-                .toList());
-        for (var version : versions) {
-            version.getQuestion().setActiveVersionId(version.getId());
-        }
+    public void start(EssayQuestion question, String draftBody) {
+        var version = versionRepository.save(new WritingVersion(question, DEFAULT_VERSION_NAME, 1, draftBody));
+        question.setActiveVersionId(version.getId());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public WritingHistoryDetail find(long userId, long questionId) {
-        var question = questionRepository.findByIdAndApplicationUserId(questionId, userId)
+        var question = questionRepository.findByIdAndSetUserId(questionId, userId)
                 .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
         return history(question);
     }
@@ -266,7 +268,7 @@ public class WritingHistory {
         return versionDetail(version, snapshot, List.of(snapshotDetail(snapshot, List.of())));
     }
 
-    /** 작성 화면에서 연 버전을 문항의 현재 버전으로, 그 문항을 지원 건의 마지막 문항으로 기억한다. */
+    /** 작성 화면에서 연 버전을 문항의 현재 버전으로, 그 문항을 묶음의 마지막 문항으로 기억한다. */
     @Transactional
     public void openVersion(long userId, long questionId, long versionId) {
         var question = lockQuestion(userId, questionId);
@@ -274,7 +276,7 @@ public class WritingHistory {
                 .filter(candidate -> candidate.getQuestion().getId() == questionId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_MISMATCH));
         question.setActiveVersionId(version.getId());
-        question.getApplication().setLastQuestionId(questionId);
+        question.getSet().setLastQuestionId(questionId);
     }
 
     /**
@@ -284,6 +286,7 @@ public class WritingHistory {
     @Transactional
     public WritingHistoryDetail.Submission changeSubmission(long userId, long questionId, SubmissionChange request) {
         var question = lockQuestion(userId, questionId);
+        requireApplicationQuestion(question);
         var existing = submissionRepository.findById(questionId);
         String body;
         Long sourceVersionId;
@@ -323,8 +326,48 @@ public class WritingHistory {
 
     @Transactional
     public void clearSubmission(long userId, long questionId) {
-        lockQuestion(userId, questionId);
+        requireApplicationQuestion(lockQuestion(userId, questionId));
         submissionRepository.findById(questionId).ifPresent(submissionRepository::delete);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApplicationSubmission> submissions(long userId, long applicationId) {
+        return jdbc.sql("""
+                SELECT q.id AS question_id, q.position, q.prompt, s.body, s.label,
+                       s.source_version_id, s.source_snapshot_id, s.updated_at
+                FROM applications a
+                LEFT JOIN (
+                    question_sets qs
+                    JOIN essay_questions q ON q.set_id = qs.id
+                    JOIN submission_answers s ON s.question_id = q.id
+                ) ON qs.application_id = a.id
+                WHERE a.id = :applicationId AND a.user_id = :userId
+                ORDER BY q.position
+                """)
+                .param("applicationId", applicationId).param("userId", userId)
+                .query(rows -> {
+                    if (!rows.next()) {
+                        throw new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND);
+                    }
+                    List<ApplicationSubmission> submissions = new ArrayList<>();
+                    do {
+                        var questionId = rows.getObject("question_id", Long.class);
+                        if (questionId != null) {
+                            submissions.add(new ApplicationSubmission(questionId, rows.getInt("position"),
+                                    rows.getString("prompt"), rows.getString("body"), rows.getString("label"),
+                                    rows.getObject("source_version_id", Long.class),
+                                    rows.getObject("source_snapshot_id", Long.class),
+                                    rows.getObject("updated_at", OffsetDateTime.class).toInstant()));
+                        }
+                    } while (rows.next());
+                    return submissions;
+                });
+    }
+
+    private static void requireApplicationQuestion(EssayQuestion question) {
+        if (question.getSet().getKind() == QuestionSet.Kind.TEMPLATE) {
+            throw new CustomException(WritingErrorCode.SUBMISSION_NOT_ALLOWED);
+        }
     }
 
     private WritingHistoryDetail history(EssayQuestion question) {
@@ -341,7 +384,9 @@ public class WritingHistory {
                 .map(version -> versionDetail(version, snapshotById.get(version.getBaseSnapshotId()),
                         snapshotsByVersion.getOrDefault(version.getId(), List.of())))
                 .toList();
-        var submission = submissionRepository.findById(questionId).map(WritingHistory::submissionDetail).orElse(null);
+        var submission = question.getSet().getKind() == QuestionSet.Kind.APPLICATION
+                ? submissionRepository.findById(questionId).map(WritingHistory::submissionDetail).orElse(null)
+                : null;
         return new WritingHistoryDetail(questionId, question.getActiveVersionId(), versions, submission);
     }
 
@@ -424,29 +469,26 @@ public class WritingHistory {
     }
 
     private EssayQuestion lockQuestion(long userId, long questionId) {
-        long applicationId = questionRepository.findApplicationIdByQuestionAndOwner(questionId, userId)
+        long setId = questionRepository.findSetIdByQuestionAndOwner(questionId, userId)
                 .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
-        applicationRepository.findWithLockByIdAndUserId(applicationId, userId)
-                .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
+        questionSets.lockForWriting(setId, userId);
         return questionRepository.findById(questionId)
                 .orElseThrow(() -> new CustomException(ApplicationErrorCode.QUESTION_NOT_FOUND));
     }
 
     private WritingVersion lockVersion(long userId, long versionId) {
-        long applicationId = versionRepository.findApplicationIdByVersionAndOwner(versionId, userId)
+        long setId = versionRepository.findSetIdByVersionAndOwner(versionId, userId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_NOT_FOUND));
-        // 문항·지원 건 삭제와 같은 행을 잠근 뒤 버전을 읽어 최신 저장 번호를 검사한다.
-        applicationRepository.findWithLockByIdAndUserId(applicationId, userId)
-                .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_NOT_FOUND));
+        // 문항 삭제와 공유하는 묶음 행을 잠근 뒤 버전을 읽어 최신 저장 번호를 검사한다.
+        questionSets.lockForWriting(setId, userId);
         return versionRepository.findById(versionId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_NOT_FOUND));
     }
 
     private Snapshot lockSnapshot(long userId, long snapshotId) {
-        long applicationId = snapshotRepository.findApplicationIdBySnapshotAndOwner(snapshotId, userId)
+        long setId = snapshotRepository.findSetIdBySnapshotAndOwner(snapshotId, userId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.SNAPSHOT_NOT_FOUND));
-        applicationRepository.findWithLockByIdAndUserId(applicationId, userId)
-                .orElseThrow(() -> new CustomException(WritingErrorCode.SNAPSHOT_NOT_FOUND));
+        questionSets.lockForWriting(setId, userId);
         return snapshotRepository.findById(snapshotId)
                 .orElseThrow(() -> new CustomException(WritingErrorCode.SNAPSHOT_NOT_FOUND));
     }

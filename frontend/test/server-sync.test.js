@@ -64,6 +64,20 @@ test('처음 올리는 지원 건은 한 번에 등록하고 문항 번호를 �
   assert.equal(needsPush({...local, server: meta}), false);
 });
 
+test('지원 건 등록에 첫 분기의 글을 보내고 빈 글은 본문에서 뺀다', async () => {
+  const server = fakeServer();
+  const local = createApplication({company: '예시 회사', role: '개발',
+    questions: [{prompt: '내 공통 문항', limit: 700, draftBody: ' 첫 문단\n둘째 문단 '},
+      {prompt: '빈 문항', limit: null}]});
+
+  await pushApplication(local, server.send);
+
+  assert.deepEqual(server.calls[0].body.questions, [
+    {prompt: '내 공통 문항', limit: 700, draftBody: ' 첫 문단\n둘째 문단 '},
+    {prompt: '빈 문항', limit: null},
+  ]);
+});
+
 test('지원 단계가 전형이면 전형 등록 뒤 그 전형 번호로 진행 상태를 보낸다', async () => {
   const server = fakeServer();
   const meta = await pushApplication({...application(), status: '면접'}, server.send);

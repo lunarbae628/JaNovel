@@ -52,7 +52,7 @@ class ApplicationDetailServiceTests {
                 "https://careers.example.com/jobs/1", "공고 원문",
                 List.of(new Section("업무", "API 개발"), new Section("우대 사항", "Docker 경험")),
                 List.of("서류전형", "1차 면접", "합격"),
-                List.of(new Question("지원 동기를 알려 주세요.", null), new Question("협업 경험을 알려 주세요.", 800)));
+                List.of(new Question("지원 동기를 알려 주세요.", null, null), new Question("협업 경험을 알려 주세요.", 800, null)));
 
         var saved = applicationService.register(userId, registration);
         entityManager.flush();

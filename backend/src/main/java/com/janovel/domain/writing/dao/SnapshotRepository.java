@@ -21,9 +21,9 @@ public interface SnapshotRepository extends JpaRepository<Snapshot, Long> {
     int maxNumberInVersion(@Param("versionId") long versionId);
 
     @Query("""
-            select q.application.id from Snapshot s, EssayQuestion q
-            where s.id = :snapshotId and q.id = s.questionId and q.application.user.id = :userId
+            select q.set.id from Snapshot s, EssayQuestion q
+            where s.id = :snapshotId and q.id = s.questionId and q.set.userId = :userId
             """)
-    Optional<Long> findApplicationIdBySnapshotAndOwner(@Param("snapshotId") long snapshotId,
+    Optional<Long> findSetIdBySnapshotAndOwner(@Param("snapshotId") long snapshotId,
                                                       @Param("userId") long userId);
 }

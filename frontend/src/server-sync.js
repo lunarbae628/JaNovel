@@ -136,7 +136,7 @@ export async function pushApplication(application, send) {
 
   if (!server) {
     const body = await call('POST', '/api/applications', {...basicOf(fields), sections: fields.sections, stages: fields.stages,
-      questions: fields.questions.map(({prompt, limit}) => ({prompt, limit}))});
+      questions: application.questions.map(({prompt, limit, branches}) => ({prompt, limit: limit ?? null, ...(branches?.[0]?.draft.text && {draftBody: branches[0].draft.text})}))});
     const questions = Object.fromEntries(fields.questions.map((question, index) => [question.id, body.questions[index].id]));
     server = {id: body.id, version: body.version, stageIds: body.stages.map(stage => stage.id), questions,
       synced: {...fields, status: '관심'}};
