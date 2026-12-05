@@ -22,6 +22,7 @@ import com.janovel.domain.writing.dao.QuestionSetRepository;
 import com.janovel.domain.writing.entity.EssayQuestion;
 import com.janovel.domain.writing.entity.QuestionSet;
 import com.janovel.global.exception.CustomException;
+import com.janovel.global.storage.StoredFiles;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +47,7 @@ public class ApplicationService {
     private final ApplicationChanges changes;
     private final InterviewPreparations interviews;
     private final OutcomeOptions outcomes;
+    private final StoredFiles storedFiles;
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               ApplicationSectionRepository sectionRepository,
@@ -53,7 +55,7 @@ public class ApplicationService {
                               EssayQuestionRepository questionRepository, QuestionSetRepository setRepository,
                               UserRepository userRepository,
                               WritingHistory writingHistory, ApplicationChanges changes,
-                              InterviewPreparations interviews, OutcomeOptions outcomes) {
+                              InterviewPreparations interviews, OutcomeOptions outcomes, StoredFiles storedFiles) {
         this.applicationRepository = applicationRepository;
         this.sectionRepository = sectionRepository;
         this.stageRepository = stageRepository;
@@ -64,6 +66,7 @@ public class ApplicationService {
         this.changes = changes;
         this.interviews = interviews;
         this.outcomes = outcomes;
+        this.storedFiles = storedFiles;
     }
 
     @Transactional
@@ -208,7 +211,11 @@ public class ApplicationService {
 
     @Transactional
     public void delete(long userId, long applicationId, Long expectedVersion) {
-        changes.begin(userId, applicationId, expectedVersion);
+        var application = changes.begin(userId, applicationId, expectedVersion);
+        var imageId = application.getSourceImageFileId();
+        if (imageId != null) {
+            storedFiles.requestDelete(List.of(imageId));
+        }
         interviews.requestRecordingDeletes(applicationId);
         applicationRepository.deleteDirectly(applicationId);
     }

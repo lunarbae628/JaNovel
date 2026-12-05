@@ -63,10 +63,10 @@
 - `DELETE /api/applications/{id}/image` → 204. 연결을 끊고 파일에 삭제 요청을 남긴다. 이미지가 없어도 204다.
 - `ApplicationDetail`에 `boolean hasImage`를 더한다. 지원 건을 지우면 녹음처럼 이미지 파일에도 삭제 요청을 남긴다.
 
-- [ ] `ApplicationImageControllerTests`(녹음 테스트와 같은 저장소 대역): 올리면 상세 `hasImage`가 `true`이고 주소를 받는다. 다시 올리면 이전 파일에 `delete_requested_at`이 찍힌다. 지우면 `hasImage`가 `false`이고 주소 요청은 404다. 지원 건을 지우면 이미지 파일에 삭제 요청이 남는다. 남의 지원 건은 404, `image/gif`는 400.
-- [ ] `InitialSchemaTests`: `source_image_file_id`의 외래 키와 `ON DELETE SET NULL`을 확인하고, `source_image_key`가 없음을 확인한다.
-- [ ] 실패를 확인하고 구현한다. DBML을 맞춘다.
-- [ ] `./gradlew test` 통과 후 커밋한다.
+- [x] `ApplicationImageControllerTests`(녹음 테스트와 같은 Testcontainers MinIO): 올리면 상세 `hasImage`가 `true`이고 주소를 받는다. 다시 올리면 이전 파일에 `delete_requested_at`이 찍힌다. 지우면 `hasImage`가 `false`이고 주소 요청은 404다. 지원 건을 지우면 이미지 파일에 삭제 요청이 남는다. 남의 지원 건은 404, `image/gif`는 400. 저장소 호출에만 실패를 주입해 503 응답과 예약 파일 행의 삭제 요청을 확인한다.
+- [x] `InitialSchemaTests`: `source_image_file_id`의 외래 키와 `ON DELETE SET NULL`을 확인하고, `source_image_key`가 없음을 확인한다.
+- [x] 실패를 확인하고 구현한다. DBML을 맞춘다.
+- [x] `./gradlew test` 통과 후 커밋한다.
 
 ## Task 3. 지원 건 쿼리와 저장 순서 도우미
 
@@ -79,10 +79,10 @@
 - `progressFor(label, app, outcomes) → {status, currentStageId, outcomeOptionId}`: `stageLabel`의 반대다. 결과 이름이면 `closed`에 지금 현재 전형을 유지해 보낸다(서버가 종료 당시 전형 이름을 남긴다).
 - `applicationView(data, outcomes)`: 목록 항목이나 상세를 화면 모양 `{id, company, role, status, stages, stageIds, currentStageId, deadline, deadlineTime, deadlineDetails, url, sourceText, sections, questions, questionCount, lastQuestionId, hasImage, version, questionSetVersion}`로 바꾼다. 마감 필드는 지금 `applyServerDetail`의 규칙을 그대로 옮긴다. 목록 항목에는 `questions`·`sections`·`sourceText`가 없으므로 빈 값으로 둔다.
 - `basicsBody(view) → ApplicationUpdate 본문`: `serverFields`의 회사·직무·마감·주소·원문 부분을 옮긴다.
-- `postingRequests(detailView, values) → 요청 목록`: 공고 수정 저장이 보낼 요청을 순서대로 정한다. 바뀐 것만 보낸다. 순서는 기본 정보 → 공고 항목 → 전형(편집 상태의 `{id, name}` 목록을 그대로 보낸다) → 문항 삭제 → 문항 추가 → 문항 수정 → 문항 순서 → 진행 상태다. 현재 전형 id가 편집한 목록에 없으면 마지막에 `관심`으로 바꾸는 진행 상태 요청을 넣는다.
+- `postingRequests(detailView, values) → 요청 목록`: 공고 수정 저장이 보낼 요청을 순서대로 정한다. 바뀐 것만 보낸다. 순서는 기본 정보 → 공고 항목 → 전형(편집 상태의 `{id, name}` 목록을 그대로 보낸다) → 문항 삭제 → 문항 추가 → 문항 수정 → 문항 순서 → 진행 상태다. 문항 순서 요청에는 기존 문항 id와 새 문항의 편집 행 표시를 함께 둔다. 실행할 때 문항 추가 응답의 id로 표시를 바꾸고 전체 id를 보낸다. 현재 전형 id가 편집한 목록에 없으면 마지막에 `관심`으로 바꾸는 진행 상태 요청을 넣는다.
 - `createVersionChain(version) → {run(request), version(), reset(version)}`: `request(version)`을 하나씩 실행하고 응답의 `version`으로 다음 요청을 보낸다. 요청이 409로 실패하면 뒤에 기다리던 요청은 같은 오류로 끝나고, `reset` 전까지 새 요청도 보내지 않는다. 지원 건 버전과 문항 묶음 버전에 각각 하나씩 쓴다.
 
-- [ ] `applications-query.test.js`: `stageLabel`·`progressFor`가 관심·작성 중·전형·결과·결과 미지정을 서로 되돌린다. 결과로 바꾸면 현재 전형 id가 그대로 간다. `applicationView`가 마감 시각을 `HH:mm`으로 자르고 제목·메모·색이 모두 없으면 `deadlineDetails`를 두지 않는다. `postingRequests`가 이름을 바꾼 전형은 같은 id로 보내고, 삭제한 뒤 같은 이름으로 새로 넣은 전형은 `id: null`로 보낸다. 현재 전형을 지우면 마지막에 `관심` 요청을 넣고, 문항을 지우고 더하고 순서를 바꾸면 위 순서대로 낸다. 아무것도 바꾸지 않으면 빈 목록이다. `createVersionChain`은 두 요청이 겹쳐도 두 번째가 첫 응답의 버전으로 나가고, 409 뒤의 요청은 보내지 않는다. `routeId('12')`는 12, `routeId('application-x')`는 `null`.
+- [ ] `applications-query.test.js`: `stageLabel`·`progressFor`가 관심·작성 중·전형·결과·결과 미지정을 서로 되돌린다. 결과로 바꾸면 현재 전형 id가 그대로 간다. `applicationView`가 마감 시각을 `HH:mm`으로 자르고 제목·메모·색이 모두 없으면 `deadlineDetails`를 두지 않는다. `postingRequests`가 이름을 바꾼 전형은 같은 id로 보내고, 삭제한 뒤 같은 이름으로 새로 넣은 전형은 `id: null`로 보낸다. 현재 전형을 지우면 마지막에 `관심` 요청을 넣고, 문항을 지우고 더하고 순서를 바꾸면 위 순서대로 낸다. 문항을 추가하면서 순서를 바꾸면 추가 응답의 id로 순서를 보낸다. 아무것도 바꾸지 않으면 빈 목록이다. `createVersionChain`은 두 요청이 겹쳐도 두 번째가 첫 응답의 버전으로 나가고, 409 뒤의 요청은 보내지 않는다. `routeId('12')`는 12, `routeId('application-x')`는 `null`.
 - [ ] 실패를 확인하고 구현한다.
 - [ ] `npm --prefix frontend test` 통과 후 커밋한다.
 
@@ -111,7 +111,7 @@
 
 **공고 등록·수정**
 - 등록: `register` 한 번으로 회사·직무·마감·주소·원문·항목·전형·문항(`draftBody` 포함)을 보낸다. 결과로 받은 상세를 `applicationKey`에 넣고 `applicationsKey`를 무효화한다. 이미지로 등록했으면 이어서 `uploadImage`를 부른다. 이미지 올리기가 실패해도 다시 등록하지 않고 `/application/<id>?image=failed`로 간다. 상세는 이 쿼리가 있으면 "공고 이미지를 올리지 못했어요"를 보인다.
-- 수정: 채용 절차 편집(`StageFields`)은 상세와 같은 `{id, name}` 목록을 쓴다. 이름으로 id를 다시 짝짓지 않는다. `postingRequests(상세, 입력)`의 요청을 지원 건 버전 줄과 문항 묶음 버전 줄로 보낸다. 새 이미지를 골랐으면 `uploadImage`를 부른다. 중간에 실패하면 수정 창에 오류를 보이고 상세를 다시 받는다. 이미 보낸 요청은 되돌리지 않는다.
+- 수정: 채용 절차 편집(`StageFields`)은 상세와 같은 `{id, name}` 목록을 쓴다. 이름으로 id를 다시 짝짓지 않는다. `postingRequests(상세, 입력)`의 요청을 지원 건 버전 줄과 문항 묶음 버전 줄로 보낸다. 새 문항의 편집 행 표시를 추가 응답의 서버 id로 바꾼 뒤 전체 문항 순서를 보낸다. 새 이미지를 골랐으면 `uploadImage`를 부른다. 중간에 실패하면 수정 창에 오류를 보이고 상세를 다시 받는다. 이미 보낸 요청은 되돌리지 않는다.
 - 상세의 공고 이미지는 `hasImage`일 때 펼치면 `imageLink`로 받은 주소를 쓴다. 주소가 만료돼 그림을 못 읽으면 한 번 다시 받는다.
 - 등록 방식(`source`)은 저장하지 않는다. 수정 화면은 이 값을 쓰지 않는다.
 - `Posting`의 `profile`은 작업공간의 `store.profile` 대신 로그인 응답의 `user`를 받는다.

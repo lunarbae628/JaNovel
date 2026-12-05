@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Objects;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -67,8 +68,8 @@ public class Application {
     @Column(name = "source_text", columnDefinition = "text")
     private String sourceText;
 
-    @Column(name = "source_image_key", columnDefinition = "text")
-    private String sourceImageKey;
+    @Column(name = "source_image_file_id")
+    private UUID sourceImageFileId;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
@@ -197,12 +198,8 @@ public class Application {
         this.sourceText = sourceText;
     }
 
-    public String getSourceImageKey() {
-        return sourceImageKey;
-    }
-
-    public void setSourceImageKey(String sourceImageKey) {
-        this.sourceImageKey = sourceImageKey;
+    public UUID getSourceImageFileId() {
+        return sourceImageFileId;
     }
 
     public ApplicationStatus getStatus() {
