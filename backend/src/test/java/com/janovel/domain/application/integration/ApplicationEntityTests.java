@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.application.entity.Application;
-import com.janovel.domain.application.model.ApplicationStatus;
 import com.janovel.domain.application.model.DeadlineKind;
 import com.janovel.domain.user.entity.User;
 import jakarta.persistence.EntityManager;
@@ -40,7 +39,8 @@ class ApplicationEntityTests {
         var owner = new User("owner@example.com", "지원자");
         assertNull(owner.getCreatedAt());
         entityManager.persist(owner);
-        var application = new Application(owner, "회사", "백엔드");
+        long statusId = insertStatus(owner.getId());
+        var application = new Application(owner, "회사", "백엔드", statusId);
         entityManager.persist(application);
         entityManager.flush();
         var createdAt = owner.getCreatedAt();
@@ -55,40 +55,45 @@ class ApplicationEntityTests {
         assertEquals(createdAt, stored.getUser().getCreatedAt());
         assertEquals("회사", stored.getCompany());
         assertEquals("백엔드", stored.getRole());
-        assertEquals(ApplicationStatus.INTERESTED, stored.getStatus());
+        assertEquals(statusId, stored.getStatusId());
         assertEquals("Asia/Seoul", stored.getDeadlineTimezone());
         assertNull(stored.getDeadlineKind());
-        assertNull(stored.getCurrentStageId());
-        assertNull(stored.getOutcomeOptionId());
     }
 
     @Test
-    @DisplayName("마감 방식과 지원 상태를 PostgreSQL enum으로 저장하고 조회한다")
-    void storesPostgresEnumValues() {
+    @DisplayName("PostgreSQL 마감 방식과 상태 번호를 저장하고 조건으로 조회한다")
+    void storesDeadlineKindAndStatusId() {
         var owner = new User("owner@example.com", "지원자");
         entityManager.persist(owner);
-        var application = new Application(owner, "회사", "백엔드");
+        long statusId = insertStatus(owner.getId());
+        var application = new Application(owner, "회사", "백엔드", statusId);
         application.setDeadlineKind(DeadlineKind.UNTIL_FILLED);
         application.setDeadlineDate(LocalDate.of(2026, 12, 1));
         application.setDeadlineTime(LocalTime.of(18, 0));
-        application.setStatus(ApplicationStatus.IN_PROGRESS);
         entityManager.persist(application);
         entityManager.flush();
         long id = application.getId();
         entityManager.clear();
 
-        var row = jdbc.queryForMap("SELECT deadline_kind::text, status::text FROM applications WHERE id = ?", id);
+        var row = jdbc.queryForMap("SELECT deadline_kind::text, status_id FROM applications WHERE id = ?", id);
         assertEquals("until_filled", row.get("deadline_kind"));
-        assertEquals("in_progress", row.get("status"));
+        assertEquals(statusId, row.get("status_id"));
 
         var stored = entityManager.createQuery(
-                "SELECT a FROM Application a WHERE a.id = :id AND a.status = :status",
+                "SELECT a FROM Application a WHERE a.id = :id AND a.statusId = :statusId",
                 Application.class
         ).setParameter("id", id)
-                .setParameter("status", ApplicationStatus.IN_PROGRESS)
+                .setParameter("statusId", statusId)
                 .getSingleResult();
         assertEquals(DeadlineKind.UNTIL_FILLED, stored.getDeadlineKind());
         assertEquals(LocalDate.of(2026, 12, 1), stored.getDeadlineDate());
         assertEquals(LocalTime.of(18, 0), stored.getDeadlineTime());
+    }
+
+    private long insertStatus(long userId) {
+        return jdbc.queryForObject("""
+                INSERT INTO application_statuses (user_id, name, color, "group", position)
+                VALUES (?, '관심', 'gray', 'not_started', 1) RETURNING id
+                """, Long.class, userId);
     }
 }

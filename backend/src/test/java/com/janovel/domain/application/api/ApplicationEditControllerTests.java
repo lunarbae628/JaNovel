@@ -75,8 +75,14 @@ class ApplicationEditControllerTests {
         return ids.stream().map(Number::longValue).toList();
     }
 
-    private String progress(String status, Long stageId) {
-        return "{\"status\":\"" + status + "\",\"currentStageId\":" + stageId + "}";
+    private long statusId(String key, int index) throws Exception {
+        var result = mvc.perform(get("/api/application-statuses").header(AUTHORIZATION, key))
+                .andExpect(status().isOk()).andReturn();
+        return ((Number) JsonPath.read(body(result), "$[" + index + "].id")).longValue();
+    }
+
+    private static String statusBody(long id) {
+        return "{\"statusId\":" + id + "}";
     }
 
     @Test
@@ -156,53 +162,18 @@ class ApplicationEditControllerTests {
     }
 
     @Test
-    @DisplayName("상태와 현재 전형을 바꾸고 종료하면 그때의 전형 이름을 남기며 종료를 풀면 지운다")
-    void changesProgress() throws Exception {
+    @DisplayName("상태 번호 누락이나 정수가 아닌 번호를 거절한다")
+    void rejectsInvalidStatus() throws Exception {
         var key = testUsers.bearer();
         long id = register(key);
-        var stages = stageIds(key, id);
+        String base = "/api/applications/" + id;
 
-        mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("in_progress", stages.get(1))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("in_progress"))
-                .andExpect(jsonPath("$.currentStageId").value(stages.get(1)))
-                .andExpect(jsonPath("$.outcomeStageName").doesNotExist());
-
-        mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("closed", stages.get(1))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomeStageName").value("1차 면접"));
-        // 종료한 뒤 전형 이름을 바꿔도 종료 당시 이름은 남는다.
-        mvc.perform(json(put("/api/applications/" + id + "/stages"), key,
-                "{\"stages\":[{\"id\":" + stages.get(0) + ",\"name\":\"서류\"},{\"id\":" + stages.get(1)
-                        + ",\"name\":\"실무 면접\"},{\"id\":" + stages.get(2) + ",\"name\":\"최종 면접\"}]}"))
-                .andExpect(status().isOk());
-        mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("closed", stages.get(1))))
-                .andExpect(jsonPath("$.outcomeStageName").value("1차 면접"));
-
-        mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("writing", null)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("writing"))
-                .andExpect(jsonPath("$.currentStageId").doesNotExist())
-                .andExpect(jsonPath("$.outcomeStageName").doesNotExist());
-        mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
-                .andExpect(jsonPath("$[0].status").value("writing"));
-    }
-
-    @Test
-    @DisplayName("다른 지원 건의 전형을 현재 전형으로 고르면 400 STAGE_MISMATCH이고 상태가 틀리면 400 INVALID_REQUEST다")
-    void rejectsInvalidProgress() throws Exception {
-        var key = testUsers.bearer();
-        long id = register(key);
-        long otherStage = stageIds(key, register(key)).get(0);
-
-        mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("in_progress", otherStage)))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("STAGE_MISMATCH"));
-        for (var request : List.of("{\"currentStageId\":null}", "{\"status\":\"done\"}",
-                "{\"status\":\"writing\",\"currentStageId\":1.5}", "{\"status\":\"writing\",\"currentStageId\":\"1\"}")) {
-            mvc.perform(json(put("/api/applications/" + id + "/progress"), key, request))
+        for (var request : List.of("{}", "{\"statusId\":null}", "{\"statusId\":1.5}", "{\"statusId\":\"1\"}")) {
+            mvc.perform(json(put(base + "/status"), key, request))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
         }
-        mvc.perform(get("/api/applications/" + id).header(AUTHORIZATION, key))
-                .andExpect(jsonPath("$.status").value("interested"));
+        mvc.perform(get(base).header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.statusId").value(statusId(key, 0)));
     }
 
     @Test
@@ -257,12 +228,13 @@ class ApplicationEditControllerTests {
     }
 
     @Test
-    @DisplayName("현재 전형을 지우면 현재 전형 선택이 비워진다")
-    void clearsCurrentStageWhenDeleted() throws Exception {
+    @DisplayName("채용 절차에서 전형을 지워도 지원 건의 상태는 그대로다")
+    void stageDeletionKeepsStatus() throws Exception {
         var key = testUsers.bearer();
         long id = register(key);
         var stages = stageIds(key, id);
-        mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("in_progress", stages.get(1))))
+        long chosen = statusId(key, 4);
+        mvc.perform(json(put("/api/applications/" + id + "/status"), key, statusBody(chosen)))
                 .andExpect(status().isOk());
 
         mvc.perform(json(put("/api/applications/" + id + "/stages"), key,
@@ -270,8 +242,7 @@ class ApplicationEditControllerTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
 
         mvc.perform(get("/api/applications/" + id).header(AUTHORIZATION, key))
-                .andExpect(jsonPath("$.status").value("in_progress"))
-                .andExpect(jsonPath("$.currentStageId").doesNotExist())
+                .andExpect(jsonPath("$.statusId").value(chosen))
                 .andExpect(jsonPath("$.stages.length()").value(1));
     }
 
@@ -302,9 +273,6 @@ class ApplicationEditControllerTests {
     void deletesApplication() throws Exception {
         var key = testUsers.bearer();
         long id = register(key);
-        var stages = stageIds(key, id);
-        mvc.perform(json(put("/api/applications/" + id + "/progress"), key, progress("in_progress", stages.get(0))))
-                .andExpect(status().isOk());
 
         mvc.perform(delete("/api/applications/" + id).header(AUTHORIZATION, key)).andExpect(status().isNoContent());
 
@@ -324,19 +292,19 @@ class ApplicationEditControllerTests {
         var owner = testUsers.bearer();
         var other = testUsers.bearer();
         long id = register(owner);
-        var stages = stageIds(owner, id);
         var base = "/api/applications/" + id;
 
         mvc.perform(json(put(base), other, "{\"company\":\"침입\",\"role\":\"침입\"}")).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
-        mvc.perform(json(put(base + "/progress"), other, progress("closed", stages.get(0)))).andExpect(status().isNotFound());
+        mvc.perform(json(put(base + "/status"), other, statusBody(statusId(other, 5))))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
         mvc.perform(json(put(base + "/sections"), other, "{\"sections\":[]}")).andExpect(status().isNotFound());
         mvc.perform(json(put(base + "/stages"), other, "{\"stages\":[]}")).andExpect(status().isNotFound());
         mvc.perform(delete(base).header(AUTHORIZATION, other)).andExpect(status().isNotFound());
 
         mvc.perform(get(base).header(AUTHORIZATION, owner))
                 .andExpect(jsonPath("$.company").value("예시 회사"))
-                .andExpect(jsonPath("$.status").value("interested"))
+                .andExpect(jsonPath("$.statusId").value(statusId(owner, 0)))
                 .andExpect(jsonPath("$.sections.length()").value(2))
                 .andExpect(jsonPath("$.stages.length()").value(3));
     }
