@@ -1,7 +1,7 @@
 import {useMemo, useRef, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {applicationKey, applicationsApi, applicationsKey, applicationView, basicsBody, createVersionChain,
-  outcomesKey, postingRequests, progressFor, savePostingRequests} from './applications-query.js';
+  outcomesKey, postingRequests, progressFor, savePostingRequests, stageRemovalResets} from './applications-query.js';
 import {serverRequest} from './server-api.js';
 
 const empty = [];
@@ -153,9 +153,11 @@ export function useApplication(id, outcomes) {
       return run(id, async (current, version) => {
         if (resetProgress) return setInterested(version);
         const result = await api.stages(id, stages, version);
-        resetProgress = current.currentStageId != null && !result.body.some(stage => stage.id === current.currentStageId);
+        resetProgress = stageRemovalResets(current, result.body);
+        // 서버는 상태와 상관없이 지운 현재 전형의 선택을 비운다.
+        const kept = result.body.some(stage => stage.id === current.currentStageId);
         cacheDetail(id, {...current, stages: result.body, version: result.version,
-          currentStageId: resetProgress ? null : current.currentStageId});
+          currentStageId: kept ? current.currentStageId : null});
         if (!resetProgress) return result;
         try {
           return await setInterested(result.version);

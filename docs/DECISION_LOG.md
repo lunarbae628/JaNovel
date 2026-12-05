@@ -1,6 +1,12 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-06] 서버 원본 전환 4단계 Claude 리뷰 반영
+- **배경 및 문제점 (Problem):** Task 1~5를 리뷰하며 두 결함을 재현했다. (1) 최종 면접에서 **최종 합격**으로 끝난 지원 건의 채용 절차에서 "최종 면접"을 지우면, 공고 수정(`postingRequests`)과 상세의 채용 절차 저장(`save.stages`)이 진행 상태를 **관심**으로 바꾸는 요청을 함께 보내 결과가 사라졌다. 두 곳 모두 지운 전형이 현재 전형이기만 하면 상태와 상관없이 되돌렸기 때문이다. 상세 저장은 서버가 비운 현재 전형을 캐시에 남겨, 그 뒤 결과를 바꾸면 없는 전형 id로 400 `STAGE_MISMATCH`가 날 수 있었다. (2) 상세에서 공고 항목을 입력하다 1초 멈추면 저장이 끝난 뒤 입력 칸이 새로 만들어져 포커스와 커서를 잃었다. 서버가 항목을 저장할 때마다 번호를 새로 매기는데 칸의 React `key`가 항목 번호였다. 노드 스크립트와 브라우저(개발 계정, 루트페이 상세)에서 각각 재현했다.
+- **해결 및 변경 사항 (Solution):** `stageRemovalResets(app, stages)`를 두고 서버 상태가 `in_progress`일 때만 관심으로 되돌린다. 화면 모양(`applicationView`)에 서버 상태(`serverStatus`)를 함께 둔다. 상세의 전형 저장은 상태와 상관없이 지운 현재 전형을 캐시에서도 비운다. 상세의 공고 항목 칸은 순번을 키로 쓴다(상세에서는 항목을 더하거나 옮기지 않는다). 리뷰한 나머지 범위(결과 선택지 기본값과 잠금, 이미지 업로드와 지원 건 삭제가 겹칠 때의 파일 정리, 목록 요약 쿼리, 저장 순서 도우미, 공고 등록·수정의 부분 실패 재시도)에서는 결함을 찾지 못했다.
+- **결과 및 트레이드오프 (Result & Trade-off):** 회귀 테스트 "끝난 지원 건에서 그때의 전형을 지워도 결과를 관심으로 되돌리지 않는다"를 `frontend/test/applications-query.test.js`에 더했고 구현 전 실패를 확인했다. 프론트 전체 266개 통과, 빌드 성공. 브라우저에서 같은 조건으로 입력 칸과 포커스가 유지되는 것을 확인했고 루트페이 공고 항목은 원래 글로 되돌렸다. 포커스 유지는 화면 동작이라 자동 테스트로 남기지 않았다.
+
+---
 ### [2026-12-06] 브라우저 작업공간과 지원 건 동기화 제거
 - **배경 및 문제점 (Problem):** Task 5까지 화면이 지원 건·문항·작성 이력·일정·면접을 서버에서 바로 읽게 됐지만, 옛 동기화 모듈(`server-sync.js`, `use-server-sync.js`), 작업공간 저장(`storage.js`의 `loadStore`·`saveStore`), 예시 작업공간(`seed.js`, 비교 연습 예시 두 파일)과 IndexedDB 첨부 저장이 코드에 남아 있었다. 로그인 계정 브라우저에도 옛 작업공간 키와 첨부 이미지가 남았다.
 - **해결 및 변경 사항 (Solution):** 위 모듈과 `model.js`의 작업공간 함수(`validateStore`, `updateQuestion`, `createPostingQuestion`)를 지웠다. `storage.js`에는 `forgetLegacyStorage` 하나만 두고, 로그인 확인 때 `janovel.frontend.v1`·`janovel.essay-template.access.` 키와 IndexedDB `janovel-attachments`를 지운다. 화면 설정(`janovel.preferences.`)과 작성 중인 글 복구용 사본(`janovel.writing-draft.`)은 남긴다. 오류 화면의 "작성한 기록은 브라우저에 보관돼 있어요." 문장을 지웠다. 작성 이력 테스트가 쓰던 문항 모양 검사는 `test/support/question-check.js`의 `checkQuestion`으로, 비교 테스트의 예시 본문은 `test/support/comparison-texts.js`로 옮겼다. 작업공간 검증·예시 생성·옛 제출본 묶음을 확인하던 테스트는 지웠다.

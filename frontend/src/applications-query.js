@@ -61,6 +61,11 @@ export function progressFor(label, app, outcomes) {
   };
 }
 
+// 지운 전형이 지금 진행 중인 전형이었을 때만 관심으로 되돌린다. 끝난 지원 건은 서버가 상태와 결과를 그대로 둔다.
+export function stageRemovalResets({status, currentStageId}, stages) {
+  return status === 'in_progress' && currentStageId != null && !stages.some(stage => stage.id === currentStageId);
+}
+
 export function applicationView(data, outcomes) {
   const {id, company, role, currentStageId, lastQuestionId, version, questionSetVersion} = data;
   const serverDeadline = data.deadline ?? null;
@@ -69,7 +74,7 @@ export function applicationView(data, outcomes) {
   const deadlineDetails = title !== null || note !== null || color !== null
     ? {title: title?.trim() ? title : '지원 마감', note: note ?? '', color: color ?? 'default'} : undefined;
   return {
-    id, company, role, status: stageLabel(data, outcomes),
+    id, company, role, status: stageLabel(data, outcomes), serverStatus: data.status,
     stages: data.stages.map(stage => stage.name), stageIds: data.stages.map(stage => stage.id), currentStageId,
     deadline: fixed?.date ?? '', deadlineTime: fixed?.time?.slice(0, 5) ?? '', serverDeadline,
     ...(deadlineDetails && {deadlineDetails}),
@@ -138,7 +143,7 @@ export function postingRequests(detail, values) {
   requests.push(...edits);
   if (!same(naturalOrder, order)) requests.push({kind: 'orderQuestions', ids: order});
 
-  if (detail.currentStageId != null && !stages.some(stage => stage.id === detail.currentStageId)) {
+  if (stageRemovalResets({status: detail.serverStatus, currentStageId: detail.currentStageId}, stages)) {
     requests.push({kind: 'progress', body: progressFor('관심', detail, [])});
   }
   return requests;

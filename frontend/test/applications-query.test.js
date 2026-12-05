@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests, progressFor,
-  routeId, savePostingRequests, stageLabel} from '../src/applications-query.js';
+  routeId, savePostingRequests, stageLabel, stageRemovalResets} from '../src/applications-query.js';
 
 const outcomes = [{id: 30, name: '최종 합격'}];
 const stages = [{id: 10, name: '서류'}, {id: 20, name: '면접'}];
@@ -85,6 +85,16 @@ test('지우고 같은 이름으로 새로 추가한 전형은 id null로 보내
     {kind: 'stages', stages: edited},
     {kind: 'progress', body: {status: 'interested', currentStageId: null, outcomeOptionId: null}},
   ]);
+});
+
+test('끝난 지원 건에서 그때의 전형을 지워도 결과를 관심으로 되돌리지 않는다', () => {
+  const closed = applicationView(detail({status: 'closed', outcomeOptionId: 30}), outcomes);
+  assert.equal(closed.status, '최종 합격');
+  assert.deepEqual(postingRequests(closed, {stages: [{id: 10, name: '서류'}]}),
+    [{kind: 'stages', stages: [{id: 10, name: '서류'}]}]);
+  assert.equal(stageRemovalResets({status: 'closed', currentStageId: 20}, [{id: 10, name: '서류'}]), false);
+  assert.equal(stageRemovalResets({status: 'in_progress', currentStageId: 20}, [{id: 10, name: '서류'}]), true);
+  assert.equal(stageRemovalResets({status: 'in_progress', currentStageId: 20}, stages), false);
 });
 
 test('서버와 같은 값을 저장하는 공고 수정은 요청을 보내지 않는다', () => {

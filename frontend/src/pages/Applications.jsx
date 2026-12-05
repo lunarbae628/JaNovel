@@ -390,7 +390,8 @@ export function Detail({application:a,query,navigate,save,schedules,outcomes,rel
  React.useEffect(()=>setEvent(null),[schedules.reloadCount]);
  return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div></div>{query.get('image')==='failed'&&<Notice type="error">공고 이미지를 올리지 못했어요</Notice>}<p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages(a.stages.map((name,index)=>({id:a.stageIds[index],name})));setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
  {sectionDraft.sections.length>0&&<div className="posting-detail-sections">
-  {sectionDraft.sections.map(section=><Field label={section.title} key={section.id}>
+  {/* 서버가 저장할 때마다 항목 번호를 새로 매기므로 순번을 키로 써 입력 중인 칸을 유지한다. */}
+  {sectionDraft.sections.map((section,index)=><Field label={section.title} key={index}>
    <textarea rows={Math.min(6,Math.max(2,section.body.split('\n').length))} value={section.body}
     onBlur={sectionDraft.flush} onChange={event=>sectionDraft.change(section.id,event.target.value)}/>
   </Field>)}
