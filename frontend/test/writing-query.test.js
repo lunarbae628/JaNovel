@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {branchColor, colors} from '../src/model.js';
-import {recoveryFor, withRenamedVersion, withSnapshot, withVersion} from '../src/use-writing.js';
+import {recoveryDraft, recoveryFor, withRenamedVersion, withSnapshot, withVersion} from '../src/use-writing.js';
 import {
   createDraftWriter, createWritingSessions, draftBackup, snapshotIdOf, snapshotKey, submissionsKey,
   submissionChange, versionIdOf, versionKey, writingApi, writingChanges, writingKey, writingQuestion,
@@ -286,7 +286,7 @@ test('서버 글과 다른 복구 사본만 먼저 보여 준다', () => {
   backup.write(18, {body: '저장 못 한 글', revision: 0});
   backup.write(999, {body: '다른 문항의 글', revision: 0});
 
-  assert.deepEqual(recoveryFor(backup, history), {versionId: 18, body: '저장 못 한 글'});
+  assert.deepEqual(recoveryFor(backup, history), {versionId: 18, body: '저장 못 한 글', revision: 0});
   backup.remove(18);
   assert.equal(recoveryFor(backup, history), null);
 });
@@ -324,4 +324,34 @@ test('제출본은 스냅샷 출처와 화면에서 고른 작성 중인 글, �
   assert.deepEqual(submissionChange({kind: 'draft', branchId: 'server-version-13', text: '화면에서 고친 글'}),
     {versionId: 13, versionBody: '화면에서 고친 글'});
   assert.deepEqual(submissionChange(null, '직접 고친 글'), {body: '직접 고친 글'});
+});
+
+test('복구한 글은 사본을 쓰던 저장 번호로 보내 그사이 다른 탭이 저장했으면 충돌을 묻는다', async () => {
+  let server = draft('다른 탭이 나중에 쓴 글', 5);
+  const api = {
+    async saveDraft(_id, {body, revision}) {
+      if (revision !== server.revision) {
+        throw Object.assign(new Error('충돌'), {status: 409, code: 'DRAFT_CONFLICT', body: {currentDraft: server}});
+      }
+      return server = draft(body, revision + 1);
+    },
+  };
+  const {backup} = backupStorage();
+  backup.write(18, {body: '저장 못 한 글', revision: 3});
+  const current = {...history, versions: history.versions.map(version => version.id === 18 ? {...version, draft: server} : version)};
+  const recovery = recoveryFor(backup, current);
+
+  const writer = createDraftWriter(api, 18, recoveryDraft(current, recovery), {backup});
+  writer.change(recovery.body);
+  await assert.rejects(writer.flush());
+  assert.equal(writer.state(), 'conflict');
+  assert.equal(writer.conflict().body, '다른 탭이 나중에 쓴 글');
+  assert.equal(server.body, '다른 탭이 나중에 쓴 글');
+
+  await writer.resolve('local');
+  assert.deepEqual(server, draft('저장 못 한 글', 6));
+});
+
+test('복구할 버전이 이력에 없으면 복구 기준 글을 만들지 않는다', () => {
+  assert.equal(recoveryDraft(history, {versionId: 999, body: '글', revision: 0}), null);
 });

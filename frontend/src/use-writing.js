@@ -9,9 +9,15 @@ import {
 export function recoveryFor(backup, history) {
   for (const {id, draft} of history.versions) {
     const stored = backup.read(id);
-    if (stored && stored.body !== draft.body) return {versionId: id, body: stored.body};
+    if (stored && stored.body !== draft.body) return {versionId: id, body: stored.body, revision: stored.revision};
   }
   return null;
+}
+
+// 복구한 글은 사본을 쓰던 저장 번호를 기준으로 보낸다. 그사이 다른 탭이 저장했으면 서버가 충돌로 알려 준다.
+export function recoveryDraft(history, recovery) {
+  const version = history?.versions.find(item => item.id === recovery.versionId);
+  return version ? {...version.draft, revision: recovery.revision} : null;
 }
 
 export function withVersion(history, version) {
@@ -103,10 +109,10 @@ export function useWriting({questionId, question, userId, sessions, onMessages, 
     client.setQueryData(key, history => history && update(history));
   }
 
-  function writerFor(history, versionId) {
+  function writerFor(history, versionId, base) {
     const version = history?.versions.find(item => item.id === versionId);
     if (!version) return null;
-    return sessions.writer(versionId, () => createDraftWriter(api, versionId, version.draft, {
+    return sessions.writer(versionId, () => createDraftWriter(api, versionId, base ?? version.draft, {
       backup,
       onStateChange: sessions.notify,
       onSaved: draft => setHistory(current => ({
@@ -221,7 +227,8 @@ export function useWriting({questionId, question, userId, sessions, onMessages, 
   function recover() {
     const stored = takeRecovery();
     if (!stored) return null;
-    const writer = writerFor(client.getQueryData(key), stored.versionId);
+    const history = client.getQueryData(key);
+    const writer = writerFor(history, stored.versionId, recoveryDraft(history, stored));
     if (!writer) return null;
     writer.change(stored.body);
     openVersion(stored.versionId);
