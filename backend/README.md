@@ -68,9 +68,9 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 이상 새로 올라오지 않으므로 홈서버에 배포하기 전에 태그를 고정하거나 다른 이미지로 바꾼다.
 
-## 내 공통 자소서 미리보기
+## 내 공통 자소서와 제출본
 
-`backend/`에서 `./gradlew bootRun`을 실행하면 기본값으로 `local` 프로필을 사용한다. 백엔드를 `127.0.0.1`에 바인딩하고 내 공통 자소서 API를 활성화한다. 내 공통 자소서는 검증된 JWT의 사용자 ID로 구분한다. [내 공통 자소서 API](#api-문서)
+내 공통 자소서(`/api/me/essay-template`)는 모든 프로필에서 로그인한 계정의 문항 묶음을 사용한다. 첫 문항을 추가할 때 `If-Match: 0`을 보내고 이후 문항 수정에는 응답의 `version`을 보낸다. 회사 문항과 같은 작성 이력 API로 버전과 스냅샷을 관리한다. 공통 문항의 제출본 지정·해제는 `400 SUBMISSION_NOT_ALLOWED`다. 회사 문항들의 현재 제출본은 `GET /api/applications/{id}/submissions`로 한 번에 받는다. [문항 묶음](../docs/planning/16-question-sets.md) · [API 문서](#api-문서)
 
 ## 작성 화면 AI 채팅 미리보기
 
@@ -78,9 +78,9 @@ Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 
 
 ## 스키마와 패키지
 
-Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)를 적용한다. 초기 스키마, 공고·직무, 공고 문항 표·다름 표시, 개인 자소서 템플릿, 일정, 면접 준비와 파일(`stored_files`) 테이블이 포함된다. 통합 전 DB의 데이터를 옮길 때는 새 DB에 V1을 적용한 뒤 기존 데이터와 시퀀스를 복사한다. 이때 이전 Flyway 이력은 원본 DB에 보존한다. [통합 V1 DBML](../docs/planning/posting-reference-proposal.dbml)
+Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)를 적용한다. 초기 스키마, 공고·직무, 공고 문항 표·다름 표시, 지원 건과 공통 자소서의 문항 묶음(`question_sets`), 일정, 면접 준비와 파일(`stored_files`) 테이블이 포함된다. 통합 전 DB의 데이터를 옮길 때는 새 DB에 V1을 적용한 뒤 기존 데이터와 시퀀스를 복사한다. 이때 이전 Flyway 이력은 원본 DB에 보존한다. [통합 V1 DBML](../docs/planning/posting-reference-proposal.dbml)
 
-첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. V1이 바뀌면 기존 개발 DB는 Flyway 체크섬 검증에 실패하므로 `backend/`에서 `docker compose down -v`로 초기화한 뒤 다시 실행한다. 개발 DB의 데이터는 지워진다. 배포한 뒤에는 이미 적용한 스키마를 바꿀 때 새 마이그레이션을 추가한다.
+첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. V1이 바뀌면 기존 개발 DB는 Flyway 체크섬 검증에 실패한다. 백엔드를 멈춘 뒤 필요한 데이터를 백업하고 개발 PostgreSQL 데이터베이스만 삭제·재생성한 다음 다시 실행한다. 초기화하면 개발 계정과 지원 건·작성 이력·일정·면접 등의 DB 데이터가 지워진다. 개발 객체 저장소 볼륨은 유지한다. 배포한 뒤에는 이미 적용한 스키마를 바꿀 때 새 마이그레이션을 추가한다.
 
 엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형·결과 옵션](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 일정(`domain/schedule`)과 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 
@@ -91,7 +91,7 @@ Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migratio
 - Swagger UI: `http://127.0.0.1:8080/swagger-ui.html`에서 요청을 직접 보내 볼 수 있다.
 - OpenAPI JSON: `http://127.0.0.1:8080/v3/api-docs`
 
-지원 건 수정 API(기본 정보·상태·항목·전형·문항·삭제)는 낙관적 잠금을 쓴다. 목록과 상세 응답의 `version`이나 상세 응답의 `ETag`를 `If-Match`로 보내면, 그 사이 다른 곳에서 바뀐 지원 건은 `409 APPLICATION_CONFLICT`로 거절한다. 성공 응답의 `ETag`가 새 버전이며 지원 건 삭제 응답에는 `ETag`가 없다. `If-Match`를 생략하면 확인하지 않는다. 마지막으로 연 문항 기억은 버전을 올리지 않는다. [버전 확인](src/main/java/com/janovel/domain/application/app/ApplicationChanges.java)
+지원 건 수정 API(기본 정보·상태·항목·전형·삭제)의 `If-Match`에는 목록·상세의 `version`이나 상세의 `ETag`를 보낸다. 최신 버전과 다르면 `409 APPLICATION_CONFLICT`다. 지원 건 문항 추가·수정·삭제·순서 변경 API에서는 상세 응답의 `questionSetVersion`을 보내며 버전이 다르면 `409 QUESTION_SET_CONFLICT`다. 성공 시 `ETag`에 각각의 새 버전이 오며 지원 건 삭제 응답에는 `ETag`가 없다. 두 API의 `If-Match`는 생략할 수 있다. 마지막으로 연 문항을 기억할 때는 버전을 올리지 않는다. [버전 확인](src/main/java/com/janovel/domain/application/app/ApplicationChanges.java)
 
 새 API는 컨트롤러에 `@Tag`, `@Operation`, 성공·오류 `@ApiResponse`를 달고 요청·응답 DTO에 `@Schema`로 설명을 적는다. 일반 오류는 자동으로 `ErrorResponse` 형식으로 표시된다. 작성 중인 글 저장 충돌은 서버의 최신 글(`currentDraft`)이 포함된 `DraftConflictResponse`로 표시된다. 이름이 같은 중첩 DTO는 `@Schema(name = ...)`로 구분한다. Swagger는 업무 API의 인증 방식으로 `bearerJwt`를 표시한다. 배포 서버에는 RSA PKCS#8 서명 키를 `JANOVEL_AUTH_SIGNING_KEY`로 설정한다. 로컬에서 키가 비어 있으면 임시 서명 키를 사용한다. 배포하기 전에 Swagger UI를 끄도록 설정한다.
 

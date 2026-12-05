@@ -186,15 +186,17 @@
 
 ## Task 8. 브라우저 검증과 문서 반영
 
-- [ ] **개발 DB 초기화에 대해 사용자 동의를 받는다.** 동의하지 않으면 2단계처럼 공유 개발 DB와 분리한 테스트 DB에서 검증한다. 기존 compose 실행 상태를 기록하고 이번에 시작한 서비스만 끈다.
-- [ ] 격리된 브라우저 컨텍스트 A·B에서 같은 계정으로 로그인한다.
+- [x] **개발 DB 초기화에 대해 사용자 동의를 받는다.** 동의하지 않으면 2단계처럼 공유 개발 DB와 분리한 테스트 DB에서 검증한다. 기존 compose 실행 상태를 기록하고 이번에 시작한 서비스만 끈다.
+- [x] 격리된 브라우저 컨텍스트 A·B에서 같은 계정으로 로그인한다.
   - A에서 글을 쓰고 스냅샷을 남기면 B를 새로 열었을 때 같은 이력이 보인다. 둘이 같은 버전을 고쳐 충돌 선택이 뜨고, 고른 글이 양쪽에 남는다.
-  - 스냅샷 요청을 늦춘 채 계속 입력해 글이 잃지 않는지 본다.
+  - 스냅샷 요청을 늦춘 채 본문을 계속 입력한다. 새로고침 뒤 스냅샷은 누른 시점의 글이고, 작성 중인 글에는 이후 입력까지 남는지 확인한다.
+  - 늦춘 스냅샷 요청을 실패시켜 창 밖 오류를 확인한다. 스냅샷 창을 다시 열어 이름과 설명이 남았는지 확인한다.
+  - 스냅샷 응답을 기다리며 다른 기록을 열었을 때 보고 있는 기록이 바뀌지 않는지 확인한다.
   - 저장 요청을 막고 입력한 뒤 탭을 닫았다가 다시 열어 **복구**·**버리기**를 확인한다.
   - 새 버전·이름 바꾸기·삭제·합치기, 제출본 지정·교체를 A에서 하고 B에서 확인한다.
   - 탭 A·B에서 같은 버전 또는 스냅샷을 지우면 늦게 지운 쪽도 삭제 오류 안내 없이 화면에서 사라진다.
   - 면접 준비 자료 칸이 제출본 목록 한 번으로 그려지는지 네트워크 탭에서 본다.
-- [ ] 공통 자소서: 문항 추가(첫 문항은 `If-Match: 0`), 버전·스냅샷, 다른 탭의 동시 첫 추가(한쪽 409), 제출본 지정이 보이지 않는지, 공고 등록의 **내 공통 자소서 불러오기**로 만든 지원 건의 작성 중인 글이 서버에 남는지 확인한다.
-- [ ] Swagger UI에서 문항 묶음 버전 설명, 공통 자소서 API, 제출본 목록, `SUBMISSION_NOT_ALLOWED`를 확인한다.
-- [ ] 문서: 제품 기획 현재 구현(공유 HTML 포함), 프론트·백엔드 README, [작성 이력 API](../../planning/12-writing-history-api.md), [서버를 원본으로 바꾸기](../../planning/15-server-source-frontend.md)의 3단계 상태, [문항 묶음](../../planning/16-question-sets.md)을 실제 동작에 맞춘다. "공통 자소서 API는 `local` 프로필에서만"이라는 설명을 고친다. `rg -n 'writing-sync|submission-sync|essayTemplates|user_essay_template_items|local. 프로필|last_question_id|제출본 관리|제출본 묶음' docs frontend/README.md backend/README.md AGENTS.md`로 현재 설명과 과거 기록을 구별한다.
-- [ ] `cd backend && ./gradlew test`, `npm --prefix frontend test`, `npm --prefix frontend run build`를 실행해 명령·개수·브라우저 결과를 의사결정 로그에 남기고 `docs: 작성 이력 서버 전환 검증 결과 기록`으로 커밋한다.
+- [x] 공통 자소서: 문항 추가(첫 문항은 `If-Match: 0`), 버전·스냅샷, 다른 탭의 동시 첫 추가(한쪽 409), 제출본 지정이 보이지 않는지, 공고 등록의 **내 공통 자소서 불러오기**로 만든 지원 건의 작성 중인 글이 서버에 남는지 확인한다.
+- [x] Swagger UI에서 문항 묶음 버전 설명, 공통 자소서 API, 제출본 목록, `SUBMISSION_NOT_ALLOWED`를 확인한다.
+- [x] 문서: 제품 기획 현재 구현(공유 HTML 포함), 프론트·백엔드 README, [작성 이력 API](../../planning/12-writing-history-api.md), [서버를 원본으로 바꾸기](../../planning/15-server-source-frontend.md)의 3단계 상태, [문항 묶음](../../planning/16-question-sets.md)을 실제 동작에 맞춘다. "공통 자소서 API는 `local` 프로필에서만"이라는 설명을 고친다. `rg -n 'writing-sync|submission-sync|essayTemplates|user_essay_template_items|local. 프로필|last_question_id|제출본 관리|제출본 묶음' docs frontend/README.md backend/README.md AGENTS.md`로 현재 설명과 과거 기록을 구별한다.
+- [x] `cd backend && ./gradlew test`, `npm --prefix frontend test`, `npm --prefix frontend run build`를 실행해 명령·개수·브라우저 결과를 의사결정 로그에 남기고 `docs: 작성 이력 서버 전환 검증 결과 기록`으로 커밋한다.

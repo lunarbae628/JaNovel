@@ -243,6 +243,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[recordSaving,setRecordSaving]=useState(false);
  // 스냅샷 요청이 충돌하면 창을 닫고 안내를 보여 준다. 다시 열 때 쓰던 이름과 설명을 채운다.
  const[snapshotInput,setSnapshotInput]=useState(null);
+ const snapshotRequest=useRef(null);
  const recordRequest=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const closeForm=()=>{if(!recordRequest.current){setFormError('');setModal('');}};
@@ -413,13 +414,23 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  function addSnapshot(name,description){
   return saveRecord(async()=>{
-   const id=await draftSync.saveSnapshot(activeId,work.text,name,description);
-   if(!mounted.current)return;
-   if(!id){setSnapshotInput({branchId:activeId,name,description});setModal('');return;}
-   setSnapshotInput(null);
-   const key=latestWork.current.text===work.text?'snapshot:'+id:'draft:'+activeId;
-   openRecord(activeId,key);
-  });
+   const input={branchId:activeId,name,description};
+   const request={branchId:activeId,text:work.text,canOpen:mode==='write'&&!aiReference};
+   snapshotRequest.current=request;
+   setModal('');
+   try{
+    const id=await draftSync.saveSnapshot(request.branchId,request.text,name,description);
+    if(!mounted.current)return;
+    if(!id){setSnapshotInput(input);return;}
+    setSnapshotInput(null);
+    if(request.canOpen)openRecord(request.branchId,'snapshot:'+id);
+   }catch(problem){
+    if(mounted.current)setSnapshotInput(input);
+    throw problem;
+   }finally{
+    snapshotRequest.current=null;
+   }
+  },setError);
  }
  function advancedMerge(){
   if(aiReference)return;
@@ -468,6 +479,11 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  // 빈 문항에서 경험으로 받은 초안은 비교 없이 본문에 넣고, 넣기 전으로 되돌릴 수 있게 한다.
  const[manualWriting,setManualWriting]=useState(false),[insertedDraft,setInsertedDraft]=useState(null),[usedOpen,setUsedOpen]=useState(false);
  const latestWork=useRef(work);latestWork.current=work;
+ const pendingSnapshot=snapshotRequest.current;
+ if(pendingSnapshot&&(pendingSnapshot.branchId!==activeId||pendingSnapshot.text!==work.text
+   ||mode!=='write'||aiReference||(modal&&modal!=='snapshot'))){
+  pendingSnapshot.canOpen=false;
+ }
  const reviewing=useRef(aiReference);reviewing.current=aiReference;
  // 본문이 있으면 받은 초안을 바로 넣지 않고 수정안처럼 본문 위에서 검토한다.
  async function makeDraft(experiences){
@@ -577,7 +593,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     <div className="editor-actions">{!essayTemplate&&<button type="button" className="text-button" onClick={()=>guard(onOpenEssayTemplate)}><FileText size={15} aria-hidden="true"/>내 공통 자소서</button>}
      {(comparing||(mode==='read'&&selected!==defaultRecordKey(q,activeId)))&&<button className="text-button return-writing" onClick={returnToWrite}><ArrowLeft size={14}/>{comparing?'비교 닫기':'작성으로'}</button>}{!comparing&&!aiReference&&<button className="text-button compare-action" onClick={openCompare}><Columns2 size={16}/>비교하기</button>}
      <IconButton label="새 버전" onClick={()=>{setError('');setModal('option')}}><Plus size={18}/></IconButton><IconButton label="합쳐서 새 버전 만들기" disabled={!!aiReference} onClick={advancedMerge}><MergeIcon size={18} className="downward-icon flow-action-icon"/></IconButton>
-     <button className="button small primary snapshot-action" disabled={!!aiReference||mode==='read'||(comparing&&right.kind!=='draft')||!activeBranch.draft.dirty||!work.text.trim()} onClick={()=>{setError('');setFormError('');setModal('snapshot')}}><Camera size={15}/>스냅샷</button>
+     <button className="button small primary snapshot-action" disabled={recordSaving||!!aiReference||mode==='read'||(comparing&&right.kind!=='draft')||!activeBranch.draft.dirty||!work.text.trim()} onClick={()=>{setError('');setFormError('');setModal('snapshot')}}><Camera size={15}/>{recordSaving?'저장 중…':'스냅샷'}</button>
     </div></div>
     <div className={'writing-content'+(comparing||aiReference?' is-comparing':'')}>
      <div className="essay-context">
