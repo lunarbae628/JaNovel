@@ -111,7 +111,8 @@
 
 **공고 등록·수정**
 - 등록: `register` 한 번으로 회사·직무·마감·주소·원문·항목·전형·문항(`draftBody` 포함)을 보낸다. 결과로 받은 상세를 `applicationKey`에 넣고 `applicationsKey`를 무효화한다. 이미지로 등록했으면 이어서 `uploadImage`를 부른다. 이미지 올리기가 실패해도 다시 등록하지 않고 `/application/<id>?image=failed`로 간다. 상세는 이 쿼리가 있으면 "공고 이미지를 올리지 못했어요"를 보인다.
-- 수정: 채용 절차 편집(`StageFields`)은 상세와 같은 `{id, name}` 목록을 쓴다. 이름으로 id를 다시 짝짓지 않는다. 마감 칸을 바꾸지 않고 저장하면 서버 마감 원본을 보낸다. `postingRequests(상세, 입력)`의 요청을 지원 건 버전 줄과 문항 묶음 버전 줄로 보낸다. 새 문항의 편집 행 표시를 추가 응답의 서버 id로 바꾼 뒤 전체 문항 순서를 보낸다. 새 이미지를 골랐으면 `uploadImage`를 부른다. 중간에 실패하면 수정 창에 오류를 보이고 상세를 다시 받는다. 이미 보낸 요청은 되돌리지 않는다.
+- 수정: 채용 절차 편집(`StageFields`)은 상세와 같은 `{id, name}` 목록을 쓴다. 이름으로 id를 다시 짝짓지 않는다. 마감 칸을 바꾸지 않고 저장하면 서버 마감 원본을 보낸다. `postingRequests(상세, 입력)`의 요청을 지원 건 버전 줄과 문항 묶음 버전 줄로 보낸다. 새 문항의 편집 행 표시를 추가 응답의 서버 id로 바꾼 뒤 전체 문항 순서를 보낸다. 중간에 실패하면 수정 창에 오류를 보이고 상세를 다시 받는다. 이미 보낸 요청은 되돌리지 않는다.
+- 공고 이미지는 등록할 때만 올린다. 수정 화면은 기존 이미지를 유지한다.
 - 상세의 공고 이미지는 `hasImage`일 때 펼치면 `imageLink`로 받은 주소를 쓴다. 주소가 만료돼 그림을 못 읽으면 한 번 다시 받는다.
 - 등록 방식(`source`)은 저장하지 않는다. 수정 화면은 이 값을 쓰지 않는다.
 - `Posting`의 `profile`은 작업공간의 `store.profile` 대신 로그인 응답의 `user`를 받는다.
@@ -123,9 +124,9 @@
 **화면 설정** — `preferences.js`: `readPreferences(storage, accountId)`·`writePreferences(storage, accountId, value)`. 키는 `janovel.preferences.<accountId>`, 값은 `{leftWidth, rightWidth, recentApplications: number[]}`(최대 2개)다. 깨진 값은 기본값(240, 320, `[]`)으로 읽는다.
 - 사이드바와 지원 현황의 **최근 작성**은 최근 id를 목록 쿼리에서 찾아 그린다. 지워진 지원 건은 건너뛴다. 카드는 회사와 직무를 보인다. 스냅샷 수는 문항 이력을 따로 받아야 하므로 뺀다. 최근 기록이 없을 때 예시 지원 건을 대신 보이던 동작은 없앤다.
 
-- [ ] `posting-questions.test.js`: 등록 본문이 문항의 `draftBody`를 담는다. `preferences.test.js`: 계정별 키에 저장하고 깨진 값은 기본값으로 읽는다. 최근 지원 건은 2개까지다. 실패를 확인한다.
-- [ ] 구현한다. `rg -n "application\.server|\.example\b|putAttachment|getAttachment|attachmentId|createApplication" frontend/src/pages frontend/src/components frontend/src/main.jsx`가 비어 있어야 한다.
-- [ ] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
+- [x] `posting-questions.test.js`: 등록 본문이 문항의 `draftBody`를 담는다. `preferences.test.js`: 계정별 키에 저장하고 깨진 값은 기본값으로 읽는다. 최근 지원 건은 2개까지다. 실패를 확인한다.
+- [x] 구현한다. `rg -n "application\.server|\.example\b|putAttachment|getAttachment|attachmentId|createApplication" frontend/src/pages frontend/src/components frontend/src/main.jsx`가 비어 있어야 한다.
+- [x] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 6. 브라우저 작업공간 걷어내기
 

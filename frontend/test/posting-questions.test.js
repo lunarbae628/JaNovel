@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {questionPayload, questionPublication, reportableQuestions} from '../src/posting-questions.js';
+import {registrationBody, questionPayload, questionPublication, reportableQuestions} from '../src/posting-questions.js';
 import {updateDraft, validateStore, writingPath} from '../src/model.js';
 import {createApplication, seedStore} from '../src/seed.js';
 
@@ -92,4 +92,18 @@ test('서버가 무시하는 공백·따옴표·끝 마침표·가운뎃점 차�
   const version = {id:'a'.repeat(64), questions:[{prompt:'“회사” 지원 동기·포부를 알려 주세요.', limit:700}]};
   assert.equal(reportableQuestions(version, [{prompt:'"회사"  지원 동기 ㆍ 포부를 알려 주세요', limit:700}]), null);
   assert.notEqual(reportableQuestions(version, [{prompt:'"회사" 지원동기 포부를 알려 주세요', limit:700}]), null);
+});
+
+test('공통 자소서에서 가져온 첫 글을 새 지원 건의 등록 본문에 담는다', () => {
+  const body = registrationBody({company: ' 회사 ', role: ' 개발 ', deadline: '2026-12-19',
+    deadlineTime: '16:00', url: 'https://example.test/posting', sourceText: '원문',
+    sections: [{id: 2, title: '업무', body: '개발'}], stages: [{id: null, name: '서류'}],
+    questions: [{prompt: '지원 동기', limit: '700', draftBody: '이어 쓸 첫 글', personalTemplate: true},
+      {prompt: '질문', limit: ''}, {prompt: ' '}]});
+  assert.deepEqual(body.questions, [{prompt: '지원 동기', limit: 700, draftBody: '이어 쓸 첫 글'},
+    {prompt: '질문', limit: null}]);
+  assert.deepEqual(body.stages, ['서류']);
+  assert.deepEqual(body.sections, [{title: '업무', body: '개발'}]);
+  assert.equal(body.deadline.kind, 'fixed');
+  assert.equal(body.sourceText, '원문');
 });

@@ -6,7 +6,6 @@ import {BackLink,IconButton,Modal,Field,Notice,Empty,ApplyLink,dateLabel} from '
 import Dropdown from '../components/Dropdown.jsx';
 import {recentApplications} from '../components/CareerLayout.jsx';
 import {applicationSubmissionsPath,postingSections,safeUrl,submissionsOpen,uid,writingPath} from '../model.js';
-import {getAttachment} from '../storage.js';
 import {applicationEventTypes, saveApplicationEvent, todayKey, validateScheduleItem} from '../schedule.js';
 const stageOptions = (application, outcomes) => [...new Set(['관심', '작성 중', ...application.stages, application.status,
   ...outcomes.map(outcome => outcome.name)])];
@@ -202,16 +201,11 @@ export function Applications({view, navigate, onApplicationChange, schedules, ou
       {recent.length > 0 && <section className="dashboard-recent career-sheet" aria-labelledby="dashboard-recent-title">
         <div className="dashboard-heading"><h2 id="dashboard-recent-title">최근 작성</h2></div>
         <ul>
-          {recent.map(application => {
-            const question = application.questions[0];
-            const option = question.branches.find(branch => branch.id === question.activeBranchId) || question.branches[0];
-            const count = question.snapshots.length;
-            return <li key={application.id}><a href={'#' + writingPath(application)}>
-              <span className="recent-icon"><FileText size={17} strokeWidth={1.7}/></span>
-              <span><strong>{application.company}</strong><small>{option.name}</small></span>
-              <span className="recent-count">스냅샷 {count}개</span><ChevronRight size={15} strokeWidth={1.6}/>
-            </a></li>;
-          })}
+          {recent.map(application => <li key={application.id}><a href={'#/write/' + application.id}>
+            <span className="recent-icon"><FileText size={17} strokeWidth={1.7}/></span>
+            <span><strong>{application.company}</strong><small>{application.role}</small></span>
+            <ChevronRight size={15} strokeWidth={1.6}/>
+          </a></li>)}
         </ul>
       </section>}
     </div>
@@ -342,20 +336,66 @@ function useSectionDraft(sections, save) {
   };
 }
 
-export function Detail({application:a,query,navigate,save,schedules,outcomes,reloadApplication,saveProblem}) {
+function PostingImage({applicationId, imageLink}) {
+  const [image, setImage] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const request = useRef(false);
+  const renewed = useRef(false);
+
+  async function load() {
+    if (request.current) return;
+    request.current = true;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const link = await imageLink(applicationId);
+      setImage(link.url);
+    } catch {
+      setImage('');
+      setFailed(true);
+    } finally {
+      request.current = false;
+      setLoading(false);
+    }
+  }
+
+  function renew() {
+    if (renewed.current) {
+      setFailed(true);
+      setImage('');
+      return;
+    }
+    renewed.current = true;
+    setImage('');
+    void load();
+  }
+
+  return <details className="image-details" onToggle={event => {
+    if (event.currentTarget.open && !image && !failed) void load();
+  }}>
+    <summary>등록한 공고 이미지</summary>
+    {image && <img className="posting-image" src={image} alt="보관한 공고" onError={renew}/>}
+    {loading && <Notice>불러오는 중</Notice>}
+    {failed && <Notice type="error">공고 이미지를 불러오지 못했어요.{' '}
+      <button type="button" className="text-button" onClick={() => {renewed.current = false; void load();}}>다시 시도</button>
+    </Notice>}
+  </details>;
+}
+
+export function Detail({application:a,query,navigate,save,schedules,outcomes,reloadApplication,saveProblem,imageLink}) {
  const[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([]);
- const[remove,setRemove]=useState(false),[image,setImage]=useState('');
+ const[remove,setRemove]=useState(false);
  const sectionDraft=useSectionDraft(postingSections(a),save.sections);
  React.useEffect(()=>setEvent(null),[schedules.reloadCount]);
- React.useEffect(()=>{let url='',active=true;if(a.attachmentId)getAttachment(a.attachmentId).then(file=>{if(file&&active){url=URL.createObjectURL(file);setImage(url)}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url)}},[a.attachmentId]);
- return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div>{a.example&&<span className="example-badge">예시 지원</span>}</div><p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages(a.stages.map((name,index)=>({id:a.stageIds[index],name})));setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
+ return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div></div>{query.get('image')==='failed'&&<Notice type="error">공고 이미지를 올리지 못했어요</Notice>}<p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages(a.stages.map((name,index)=>({id:a.stageIds[index],name})));setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
  {sectionDraft.sections.length>0&&<div className="posting-detail-sections">
   {sectionDraft.sections.map(section=><Field label={section.title} key={section.id}>
    <textarea rows={Math.min(6,Math.max(2,section.body.split('\n').length))} value={section.body}
     onBlur={sectionDraft.flush} onChange={event=>sectionDraft.change(section.id,event.target.value)}/>
   </Field>)}
  </div>}
- <div className="section-heading"><h2>자소서 문항</h2><button className="text-button" onClick={()=>navigate('/posting/'+a.id)}><Plus size={15}/>{a.questions.length ? '문항 추가·수정' : '문항 추가'}</button></div>{!a.questions.length && <p className="muted">등록한 자소서 문항이 없어요.</p>}{a.questions.map((q,i)=><button className="question-link" key={q.id} onClick={()=>navigate('/write/'+a.id+'/'+q.id)}><span>Q{i+1}</span><strong>{q.prompt}</strong><small>{q.limit == null ? '제한 없음' : q.limit + '자'}</small><ChevronRight size={16}/></button>)}{a.sourceText&&<details className="image-details posting-original"><summary>공고 원문 보기</summary><p>{a.sourceText}</p></details>}{image&&<details className="image-details"><summary>등록한 공고 이미지</summary><img className="posting-image" src={image} alt="보관한 공고"/></details>}<button className="text-button danger" onClick={()=>setRemove(true)}>지원 기록 삭제</button></div><aside className="application-side"><StagePicker field label="현재 단계" application={a} outcomes={outcomes} onSave={save.progress}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>schedules.remove(e).catch(()=>{})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>navigate(applicationSubmissionsPath(a.id))}>제출본</button>}</aside></main>
+ <div className="section-heading"><h2>자소서 문항</h2><button className="text-button" onClick={()=>navigate('/posting/'+a.id)}><Plus size={15}/>{a.questions.length ? '문항 추가·수정' : '문항 추가'}</button></div>{!a.questions.length && <p className="muted">등록한 자소서 문항이 없어요.</p>}{a.questions.map((q,i)=><button className="question-link" key={q.id} onClick={()=>navigate('/write/'+a.id+'/'+q.id)}><span>Q{i+1}</span><strong>{q.prompt}</strong><small>{q.limit == null ? '제한 없음' : q.limit + '자'}</small><ChevronRight size={16}/></button>)}{a.sourceText&&<details className="image-details posting-original"><summary>공고 원문 보기</summary><p>{a.sourceText}</p></details>}{a.hasImage&&<PostingImage applicationId={a.id} imageLink={imageLink}/>}<button className="text-button danger" onClick={()=>setRemove(true)}>지원 기록 삭제</button></div><aside className="application-side"><StagePicker field label="현재 단계" application={a} outcomes={outcomes} onSave={save.progress}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>schedules.remove(e).catch(()=>{})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>navigate(applicationSubmissionsPath(a.id))}>제출본</button>}</aside></main>
  {submissionsOpen(query)&&<QuestionSubmissions application={a} currentQuestion={a.questions[0]} onClose={()=>navigate('/application/'+a.id)}/>}
  {event && <Modal title={event.deadline ? '지원 마감 수정' : event.id ? '일정 수정' : '일정 추가'} onClose={() => setEvent(null)}>
    <EventForm onReload={event.deadline ? () => reloadApplication(a.id) : schedules.reload}

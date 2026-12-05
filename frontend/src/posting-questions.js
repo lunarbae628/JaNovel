@@ -1,4 +1,17 @@
 import {normalizeQuestionLimit} from './model.js';
+import {basicsBody} from './applications-query.js';
+
+export function registrationBody(values) {
+  return {
+    ...basicsBody(values, {deadlineChanged: true}),
+    sections: values.sections.map(({title, body}) => ({title, body})),
+    stages: values.stages.map(stage => stage.name.trim()).filter(Boolean),
+    questions: values.questions.flatMap(({prompt, limit, draftBody}) => {
+      const text = prompt.trim();
+      return text ? [{prompt: text, limit: normalizeQuestionLimit(limit), ...(draftBody ? {draftBody} : {})}] : [];
+    }),
+  };
+}
 
 export function questionPayload(questions) {
   return questions.map(({prompt, limit}) => ({

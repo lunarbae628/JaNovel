@@ -53,24 +53,20 @@ export function QuestionSubmissions({application, currentQuestion, initialKey, c
  const [exporting,setExporting]=useState(false);
  const client=useQueryClient();
  const api=useMemo(()=>writingApi(serverRequest()),[]);
- const questions=application.example?[]:application.questions.flatMap(question=>{
-  const id=application.server?.questions[question.id];
-  return id==null?[]:[{id,question}];
- });
- const results=useQueries({queries:questions.map(({id})=>writingHistoryOptions(api,id))});
+ const questions=application.questions;
+ const results=useQueries({queries:questions.map(question=>writingHistoryOptions(api,question.id))});
  const failed=results.some(result=>result.isError),loading=results.some(result=>result.isPending);
  if(failed||loading)return <Modal title="자소서 제출본" className="essay-submissions-modal" onClose={onClose}>
   {failed?<><Notice type="error">서버 제출본을 불러오지 못했어요.</Notice>
    <button type="button" className="button" onClick={()=>results.forEach(result=>{if(result.isError)void result.refetch();})}>다시 불러오기</button>
   </>:<Notice>서버 제출본을 불러오는 중이에요.</Notice>}
  </Modal>;
- const view={...application,questions:questions.map(({question},index)=>writingQuestion(results[index].data,
+ const view={...application,questions:questions.map((question,index)=>writingQuestion(results[index].data,
   {question,drafts:question.id===currentQuestion?.id?currentDrafts:undefined}))};
  const currentQuestionId=currentQuestion?.id;
  if(exporting)return <Suspense fallback={null}><EssayPdf application={view}
   currentQuestionId={currentQuestionId} onClose={()=>setExporting(false)}/></Suspense>;
- const submit=(question,change)=>submitWritingAnswer(api,client,application.server.questions[question.id],
-  application.server.id,change);
+ const submit=(question,change)=>submitWritingAnswer(api,client,question.id,application.id,change);
  return <QuestionSubmissionDialog application={view} currentQuestionId={currentQuestionId}
   initialKey={initialKey} submit={submit} onClose={onClose} onExport={()=>setExporting(true)}/>;
 }
@@ -221,7 +217,7 @@ export default function Editor({serverQuestionId, userId, sessions, onMessages, 
  if(serverQuestionId==null)return <Empty title="서버에 연결되지 않은 문항이에요"><BackLink to="/applications">지원 현황</BackLink></Empty>;
  if(writing.phase==='loading')return <div className="page" role="status">작성 이력을 불러오는 중이에요.</div>;
  if(writing.phase==='load-error')return <div className="page"><ServerState query={writing.query} onRetry={writing.reload}/></div>;
- const submitAnswer=record=>submitWritingAnswer(api,client,serverQuestionId,props.application.server?.id,submissionChange(record));
+ const submitAnswer=record=>submitWritingAnswer(api,client,serverQuestionId,props.application.id,submissionChange(record));
  return <EditorWorkspace {...props} serverQuestionId={serverQuestionId} question={writing.question} onSave={writing.save}
   onOpenVersion={onOpenVersion} submitAnswer={submitAnswer} draftSync={writing}/>;
 }

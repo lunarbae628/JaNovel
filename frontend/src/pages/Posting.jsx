@@ -2,12 +2,11 @@ import {auth, authorizedFetch} from '../auth.js';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, Image, Link, Plus, Trash2, Upload, X} from 'lucide-react';
 import {BackLink, Field, IconButton, Modal, Notice} from '../components/UI.jsx';
-import {createPostingQuestion, normalizeQuestionLimit, postingSections, safeUrl, uid, writingPath} from '../model.js';
+import {normalizeQuestionLimit, postingSections, safeUrl, uid} from '../model.js';
 import {appendEssayTemplate, essayTemplateApi, importItems} from '../essay-template.js';
 import {serverRequest} from '../server-api.js';
-import {questionPayload, questionPublication, reportableQuestions} from '../posting-questions.js';
-import {createApplication} from '../seed.js';
-import {putAttachment} from '../storage.js';
+import {registrationBody, questionPayload, questionPublication, reportableQuestions} from '../posting-questions.js';
+import {serverErrorMessage} from '../server-errors.js';
 import {StageFields} from './Applications.jsx';
 
 const sources = [
@@ -15,6 +14,7 @@ const sources = [
   ['image', '이미지', Image],
 ];
 const defaultStages = ['서류 전형', '기술 면접', '최종 면접'];
+const newStages = names => names.map(name => ({id: null, name}));
 const pasteKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘' : 'Ctrl';
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 const suggestedSections = ['주요 업무', '지원 요건', '우대 사항'];
@@ -201,7 +201,7 @@ function postingDraft(existing) {
     role: existing?.role || '',
     deadline: existing?.deadline || '',
     deadlineTime: existing?.deadlineTime || '',
-    stages: existing?.stages || defaultStages,
+    stages: existing ? existing.stages.map((name, index) => ({id: existing.stageIds[index], name})) : newStages(defaultStages),
     questions: existing?.questions.length ? existing.questions.map(({id, prompt, limit}) => ({id, prompt, limit}))
       : [{prompt:'', limit:null}],
     sections: existing ? postingSections(existing) : [],
@@ -215,7 +215,7 @@ function positionFields(posting, position) {
     deadline: position?.deadline || posting.deadline,
     deadlineTime: position?.deadline ? position.deadlineTime : posting.deadlineTime,
     sections: [...posting.sections, ...(position?.sections ?? [])].map(section => ({...section, id:uid('section')})),
-    stages: position?.stages.length ? position.stages : posting.stages,
+    stages: newStages(position?.stages.length ? position.stages : posting.stages),
     questions: questions.length ? questions : [{prompt:'', limit:null}],
   };
 }
@@ -259,8 +259,10 @@ function SharedQuestionReport({version, scopeKey, questions, onReported}) {
   </div>;
 }
 
-export default function Posting({onAdd, navigate, existing, profile, onSave}) {
-  const [type, setType] = useState(existing?.source || 'link');
+export default function Posting({navigate, existing, profile, register, savePosting, reloadPosting}) {
+  const [type, setType] = useState('link');
+  const editingBase = useRef(existing);
+  const [conflict, setConflict] = useState(false);
   const [review, setReview] = useState(Boolean(existing));
   const [url, setUrl] = useState(existing?.url || '');
   const [file, setFile] = useState(null);
@@ -592,40 +594,49 @@ export default function Posting({onAdd, navigate, existing, profile, onSave}) {
     setError('');
     setSaving(true);
     try {
-      let attachmentId = existing?.attachmentId || '';
-      if (file && type === 'image') {
-        attachmentId = uid('attachment');
-        await putAttachment(attachmentId, file);
-      }
       const values = {
-        ...data, company, role, questions, url:link, source:type,
-        sourceText,
-        attachmentId, deadlineTime:data.deadline ? data.deadlineTime : '',
+        ...data, company, role, questions, url:link, sourceText,
+        deadlineTime:data.deadline ? data.deadlineTime : '',
         sections:data.sections.map(section => ({...section, title:section.title.trim(), body:section.body.trim()})),
-        stages:data.stages.map(stage => stage.trim()).filter(Boolean),
+        stages:data.stages.map(stage => ({...stage, name:stage.name.trim()})).filter(stage => stage.name),
       };
       let nextPath;
       if (existing) {
-        onSave({...existing, ...values, deadlineDetails:values.deadline ? existing.deadlineDetails : undefined,
-          questions:questions.map(question => {
-            const previous = existing.questions.find(item => item.id === question.id);
-            return previous ? {...previous, ...question} : createPostingQuestion(question);
-          })});
+        await savePosting(editingBase.current, values, {
+          onRefresh: latest => { editingBase.current = latest; },
+          onStages: stages => setData(current => ({...current, stages})),
+          onAdded: (row, id) => {
+            questions[row] = {...questions[row], id};
+            setManualQuestionKey(questionKey);
+            setData(current => ({...current, questions: [...questions]}));
+          },
+        });
         nextPath = '/application/' + existing.id;
       } else {
-        const application = createApplication(values);
-        onAdd(application);
-        nextPath = questions.length ? writingPath(application) : '/application/' + application.id;
+        const {created, imageFailed} = await register(registrationBody(values), type === 'image' ? file : null);
+        nextPath = imageFailed ? '/application/' + created.id + '?image=failed'
+          : (created.questions.length ? '/write/' : '/application/') + created.id;
       }
       if (publication === 'shareable' && sharedQuestions.length) {
         await sendSharedQuestions('', {...JSON.parse(questionKey), questions:sharedQuestions})
           .catch(() => {});
       }
       navigate(nextPath);
-    } catch {
-      setError('등록 내용을 보관하지 못했어요. 브라우저 저장 공간을 확인해 주세요.');
+    } catch (problem) {
+      setConflict(problem.status === 409);
+      setError(serverErrorMessage(problem));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function reloadEdit() {
+    try {
+      editingBase.current = await reloadPosting(existing.id);
+      setConflict(false);
+      setError('');
+    } catch (problem) {
+      setError(serverErrorMessage(problem));
     }
   }
 
@@ -727,6 +738,7 @@ export default function Posting({onAdd, navigate, existing, profile, onSave}) {
         </div>
         <div className="posting-review-footer">
           {error && <Notice type="error">{error}</Notice>}
+          {conflict && <button type="button" className="text-button" disabled={saving} onClick={() => void reloadEdit()}>다시 불러오기</button>}
           <div className="posting-review-buttons">
             <button type="button" className="button" disabled={saving} onClick={closeReview}>
               {!existing && <ArrowLeft size={15} aria-hidden="true"/>}{existing ? '취소' : '이전'}

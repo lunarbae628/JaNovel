@@ -25,6 +25,7 @@ import {serverErrorMessage} from './server-errors.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
 import {rootView} from './root-state.js';
+import {readPreferences, writePreferences} from './preferences.js';
 import {createQueryClient} from './query-client.js';
 import {createWritingSessions} from './writing-query.js';
 import {usePreviewState} from './community-preview.js';
@@ -64,13 +65,19 @@ function App({user}) {
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
   const [writingSessions] = useState(createWritingSessions);
   useEffect(() => () => writingSessions.dispose(), [writingSessions]);
-  const [preferences, setPreferences] = useState({});
+  const [preferencesStorage] = useState(() => {
+    try { return globalThis.localStorage; } catch { return undefined; }
+  });
+  const [preferences, setPreferences] = useState(() => readPreferences(preferencesStorage, user.accountId));
+  useEffect(() => {
+    writePreferences(preferencesStorage, user.accountId, preferences);
+  }, [preferencesStorage, user.accountId, preferences]);
   const listing = useApplications();
   const schedules = useSchedule(listing.applications);
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
-  const [templateMessages, setTemplateMessages] = useState(() => new Map());
+  const [chatMessages, setChatMessages] = useState(() => new Map());
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
@@ -111,12 +118,14 @@ function App({user}) {
   }, [user.id, id, templateRoute, queryClient]);
   const template = templateRoute && templateView ? templateApplication(templateView) : null;
   const baseApplication = templateRoute ? (template && {...template, questions: template.questions.map(question => ({
-    ...question, messages: templateMessages.get(question.serverId) ?? [],
+    ...question, messages: chatMessages.get(question.serverId) ?? [],
   }))}) : detail.application && scheduleStore({applications: [detail.application]}, schedules.query.data ?? []).applications[0];
   const preparation = useInterview(baseApplication, Boolean(interviewRoute));
   const application = baseApplication && {...baseApplication, interview: preparation.value ?? emptyInterview()};
   const questionId = templateRoute ? qid : routeId(qid);
-  const question = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
+  const selected = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
+  const serverQuestionId = templateRoute ? selected?.serverId : selected?.id;
+  const question = selected && {...selected, messages: chatMessages.get(serverQuestionId) ?? []};
   const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
@@ -156,7 +165,7 @@ function App({user}) {
     return result.data;
   };
   const saveMessages = messages => {
-    if (templateRoute) setTemplateMessages(previous => new Map(previous).set(question.serverId, messages));
+    setChatMessages(previous => new Map(previous).set(serverQuestionId, messages));
   };
 
   const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
@@ -206,21 +215,22 @@ function App({user}) {
       </ServerState>
     </main>;
   } else if (kind === 'posting' && (!aid || application)) {
-    content = <Posting key={aid || 'new'} existing={application} profile={user} navigate={navigate}/>;
+    content = <Posting key={aid || 'new'} existing={application} profile={user} navigate={navigate}
+      register={detail.register} savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>;
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
       content = <Detail schedules={schedules} key={id} application={application} query={query} navigate={navigate}
-        outcomes={listing.outcomes} save={detail.save} reloadApplication={detail.reload}
+        outcomes={listing.outcomes} save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
         saveProblem={detail.problem?.id === id ? detail.problem : null}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
-        serverQuestionId={templateRoute ? question.serverId : application.example ? null : application.server?.questions[question.id]}
+        serverQuestionId={serverQuestionId}
         navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
         onPreferences={change => setPreferences(previous => ({...previous, ...change}))}/>;
     } else if (question && kind === 'merge') {
       content = <Merge key={aid + '/' + question.id + search} application={application} question={question} query={query}
-        serverQuestionId={templateRoute ? question.serverId : application.example ? null : application.server?.questions[question.id]}
+        serverQuestionId={serverQuestionId}
         userId={user.id} sessions={writingSessions} navigate={navigate}/>;
     }
   }

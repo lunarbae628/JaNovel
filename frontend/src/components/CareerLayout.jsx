@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, UserRound, UsersRound} from 'lucide-react';
 import {auth} from '../auth.js';
-import {writingPath} from '../model.js';
+
 
 const links = [
   ['/applications', '지원 현황', BriefcaseBusiness],
@@ -11,12 +11,10 @@ const links = [
   ['/friends', '친구', UserRound],
 ];
 
-export function recentApplications(store) {
-  const recent = (store.preferences?.recentApplications ?? [])
-    .map(id => store.applications.find(application => application.id === id))
-    .filter(application => application?.questions.length);
-  return recent.length ? recent : store.applications.filter(application => application.example &&
-    application.questions.some(question => question.branches.some(branch => branch.draft.text))).slice(0, 2);
+export function recentApplications({preferences, applications}) {
+  return preferences.recentApplications
+    .map(id => applications.find(application => application.id === id))
+    .filter(application => application?.questionCount);
 }
 
 export function CareerLayout({section, view, user, unreadCount, inboxOpen, onOpenInbox, children}) {
@@ -48,7 +46,7 @@ export function CareerLayout({section, view, user, unreadCount, inboxOpen, onOpe
       </nav>
       {section !== '/applications' && recent.length > 0 && <section className="career-recent" aria-label="최근 작성">
         <h2>최근 작성</h2>
-        {recent.map(application => <a key={application.id} href={'#' + writingPath(application)}>
+        {recent.map(application => <a key={application.id} href={'#/write/' + application.id}>
           <strong>{application.company}</strong><span>{application.role}</span>
         </a>)}
       </section>}

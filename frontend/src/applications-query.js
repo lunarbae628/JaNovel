@@ -144,7 +144,7 @@ export function postingRequests(detail, values) {
   return requests;
 }
 
-export async function savePostingRequests(api, id, requests, {application, questions}) {
+export async function savePostingRequests(api, id, requests, {application, questions, onAdded, onStages}) {
   const added = new Map();
   for (const request of requests) {
     switch (request.kind) {
@@ -153,15 +153,20 @@ export async function savePostingRequests(api, id, requests, {application, quest
         await application.run(version => api[request.kind](id, request.body, version));
         break;
       case 'sections':
-      case 'stages':
-        await application.run(version => api[request.kind](id, request[request.kind], version));
+        await application.run(version => api.sections(id, request.sections, version));
         break;
+      case 'stages': {
+        const {body} = await application.run(version => api.stages(id, request.stages, version));
+        onStages?.(body);
+        break;
+      }
       case 'deleteQuestion':
         await questions.run(version => api.deleteQuestion(id, request.questionId, version));
         break;
       case 'addQuestion': {
         const {body} = await questions.run(version => api.addQuestion(id, request.input, version));
         added.set(request.row, body.id);
+        onAdded?.(request.row, body.id);
         break;
       }
       case 'updateQuestion':

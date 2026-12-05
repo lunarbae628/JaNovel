@@ -1,7 +1,7 @@
 import {useMemo, useRef, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {applicationKey, applicationsApi, applicationsKey, applicationView, basicsBody, createVersionChain,
-  outcomesKey, progressFor} from './applications-query.js';
+  outcomesKey, postingRequests, progressFor, savePostingRequests} from './applications-query.js';
 import {serverRequest} from './server-api.js';
 
 const empty = [];
@@ -76,6 +76,55 @@ export function useApplication(id, outcomes) {
     }
   }
 
+  async function register(input, file) {
+    const created = await api.register(input);
+    cacheDetail(created.id, created);
+    if (!file) return {created, imageFailed: false};
+    try {
+      await api.uploadImage(created.id, file);
+      cacheDetail(created.id, {...created, hasImage: true});
+      return {created, imageFailed: false};
+    } catch {
+      return {created, imageFailed: true};
+    }
+  }
+
+  async function reloadPosting(id) {
+    const latest = await client.fetchQuery(detailOptions(id));
+    chains.current.get(id)?.reset(latest.version);
+    void client.invalidateQueries({queryKey: applicationsKey});
+    return applicationView(latest, outcomes);
+  }
+
+  async function savePosting(base, values, {onAdded, onStages, onRefresh}) {
+    const id = base.id;
+    let application = chains.current.get(id);
+    if (!application) {
+      application = createVersionChain(base.version);
+      chains.current.set(id, application);
+    }
+    try {
+      await client.cancelQueries({queryKey: applicationKey(id)});
+      await savePostingRequests(api, id, postingRequests(base, values), {
+        application, questions: createVersionChain(base.questionSetVersion), onAdded, onStages,
+      });
+    } catch (error) {
+      try {
+        if (error.status === 409) {
+          await client.fetchQuery(detailOptions(id));
+          void client.invalidateQueries({queryKey: applicationsKey});
+        } else {
+          onRefresh(await reloadPosting(id));
+        }
+      } catch {
+        // 저장 오류를 먼저 안내한다. 재조회는 열린 창에서 다시 할 수 있다.
+      }
+      throw error;
+    }
+    void client.invalidateQueries({queryKey: applicationKey(id)});
+    void client.invalidateQueries({queryKey: applicationsKey});
+  }
+
   const saveFor = id => ({
     basics: (change, {deadlineChanged = false} = {}) => run(id, async (current, version) => {
       const view = applicationView(current, outcomes);
@@ -127,5 +176,5 @@ export function useApplication(id, outcomes) {
       return result;
     }, 'remove'),
   });
-  return {query, application, save: saveFor(id), saveFor, problem, reload};
+  return {query, application, save: saveFor(id), saveFor, problem, reload, register, savePosting, reloadPosting, imageLink: api.imageLink};
 }
