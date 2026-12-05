@@ -1,6 +1,13 @@
 export const applicationsKey = ['applications'];
 export const applicationKey = id => ['application', id];
 export const outcomesKey = ['application-outcomes'];
+export const statusesKey = ['application-statuses'];
+
+const statusGroups = [
+  {value: 'not_started', label: '시작 전'},
+  {value: 'in_progress', label: '진행 중'},
+  {value: 'done', label: '종료'},
+];
 
 export function routeId(text) {
   if (typeof text !== 'string' || !/^[1-9]\d*$/.test(text)) return null;
@@ -11,12 +18,21 @@ export function routeId(text) {
 export function applicationsApi(send) {
   const base = '/api/applications';
   const path = id => base + '/' + id;
+  const statuses = '/api/application-statuses';
+  const statusPath = id => statuses + '/' + id;
   const questions = id => path(id) + '/questions';
   const body = async (...args) => (await send(...args)).body;
   return {
     list: () => body('GET', base),
     detail: (id, {signal} = {}) => body('GET', path(id), undefined, undefined, {signal}),
     outcomes: () => body('GET', '/api/application-outcomes'),
+    statuses: () => body('GET', statuses),
+    addStatus: input => body('POST', statuses, input),
+    updateStatus: (id, input) => body('PATCH', statusPath(id), input),
+    orderStatuses: ids => body('PUT', statuses + '/order', {ids}),
+    deleteStatus: (id, moveTo) => body('DELETE', statusPath(id) +
+      (moveTo == null ? '' : '?' + new URLSearchParams({moveTo}))),
+    setStatus: (id, statusId, version) => send('PUT', path(id) + '/status', {statusId}, version),
     register: input => body('POST', base, input),
     update: (id, input, version) => send('PUT', path(id), input, version),
     progress: (id, input, version) => send('PUT', path(id) + '/progress', input, version),
@@ -35,6 +51,31 @@ export function applicationsApi(send) {
     imageLink: id => body('GET', path(id) + '/image'),
     deleteImage: id => body('DELETE', path(id) + '/image'),
   };
+}
+
+export function applicationStatusView({statusId}, statuses) {
+  const selected = statuses.find(item => item.id === statusId);
+  return {
+    statusId,
+    status: selected?.name ?? '상태 없음',
+    statusColor: selected?.color ?? 'gray',
+    statusGroup: selected?.group ?? 'not_started',
+  };
+}
+
+export function statusMenu(statuses) {
+  const groups = statusGroups.map(({value, label}) => ({
+    label,
+    options: statuses.filter(item => item.group === value)
+      .map(({id, name, color}) => ({value: String(id), label: name, color})),
+  })).filter(group => group.options.length);
+  return [...groups, {value: 'edit-statuses', label: '상태 편집'}];
+}
+
+export function statusRefetchKeys({moveTo} = {}) {
+  const keys = [statusesKey, applicationsKey];
+  if (moveTo != null) keys.push(['application']);
+  return keys;
 }
 
 export function stageLabel(app, outcomes) {

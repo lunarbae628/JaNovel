@@ -1,7 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests, progressFor,
-  routeId, savePostingRequests, stageLabel, stageRemovalResets} from '../src/applications-query.js';
+import {applicationStatusView, applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests,
+  progressFor, routeId, savePostingRequests, stageLabel, stageRemovalResets, statusMenu, statusRefetchKeys,
+  statusesKey} from '../src/applications-query.js';
+
+const statuses = [
+  {id: 1, name: '관심', color: 'gray', group: 'not_started', applicationCount: 1},
+  {id: 2, name: '최종 합격', color: 'green', group: 'done', applicationCount: 2},
+  {id: 3, name: '서류 합격', color: 'purple', group: 'in_progress', applicationCount: 3},
+  {id: 4, name: '면접 합격', color: 'blue', group: 'in_progress', applicationCount: 0},
+];
+
+test('지원 건에는 계정 상태의 이름·색·묶음을 표시한다', () => {
+  assert.deepEqual(applicationStatusView({statusId: 3}, statuses),
+    {statusId: 3, status: '서류 합격', statusColor: 'purple', statusGroup: 'in_progress'});
+});
+
+test('목록에서 사라진 상태는 회색 상태 없음으로 표시한다', () => {
+  assert.deepEqual(applicationStatusView({statusId: 99}, statuses),
+    {statusId: 99, status: '상태 없음', statusColor: 'gray', statusGroup: 'not_started'});
+});
+
+test('상태 메뉴는 묶음별로 순서를 유지하고 마지막에 상태 편집을 표시한다', () => {
+  assert.deepEqual(statusMenu(statuses), [
+    {label: '시작 전', options: [{value: '1', label: '관심', color: 'gray'}]},
+    {label: '진행 중', options: [{value: '3', label: '서류 합격', color: 'purple'},
+      {value: '4', label: '면접 합격', color: 'blue'}]},
+    {label: '종료', options: [{value: '2', label: '최종 합격', color: 'green'}]},
+    {value: 'edit-statuses', label: '상태 편집'},
+  ]);
+});
+
+test('상태 목록 편집 뒤 상태와 지원 건을 다시 받고 지원 건을 옮긴 경우 열린 상세도 다시 받는다', () => {
+  assert.deepEqual(statusesKey, ['application-statuses']);
+  assert.deepEqual(statusRefetchKeys(), [['application-statuses'], ['applications']]);
+  assert.deepEqual(statusRefetchKeys({moveTo: 3}), [['application-statuses'], ['applications'], ['application']]);
+});
+
+test('상태 관리 API는 상태 번호를 보내고 지원 건 상태를 바꿀 때만 지원 건 버전을 보낸다', async () => {
+  const calls = [];
+  const api = applicationsApi(async (...args) => {
+    calls.push(args);
+    return {body: args[0] === 'GET' ? statuses : null, version: 8};
+  });
+  const input = {name: '과제 제출', color: 'blue', group: 'in_progress'};
+
+  assert.deepEqual(await api.statuses(), statuses);
+  assert.equal((await api.setStatus(12, 3, 7)).version, 8);
+  await api.addStatus(input);
+  await api.updateStatus(3, input);
+  await api.orderStatuses([1, 3, 4, 2]);
+  await api.deleteStatus(3);
+  await api.deleteStatus(3, 4);
+
+  assert.deepEqual(calls, [
+    ['GET', '/api/application-statuses'],
+    ['PUT', '/api/applications/12/status', {statusId: 3}, 7],
+    ['POST', '/api/application-statuses', input],
+    ['PATCH', '/api/application-statuses/3', input],
+    ['PUT', '/api/application-statuses/order', {ids: [1, 3, 4, 2]}],
+    ['DELETE', '/api/application-statuses/3'],
+    ['DELETE', '/api/application-statuses/3?moveTo=4'],
+  ]);
+});
 
 const outcomes = [{id: 30, name: '최종 합격'}];
 const stages = [{id: 10, name: '서류'}, {id: 20, name: '면접'}];

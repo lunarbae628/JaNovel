@@ -95,8 +95,8 @@
 - `statusMenu(statuses)` → Dropdown 옵션: 묶음(시작 전·진행 중·종료)별 그룹에 상태를 순서대로 두고, 끝에 `{value: 'edit-statuses', label: '상태 편집'}`. 값은 상태 id 문자열이다.
 - 상태 편집 뒤 다시 받을 쿼리를 정하는 순수 함수 `statusRefetchKeys(change)`: 추가·이름·색·묶음·순서 변경은 `statusesKey`와 `applicationsKey`, 옮기며 지우기는 여기에 열린 상세 쿼리(`['application']` 접두사)까지.
 
-- [ ] 새 테스트의 실패를 확인한다. 새 상태 API 요청, `applicationStatusView`의 이름·색·묶음과 목록에 없는 상태, `statusMenu`의 묶음 순서와 끝 항목, `statusRefetchKeys`를 검증한다.
-- [ ] 구현한다. `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
+- [x] 새 테스트의 실패를 확인한다. 새 상태 API 요청, `applicationStatusView`의 이름·색·묶음과 목록에 없는 상태, `statusMenu`의 묶음 순서와 끝 항목, `statusRefetchKeys`를 검증한다.
+- [x] 구현한다. `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 3. 화면: 상태 칩, 묶음, 상태 편집 창
 
