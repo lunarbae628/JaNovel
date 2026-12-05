@@ -1,6 +1,6 @@
 # JaNovel 백엔드
 
-Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고 가져오기와 지원 건·문항, 일정, 면접 준비와 질문별 녹음 저장 API가 구현되어 있다. 녹음 파일은 S3 호환 저장소(개발은 MinIO)에 둔다. 업무 API는 JaNovel이 발급한 JWT를 요구한다. 프론트는 Google 로그인 또는 로컬 개발 로그인으로 토큰을 받아 API에 보낸다. [제품 기획과 저장 설계](../docs/planning/01-product-plan.md)
+Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고 가져오기와 지원 건·문항, 일정, 면접 준비와 질문별 녹음 저장 API가 구현되어 있다. 녹음 파일과 공고 이미지는 S3 호환 저장소(개발은 MinIO)에 둔다. 업무 API는 JaNovel이 발급한 JWT를 요구한다. 프론트는 Google 로그인 또는 로컬 개발 로그인으로 토큰을 받아 API에 보낸다. [제품 기획과 저장 설계](../docs/planning/01-product-plan.md)
 
 ## Google 로그인
 
@@ -64,9 +64,15 @@ JANOVEL_STORAGE_ACCESS_KEY=
 JANOVEL_STORAGE_SECRET_KEY=
 ```
 
-버킷은 비공개이고 CORS를 두지 않는다. 객체 키는 `users/<사용자 id>/<용도>/<uuid>`이며 파일마다 `stored_files` 행이 있다. 녹음을 교체·삭제하거나 질문·지원 건을 지우면 행에 삭제 요청만 남기고, 매분 도는 예약 작업이 저장소 객체와 행을 지운다. 1시간 넘게 올리는 중으로 남은 행도 같이 정리한다. [저장소](src/main/java/com/janovel/global/storage)
+버킷은 비공개이고 CORS를 두지 않는다. 객체 키는 `users/<사용자 id>/<용도>/<uuid>`이며 파일마다 `stored_files` 행이 있다. 녹음·공고 이미지를 교체·삭제하거나 질문·지원 건을 지우면 행에 삭제 요청만 남기고, 매분 도는 예약 작업이 저장소 객체와 행을 지운다. 1시간 넘게 올리는 중으로 남은 행도 같이 정리한다. [저장소](src/main/java/com/janovel/global/storage)
 
 Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 이상 새로 올라오지 않으므로 홈서버에 배포하기 전에 태그를 고정하거나 다른 이미지로 바꾼다.
+
+## 지원 결과와 공고 이미지
+
+- **지원 건 목록.** `GET /api/applications` 항목에 전형(`stages`), 현재 전형(`currentStageId`), 결과(`outcomeOptionId`), 문항 수(`questionCount`)를 담는다. 전형과 문항 수는 사용자 단위 쿼리로 읽어 지원 건 수와 상관없이 쿼리 수가 같다.
+- **지원 결과.** `GET /api/application-outcomes`는 계정의 결과 선택지를 순서대로 준다. 선택지가 없으면 처음 조회할 때 `최종 합격`·`불합격`·`지원 취소`를 만든다. `PUT /api/applications/{id}/progress`는 `status`가 `closed`일 때만 `outcomeOptionId`를 받고(`null`이면 결과 미지정), 남의 선택지·보관한 선택지·종료가 아닌 상태의 선택지는 `400 OUTCOME_MISMATCH`다. 선택지 추가·이름 변경·보관 API는 아직 없다.
+- **공고 이미지.** `PUT·GET·DELETE /api/applications/{id}/image`. 올리기는 multipart 파트 `image`로 PNG·JPEG·WebP를 받고(`400 IMAGE_TYPE_UNSUPPORTED`), 10MB를 넘으면 `413 POSTING_IMAGE_TOO_LARGE`, 저장소 실패는 `503 IMAGE_STORAGE_UNAVAILABLE`이다. 조회는 5분짜리 서명 주소를 주며 이미지가 없으면 `404 IMAGE_NOT_FOUND`다. 상세의 `hasImage`로 이미지가 있는지 알 수 있다. 이미지는 `If-Match` 대상이 아니고 지원 건 버전을 올리지 않는다.
 
 ## 내 공통 자소서와 제출본
 
