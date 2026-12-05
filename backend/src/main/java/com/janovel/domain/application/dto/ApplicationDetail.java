@@ -17,6 +17,7 @@ public record ApplicationDetail(
         @Schema(description = "지원 상태. 새 지원 건은 `interested`다.") ApplicationStatus status,
         @Schema(description = "현재 전형 번호. 고르지 않았으면 `null`", nullable = true) Long currentStageId,
         @Schema(description = "종료할 때의 현재 전형 이름. 종료하지 않았거나 전형을 고르지 않았으면 `null`", nullable = true) String outcomeStageName,
+        @Schema(description = "종료 결과 선택지 번호. 결과 미지정이면 `null`", nullable = true) Long outcomeOptionId,
         @Schema(description = "마감. 모르면 `null`") Deadline deadline,
         @Schema(description = "공고 주소. 없으면 `null`") String sourceUrl,
         @Schema(description = "공고 원문. 없으면 `null`") String sourceText,
@@ -30,7 +31,7 @@ public record ApplicationDetail(
     public static ApplicationDetail of(Application application, QuestionSet questionSet, List<ApplicationSection> sections,
                                        List<ApplicationStage> stages, List<EssayQuestion> questions) {
         return new ApplicationDetail(application.getId(), application.getCompany(), application.getRole(),
-                application.getStatus(), application.getCurrentStageId(), application.getOutcomeStageName(),
+                application.getStatus(), application.getCurrentStageId(), application.getOutcomeStageName(), application.getOutcomeOptionId(),
                 ApplicationSummary.deadlineOf(application), application.getSourceUrl(),
                 application.getSourceText(),
                 sections.stream().map(section -> new Section(section.getId(), section.getTitle(), section.getBody()))

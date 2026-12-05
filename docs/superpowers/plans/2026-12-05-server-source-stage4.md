@@ -45,11 +45,11 @@
 **목록 요약** — 지원 현황·일정·면접 목록과 사이드바는 목록 응답 하나로 그린다. `ApplicationSummary`에 다음을 더한다. 쿼리 수가 지원 건 수와 상관없도록 전형과 문항 수는 사용자 단위 쿼리 한 번씩으로 읽는다.
 - `Long currentStageId`, `Long outcomeOptionId`, `List<ApplicationDetail.Stage> stages`(등록 순서), `int questionCount`.
 
-- [ ] `ApplicationOutcomeControllerTests`: 처음 받으면 기본 3개가 순서대로 오고 두 번 받아도 같은 id다. 다른 사용자의 선택지는 보이지 않는다. 두 스레드가 동시에 처음 받아도 행은 3개다.
-- [ ] `ApplicationVersionControllerTests`(또는 진행 상태 테스트가 있는 곳): `closed`와 내 선택지 → 상세의 `outcomeOptionId`, 남의 선택지·`interested`와 선택지 → 400 `OUTCOME_MISMATCH`, `closed`에서 `in_progress`로 바꾸면 `outcomeOptionId`가 `null`.
-- [ ] `ApplicationControllerTests`: 목록 항목에 `stages`·`currentStageId`·`outcomeOptionId`·`questionCount`가 온다. 지원 건 3개 목록이 1개 목록과 같은 수의 SQL을 쓴다(Hibernate 통계 또는 `JdbcClient` 호출 수로 확인).
-- [ ] 실패를 확인하고 구현한다. Swagger에 `@Operation`·`@ApiResponse`·`@Schema`를 단다.
-- [ ] `cd backend && ./gradlew test` 통과 후 커밋한다.
+- [x] `ApplicationOutcomeControllerTests`: 처음 받으면 기본 3개가 순서대로 오고 두 번 받아도 같은 id다. 다른 사용자의 선택지는 보이지 않는다. 두 스레드가 동시에 처음 받아도 행은 3개다.
+- [x] `ApplicationVersionControllerTests`(또는 진행 상태 테스트가 있는 곳): `closed`와 내 선택지 → 상세의 `outcomeOptionId`, 남의 선택지·`interested`와 선택지 → 400 `OUTCOME_MISMATCH`, `closed`에서 `in_progress`로 바꾸면 `outcomeOptionId`가 `null`.
+- [x] `ApplicationControllerTests`: 목록 항목에 `stages`·`currentStageId`·`outcomeOptionId`·`questionCount`가 온다. 지원 건 3개 목록이 1개 목록과 같은 수의 SQL을 쓴다(Hibernate 통계 또는 `JdbcClient` 호출 수로 확인).
+- [x] 실패를 확인하고 구현한다. Swagger에 `@Operation`·`@ApiResponse`·`@Schema`를 단다.
+- [x] `cd backend && ./gradlew test` 통과 후 커밋한다.
 
 ## Task 2. 공고 이미지를 파일 저장소에
 
@@ -79,10 +79,10 @@
 - `progressFor(label, app, outcomes) → {status, currentStageId, outcomeOptionId}`: `stageLabel`의 반대다. 결과 이름이면 `closed`에 지금 현재 전형을 유지해 보낸다(서버가 종료 당시 전형 이름을 남긴다).
 - `applicationView(data, outcomes)`: 목록 항목이나 상세를 화면 모양 `{id, company, role, status, stages, stageIds, currentStageId, deadline, deadlineTime, deadlineDetails, url, sourceText, sections, questions, questionCount, lastQuestionId, hasImage, version, questionSetVersion}`로 바꾼다. 마감 필드는 지금 `applyServerDetail`의 규칙을 그대로 옮긴다. 목록 항목에는 `questions`·`sections`·`sourceText`가 없으므로 빈 값으로 둔다.
 - `basicsBody(view) → ApplicationUpdate 본문`: `serverFields`의 회사·직무·마감·주소·원문 부분을 옮긴다.
-- `postingRequests(detailView, values) → 요청 목록`: 공고 수정 저장이 보낼 요청을 순서대로 정한다. 바뀐 것만 보낸다. 순서는 기본 정보 → 공고 항목 → 전형(이름이 같은 전형은 id를 이어 쓴다) → 문항 삭제 → 문항 추가 → 문항 수정 → 문항 순서 → 진행 상태다. 지금 단계가 남은 전형에 없으면 마지막에 `관심`으로 바꾸는 진행 상태 요청을 넣는다.
+- `postingRequests(detailView, values) → 요청 목록`: 공고 수정 저장이 보낼 요청을 순서대로 정한다. 바뀐 것만 보낸다. 순서는 기본 정보 → 공고 항목 → 전형(편집 상태의 `{id, name}` 목록을 그대로 보낸다) → 문항 삭제 → 문항 추가 → 문항 수정 → 문항 순서 → 진행 상태다. 현재 전형 id가 편집한 목록에 없으면 마지막에 `관심`으로 바꾸는 진행 상태 요청을 넣는다.
 - `createVersionChain(version) → {run(request), version(), reset(version)}`: `request(version)`을 하나씩 실행하고 응답의 `version`으로 다음 요청을 보낸다. 요청이 409로 실패하면 뒤에 기다리던 요청은 같은 오류로 끝나고, `reset` 전까지 새 요청도 보내지 않는다. 지원 건 버전과 문항 묶음 버전에 각각 하나씩 쓴다.
 
-- [ ] `applications-query.test.js`: `stageLabel`·`progressFor`가 관심·작성 중·전형·결과·결과 미지정을 서로 되돌린다. 결과로 바꾸면 현재 전형 id가 그대로 간다. `applicationView`가 마감 시각을 `HH:mm`으로 자르고 제목·메모·색이 모두 없으면 `deadlineDetails`를 두지 않는다. `postingRequests`가 이름만 바꾼 전형의 id를 유지하고, 현재 전형을 지우면 마지막에 `관심` 요청을 넣고, 문항을 지우고 더하고 순서를 바꾸면 위 순서대로 낸다. 아무것도 바꾸지 않으면 빈 목록이다. `createVersionChain`은 두 요청이 겹쳐도 두 번째가 첫 응답의 버전으로 나가고, 409 뒤의 요청은 보내지 않는다. `routeId('12')`는 12, `routeId('application-x')`는 `null`.
+- [ ] `applications-query.test.js`: `stageLabel`·`progressFor`가 관심·작성 중·전형·결과·결과 미지정을 서로 되돌린다. 결과로 바꾸면 현재 전형 id가 그대로 간다. `applicationView`가 마감 시각을 `HH:mm`으로 자르고 제목·메모·색이 모두 없으면 `deadlineDetails`를 두지 않는다. `postingRequests`가 이름을 바꾼 전형은 같은 id로 보내고, 삭제한 뒤 같은 이름으로 새로 넣은 전형은 `id: null`로 보낸다. 현재 전형을 지우면 마지막에 `관심` 요청을 넣고, 문항을 지우고 더하고 순서를 바꾸면 위 순서대로 낸다. 아무것도 바꾸지 않으면 빈 목록이다. `createVersionChain`은 두 요청이 겹쳐도 두 번째가 첫 응답의 버전으로 나가고, 409 뒤의 요청은 보내지 않는다. `routeId('12')`는 12, `routeId('application-x')`는 `null`.
 - [ ] 실패를 확인하고 구현한다.
 - [ ] `npm --prefix frontend test` 통과 후 커밋한다.
 
@@ -92,12 +92,12 @@
 
 **인터페이스**
 - `useApplications()` → `{query, outcomes, applications}`: 목록과 결과 선택지 쿼리를 받아 `applicationView`로 바꾼 목록을 준다.
-- `useApplication(id)` → `{query, application, save}`: 상세 쿼리와 지원 건 버전 줄(`createVersionChain`)을 묶는다. `save.basics(change)`·`save.progress(label)`·`save.sections(sections)`·`save.stages(names)`·`save.remove()`는 요청을 보내고 응답으로 상세 캐시를 고친 뒤 `applicationsKey`를 무효화한다. 지우면 `['schedule-items']`·`['interviews']`도 무효화한다. 목록 화면처럼 상세를 받지 않은 곳에서 회사·직무·마감을 고칠 때는 `queryClient.fetchQuery(applicationKey(id))`로 상세를 먼저 받아 `basicsBody`를 만든다.
+- `useApplication(id)` → `{query, application, save}`: 상세 쿼리와 지원 건 버전 줄(`createVersionChain`)을 묶는다. `save.basics(change)`·`save.progress(label)`·`save.sections(sections)`·`save.stages(stages)`·`save.remove()`는 요청을 보내고 응답으로 상세 캐시를 고친 뒤 `applicationsKey`를 무효화한다. 지우면 `['schedule-items']`·`['interviews']`도 무효화한다. 목록 화면처럼 상세를 받지 않은 곳에서 회사·직무·마감을 고칠 때는 `queryClient.fetchQuery(applicationKey(id))`로 상세를 먼저 받아 `basicsBody`를 만든다.
 
 **화면**
 - `main.jsx`: `store`·`useServerSync`·작업공간 저장 effect와 동기화 배너를 걷어낸다. 화면 주소의 지원 건·문항 id는 `routeId`로 읽는다. `application`·`posting`(수정)·`write`·`merge`·`interviews/<id>` 경로는 상세 쿼리로 지원 건을 받는다. 받는 중·실패는 `ServerState`로 보인다.
 - 지원 현황: 목록 쿼리로 그린다. 회사·직무·단계 변경, 일정 창의 마감 저장은 위 `save`를 쓴다. 쓰기 경로는 `questionCount`가 있으면 `/write/<id>`(문항은 상세의 `lastQuestionId` 또는 첫 문항), 없으면 `/posting/<id>`다.
-- 상세: 공고 항목 입력은 컴포넌트 상태에 두고 입력이 1초 멈추면 `save.sections`로 보낸다. 화면을 떠나거나 다른 칸으로 나가면 바로 보낸다. 단계·채용 절차·마감·삭제는 각 `save`를 부른다.
+- 상세: 채용 절차 편집(`StageFields`)은 `{id, name}` 목록을 편집한다. 새 칸의 id는 `null`이고 순서를 옮겨도 입력 행의 id를 유지한다. `save.stages(stages)`는 이 목록을 `PUT /stages`에 그대로 보내고, 현재 전형을 지우면 이어서 진행 상태를 **관심**으로 바꾼다. 공고 항목 입력은 컴포넌트 상태에 두고 입력이 1초 멈추면 `save.sections`로 보낸다. 화면을 떠나거나 다른 칸으로 나가면 바로 보낸다. 단계·채용 절차·마감·삭제는 각 `save`를 부른다.
 - 일정·면접: `scheduleStore`·`visibleSchedule`·`interviewList`·`useInterview`·녹음·제출본이 `application.server?.id` 대신 `application.id`를 쓴다. 일정 연결 선택지와 면접 추가는 목록 쿼리의 지원 건을 쓴다.
 - 409는 상세 쿼리 위에 "다른 곳에서 바뀌었어요"와 **다시 불러오기**로 보인다. 다시 불러오면 버전 줄을 새 버전으로 `reset`한다.
 
@@ -111,7 +111,7 @@
 
 **공고 등록·수정**
 - 등록: `register` 한 번으로 회사·직무·마감·주소·원문·항목·전형·문항(`draftBody` 포함)을 보낸다. 결과로 받은 상세를 `applicationKey`에 넣고 `applicationsKey`를 무효화한다. 이미지로 등록했으면 이어서 `uploadImage`를 부른다. 이미지 올리기가 실패해도 다시 등록하지 않고 `/application/<id>?image=failed`로 간다. 상세는 이 쿼리가 있으면 "공고 이미지를 올리지 못했어요"를 보인다.
-- 수정: `postingRequests(상세, 입력)`의 요청을 지원 건 버전 줄과 문항 묶음 버전 줄로 보낸다. 새 이미지를 골랐으면 `uploadImage`를 부른다. 중간에 실패하면 수정 창에 오류를 보이고 상세를 다시 받는다. 이미 보낸 요청은 되돌리지 않는다.
+- 수정: 채용 절차 편집(`StageFields`)은 상세와 같은 `{id, name}` 목록을 쓴다. 이름으로 id를 다시 짝짓지 않는다. `postingRequests(상세, 입력)`의 요청을 지원 건 버전 줄과 문항 묶음 버전 줄로 보낸다. 새 이미지를 골랐으면 `uploadImage`를 부른다. 중간에 실패하면 수정 창에 오류를 보이고 상세를 다시 받는다. 이미 보낸 요청은 되돌리지 않는다.
 - 상세의 공고 이미지는 `hasImage`일 때 펼치면 `imageLink`로 받은 주소를 쓴다. 주소가 만료돼 그림을 못 읽으면 한 번 다시 받는다.
 - 등록 방식(`source`)은 저장하지 않는다. 수정 화면은 이 값을 쓰지 않는다.
 - `Posting`의 `profile`은 작업공간의 `store.profile` 대신 로그인 응답의 `user`를 받는다.
@@ -124,7 +124,7 @@
 - 사이드바와 지원 현황의 **최근 작성**은 최근 id를 목록 쿼리에서 찾아 그린다. 지워진 지원 건은 건너뛴다. 카드는 회사와 직무를 보인다. 스냅샷 수는 문항 이력을 따로 받아야 하므로 뺀다. 최근 기록이 없을 때 예시 지원 건을 대신 보이던 동작은 없앤다.
 
 - [ ] `posting-questions.test.js`: 등록 본문이 문항의 `draftBody`를 담는다. `preferences.test.js`: 계정별 키에 저장하고 깨진 값은 기본값으로 읽는다. 최근 지원 건은 2개까지다. 실패를 확인한다.
-- [ ] 구현한다. `rg -n "application\.server|\.example\b|putAttachment|getAttachment|attachmentId|createApplication" frontend/src`가 비어 있어야 한다.
+- [ ] 구현한다. `rg -n "application\.server|\.example\b|putAttachment|getAttachment|attachmentId|createApplication" frontend/src/pages frontend/src/components frontend/src/main.jsx`가 비어 있어야 한다.
 - [ ] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 6. 브라우저 작업공간 걷어내기
@@ -136,7 +136,7 @@
 - `main.jsx`의 오류 화면에서 "작성한 기록은 브라우저에 보관돼 있어요." 문장을 지운다.
 
 - [ ] `storage.test.js`를 `forgetLegacyStorage` 테스트로 바꿔 실패를 확인한다: 옛 작업공간·공통 자소서 접근 키는 지우고, 작성 중인 글 복구용 사본(`janovel.writing-draft.`)과 화면 설정(`janovel.preferences.`)은 남긴다.
-- [ ] 구현한다. `rg -n "server-sync|use-server-sync|seed\.js|loadStore|saveStore|validateStore|workspaceKey|storeFromOtherTab|janovel-attachments|serverDeletes" frontend/src`에는 `forgetLegacyStorage`의 IndexedDB 이름만 남아야 한다.
+- [ ] 구현한다. `rg -n "server-sync|use-server-sync|seed\.js|loadStore|saveStore|validateStore|workspaceKey|storeFromOtherTab|janovel-attachments|serverDeletes" frontend/src`에는 `forgetLegacyStorage`의 IndexedDB 이름만 남아야 한다. `rg -n "application\.server|\.example\b|putAttachment|getAttachment|attachmentId|createApplication" frontend/src`도 실행해 남은 호출이 없는지 확인한다.
 - [ ] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 7. 브라우저 검증과 문서 반영

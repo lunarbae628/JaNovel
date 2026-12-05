@@ -1,5 +1,6 @@
 package com.janovel.domain.application.api;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.IF_MATCH;
@@ -23,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,11 +49,16 @@ class ApplicationVersionControllerTests {
     @Autowired
     private TestUsers testUsers;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     private String key;
+    private long userId;
 
     @BeforeEach
     void createUser() {
-        key = testUsers.bearer();
+        userId = testUsers.create();
+        key = testUsers.bearerFor(userId);
     }
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
@@ -110,6 +117,59 @@ class ApplicationVersionControllerTests {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("QUESTION_SET_CONFLICT"));
         mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
                 .andExpect(jsonPath("$[0].version").value(1)).andExpect(jsonPath("$[0].questionSetVersion").value(2));
+    }
+
+    @Test
+    @DisplayName("내 선택지로 종료한 지원 건은 목록과 상세에 결과 번호가 나오고 종료를 풀면 비운다")
+    void setsAndClearsOutcomeOption() throws Exception {
+        long option = outcome(userId, false);
+        var base = "/api/applications/" + register();
+
+        mvc.perform(json(put(base + "/progress"), """
+                        {"status":"closed","outcomeOptionId":%d}
+                        """.formatted(option)).header(IF_MATCH, "0"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomeOptionId").value(option));
+        mvc.perform(get(base).header(AUTHORIZATION, key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomeOptionId").value(option));
+        mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].outcomeOptionId").value(option));
+
+        mvc.perform(json(put(base + "/progress"), """
+                        {"status":"in_progress"}
+                        """).header(IF_MATCH, "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomeOptionId").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("남의 결과·보관한 결과·종료하지 않은 상태의 결과는 400으로 거절한다")
+    void rejectsMismatchedOutcomeOptions() throws Exception {
+        long other = outcome(testUsers.create(), false);
+        long archived = outcome(userId, true);
+        long own = outcome(userId, false);
+        var path = "/api/applications/" + register() + "/progress";
+
+        for (long option : new long[]{other, archived}) {
+            mvc.perform(json(put(path), """
+                            {"status":"closed","outcomeOptionId":%d}
+                            """.formatted(option)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("OUTCOME_MISMATCH"));
+        }
+        mvc.perform(json(put(path), """
+                        {"status":"interested","outcomeOptionId":%d}
+                        """.formatted(own)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("OUTCOME_MISMATCH"));
+        mvc.perform(json(put(path), """
+                        {"status":"closed","outcomeOptionId":"1"}
+                        """))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    }
+
+    private long outcome(long ownerId, boolean archived) {
+        return jdbc.sql("""
+                INSERT INTO application_outcome_options (user_id, name, position, archived_at)
+                VALUES (:ownerId, '테스트 결과', 1, CASE WHEN :archived THEN now() END)
+                RETURNING id
+                """).param("ownerId", ownerId).param("archived", archived).query(Long.class).single();
     }
 
     @Test

@@ -2,6 +2,8 @@ package com.janovel.domain.application.api;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.CACHE_CONTROL;
 import static org.springframework.http.HttpHeaders.LOCATION;
@@ -14,10 +16,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManagerFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,6 +58,9 @@ class ApplicationControllerTests {
 
     @Autowired
     private TestUsers testUsers;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private long register(String key, String body) throws Exception {
         var result = mvc.perform(post("/api/applications").header(AUTHORIZATION, key)
@@ -157,6 +164,43 @@ class ApplicationControllerTests {
         mvc.perform(get("/api/applications/" + first).header(AUTHORIZATION, other))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("목록 항목은 전형과 문항 수를 돌려주고 지원 건이 늘어도 SQL 횟수는 같다")
+    void summarizesApplicationsWithoutQueriesPerApplication() throws Exception {
+        String key = testUsers.bearer();
+        register(key, FULL_REQUEST);
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+
+        try {
+            long before = statistics.getPrepareStatementCount();
+            mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].stages[0].name").value("서류전형"))
+                    .andExpect(jsonPath("$[0].stages[2].name").value("합격"))
+                    .andExpect(jsonPath("$[0].currentStageId").value(nullValue()))
+                    .andExpect(jsonPath("$[0].outcomeOptionId").value(nullValue()))
+                    .andExpect(jsonPath("$[0].questionCount").value(2));
+            long one = statistics.getPrepareStatementCount() - before;
+            assertTrue(one > 0);
+
+            register(key, FULL_REQUEST);
+            register(key, "{\"company\":\"문항 없는 회사\",\"role\":\"백엔드\"}");
+            before = statistics.getPrepareStatementCount();
+            mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(3))
+                    .andExpect(jsonPath("$[0].questionCount").value(0))
+                    .andExpect(jsonPath("$[0].stages").isEmpty())
+                    .andExpect(jsonPath("$[2].questionCount").value(2));
+            assertEquals(one, statistics.getPrepareStatementCount() - before);
+        } finally {
+            statistics.setStatisticsEnabled(enabled);
+        }
     }
 
     @Test
