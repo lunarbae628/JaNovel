@@ -83,4 +83,4 @@
 
 ## 범위 밖
 
-문항별 AI 대화(`messages`)의 서버 저장은 별도로 정한다.
+문항별 AI 대화(`messages`)는 4단계부터 화면 메모리에만 둔다. 서버 저장은 JaNovel AI·기기 연결 설계 때 정한다. [서버를 원본으로 바꾸기](15-server-source-frontend.md#서버에-없는-데이터)
