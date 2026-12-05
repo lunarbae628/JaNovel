@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readPreferences, writePreferences} from '../src/preferences.js';
+
+function storage() {
+  const items = new Map();
+  return {getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, value)};
+}
+
+test('패널 너비와 최근 작성은 계정별로 저장한다', () => {
+  const saved = storage();
+  writePreferences(saved, 'first', {leftWidth: 300, rightWidth: 400, recentApplications: [17]});
+  writePreferences(saved, 'second', {leftWidth: 350, rightWidth: 300, recentApplications: [5]});
+  assert.deepEqual(JSON.parse(saved.getItem('janovel.preferences.first')),
+    {leftWidth: 300, rightWidth: 400, recentApplications: [17]});
+  assert.deepEqual(readPreferences(saved, 'second'), {leftWidth: 350, rightWidth: 300, recentApplications: [5]});
+});
+
+test('손상된 환경 설정이나 저장소 접근 오류가 있으면 기본 너비로 읽는다', () => {
+  const saved = storage();
+  saved.setItem('janovel.preferences.first', '[invalid');
+  assert.deepEqual(readPreferences(saved, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: []});
+  saved.setItem('janovel.preferences.first', '{"leftWidth":"300","rightWidth":-1,"recentApplications":42}');
+  assert.deepEqual(readPreferences(saved, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: []});
+  const blocked = {getItem() {throw new Error('저장소에 접근할 수 없어요.');}};
+  assert.deepEqual(readPreferences(blocked, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: []});
+});
+
+test('최근 작성은 번호가 있는 서로 다른 지원 건 두 개까지만 보관한다', () => {
+  const saved = storage();
+  writePreferences(saved, 'first', {leftWidth: 240, rightWidth: 320, recentApplications: [3, 3, '2', 5, 8]});
+  assert.deepEqual(readPreferences(saved, 'first').recentApplications, [3, 5]);
+});

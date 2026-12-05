@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createQuestion,updateDraft,snapshot,branchFrom,mergeDraft,visibleGraphRecords,validateStore} from '../src/model.js';
-import {seedStore} from '../src/seed.js';
+import {createQuestion,updateDraft,snapshot,branchFrom,mergeDraft,visibleGraphRecords} from '../src/model.js';
+import {checkQuestion} from './support/question-check.js';
 function fixture(){let q=createQuestion('지원동기',700);const main=q.branches[0].id;q=snapshot(updateDraft(q,main,'기준 본문'),main,'기준');const root=q.snapshots[0].id;q=branchFrom(q,root,'가져올 안');const from=q.branches[1].id;q=updateDraft(q,from,'가져올 본문');return {q,main,from,root};}
-const validate=q=>{const store=seedStore();store.applications[0].questions=[q];validateStore(store);};
+const validate=q=>{checkQuestion(q);};
 test('새 분기에 병합하면 오른쪽 from 초안만 보존 후 닫고 병합 결과는 스냅샷으로 남긴다',()=>{const {q,main,from,root}=fixture(),before=structuredClone(q);const result=mergeDraft(q,{leftId:root,rightId:'draft:'+from,text:'병합 결과'}),next=result.question;assert.equal(next.branches.find(b=>b.id===from).draft.closed,true);assert.equal(next.branches.find(b=>b.id===from).draft.text,'가져올 본문');assert.ok(next.snapshots.some(s=>s.branchId===from&&s.text==='가져올 본문'));assert.ok(!visibleGraphRecords(next).some(r=>r.key==='draft:'+main));assert.ok(!visibleGraphRecords(next).some(r=>r.key==='draft:'+result.branchId));assert.ok(next.snapshots.some(s=>s.id===result.snapshotId));assert.ok(!visibleGraphRecords(next).some(r=>r.key==='draft:'+from));assert.deepEqual(q,before);validate(next);});
 test('기존 기준 분기에 병합해도 from만 닫고 결과는 편집 가능하다',()=>{const {q,main,from,root}=fixture();const next=mergeDraft(q,{leftId:root,rightId:'draft:'+from,text:'기준에 병합',mode:'existing',branchId:main}).question;assert.equal(next.branches.find(b=>b.id===from).draft.closed,true);assert.equal(next.branches.find(b=>b.id===main).draft.closed,true);assert.equal(next.branches.find(b=>b.id===main).draft.text,'기준에 병합');const reopened=updateDraft(next,from,'다시 작성');assert.ok(visibleGraphRecords(reopened).some(r=>r.key==='draft:'+from));validate(reopened);});
 test('오른쪽 원본 분기가 결과 위치여도 결과를 스냅샷으로 확정한다',()=>{const {q,from,root}=fixture();const next=mergeDraft(q,{leftId:root,rightId:'draft:'+from,text:'같은 분기에 병합',mode:'existing',branchId:from,overwrite:true}).question;assert.equal(next.branches.find(b=>b.id===from).draft.closed,true);assert.equal(next.branches.find(b=>b.id===from).draft.text,'같은 분기에 병합');validate(next);});

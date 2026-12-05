@@ -1,23 +1,23 @@
 import {serverErrorMessage} from '../server-errors.js';
-import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {QuestionSubmissions} from './Editor.jsx';
 import {Plus,ChevronRight,Search,ArrowUp,ArrowDown,Trash2,CalendarDays,FileText,Pencil} from 'lucide-react';
 import {BackLink,IconButton,Modal,Field,Notice,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import {recentApplications} from '../components/CareerLayout.jsx';
 import {applicationSubmissionsPath,postingSections,safeUrl,submissionsOpen,uid,writingPath} from '../model.js';
-import {getAttachment} from '../storage.js';
 import {applicationEventTypes, saveApplicationEvent, todayKey, validateScheduleItem} from '../schedule.js';
-export const stageOptions=a=>[...new Set(['관심', '작성 중', ...a.stages, a.status, '최종 합격','불합격','지원 취소'])];
+const stageOptions = (application, outcomes) => [...new Set(['관심', '작성 중', ...application.stages, application.status,
+  ...outcomes.map(outcome => outcome.name)])];
 export function allEvents(application) {
   const {id, company, deadline, deadlineTime, deadlineDetails, events} = application;
   const due = {id: 'deadline-' + id, title: '지원 마감', note: '', ...deadlineDetails,
     type: '마감', date: deadline, time: deadlineTime || '', deadline: true};
   return (deadline ? [due, ...events] : events).map(event => ({...event, applicationId: id, company}));
 }
-const outcomeStages = ['최종 합격', '불합격', '지원 취소'];
 const weekdayLabel = new Intl.DateTimeFormat('ko-KR', {weekday: 'short', timeZone: 'UTC'});
-const stageGroup = status => status === '관심' || status === '작성 중' || outcomeStages.includes(status)
+const stageGroup = (status, outcomes) => status === '관심' || status === '작성 중' ||
+  status === '결과 미지정' || outcomes.some(outcome => outcome.name === status)
   ? status : '전형 진행';
 
 function upcomingEvents(applications) {
@@ -27,6 +27,9 @@ function upcomingEvents(applications) {
 
 function EditableField({label, value, maxLength, onSave}) {
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [isSaving, setIsSaving] = useState(false);
+  const saving = useRef(false);
   const button = useRef(null);
   const restoreFocus = useRef(false);
 
@@ -37,14 +40,26 @@ function EditableField({label, value, maxLength, onSave}) {
     }
   }, [editing]);
 
-  function finish(input, save, fromKeyboard = false) {
+  async function finish(input, save, fromKeyboard = false) {
+    if (saving.current) return;
     const next = input.value.trim();
     restoreFocus.current = fromKeyboard;
+    if (save && next && next !== value) {
+      saving.current = true;
+      setIsSaving(true);
+      try {
+        await onSave(next);
+      } catch {
+        return;
+      } finally {
+        saving.current = false;
+        setIsSaving(false);
+      }
+    }
     setEditing(false);
-    if (save && next && next !== value) onSave(next);
   }
 
-  return editing ? <input autoFocus aria-label={label} defaultValue={value} maxLength={maxLength}
+  return editing ? <input autoFocus aria-label={label} value={draft} readOnly={isSaving} onChange={event => setDraft(event.target.value)} maxLength={maxLength}
     onFocus={event => event.target.select()}
     onBlur={event => finish(event.currentTarget, true)}
     onKeyDown={event => {
@@ -52,16 +67,27 @@ function EditableField({label, value, maxLength, onSave}) {
       event.preventDefault();
       finish(event.currentTarget, event.key === 'Enter', true);
     }}/> : <button className="dashboard-field" title={value} ref={button} aria-label={label + ': ' + value}
-    onClick={() => setEditing(true)}>{value}<Pencil size={12} aria-hidden="true"/></button>;
+    onClick={() => {setDraft(value); setEditing(true);}}>{value}<Pencil size={12} aria-hidden="true"/></button>;
 }
 
-function ApplicationSchedule({application, onSave, onClose, onReload}) {
+function StagePicker({application, outcomes, onSave, ...props}) {
+  const [draft, setDraft] = useState(null);
+  return <Dropdown {...props} value={draft ?? application.status} options={stageOptions(application, outcomes)}
+    onChange={value => {
+      setDraft(value);
+      // 고른 단계를 바로 보이고, 저장이 끝나거나 실패하면 서버 값으로 돌아간다. 실패 안내는 저장 안내 칸이 맡는다.
+      const settle = () => setDraft(current => current === value ? null : current);
+      void onSave(value).then(settle, settle);
+    }}/>;
+}
+
+function ApplicationSchedule({application, onSave, onClose, onReload, reloadApplication}) {
   const events = allEvents(application);
   const [event, setEvent] = useState(() => events.length ? null : {});
   const title = event ? event.deadline ? '지원 마감 수정' : event.id ? '일정 수정' : '일정 추가' : application.company + ' 일정';
   return <Modal key={title} title={title}
     onClose={onClose}>
-    {event ? <EventForm onReload={onReload} event={event} allowUndated onSubmit={async next => {await onSave(next); onClose();}} onClose={onClose}/> : <>
+    {event ? <EventForm onReload={event.deadline ? () => reloadApplication(application.id) : onReload} event={event} allowUndated onSubmit={async next => {await onSave(next); onClose();}} onClose={onClose}/> : <>
       <div className="dashboard-schedule-list">
         {events.map(item => <button key={item.id} type="button" onClick={() => setEvent(item)}>
           <span><strong>{item.title}</strong><small>{dateLabel(item.date, item.time)}</small></span><Pencil size={14}/>
@@ -72,22 +98,22 @@ function ApplicationSchedule({application, onSave, onClose, onReload}) {
   </Modal>;
 }
 
-export function Applications({store, navigate, onApplicationChange, schedules}) {
+export function Applications({view, navigate, onApplicationChange, schedules, outcomes, reloadApplication}) {
   const [group, setGroup] = useState('');
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
   const [scheduleId, setScheduleId] = useState('');
   useEffect(() => setScheduleId(''), [schedules.reloadCount]);
-  const {applications} = store;
+  const {applications} = view;
   const events = upcomingEvents(applications);
-  const stages = [...new Set(applications.flatMap(stageOptions))];
+  const stages = [...new Set(applications.flatMap(application => stageOptions(application, outcomes)))];
   const groups = ['', '관심', '작성 중', '전형 진행'];
   const filtered = applications.filter(application =>
-    (!group || stageGroup(application.status) === group) &&
+    (!group || stageGroup(application.status, outcomes) === group) &&
     (!filter || application.status === filter) &&
     (application.company + ' ' + application.role).toLowerCase().includes(search.trim().toLowerCase()));
   const hasFilters = group || filter || search.trim();
-  const recent = recentApplications(store);
+  const recent = recentApplications(view);
   const scheduleApplication = applications.find(application => application.id === scheduleId);
 
   return <>
@@ -114,7 +140,7 @@ export function Applications({store, navigate, onApplicationChange, schedules}) 
         <div className="dashboard-counts" aria-label="지원 상태별 보기">
           {groups.map(name => <button key={name} type="button" aria-pressed={!filter && group === name} onClick={() => {
             setGroup(name); setFilter('');
-          }}>{name || '전체'} <span>{name ? applications.filter(item => stageGroup(item.status) === name).length : applications.length}</span></button>)}
+          }}>{name || '전체'} <span>{name ? applications.filter(item => stageGroup(item.status, outcomes) === name).length : applications.length}</span></button>)}
         </div>
         {filtered.length ? <>
           <div className="dashboard-columns dashboard-grid" aria-hidden="true">
@@ -129,8 +155,8 @@ export function Applications({store, navigate, onApplicationChange, schedules}) 
                 schedules.find(item => item.type === '면접' && !item.date);
               const separateInterview = interview && interview.id !== event?.id;
               const remaining = schedules.length - (separateInterview ? 2 : 1);
-              const writingLabel = application.questions.length ? '자소서 열기' : '문항 추가';
-              const setField = (field, value) => onApplicationChange(application.id, current => ({...current, [field]: value}));
+              const writingLabel = application.questionCount ? '자소서 열기' : '문항 추가';
+              const setField = (field, value) => onApplicationChange(application.id, {[field]: value});
               return <li key={application.id} className="dashboard-grid dashboard-row">
                 <div className="dashboard-company">
                   <EditableField label="회사명 수정" value={application.company} maxLength={100} onSave={value => setField('company', value)}/>
@@ -147,11 +173,10 @@ export function Applications({store, navigate, onApplicationChange, schedules}) 
                     </span>}
                   </> : '일정 없음'}
                 </button>
-                <Dropdown className="dashboard-stage-field"
-                  triggerClassName={'dashboard-stage' + (stageGroup(application.status) === '전형 진행' ? ' accented' : '')}
-                  label={application.company + ' 지원 단계 수정'} value={application.status}
-                  options={stageOptions(application)} onChange={value => setField('status', value)}/>
-                <a className="dashboard-write" href={'#' + writingPath(application)} aria-label={application.company + ' ' + writingLabel}
+                <StagePicker className="dashboard-stage-field" application={application} outcomes={outcomes}
+                  triggerClassName={'dashboard-stage' + (stageGroup(application.status, outcomes) === '전형 진행' ? ' accented' : '')}
+                  label={application.company + ' 지원 단계 수정'} onSave={value => setField('status', value)}/>
+                <a className="dashboard-write" href={'#' + (application.questionCount ? '/write/' : '/posting/') + application.id} aria-label={application.company + ' ' + writingLabel}
                   title={writingLabel}><span>{writingLabel}</span><ChevronRight size={14}/></a>
               </li>;
             })}
@@ -178,25 +203,38 @@ export function Applications({store, navigate, onApplicationChange, schedules}) 
       {recent.length > 0 && <section className="dashboard-recent career-sheet" aria-labelledby="dashboard-recent-title">
         <div className="dashboard-heading"><h2 id="dashboard-recent-title">최근 작성</h2></div>
         <ul>
-          {recent.map(application => {
-            const question = application.questions[0];
-            const option = question.branches.find(branch => branch.id === question.activeBranchId) || question.branches[0];
-            const count = question.snapshots.length;
-            return <li key={application.id}><a href={'#' + writingPath(application)}>
-              <span className="recent-icon"><FileText size={17} strokeWidth={1.7}/></span>
-              <span><strong>{application.company}</strong><small>{option.name}</small></span>
-              <span className="recent-count">스냅샷 {count}개</span><ChevronRight size={15} strokeWidth={1.6}/>
-            </a></li>;
-          })}
+          {recent.map(application => <li key={application.id}><a href={'#/write/' + application.id}>
+            <span className="recent-icon"><FileText size={17} strokeWidth={1.7}/></span>
+            <span><strong>{application.company}</strong><small>{application.role}</small></span>
+            <ChevronRight size={15} strokeWidth={1.6}/>
+          </a></li>)}
         </ul>
       </section>}
     </div>
-    {scheduleApplication && <ApplicationSchedule onReload={schedules.reload} application={scheduleApplication} onClose={() => setScheduleId('')}
-      onSave={event => event.deadline ? onApplicationChange(scheduleId, current => saveApplicationEvent(current, event)) : schedules.save(event, scheduleApplication)}/>}
+    {scheduleApplication && <ApplicationSchedule onReload={schedules.reload} reloadApplication={reloadApplication} application={scheduleApplication} onClose={() => setScheduleId('')}
+      onSave={event => event.deadline ? onApplicationChange(scheduleId, current => saveApplicationEvent(current, event), {deadlineChanged: true}) : schedules.save(event, scheduleApplication)}/>}
   </>;
 }
 
-export function StageFields({stages,onChange}){return <div className="stage-fields">{stages.map((s,i)=><div key={i}><input aria-label={'채용 단계 '+(i+1)} value={s} onChange={e=>onChange(stages.map((v,j)=>i===j?e.target.value:v))} maxLength={50}/><IconButton label={'단계 '+(i+1)+' 위로'} disabled={i===0} onClick={()=>{const next=[...stages];[next[i-1],next[i]]=[next[i],next[i-1]];onChange(next)}}><ArrowUp size={15}/></IconButton><IconButton label={'단계 '+(i+1)+' 아래로'} disabled={i===stages.length-1} onClick={()=>{const next=[...stages];[next[i],next[i+1]]=[next[i+1],next[i]];onChange(next)}}><ArrowDown size={15}/></IconButton><IconButton label={'단계 '+(i+1)+' 삭제'} onClick={()=>onChange(stages.filter((_,j)=>i!==j))}><Trash2 size={15}/></IconButton></div>)}<button type="button" className="text-button" onClick={()=>onChange([...stages,''])}><Plus size={15}/>단계 추가</button></div>}
+export function StageFields({stages, onChange}) {
+  function move(index, offset) {
+    const next = [...stages];
+    const other = index + offset;
+    [next[index], next[other]] = [next[other], next[index]];
+    onChange(next);
+  }
+  return <div className="stage-fields">
+    {stages.map((stage, index) => <div key={stage.id ?? 'new-' + index}>
+      <input aria-label={'채용 단계 ' + (index + 1)} value={stage.name} maxLength={50}
+        onChange={event => onChange(stages.map((row, position) => position === index
+          ? {...row, name: event.target.value} : row))}/>
+      <IconButton label={'단계 ' + (index + 1) + ' 위로'} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15}/></IconButton>
+      <IconButton label={'단계 ' + (index + 1) + ' 아래로'} disabled={index === stages.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15}/></IconButton>
+      <IconButton label={'단계 ' + (index + 1) + ' 삭제'} onClick={() => onChange(stages.filter((_, position) => position !== index))}><Trash2 size={15}/></IconButton>
+    </div>)}
+    <button type="button" className="text-button" onClick={() => onChange([...stages, {id: null, name: ''}])}><Plus size={15}/>단계 추가</button>
+  </div>;
+}
 export function EventForm({event, allowUndated = false, fixedType, children, onSubmit, onClose, onReload, submitDisabled = false}) {
   const [data, setData] = useState(() => ({
     id:uid('event'), version:0, title: fixedType || '', type: fixedType || '면접', date: '', time: '', note: '', ...event,
@@ -255,14 +293,152 @@ export function EventForm({event, allowUndated = false, fixedType, children, onS
     </div>
   </form>;
 }
-export function Detail({application:a,query,navigate,onSave,onDelete,schedules}){const[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([...a.stages]),[remove,setRemove]=useState(false),[image,setImage]=useState('');React.useEffect(()=>setEvent(null),[schedules.reloadCount]);React.useEffect(()=>{let url='',active=true;if(a.attachmentId)getAttachment(a.attachmentId).then(file=>{if(file&&active){url=URL.createObjectURL(file);setImage(url)}}).catch(()=>{});return()=>{active=false;if(url)URL.revokeObjectURL(url)}},[a.attachmentId]);return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div>{a.example&&<span className="example-badge">예시 지원</span>}</div><p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages([...a.stages]);setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
- {postingSections(a).length>0&&<div className="posting-detail-sections">
-  {postingSections(a).map(section=><Field label={section.title} key={section.id}>
+function useSectionDraft(sections, save) {
+  const [draft, setDraft] = useState(null);
+  const latest = useRef(null);
+  const pending = useRef(null);
+  const timer = useRef(null);
+  const active = useRef(true);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    const rows = pending.current;
+    if (!rows) return;
+    pending.current = null;
+    void saveRef.current(rows).then(() => {
+      if (latest.current === rows && active.current) {
+        latest.current = null;
+        setDraft(null);
+      }
+    }).catch(() => {
+      if (latest.current === rows) pending.current = rows;
+    });
+  }, []);
+
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      flush();
+    };
+  }, [flush]);
+
+  return {
+    sections: draft ?? sections, flush,
+    change(id, body) {
+      const rows = (latest.current ?? sections).map(section => section.id === id ? {...section, body} : section);
+      latest.current = rows;
+      pending.current = rows;
+      setDraft(rows);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(flush, 1000);
+    },
+  };
+}
+
+function PostingImage({applicationId, imageLink}) {
+  const [image, setImage] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const request = useRef(false);
+  const renewed = useRef(false);
+
+  async function load() {
+    if (request.current) return;
+    request.current = true;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const link = await imageLink(applicationId);
+      setImage(link.url);
+    } catch {
+      setImage('');
+      setFailed(true);
+    } finally {
+      request.current = false;
+      setLoading(false);
+    }
+  }
+
+  function renew() {
+    if (renewed.current) {
+      setFailed(true);
+      setImage('');
+      return;
+    }
+    renewed.current = true;
+    setImage('');
+    void load();
+  }
+
+  return <details className="image-details" onToggle={event => {
+    if (event.currentTarget.open && !image && !failed) void load();
+  }}>
+    <summary>등록한 공고 이미지</summary>
+    {image && <img className="posting-image" src={image} alt="보관한 공고" onError={renew}/>}
+    {loading && <Notice>불러오는 중</Notice>}
+    {failed && <Notice type="error">공고 이미지를 불러오지 못했어요.{' '}
+      <button type="button" className="text-button" onClick={() => {renewed.current = false; void load();}}>다시 시도</button>
+    </Notice>}
+  </details>;
+}
+
+export function Detail({application:a,query,navigate,save,schedules,outcomes,reloadApplication,saveProblem,imageLink}) {
+ const[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([]);
+ const[remove,setRemove]=useState(false);
+ const sectionDraft=useSectionDraft(postingSections(a),save.sections);
+ React.useEffect(()=>setEvent(null),[schedules.reloadCount]);
+ return <><main className="page detail-page"><div className="detail-main"><BackLink className="page-back" to="/applications">지원 현황</BackLink><div className="detail-title section-heading"><div><p>{a.company}</p><h1>{a.role}</h1></div></div>{query.get('image')==='failed'&&<Notice type="error">공고 이미지를 올리지 못했어요</Notice>}<p className="muted">마감 {dateLabel(a.deadline,a.deadlineTime)}{a.deadline&&!a.deadlineTime?' · 시간 미정':''}</p><div className="detail-actions"><button className="button" onClick={()=>navigate('/posting/'+a.id)}>공고 수정</button><ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/posting/'+a.id)}/></div><div className="section-heading"><h2>채용 절차</h2><button className="text-button" onClick={()=>{setStages(a.stages.map((name,index)=>({id:a.stageIds[index],name})));setProcedure(true)}}>절차 수정</button></div><p className="procedure-line">{a.stages.length?a.stages.join(' → '):'등록한 채용 절차 없음'}</p>
+ {sectionDraft.sections.length>0&&<div className="posting-detail-sections">
+  {/* 서버가 저장할 때마다 항목 번호를 새로 매기므로 순번을 키로 써 입력 중인 칸을 유지한다. */}
+  {sectionDraft.sections.map((section,index)=><Field label={section.title} key={index}>
    <textarea rows={Math.min(6,Math.max(2,section.body.split('\n').length))} value={section.body}
-    onChange={event=>onSave({...a,sections:postingSections(a).map(item=>item.id===section.id?{...item,body:event.target.value}:item)})}/>
+    onBlur={sectionDraft.flush} onChange={event=>sectionDraft.change(section.id,event.target.value)}/>
   </Field>)}
  </div>}
- <div className="section-heading"><h2>자소서 문항</h2><button className="text-button" onClick={()=>navigate('/posting/'+a.id)}><Plus size={15}/>{a.questions.length ? '문항 추가·수정' : '문항 추가'}</button></div>{!a.questions.length && <p className="muted">등록한 자소서 문항이 없어요.</p>}{a.questions.map((q,i)=><button className="question-link" key={q.id} onClick={()=>navigate('/write/'+a.id+'/'+q.id)}><span>Q{i+1}</span><strong>{q.prompt}</strong><small>{q.limit == null ? '제한 없음' : q.limit + '자'}</small><ChevronRight size={16}/></button>)}{a.sourceText&&<details className="image-details posting-original"><summary>공고 원문 보기</summary><p>{a.sourceText}</p></details>}{image&&<details className="image-details"><summary>등록한 공고 이미지</summary><img className="posting-image" src={image} alt="보관한 공고"/></details>}<button className="text-button danger" onClick={()=>setRemove(true)}>지원 기록 삭제</button></div><aside className="application-side"><Dropdown field label="현재 단계" value={a.status} options={stageOptions(a)}
-  onChange={status=>onSave({...a,status})}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>schedules.remove(e).catch(()=>{})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>navigate(applicationSubmissionsPath(a.id))}>제출본</button>}</aside></main>
+ <div className="section-heading"><h2>자소서 문항</h2><button className="text-button" onClick={()=>navigate('/posting/'+a.id)}><Plus size={15}/>{a.questions.length ? '문항 추가·수정' : '문항 추가'}</button></div>{!a.questions.length && <p className="muted">등록한 자소서 문항이 없어요.</p>}{a.questions.map((q,i)=><button className="question-link" key={q.id} onClick={()=>navigate('/write/'+a.id+'/'+q.id)}><span>Q{i+1}</span><strong>{q.prompt}</strong><small>{q.limit == null ? '제한 없음' : q.limit + '자'}</small><ChevronRight size={16}/></button>)}{a.sourceText&&<details className="image-details posting-original"><summary>공고 원문 보기</summary><p>{a.sourceText}</p></details>}{a.hasImage&&<PostingImage applicationId={a.id} imageLink={imageLink}/>}<button className="text-button danger" onClick={()=>setRemove(true)}>지원 기록 삭제</button></div><aside className="application-side"><StagePicker field label="현재 단계" application={a} outcomes={outcomes} onSave={save.progress}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>schedules.remove(e).catch(()=>{})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>navigate(applicationSubmissionsPath(a.id))}>제출본</button>}</aside></main>
  {submissionsOpen(query)&&<QuestionSubmissions application={a} currentQuestion={a.questions[0]} onClose={()=>navigate('/application/'+a.id)}/>}
- {event&&<Modal title={event.deadline?'지원 마감 수정':event.id?'일정 수정':'일정 추가'} onClose={()=>setEvent(null)}><EventForm onReload={schedules.reload} event={event.id?event:undefined} onClose={()=>setEvent(null)} onSubmit={async next=>{if(next.deadline)onSave(saveApplicationEvent(a,next));else await schedules.save(next,a);setEvent(null)}}/></Modal>}{procedure&&<Modal title="채용 절차 수정" onClose={()=>setProcedure(false)}><StageFields stages={stages} onChange={setStages}/><div className="form-actions"><button className="button" onClick={()=>setProcedure(false)}>취소</button><button className="button primary" onClick={()=>{const next=stages.map(s=>s.trim()).filter(Boolean);onSave({...a,stages:next,status:next.includes(a.status)||['관심','작성 중','최종 합격','불합격','지원 취소'].includes(a.status)?a.status:'관심'});setProcedure(false)}}>변경 반영</button></div></Modal>}{remove&&<Modal title="지원 기록 삭제" onClose={()=>setRemove(false)}><p>{a.company}의 문항·기록·일정을 함께 삭제합니다.</p><div className="form-actions"><button className="button" onClick={()=>setRemove(false)}>취소</button><button className="button danger-button" onClick={()=>{onDelete(a.id);navigate('/applications')}}>삭제</button></div></Modal>}</>}
+ {event && <Modal title={event.deadline ? '지원 마감 수정' : event.id ? '일정 수정' : '일정 추가'} onClose={() => setEvent(null)}>
+   <EventForm onReload={event.deadline ? () => reloadApplication(a.id) : schedules.reload}
+     event={event.id ? event : undefined} onClose={() => setEvent(null)} onSubmit={async next => {
+       if (next.deadline) await save.basics(current => saveApplicationEvent(current, next), {deadlineChanged: true});
+       else await schedules.save(next, a);
+       setEvent(null);
+     }}/>
+ </Modal>}
+ {procedure && <Modal title="채용 절차 수정" onClose={() => setProcedure(false)}>
+   <StageFields stages={stages} onChange={setStages}/>
+   {saveProblem?.kind === 'stages' && <SaveRecovery problem={saveProblem} reload={() => reloadApplication(a.id)}
+     afterRetry={() => setProcedure(false)}/>}
+   <div className="form-actions">
+     <button className="button" onClick={() => setProcedure(false)}>취소</button>
+     <button className="button primary" onClick={() => {
+       const next = stages.map(stage => ({...stage, name: stage.name.trim()})).filter(stage => stage.name);
+       save.stages(next).then(() => setProcedure(false)).catch(() => {});
+     }}>변경 반영</button>
+   </div>
+ </Modal>}
+ {remove && <Modal title="지원 기록 삭제" onClose={() => setRemove(false)}>
+   <p>{a.company}의 문항·기록·일정을 함께 삭제합니다.</p>
+   {saveProblem?.kind === 'remove' && <SaveRecovery problem={saveProblem} reload={() => reloadApplication(a.id)}
+     afterRetry={() => navigate('/applications')}/>}
+   <div className="form-actions">
+     <button className="button" onClick={() => setRemove(false)}>취소</button>
+     <button className="button danger-button" onClick={() => save.remove().then(() => navigate('/applications')).catch(() => {})}>삭제</button>
+   </div>
+ </Modal>}
+ </>;
+}
+
+function SaveRecovery({problem, reload, afterRetry}) {
+  const conflict = problem.error.status === 409;
+  return <Notice type="error">
+    {conflict ? '다른 곳에서 바뀌었어요' : serverErrorMessage(problem.error)}{' '}
+    <button type="button" className="text-button" onClick={() => {
+      if (conflict) void reload();
+      else void problem.attempt().then(afterRetry).catch(() => {});
+    }}>{conflict ? '다시 불러오기' : '다시 시도'}</button>
+  </Notice>;
+}

@@ -1,35 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {questionPayload, questionPublication, reportableQuestions} from '../src/posting-questions.js';
-import {updateDraft, validateStore, writingPath} from '../src/model.js';
-import {createApplication, seedStore} from '../src/seed.js';
+import {registrationBody, questionPayload, questionPublication, reportableQuestions} from '../src/posting-questions.js';
+import {writingPath} from '../src/model.js';
 
 const questions = [{prompt:'지원 동기를 알려 주세요.', limit:null}];
 
-test('문항 없이 등록한 공고를 저장하고 문항 추가 화면으로 이동할 수 있다', () => {
-  const application = createApplication({company:'예시 회사', role:'개발', questions:[]});
-  const store = seedStore();
-  store.applications.push(application);
-
-  assert.deepEqual(application.questions, []);
-  assert.equal(validateStore(JSON.parse(JSON.stringify(store))).applications.at(-1).id, application.id);
-  assert.equal(writingPath(application), '/posting/' + application.id);
-});
-
-test('문항이 있는 지원 건은 첫 문항의 작성 화면으로 이동한다', () => {
-  const application = createApplication({company:'예시 회사', role:'개발', questions});
-  assert.equal(writingPath(application), '/write/' + application.id + '/' + application.questions[0].id);
-});
-
-test('글자 수를 비운 문항의 작성 중인 글을 보존한다', () => {
-  const application = createApplication({company:'예시 회사', role:'개발',
-    questions:[{prompt:'지원 동기를 알려 주세요.', limit:''}, {prompt:'협업 경험을 써 주세요.', limit:'700'}]});
-  const text = '가'.repeat(1100);
-  const [first] = application.questions;
-  application.questions[0] = updateDraft(first, first.branches[0].id, text);
-  const saved = validateStore(JSON.parse(JSON.stringify({version:1, applications:[application]}))).applications[0];
-  assert.deepEqual(saved.questions.map(question => question.limit), [null, 700]);
-  assert.equal(saved.questions[0].branches[0].draft.text, text);
+test('문항 없이 등록한 지원 건은 문항 추가 화면으로, 문항이 있으면 첫 문항 작성 화면으로 간다', () => {
+  assert.equal(writingPath({id: 12, questions: []}), '/posting/12');
+  assert.equal(writingPath({id: 12, questions: [{id: 31}, {id: 32}]}), '/write/12/31');
 });
 
 test('조회가 끝나기 전에도 문항 공유 안내에 쓰는 상태를 반환한다', () => {
@@ -92,4 +70,18 @@ test('서버가 무시하는 공백·따옴표·끝 마침표·가운뎃점 차�
   const version = {id:'a'.repeat(64), questions:[{prompt:'“회사” 지원 동기·포부를 알려 주세요.', limit:700}]};
   assert.equal(reportableQuestions(version, [{prompt:'"회사"  지원 동기 ㆍ 포부를 알려 주세요', limit:700}]), null);
   assert.notEqual(reportableQuestions(version, [{prompt:'"회사" 지원동기 포부를 알려 주세요', limit:700}]), null);
+});
+
+test('공통 자소서에서 가져온 첫 글을 새 지원 건의 등록 본문에 담는다', () => {
+  const body = registrationBody({company: ' 회사 ', role: ' 개발 ', deadline: '2026-12-19',
+    deadlineTime: '16:00', url: 'https://example.test/posting', sourceText: '원문',
+    sections: [{id: 2, title: '업무', body: '개발'}], stages: [{id: null, name: '서류'}],
+    questions: [{prompt: '지원 동기', limit: '700', draftBody: '이어 쓸 첫 글', personalTemplate: true},
+      {prompt: '질문', limit: ''}, {prompt: ' '}]});
+  assert.deepEqual(body.questions, [{prompt: '지원 동기', limit: 700, draftBody: '이어 쓸 첫 글'},
+    {prompt: '질문', limit: null}]);
+  assert.deepEqual(body.stages, ['서류']);
+  assert.deepEqual(body.sections, [{title: '업무', body: '개발'}]);
+  assert.equal(body.deadline.kind, 'fixed');
+  assert.equal(body.sourceText, '원문');
 });

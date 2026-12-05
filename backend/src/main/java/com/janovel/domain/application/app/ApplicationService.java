@@ -22,6 +22,7 @@ import com.janovel.domain.writing.dao.QuestionSetRepository;
 import com.janovel.domain.writing.entity.EssayQuestion;
 import com.janovel.domain.writing.entity.QuestionSet;
 import com.janovel.global.exception.CustomException;
+import com.janovel.global.storage.StoredFiles;
 import jakarta.persistence.EntityNotFoundException;
 import java.util.HashSet;
 import java.util.List;
@@ -45,6 +46,8 @@ public class ApplicationService {
     private final WritingHistory writingHistory;
     private final ApplicationChanges changes;
     private final InterviewPreparations interviews;
+    private final OutcomeOptions outcomes;
+    private final StoredFiles storedFiles;
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               ApplicationSectionRepository sectionRepository,
@@ -52,7 +55,7 @@ public class ApplicationService {
                               EssayQuestionRepository questionRepository, QuestionSetRepository setRepository,
                               UserRepository userRepository,
                               WritingHistory writingHistory, ApplicationChanges changes,
-                              InterviewPreparations interviews) {
+                              InterviewPreparations interviews, OutcomeOptions outcomes, StoredFiles storedFiles) {
         this.applicationRepository = applicationRepository;
         this.sectionRepository = sectionRepository;
         this.stageRepository = stageRepository;
@@ -62,6 +65,8 @@ public class ApplicationService {
         this.writingHistory = writingHistory;
         this.changes = changes;
         this.interviews = interviews;
+        this.outcomes = outcomes;
+        this.storedFiles = storedFiles;
     }
 
     @Transactional
@@ -138,15 +143,19 @@ public class ApplicationService {
         }
         Long currentId = current == null ? null : current.getId();
         boolean closing = request.status() == ApplicationStatus.CLOSED;
+        Long optionId = request.outcomeOptionId();
+        if (optionId != null && (!closing || !outcomes.isActive(userId, optionId))) {
+            throw new CustomException(ApplicationErrorCode.OUTCOME_MISMATCH);
+        }
         boolean keepsClosedStage = application.getStatus() == ApplicationStatus.CLOSED
                 && Objects.equals(application.getCurrentStageId(), currentId);
         application.setStatus(request.status());
         application.setCurrentStageId(currentId);
+        application.setOutcomeOptionId(optionId);
         if (closing && !keepsClosedStage) {
             application.setOutcomeStageName(current == null ? null : current.getName());
         } else if (!closing) {
             application.setOutcomeStageName(null);
-            application.setOutcomeOptionId(null);
         }
         return detail(application);
     }
@@ -202,7 +211,11 @@ public class ApplicationService {
 
     @Transactional
     public void delete(long userId, long applicationId, Long expectedVersion) {
-        changes.begin(userId, applicationId, expectedVersion);
+        var application = changes.begin(userId, applicationId, expectedVersion);
+        var imageId = application.getSourceImageFileId();
+        if (imageId != null) {
+            storedFiles.requestDelete(List.of(imageId));
+        }
         interviews.requestRecordingDeletes(applicationId);
         applicationRepository.deleteDirectly(applicationId);
     }
@@ -232,15 +245,24 @@ public class ApplicationService {
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         var application = applicationRepository.save(new Application(user, companyName, roleName));
         var questionSet = setRepository.save(new QuestionSet(userId, QuestionSet.Kind.APPLICATION, application.getId()));
-        return ApplicationSummary.from(application, questionSet);
+        return ApplicationSummary.from(application, questionSet, List.of(), 0);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<ApplicationSummary> findAllByUser(long userId) {
         var questionSets = setRepository.findAllByUserIdAndKind(userId, QuestionSet.Kind.APPLICATION).stream()
                 .collect(Collectors.toMap(QuestionSet::getApplicationId, Function.identity()));
+        var stages = stageRepository.findAllByApplicationUserIdOrderByPosition(userId).stream()
+                .collect(Collectors.groupingBy(stage -> stage.getApplication().getId()));
+        var counts = questionRepository.countByUserAndKind(userId, QuestionSet.Kind.APPLICATION).stream()
+                .collect(Collectors.toMap(EssayQuestionRepository.SetQuestionCount::getSetId,
+                        count -> Math.toIntExact(count.getQuestionCount())));
         return applicationRepository.findAllByUserIdOrderByIdDesc(userId).stream()
-                .map(application -> ApplicationSummary.from(application, questionSets.get(application.getId())))
+                .map(application -> {
+                    var set = questionSets.get(application.getId());
+                    return ApplicationSummary.from(application, set, stages.getOrDefault(application.getId(), List.of()),
+                            counts.getOrDefault(set.getId(), 0));
+                })
                 .toList();
     }
 }

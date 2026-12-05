@@ -57,7 +57,7 @@ CREATE TABLE "applications" (
   "deadline_color" varchar(20),
   "source_url" text,
   "source_text" text,
-  "source_image_key" text,
+  "source_image_file_id" uuid,
   "status" application_status NOT NULL DEFAULT 'interested',
   "current_stage_id" bigint,
   "outcome_option_id" bigint,
@@ -300,6 +300,8 @@ CREATE TABLE stored_files (
   created_at timestamptz NOT NULL DEFAULT now(),
   delete_requested_at timestamptz
 );
+ALTER TABLE "applications" ADD FOREIGN KEY ("source_image_file_id") REFERENCES "stored_files" ("id") ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE;
+
 CREATE INDEX stored_files_cleanup ON stored_files (delete_requested_at) WHERE delete_requested_at IS NOT NULL;
 
 CREATE TABLE interview_preparations (

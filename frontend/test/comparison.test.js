@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compareRows,paragraphs,differingRanges,inlineComparisonRows,comparisonAnnotations} from '../src/comparison.js';
 import {createMergeState,chooseMergeRegion,chooseAllRegions,editMergeText,mergeHighlights,changeCards,toggleCard,followRanges,draftHighlights} from '../src/merge-state.js';
-import {firstDraft,polished,revised,aiSuggestion,shortened,addComparisonSample,addMonolabComparisonSample} from '../src/comparison-sample.js';
-import {createQuestion,updateDraft,snapshot,branchFrom,graphRecords,visibleGraphRecords,activateBranch,validateStore} from '../src/model.js';
-import {seedStore} from '../src/seed.js';
+import {firstDraft,polished,revised,aiSuggestion,shortened} from './support/comparison-texts.js';
+import {createQuestion,updateDraft,snapshot,branchFrom,graphRecords,visibleGraphRecords,activateBranch} from '../src/model.js';
+import {checkQuestion} from './support/question-check.js';
 test('기본 그래프와 전체보기 모두 분기별 초안을 표시하며 원문을 보존한다',()=>{let q=createQuestion();const main=q.branches[0].id;q=snapshot(updateDraft(q,main,'첫 본문'),main,'기록');q=branchFrom(q,q.snapshots[0].id,'다른 안');const other=q.branches[1].id;q=updateDraft(q,other,'다른 초안');q=updateDraft(q,main,'기본 미저장 초안');const before=structuredClone(q);const basic=visibleGraphRecords(q,other),all=visibleGraphRecords(q,other,true);assert.equal(basic.filter(r=>r.kind==='draft').length,2);assert.deepEqual(new Set(basic.filter(r=>r.kind==='draft').map(r=>r.branchId)),new Set([main,other]));assert.equal(all.filter(r=>r.kind==='draft').length,2);assert.equal(basic.filter(r=>r.kind==='snapshot').length,q.snapshots.length);assert.equal(graphRecords(q).filter(r=>r.kind==='draft').length,2);assert.deepEqual(q,before);});
-test('활성 브랜치 변경은 다른 초안과 스냅샷을 수정하지 않고 백업도 통과한다',()=>{const store=seedStore(),q=store.applications[0].questions[0],before=structuredClone(q);const bid=q.branches[1].id,next=activateBranch(q,bid);assert.equal(next.activeBranchId,bid);assert.deepEqual(next.branches,q.branches);assert.deepEqual(next.snapshots,q.snapshots);assert.deepEqual(q,before);store.applications[0].questions[0]=next;assert.equal(validateStore(store),store);assert.throws(()=>activateBranch(q,'missing'),/BRANCH_NOT_FOUND/);});
+test('활성 브랜치 변경은 다른 초안과 스냅샷을 수정하지 않고 문항 기록도 유효하다',()=>{let q=createQuestion();const main=q.branches[0].id;q=snapshot(updateDraft(q,main,firstDraft),main,'첫 초안');q=branchFrom(q,q.snapshots[0].id,'다른 안');q=updateDraft(q,q.branches[1].id,revised);const before=structuredClone(q);const bid=q.branches[1].id,next=activateBranch(q,bid);assert.equal(next.activeBranchId,bid);assert.deepEqual(next.branches,q.branches);assert.deepEqual(next.snapshots,q.snapshots);assert.deepEqual(q,before);assert.equal(checkQuestion(next),next);assert.throws(()=>activateBranch(q,'missing'),/BRANCH_NOT_FOUND/);});
 import {mergeDraft} from '../src/model.js';
 test('새 병합안을 만든 뒤 다시 진입해도 그 브랜치가 활성 초안이다',()=>{let q=createQuestion();const bid=q.branches[0].id;q=snapshot(updateDraft(q,bid,'기록 본문'),bid,'기록');const id=q.snapshots[0].id;const result=mergeDraft(q,{leftId:id,rightId:id,text:'합친 초안',mode:'new'});assert.equal(result.question.activeBranchId,result.branchId);});
 
@@ -168,45 +168,6 @@ test('계산 전 입력에도 칠한 구간이 같은 글자를 따라간다',()
  const moved=followRanges(ranges,revised,typed);
  assert.deepEqual(moved.map(r=>typed.slice(r.start,r.end)),ranges.map(r=>revised.slice(r.start,r.end)));
 });
-test('비교 연습 데이터는 기존 지원 건을 지우지 않고 한 번만 추가되며 저장 검증을 통과한다',()=>{
- const store=seedStore(),before=structuredClone(store.applications);
- const first=addComparisonSample(store),again=addComparisonSample(first.store);
- assert.deepEqual(first.store.applications.slice(0,before.length),before);
- assert.equal(first.store.applications.length,before.length+1);
- assert.equal(again.store,first.store);assert.equal(again.applicationId,first.applicationId);
- const q=first.store.applications.at(-1).questions[0];
- assert.deepEqual(q.branches.map(b=>b.draft.text),[revised,aiSuggestion,shortened]);
- assert.deepEqual(q.snapshots.filter(n=>n.branchId===q.branches[0].id).map(n=>n.text),[firstDraft,polished,revised]);
- assert.equal(validateStore(structuredClone(first.store)).applications.length,before.length+1);
-});
-test('모노랩 비교 문항에는 500자가 넘는 원문과 표현·문장·문단 변경 스냅샷이 있다',()=>{
- const seeded=seedStore(),application=seeded.applications.find(item=>item.company==='모노랩');
- const sample=addMonolabComparisonSample(seeded);
- assert.equal(sample.store,seeded);
- const question=application.questions.find(item=>item.id===sample.questionId);
- const [original,phrase,sentence,paragraph]=question.snapshots;
- assert.deepEqual(question.snapshots.map(item=>item.title),['원문','표현 일부 변경','문장 변경','문단 변경']);
- assert.ok(question.snapshots.every(item=>item.text.length>=500&&item.text.length<=question.limit));
- assert.deepEqual(question.snapshots.slice(1).map(item=>item.parentIds[0]),question.snapshots.slice(0,-1).map(item=>item.id));
- assert.equal(compareRows(original.text,phrase.text).filter(row=>row.status!=='same').length,1);
- assert.equal(compareRows(phrase.text,sentence.text).filter(row=>row.status!=='same').length,1);
- assert.equal(inlineComparisonRows(compareRows(sentence.text,paragraph.text)).filter(row=>row.status==='rewrite').length,1);
-});
-test('예전 모노랩 예시에는 비교 문항만 한 번 추가하고 이름이 같은 실제 지원 건은 보존한다',()=>{
- const store=seedStore(),application=store.applications[0];
- application.questions=application.questions.filter(question=>question.sample!=='monolab-comparison');
- const originalQuestions=structuredClone(application.questions);
- const actual={...structuredClone(application),id:'actual-monolab',example:false};
- store.applications.unshift(actual);
- const first=addMonolabComparisonSample(store),again=addMonolabComparisonSample(validateStore(structuredClone(first.store)));
- assert.equal(first.applicationId,application.id);
- assert.deepEqual(first.store.applications[0],actual);
- assert.deepEqual(first.store.applications[1].questions.slice(0,-1),originalQuestions);
- assert.equal(again.questionId,first.questionId);
- assert.equal(again.store.applications[1].questions.length,originalQuestions.length+1);
-});
-
-
 test('카드를 반영한 직후에도 반영한 곳 강조가 이전 차이 표시에 가려지지 않는다', () => {
  const reference='지원 동기는 결제 경험입니다.\n두 번째 문단입니다.',mine='지원 동기는 송금 경험입니다.\n두번째 문단이에요.';
  const marks=differingRanges(reference,mine);

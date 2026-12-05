@@ -97,9 +97,9 @@ public class ApplicationController {
     }
 
     @Operation(summary = "지원 상태와 현재 전형 변경",
-            description = "상태와 현재 전형을 함께 바꾼다. 전형 순서로 상태를 추측하지 않는다. `closed`로 바꾸면 그때의 현재 전형 이름을 `outcomeStageName`에 남기고, 다른 상태로 바꾸면 지운다.")
+            description = "상태와 현재 전형을 함께 바꾼다. 전형 순서로 상태를 추측하지 않는다. `closed`로 바꾸면 그때의 현재 전형 이름을 `outcomeStageName`에 남기고, 다른 상태로 바꾸면 지운다. 결과 선택지는 `closed`에서만 지정할 수 있다.")
     @ApiResponse(responseCode = "200", description = "변경한 지원 건 상세")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 상태 누락·오류. `STAGE_MISMATCH`: 이 지원 건의 전형이 아니다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 상태 누락·오류. `STAGE_MISMATCH`: 이 지원 건의 전형이 아니다. `OUTCOME_MISMATCH`: 상태·소유자·보관 여부가 결과 선택과 맞지 않는다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
     @ApiResponse(responseCode = "409", description = "`APPLICATION_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")

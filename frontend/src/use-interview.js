@@ -4,7 +4,7 @@ import {serverRequest} from './server-api.js';
 import {createInterviewEditor, createInterviewSessions, interviewApi, interviewKey} from './interview-query.js';
 
 export function useInterview(application, enabled) {
-  const id=application?.server?.id;
+  const id=application?.id;
   const client=useQueryClient();
   const api=useMemo(()=>interviewApi(serverRequest()),[]);
   const query=useQuery({queryKey:interviewKey(id),queryFn:()=>api.get(id),enabled:enabled && id!=null});

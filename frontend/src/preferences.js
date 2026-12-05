@@ -1,0 +1,28 @@
+const preferencesKey = accountId => 'janovel.preferences.' + accountId;
+
+function normalize(value) {
+  const left = value?.leftWidth;
+  const right = value?.rightWidth;
+  const ids = Array.isArray(value?.recentApplications) ? value.recentApplications : [];
+  return {
+    leftWidth: Number.isFinite(left) && left >= 200 && left <= 620 ? left : 240,
+    rightWidth: Number.isFinite(right) && right >= 260 && right <= 500 ? right : 320,
+    recentApplications: [...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 2),
+  };
+}
+
+export function readPreferences(storage, accountId) {
+  try {
+    return normalize(JSON.parse(storage.getItem(preferencesKey(accountId))));
+  } catch {
+    return normalize(null);
+  }
+}
+
+export function writePreferences(storage, accountId, value) {
+  try {
+    storage.setItem(preferencesKey(accountId), JSON.stringify(normalize(value)));
+  } catch {
+    // 저장 공간을 쓸 수 없으면 현재 화면 설정은 메모리에 남긴다.
+  }
+}

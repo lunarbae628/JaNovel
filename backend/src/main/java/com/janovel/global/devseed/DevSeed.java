@@ -164,11 +164,11 @@ public class DevSeed implements ApplicationRunner {
     /** 브라우저의 지원 단계 이름을 서버 상태로 바꾼다. 전형 이름이면 그 전형에서 진행 중이다. */
     private static ApplicationProgress progressOf(String status, List<ApplicationDetail.Stage> stages) {
         return switch (status) {
-            case "관심" -> new ApplicationProgress(ApplicationStatus.INTERESTED, null);
-            case "작성 중" -> new ApplicationProgress(ApplicationStatus.WRITING, null);
+            case "관심" -> new ApplicationProgress(ApplicationStatus.INTERESTED, null, null);
+            case "작성 중" -> new ApplicationProgress(ApplicationStatus.WRITING, null, null);
             default -> new ApplicationProgress(ApplicationStatus.IN_PROGRESS, stages.stream()
                     .filter(stage -> stage.name().equals(status)).findFirst().map(ApplicationDetail.Stage::id)
-                    .orElseThrow(() -> new IllegalStateException("예시 지원 단계를 알 수 없습니다: " + status)));
+                    .orElseThrow(() -> new IllegalStateException("예시 지원 단계를 알 수 없습니다: " + status)), null);
         };
     }
 

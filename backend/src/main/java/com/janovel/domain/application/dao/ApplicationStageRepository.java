@@ -10,6 +10,8 @@ public interface ApplicationStageRepository extends JpaRepository<ApplicationSta
 
     List<ApplicationStage> findAllByApplicationIdOrderByPosition(long applicationId);
 
+    List<ApplicationStage> findAllByApplicationUserIdOrderByPosition(long userId);
+
     /** 전형 순번 유니크 제약은 DEFERRABLE이라 순서를 바꾸는 동안 검사를 미룬다. */
     @Modifying
     @Query(value = "SET CONSTRAINTS application_stages_application_id_position_key DEFERRED", nativeQuery = true)

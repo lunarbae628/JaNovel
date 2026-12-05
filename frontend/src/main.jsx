@@ -12,20 +12,21 @@ import {CareerLayout} from './components/CareerLayout.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} from './essay-template.js';
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
-import {forgetPreviewKeys, loadStore, saveStore, storeFromOtherTab, workspaceKey} from './storage.js';
-import {keepNewerServer} from './server-sync.js';
+import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
-import {appendPracticeRecord, interviewAddressState} from './interview-query.js';
+import {appendPracticeRecord} from './interview-query.js';
 import {useSchedule} from './use-schedule.js';
+import {scheduleStore} from './schedule-query.js';
+import {applicationKey, routeId} from './applications-query.js';
+import {useApplication, useApplications} from './use-applications.js';
 import {ServerState} from './components/ServerState.jsx';
 import {serverErrorMessage} from './server-errors.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
 import {rootView} from './root-state.js';
+import {readPreferences, writePreferences} from './preferences.js';
 import {createQueryClient} from './query-client.js';
-import {useServerSync} from './use-server-sync.js';
-import {updateQuestion} from './model.js';
 import {createWritingSessions} from './writing-query.js';
 import {usePreviewState} from './community-preview.js';
 import {initialSocial} from './social-preview.js';
@@ -54,28 +55,28 @@ class ErrorBoundary extends React.Component {
     if (!this.state.error) return this.props.children;
     return <div className="page">
       <h1>화면을 표시하지 못했어요.</h1>
-      <p>작성한 기록은 브라우저에 보관돼 있어요.</p>
       <a className="button" href="#/applications" onClick={() => location.reload()}>지원 현황으로 이동</a>
     </div>;
   }
 }
 
-function App({user, workspace}) {
-  const [initial] = useState(() => loadStore(workspace, {userName: user?.name}));
+function App({user}) {
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
-  const [workspaceStore, setStore] = useState(initial);
   const [writingSessions] = useState(createWritingSessions);
   useEffect(() => () => writingSessions.dispose(), [writingSessions]);
-  const schedules = useSchedule(workspaceStore);
-
-  const [storageError, setStorageError] = useState('');
-  const serverSync = useServerSync({store:workspaceStore, setStore, enabled: Boolean(user), workspace});
-  const store = {...schedules.store, applications:schedules.store.applications.map(item => ({...item,
-    interview:emptyInterview(),
-  }))};
+  const [preferencesStorage] = useState(() => {
+    try { return globalThis.localStorage; } catch { return undefined; }
+  });
+  const [preferences, setPreferences] = useState(() => readPreferences(preferencesStorage, user.accountId));
+  useEffect(() => {
+    writePreferences(preferencesStorage, user.accountId, preferences);
+  }, [preferencesStorage, user.accountId, preferences]);
+  const listing = useApplications();
+  const schedules = useSchedule(listing.applications);
+  const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
-  const [templateMessages, setTemplateMessages] = useState(() => new Map());
+  const [chatMessages, setChatMessages] = useState(() => new Map());
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
@@ -95,53 +96,36 @@ function App({user, workspace}) {
     enabled: templateRoute,
   });
   const templateView = templateQuery.data;
+  const interviewRoute = kind === 'interviews' && (aid || query.get('application'));
+  const detailRoute = !templateRoute && (Boolean(interviewRoute) ||
+    (Boolean(aid) && ['application', 'posting', 'write', 'merge'].includes(kind)));
+  const id = detailRoute ? routeId(interviewRoute || aid) : null;
+  const detail = useApplication(id, listing.outcomes);
   const openedVersion = useRef(Promise.resolve());
   const rememberVersion = useCallback((questionId, versionId) => {
     const send = serverRequest();
-    // 문항을 빠르게 바꿔도 이전 요청이 뒤늦게 끝나 마지막 문항을 바꾸지 않게 한다.
+    // 마지막으로 선택한 문항의 요청이 뒤에 도착하도록 직렬화한다.
     openedVersion.current = openedVersion.current.then(async () => {
       await send('PUT', '/api/questions/' + questionId + '/active-version', {versionId}, undefined, {keepalive: true});
-      queryClient.setQueryData(templateKey, view => view?.questions.some(question => question.id === questionId)
-        ? {...view, lastQuestionId: questionId} : view);
+      if (templateRoute) {
+        queryClient.setQueryData(templateKey, view => view?.questions.some(question => question.id === questionId)
+          ? {...view, lastQuestionId: questionId} : view);
+      } else if (id != null) {
+        queryClient.setQueryData(applicationKey(id), view => view && {...view, lastQuestionId: questionId});
+      }
     }).catch(() => {});
-  }, [user.id, queryClient]);
-  const interviewApplicationId = kind === 'interviews' ? aid || query.get('application') : null;
+  }, [user.id, id, templateRoute, queryClient]);
   const template = templateRoute && templateView ? templateApplication(templateView) : null;
   const baseApplication = templateRoute ? (template && {...template, questions: template.questions.map(question => ({
-    ...question, messages: templateMessages.get(question.serverId) ?? [],
-  }))}) : store.applications.find(item => item.id === (interviewApplicationId || aid));
-  const preparation = useInterview(baseApplication, kind === 'interviews' && Boolean(interviewApplicationId));
-  const application = preparation.value ? {...baseApplication, interview:preparation.value} : baseApplication;
-  const question = application?.questions.find(item => item.id === (qid || application.lastQuestionId)) || application?.questions[0];
+    ...question, messages: chatMessages.get(question.serverId) ?? [],
+  }))}) : detail.application && scheduleStore({applications: [detail.application]}, schedules.query.data ?? []).applications[0];
+  const preparation = useInterview(baseApplication, Boolean(interviewRoute));
+  const application = baseApplication && {...baseApplication, interview: preparation.value ?? emptyInterview()};
+  const questionId = templateRoute ? qid : routeId(qid);
+  const selected = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
+  const serverQuestionId = templateRoute ? selected?.serverId : selected?.id;
+  const question = selected && {...selected, messages: chatMessages.get(serverQuestionId) ?? []};
   const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
-
-  // 다른 탭이 저장하면 그 작업공간으로 바꾼다. 각 탭이 자기 화면의 오래된 작업공간 전체를 다시 쓰면 다른 탭의 글이 지워진다.
-  const received = useRef(null);
-  useEffect(() => {
-    const receive = event => {
-      const incoming = storeFromOtherTab(event, workspace);
-      if (!incoming) return;
-      setStore(current => {
-        const next = keepNewerServer(current, incoming);
-        // 받은 그대로면 다시 쓰지 않고, 이 탭의 서버 번호를 더했으면 다른 탭도 받도록 다시 쓴다.
-        received.current = next === incoming ? next : null;
-        return next;
-      });
-    };
-    window.addEventListener('storage', receive);
-    return () => window.removeEventListener('storage', receive);
-  }, [workspace]);
-
-  useEffect(() => {
-    if (workspaceStore === received.current) return;
-    try {
-      saveStore(workspace, workspaceStore);
-      setStorageError('');
-    } catch {
-      setStorageError('브라우저에 저장하지 못했어요. 화면의 입력은 유지하고 있어요.');
-    }
-  }, [workspaceStore, workspace]);
-
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
       : kind === 'community' && aid === 'write' ? '글쓰기' : pageTitles[kind] || '지원 기록');
@@ -153,14 +137,12 @@ function App({user, workspace}) {
 
   useEffect(() => {
     if (kind !== 'write' || !application || templateRoute) return;
-    setStore(previous => {
-      const recent = previous.preferences?.recentApplications ?? [];
-      if (recent[0] === aid) return previous;
-      return {...previous,
-        preferences: {...previous.preferences, recentApplications: [aid, ...recent.filter(id => id !== aid)].slice(0, 2)},
-      };
+    setPreferences(previous => {
+      const recent = previous.recentApplications ?? [];
+      if (recent[0] === id) return previous;
+      return {...previous, recentApplications: [id, ...recent.filter(item => item !== id)].slice(0, 2)};
     });
-  }, [kind, aid, Boolean(application), templateRoute]);
+  }, [kind, id, Boolean(application), templateRoute]);
 
   useEffect(() => {
     if (!legacySocialRoute) return;
@@ -173,30 +155,21 @@ function App({user, workspace}) {
     setTemplateReturnPath(location.hash.slice(1));
     navigate('/essay-template');
   };
-  const changeApplication = (id, update) => setStore(previous => ({
-    ...previous,
-    applications: previous.applications.map(item => {
-      if (item.id !== id) return item;
-      const next = update(item);
-      return {...next, events:item.events, interview:item.interview};
-    }),
-  }));
-  const saveApplication = next => changeApplication(next.id, () => next);
+  const changeApplication = (id, change, options) => {
+    const save = detail.saveFor(id);
+    return change.status ? save.progress(change.status) : save.basics(change, options);
+  };
   const reloadTemplate = async () => {
     const result = await templateQuery.refetch({throwOnError: true});
     return result.data;
   };
   const saveMessages = messages => {
-    if (templateRoute) {
-      setTemplateMessages(previous => new Map(previous).set(question.serverId, messages));
-    } else {
-      setStore(previous => updateQuestion(previous, aid, question.id, current => ({...current, messages})));
-    }
+    setChatMessages(previous => new Map(previous).set(serverQuestionId, messages));
   };
 
   const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
   const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
-  const practice = kind === 'interviews' && qid === 'practice' && application;
+  const practice = kind === 'interviews' && qid === 'practice' && application && !preparation.query.isPending && !preparation.query.isError;
   const materialMode = query.get('mode') === 'materials';
   const matchingSession = practiceSession && practiceSession.applicationId === aid &&
     practiceSession.mode === (materialMode ? 'materials' : 'expected')
@@ -209,26 +182,26 @@ function App({user, workspace}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
-    content = <CareerLayout section={section} store={store} user={user}
+    content = <CareerLayout section={section} view={scheduleView} user={user}
       inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
       unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
-      {section === '/applications' ? <Applications store={store} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}/> : section === '/schedule' ?
-        <Schedule key={search} store={store} initialDate={query.get('date')} navigate={navigate}
-          onApplicationChange={changeApplication} schedules={schedules}/> : section === '/community' ?
+      {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules} outcomes={listing.outcomes} reloadApplication={detail.reload}/> : section === '/schedule' ?
+        <Schedule key={search} view={scheduleView} initialDate={query.get('date')} navigate={navigate}
+          onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : section === '/community' ?
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
         application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate}
           preparation={preparation} sync={preparation.editor ? {flush:preparation.flush, saved:preparation.editor.saved} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
-          record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)} storageError={storageError}
+          record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)}
           onPracticeStart={async session => {
             await preparation.flush();
             setPracticeSession({...session, applicationId: aid});
             navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
           }}/> :
-        <Interviews store={store} navigate={navigate} query={query}
-          onApplicationChange={changeApplication} schedules={schedules} onInterviewChange={updateInterview}/>}
+        <Interviews view={scheduleView} navigate={navigate} query={query}
+          schedules={schedules} onInterviewChange={updateInterview}/>}
     </CareerLayout>;
   } else if (templateRoute && (templateQuery.isPending || templateQuery.isError || !question)) {
     content = <main className="page essay-template-page">
@@ -241,59 +214,51 @@ function App({user, workspace}) {
       </ServerState>
     </main>;
   } else if (kind === 'posting' && (!aid || application)) {
-    content = <Posting key={aid || 'new'} existing={application} profile={store.profile} navigate={navigate}
-      onSave={saveApplication}
-      onAdd={item => setStore(previous => ({...previous, applications: [item, ...previous.applications]}))}/>;
+    content = <Posting key={aid || 'new'} existing={application} profile={user} navigate={navigate}
+      register={detail.register} savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>;
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
-      content = <Detail schedules={schedules} key={aid} application={application} query={query} navigate={navigate} onSave={saveApplication}
-        onDelete={id => setStore(previous => {
-          const removed = previous.applications.find(item => item.id === id);
-          return {...previous, applications: previous.applications.filter(item => item.id !== id),
-            ...(removed?.server ? {serverDeletes: [...(previous.serverDeletes || []), removed.server.id]} : {})};
-        })}/>;
+      content = <Detail schedules={schedules} key={id} application={application} query={query} navigate={navigate}
+        outcomes={listing.outcomes} save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
+        saveProblem={detail.problem?.id === id ? detail.problem : null}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
-      content = <Editor key={application.id + question.id + search} application={application} question={question} query={query}
-        serverQuestionId={templateRoute ? question.serverId : application.example ? null : application.server?.questions[question.id]}
-        navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={store.preferences || {}}
+      content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
+        serverQuestionId={serverQuestionId}
+        navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
-        onPreferences={preferences => setStore(previous => ({...previous, preferences: {...previous.preferences, ...preferences}}))}/>;
+        onPreferences={change => setPreferences(previous => ({...previous, ...change}))}/>;
     } else if (question && kind === 'merge') {
-      content = <Merge key={aid + question.id + search} application={application} question={question} query={query}
-        serverQuestionId={templateRoute ? question.serverId : application.example ? null : application.server?.questions[question.id]}
+      content = <Merge key={aid + '/' + question.id + search} application={application} question={question} query={query}
+        serverQuestionId={serverQuestionId}
         userId={user.id} sessions={writingSessions} navigate={navigate}/>;
     }
   }
 
-  // 예: "A, B 지원 건이"
-  const companiesOf = ids => store.applications.filter(item => ids.includes(item.id)).map(item => item.company).join(', ');
-  const conflictNames = [serverSync.conflicts.length > 0 && (companiesOf(serverSync.conflicts) + ' 지원 건').trim()].filter(Boolean);
-  const hasFinalConsonant = name => (name.charCodeAt(name.length - 1) - 0xAC00) % 28 > 0;
-  const conflictSubject = conflictNames.map((name, index) => name +
-    (index < conflictNames.length - 1 ? (hasFinalConsonant(name) ? '과 ' : '와 ') : (hasFinalConsonant(name) ? '이' : '가'))).join('');
-
-  if (kind === 'interviews' && interviewApplicationId && application?.server?.id != null && preparation.query.isPending) content = <ServerState query={preparation.query}/>;
-  if (kind === 'interviews' && interviewApplicationId && preparation.query.isError) content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
-  if (kind === 'interviews' && interviewApplicationId && interviewAddressState(baseApplication)!=='ready') content = <Empty title={!baseApplication ? '면접 준비를 찾을 수 없어요' : '서버에 연결되지 않은 지원 건이에요'} action={<a className="button" href="#/applications">지원 현황으로 가기</a>}/>;
+  const needsSchedule = ['applications', 'schedule', 'interviews', 'application'].includes(kind) || !kind;
+  if (detailRoute && id == null) {
+    content = <Empty title="지원 기록을 찾을 수 없어요" action={<a className="button" href="#/applications">지원 현황</a>}/>;
+  } else if (detailRoute && (detail.query.isPending || detail.query.isError)) {
+    content = <ServerState query={detail.query} onRetry={detail.query.refetch}/>;
+  } else if (interviewRoute && (preparation.query.isPending || preparation.query.isError)) {
+    content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
+  }
+  if (needsSchedule) content = <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState>;
+  if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload}>{content}</ServerState>;
+  const problem = detail.problem;
   return <>
     {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
       <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
         {preparation.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
     {schedules.error && <div className="storage-banner" role="alert">{serverErrorMessage(schedules.error)}
       <button onClick={schedules.reload}>{schedules.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
-    {storageError && <div className="storage-banner" role="alert">
-      {storageError}
+    {problem && <div className="storage-banner" role="alert">
+      {problem.error.status === 409 ? '다른 곳에서 바뀌었어요' : serverErrorMessage(problem.error)}
+      <button onClick={() => {
+        if (problem.error.status === 409) void detail.reload(problem.id);
+        else void problem.attempt().catch(() => {});
+      }}>{problem.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button>
     </div>}
-    {conflictNames.length > 0 && <div className="storage-banner" role="alert">
-      {conflictSubject} 다른 곳에서 먼저 바뀌어 서버 저장을 멈췄어요.
-      <button onClick={serverSync.reloadConflicts}>최신 내용 불러오기</button>
-    </div>}
-    {serverSync.phase === 'offline' && <div className="storage-banner" role="status">
-      서버에 연결하지 못해 이 브라우저에만 저장하고 있어요.
-      <button onClick={serverSync.retry}>다시 시도</button>
-    </div>}
-    {serverSync.error && <div className="storage-banner" role="alert">서버에 저장하지 못했어요. {serverSync.error}</div>}
-    <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{(careerPage || kind === 'application') ? <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState> : content || <Empty title="페이지를 찾을 수 없어요"
+    <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
@@ -305,12 +270,12 @@ function App({user, workspace}) {
   </>;
 }
 
-function AppWorkspace({user, workspace}) {
+function AppWorkspace({user}) {
   const [queryClient] = useState(createQueryClient);
   useEffect(() => () => queryClient.clear(), [queryClient]);
 
   return <QueryClientProvider client={queryClient}>
-    <App user={user} workspace={workspace}/>
+    <App user={user}/>
   </QueryClientProvider>;
 }
 
@@ -339,7 +304,7 @@ function Root() {
       current = next;
       setUser(next);
     });
-    forgetPreviewKeys();
+    forgetLegacyStorage();
     auth.refresh().then(account => {
       if (!active) return;
       if (account) {
@@ -375,8 +340,7 @@ function Root() {
   if (view === 'login') {
     return <Auth key={route} query={query} returnPath={authPage ? query.get('return') : route} navigate={navigate}/>;
   }
-  const workspace = workspaceKey(user.accountId);
-  return <AppWorkspace key={workspace} user={user} workspace={workspace}/>;
+  return <AppWorkspace key={user.accountId} user={user}/>;
 }
 
 createRoot(document.getElementById('root')).render(<ErrorBoundary><Root/></ErrorBoundary>);

@@ -143,7 +143,7 @@ function ScheduleDetail({event, onClose, onEdit, onRemove, onToggle, onPrepare})
   </Modal>;
 }
 
-export default function Schedule({store, initialDate, navigate, schedules, onApplicationChange}) {
+export default function Schedule({view, initialDate, navigate, schedules, onApplicationChange, reloadApplication}) {
   const today = todayKey();
   const [selected, setSelected] = useState(isDateKey(initialDate) ? initialDate : today);
   const [month, setMonth] = useState(selected.slice(0, 7) + '-01');
@@ -158,8 +158,8 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
   const weeklyColumn = selection?.repeat === 'weekly' ? new Date(selection.start).getUTCDay() : null;
   const [dialog, setDialog] = useState(null);
   useEffect(() => setDialog(null), [schedules.reloadCount]);
-  const items = store.scheduleItems || [];
-  const applications = store.applications;
+  const items = view.scheduleItems;
+  const applications = view.applications;
   const supportEvents = applications.flatMap(allEvents).map(item => ({
     ...item, start: item.date, end: item.endDate || item.date,
   }));
@@ -199,9 +199,9 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
   async function save(next) {
     const application = applications.find(item => item.id === next.applicationId);
     if (next.deadline) {
-      onApplicationChange(next.applicationId, current => saveApplicationEvent(current, {
+      await onApplicationChange(next.applicationId, current => saveApplicationEvent(current, {
         ...next, deadline:true, date:next.start, endDate:next.end,
-      }));
+      }), {deadlineChanged: true});
     } else if (dialog.scope === 'date') {
       const [original, replacement] = replaceOccurrence(dialog.original, dialog.date,
         {...next, id:dialog.replacementId});
@@ -228,7 +228,7 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
   function moveEvent(event, {start, end}) {
     if (event.deadline) {
       onApplicationChange(event.applicationId, application => saveApplicationEvent(application,
-        {...event, date:start, endDate:end}));
+        {...event, date:start, endDate:end}), {deadlineChanged: true}).catch(() => {});
       return;
     }
     const application = applications.find(item => item.id === event.applicationId);
@@ -238,7 +238,8 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
   async function remove() {
     const item = dialog.item;
     try {
-      if (item.deadline) onApplicationChange(item.applicationId, application => saveApplicationEvent(application, {deadline:true, date:''}));
+      if (item.deadline) await onApplicationChange(item.applicationId, application =>
+        saveApplicationEvent(application, {deadline:true, date:''}), {deadlineChanged: true});
       else if (dialog.scope === 'date') await schedules.save(replaceOccurrence(dialog.original, dialog.date)[0]);
       else await schedules.remove(item);
       setDialog(null);
@@ -427,7 +428,7 @@ export default function Schedule({store, initialDate, navigate, schedules, onApp
       onToggle={completeEvent}
       onPrepare={dialog.event.type === '면접' ? () => navigate('/interviews/' + dialog.event.applicationId) : undefined}/>}
     {dialog?.type === 'form' && <ScheduleForm dialog={dialog} applications={applications} onClose={() => setDialog(null)}
-      onReload={schedules.reload} onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
+      onReload={dialog.item.deadline ? () => reloadApplication(dialog.item.applicationId) : schedules.reload} onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
       onPrepare={dialog.item.type === '면접' ? () => navigate('/interviews/' + dialog.item.applicationId) : undefined}/>}
     {dialog?.type === 'remove' && <Modal title="일정 삭제" onClose={() => setDialog(null)}>
       <p>{dialog.item.title} 일정을 삭제할까요?</p>

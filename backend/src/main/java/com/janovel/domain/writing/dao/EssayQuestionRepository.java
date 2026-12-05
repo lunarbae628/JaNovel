@@ -1,6 +1,7 @@
 package com.janovel.domain.writing.dao;
 
 import com.janovel.domain.writing.entity.EssayQuestion;
+import com.janovel.domain.writing.entity.QuestionSet.Kind;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,6 +21,17 @@ public interface EssayQuestionRepository extends JpaRepository<EssayQuestion, Lo
     Optional<Long> findSetIdByQuestionAndOwner(@Param("questionId") long questionId, @Param("userId") long userId);
 
     long countBySetId(long setId);
+
+    @Query("""
+            select q.set.id as setId, count(q) as questionCount from EssayQuestion q
+            where q.set.userId = :userId and q.set.kind = :kind group by q.set.id
+            """)
+    List<SetQuestionCount> countByUserAndKind(long userId, Kind kind);
+
+    interface SetQuestionCount {
+        long getSetId();
+        long getQuestionCount();
+    }
 
     @Query("select coalesce(max(q.position), 0) from EssayQuestion q where q.set.id = :setId")
     int maxPosition(@Param("setId") long setId);

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,28 @@ class InitialSchemaTests {
         var failure = assertThrows(DataIntegrityViolationException.class, () ->
                 jdbc.update("INSERT INTO users (id, email, name) VALUES (2, 'unnamed@example.com', NULL)"));
         assertEquals("23502", ((SQLException) failure.getMostSpecificCause()).getSQLState());
+    }
+
+    @Test
+    @DisplayName("공고 이미지 열이 파일 외래 키를 쓰며 파일을 지우면 연결만 비운다")
+    void unlinksApplicationWhenItsImageFileIsDeleted() {
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'applications' AND column_name = 'source_image_key'
+                """, Integer.class));
+        var file = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO stored_files (id, user_id, purpose, status, object_key, content_type, size_bytes)
+                VALUES (?, 1, 'posting_image', 'ready', 'test/image', 'image/png', 1)
+                """, file);
+        jdbc.update("UPDATE applications SET source_image_file_id = ? WHERE id = 10", file);
+
+        jdbc.update("DELETE FROM stored_files WHERE id = ?", file);
+
+        assertNull(jdbc.queryForObject("SELECT source_image_file_id FROM applications WHERE id = 10", UUID.class));
+        var failure = assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update("UPDATE applications SET source_image_file_id = ? WHERE id = 10", file));
+        assertEquals("23503", ((SQLException) failure.getMostSpecificCause()).getSQLState());
     }
 
     @Test

@@ -69,7 +69,7 @@ Table "applications" {
   "deadline_color" varchar(20)
   "source_url" text
   "source_text" text
-  "source_image_key" text
+  "source_image_file_id" uuid
   "status" application_status [not null, default: 'interested']
   "current_stage_id" bigint
   "outcome_option_id" bigint
@@ -376,6 +376,8 @@ Ref: "users"."id" < "schedule_items"."user_id" [delete: cascade]
 Ref: "applications"."id" < "schedule_items"."application_id" [delete: cascade]
 
 Ref: "users"."id" < "stored_files"."user_id" [delete: no action]
+
+Ref: "stored_files"."id" < "applications"."source_image_file_id" [delete: set null]
 
 Ref: "applications"."id" - "interview_preparations"."application_id" [delete: cascade]
 

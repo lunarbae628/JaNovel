@@ -80,6 +80,6 @@ export function leaveInterview(flush, navigate, path) {
 
 export const interviewListOptions = api => ({queryKey:['interviews'],queryFn:()=>api.list()});
 export const interviewList = (applications, rows) => applications.map(application => ({application,
-  ...(rows.find(row => row.applicationId===application.server?.id) || {questionCount:0,records:[]}),
+  ...(rows.find(row => row.applicationId===application.id) || {questionCount:0,records:[]}),
 }));
-export const interviewAddressState = application => !application ? 'notFound' : application.server?.id == null ? 'unlinked' : 'ready';
+export const interviewAddressState = application => application ? 'ready' : 'notFound';

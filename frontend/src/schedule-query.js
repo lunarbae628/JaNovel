@@ -46,7 +46,7 @@ export function eventFromView(view) {
 
 export const scheduleKey = ['schedule-items'];
 export const visibleSchedule = (rows, applications) => rows.filter(row => row.applicationId == null ||
-  applications.some(application => application.server?.id === row.applicationId));
+  applications.some(application => application.id === row.applicationId));
 
 export function scheduleApi(send) {
   const path = id => '/api/schedule-items/' + encodeURIComponent(id);
@@ -114,7 +114,7 @@ export function scheduleStore(store, rows) {
   return {...store, scheduleItems: visible.filter(row => row.applicationId == null)
     .map(row => ({...scheduleFromView(row), version:row.version})),
     applications: store.applications.map(application => ({...application,
-      events: visible.filter(row => row.applicationId === application.server?.id)
+      events: visible.filter(row => row.applicationId === application.id)
         .map(row => ({...eventFromView(row), version:row.version})),
     })),
   };
