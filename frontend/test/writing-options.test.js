@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createQuestion,updateDraft,snapshot,validateStore} from '../src/model.js';
-import {seedStore} from '../src/seed.js';
+import {createQuestion,updateDraft,snapshot} from '../src/model.js';
+import {checkQuestion} from './support/question-check.js';
 import {deleteBranch} from '../src/history-actions.js';
 import * as options from '../src/writing-options.js';
-const validate=q=>{const store=seedStore();store.applications[0].questions=[q];return validateStore(JSON.parse(JSON.stringify(store)));};
+const validate=q=>checkQuestion(JSON.parse(JSON.stringify(q)));
 const save=(q,id,text)=>snapshot(updateDraft(q,id,text),id,'기록');
 
 test('주제별 새 작성안은 빈 본문과 독립된 기록으로 시작한다',()=>{
@@ -51,7 +51,7 @@ test('같은 작성안의 서로 다른 기록도 조합하며 출처는 수정�
 test('빈 조합 결과와 손상된 출처를 거부한다',()=>{
  const q=createQuestion(),key='draft:'+q.branches[0].id;assert.throws(()=>options.combineWritingOptions(q,{leftId:key,rightId:key,text:' '}),/EMPTY_TEXT/);
  const next=options.combineWritingOptions(updateDraft(q,q.branches[0].id,'원문'),{leftId:key,rightId:key,text:'결과'}).question;
- next.branches.at(-1).sources[0].text=null;assert.throws(()=>validate(next),/INVALID_BACKUP/);
+ next.branches.at(-1).sources[0].text=null;assert.throws(()=>validate(next),/INVALID_QUESTION/);
 });
 
 test('서버에 새 버전을 만들 때 이름을 비우면 화면의 버전과 겹치지 않는 이름을 붙인다', () => {

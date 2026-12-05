@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createQuestion,updateDraft,snapshot,editSnapshot,mergeDraft,branchFrom,visibleGraphRecords,validateStore,defaultRecordKey} from '../src/model.js';
-import {seedStore} from '../src/seed.js';
-const validate=q=>{const s=seedStore();s.applications[0].questions=[q];validateStore(s);};
+import {createQuestion,updateDraft,snapshot,editSnapshot,mergeDraft,branchFrom,visibleGraphRecords,defaultRecordKey} from '../src/model.js';
+import {checkQuestion} from './support/question-check.js';
+const validate=q=>{checkQuestion(q);};
 function saved(){let q=createQuestion('문항',700);const b=q.branches[0].id;return snapshot(updateDraft(q,b,'첫 본문'),b,'첫 기록');}
 test('새 문항과 저장 직후에는 작성 중 노드를 표시하지 않는다',()=>{const empty=createQuestion();assert.equal(visibleGraphRecords(empty).length,0);const q=saved();assert.equal(visibleGraphRecords(q).filter(r=>r.kind==='draft').length,0);});
 test('최신 스냅샷 수정과 원문 복귀에 따라 작성 중이 나타나고 사라진다',()=>{const q=saved(),id=q.snapshots[0].id,b=q.branches[0].id;let next=editSnapshot(q,id,'첫 본문 수정').question;assert.equal(visibleGraphRecords(next).filter(r=>r.kind==='draft').length,1);next=updateDraft(next,b,'첫 본문');assert.equal(visibleGraphRecords(next).filter(r=>r.kind==='draft').length,0);assert.equal(next.branches[0].draft.closed,true);assert.equal(next.snapshots[0].text,'첫 본문');validate(next);});

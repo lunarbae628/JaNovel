@@ -1,6 +1,12 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-06] 브라우저 작업공간과 지원 건 동기화 제거
+- **배경 및 문제점 (Problem):** Task 5까지 화면이 지원 건·문항·작성 이력·일정·면접을 서버에서 바로 읽게 됐지만, 옛 동기화 모듈(`server-sync.js`, `use-server-sync.js`), 작업공간 저장(`storage.js`의 `loadStore`·`saveStore`), 예시 작업공간(`seed.js`, 비교 연습 예시 두 파일)과 IndexedDB 첨부 저장이 코드에 남아 있었다. 로그인 계정 브라우저에도 옛 작업공간 키와 첨부 이미지가 남았다.
+- **해결 및 변경 사항 (Solution):** 위 모듈과 `model.js`의 작업공간 함수(`validateStore`, `updateQuestion`, `createPostingQuestion`)를 지웠다. `storage.js`에는 `forgetLegacyStorage` 하나만 두고, 로그인 확인 때 `janovel.frontend.v1`·`janovel.essay-template.access.` 키와 IndexedDB `janovel-attachments`를 지운다. 화면 설정(`janovel.preferences.`)과 작성 중인 글 복구용 사본(`janovel.writing-draft.`)은 남긴다. 오류 화면의 "작성한 기록은 브라우저에 보관돼 있어요." 문장을 지웠다. 작성 이력 테스트가 쓰던 문항 모양 검사는 `test/support/question-check.js`의 `checkQuestion`으로, 비교 테스트의 예시 본문은 `test/support/comparison-texts.js`로 옮겼다. 작업공간 검증·예시 생성·옛 제출본 묶음을 확인하던 테스트는 지웠다.
+- **결과 및 트레이드오프 (Result & Trade-off):** 새 `storage.test.js`가 구현 전 `forgetLegacyStorage` 없음으로 실패했고, 구현 후 통과했다. 프론트 전체 265개가 통과했다(동기화·작업공간 테스트를 지워 299개에서 줄었다). 빌드는 기존 번들 경고와 함께 성공했다. 계획의 두 검색에서 `janovel-attachments` 한 곳(지우는 코드)만 남았다. 옛 브라우저 데이터는 옮기지 않고 지운다. `isInterview`·`isScheduleItem`은 이제 각 테스트에서만 쓰지만 면접·일정 모양 검사로 남겼다. Codex가 사용량 한도로 멈춰 Task 6은 Claude가 진행했다.
+
+---
 ### [2026-12-06] 공고 등록·수정과 작성 화면의 서버 연결
 - **배경 및 문제점 (Problem):** 공고 등록과 수정은 브라우저 작업공간에 먼저 저장했고, 작성 화면은 브라우저 문항과 서버 번호의 짝을 사용했다. 화면 설정과 회사 문항의 AI 대화도 작업공간에 섞여 있었다.
 - **해결 및 변경 사항 (Solution):** 등록은 서버 지원 건을 한 번 만들고 등록 이미지가 있을 때만 올린다. 이미지가 실패하면 생성한 상세로 이동해 오류를 보인다. 수정은 변경한 기본 정보·항목·전형·문항을 해당 API로 보내며 마감 원본과 기존 이미지를 보존한다. 작성·병합·제출본은 서버 번호를 직접 사용한다. AI 대화는 계정별 화면 메모리에, 패널 너비와 최근 지원 건 번호는 계정별 설정 키에 둔다.

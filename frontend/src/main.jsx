@@ -12,7 +12,7 @@ import {CareerLayout} from './components/CareerLayout.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} from './essay-template.js';
 import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
-import {forgetPreviewKeys} from './storage.js';
+import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
 import {appendPracticeRecord} from './interview-query.js';
@@ -55,7 +55,6 @@ class ErrorBoundary extends React.Component {
     if (!this.state.error) return this.props.children;
     return <div className="page">
       <h1>화면을 표시하지 못했어요.</h1>
-      <p>작성한 기록은 브라우저에 보관돼 있어요.</p>
       <a className="button" href="#/applications" onClick={() => location.reload()}>지원 현황으로 이동</a>
     </div>;
   }
@@ -305,7 +304,7 @@ function Root() {
       current = next;
       setUser(next);
     });
-    forgetPreviewKeys();
+    forgetLegacyStorage();
     auth.refresh().then(account => {
       if (!active) return;
       if (account) {

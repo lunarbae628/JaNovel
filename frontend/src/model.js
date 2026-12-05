@@ -1,5 +1,3 @@
-import {isInterview} from './interview.js';
-import {isScheduleItem, scheduleColors} from './schedule.js';
 const previousColors=['#2563EB','#D97706','#7C3AED','#0D9488','#DB2777','#6A7F16','#0891B2','#9A3412'];
 export const colors=['#274690','#39816F','#A4753E','#8869A4','#63758C','#657D55','#4B7E97','#9B5E77'];
 export function branchColor(b){if(b.id?.startsWith('server-version-'))return b.color;if(!previousColors.includes(b.color)&&!colors.includes(b.color))return b.color;return colors[b.order]||`hsl(${Math.round(b.order*137.508)%360} 30% 44%)`;}
@@ -25,10 +23,6 @@ export function parseKey(key){if(typeof key==='object')return key;const cut=key.
 export function resolveRecord(q,key){const r=parseKey(key);if(r.kind==='draft'){const b=branch(q,r.id);return {...b.draft,id:b.id,kind:'draft',branchId:b.id,label:b.draft.closed||!b.draft.dirty?'마지막 본문':'작성 중',title:b.name,parentIds:b.draft.baseIds};}const s=commit(q,r.id);return {...s,kind:'snapshot'};}
 export const normalizeQuestionLimit=limit=>limit==null||limit===''?null:Number(limit);
 export function createQuestion(prompt='새 문항',limit=null){const id=uid('branch');return{id:uid('question'),prompt,limit:normalizeQuestionLimit(limit),snapshots:[],branches:[{id,name:'기본',color:colors[0],order:0,createdAt:now(),snapshotIds:[],fromIds:[],draft:{text:'',baseIds:[],dirty:false,closed:true,updatedAt:now()}}],messages:[]};}
-export function createPostingQuestion({prompt, limit, draftBody}) {
- const question = createQuestion(prompt, limit);
- return draftBody ? updateDraft(question, question.branches[0].id, draftBody) : question;
-}
 export function updateDraft(question,branchId,text){
  const q=clone(question),b=branch(q,branchId),base=b.draft.baseIds.length===1?q.snapshots.find(s=>s.id===b.draft.baseIds[0]):null;
  const dirty=text!==(base?.text||'')||(b.snapshotIds.length>0&&b.snapshotIds.at(-1)!==base?.id);
@@ -62,65 +56,6 @@ export function submissionsOpen(query) {
 }
 
 export function graphRecords(q){const rows=q.snapshots.map(s=>({...s,kind:'snapshot',key:'snapshot:'+s.id}));for(const b of q.branches)rows.push({...b.draft,id:b.id,key:'draft:'+b.id,kind:'draft',branchId:b.id,label:b.draft.closed||!b.draft.dirty?'마지막 본문':'작성 중',title:b.name,parentIds:b.draft.baseIds,createdAt:b.draft.updatedAt,order:1e6+b.order});const byId=new Map(rows.filter(n=>n.kind==='snapshot').map(n=>[n.id,n]));for(const r of rows)for(const p of r.parentIds)if(!byId.has(p))fail('INVALID_GRAPH');const done=new Set(),out=[];while(out.length<rows.length){const ready=rows.filter(n=>!done.has(n.key)&&n.parentIds.every(id=>done.has('snapshot:'+id))).sort((a,b)=>a.order-b.order);if(!ready.length)fail('INVALID_GRAPH');for(const r of ready){out.push(r);done.add(r.key);}}return out;}
-export function validateStore(data){
- const check=value=>{if(!value)fail('INVALID_BACKUP')};
- const str=value=>typeof value==='string';
- const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
- const list=value=>Array.isArray(value);
- const limit=value=>value===null||(Number.isInteger(value)&&value>0&&value<=100000);
- const date=value=>str(value)&&(!value||(/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value));
- const time=value=>str(value)&&(!value||/^([01]\d|2[0-3]):[0-5]\d$/.test(value));
- const unique=items=>new Set(items).size===items.length;
- const refs=(value,ids)=>list(value)&&unique(value)&&value.every(id=>str(id)&&ids.has(id));
- check(object(data)&&data.version===1&&list(data.applications));
- check(unique(data.applications.map(a=>a?.id)));
- if(data.serverDeletes!==undefined)check(list(data.serverDeletes)&&data.serverDeletes.every(Number.isInteger));
- if(data.preferences){check(object(data.preferences));for(const k of ['leftWidth','rightWidth'])if(data.preferences[k]!==undefined)check(Number.isFinite(data.preferences[k])&&data.preferences[k]>=100&&data.preferences[k]<=1000);}
- if(data.profile)check(object(data.profile)&&str(data.profile.name)&&(!data.profile.email||str(data.profile.email)));
- if(data.scheduleSync!==undefined)check(object(data.scheduleSync)&&object(data.scheduleSync.items)&&Object.values(data.scheduleSync.items).every(entry=>object(entry)&&Number.isInteger(entry.version)&&object(entry.synced)));
- if(data.scheduleItems!==undefined)check(list(data.scheduleItems)&&data.scheduleItems.every(isScheduleItem)&&unique(data.scheduleItems.map(item=>item.id)));
- for(const a of data.applications){
-  check(object(a)&&str(a.id)&&a.id&&str(a.company)&&str(a.role)&&str(a.url)&&str(a.duties)&&str(a.requirements)&&str(a.status)&&date(a.deadline)&&time(a.deadlineTime)&&list(a.questions)&&list(a.events)&&list(a.stages)&&a.stages.every(str));
-  if(a.sections!==undefined)check(list(a.sections)&&unique(a.sections.map(section=>section?.id))&&
-   a.sections.every(section=>object(section)&&str(section.id)&&section.id&&str(section.title)&&section.title.trim()&&
-    section.title.length<=100&&str(section.body)));
-  if(a.interview!==undefined)check(isInterview(a.interview));
-  if(a.lastQuestionId!==undefined)check(str(a.lastQuestionId));
-  // 서버와 마지막으로 맞춘 상태. server-sync.js가 쓴다.
-  if(a.server!==undefined)check(object(a.server)&&Number.isInteger(a.server.id)&&Number.isInteger(a.server.version)&&
-   list(a.server.stageIds)&&object(a.server.questions)&&object(a.server.synced));
-  if(a.interviewServer!==undefined)check(object(a.interviewServer)&&Number.isInteger(a.interviewServer.version)&&object(a.interviewServer.synced));
-  check(unique(a.questions.map(q=>q?.id))&&unique(a.events.map(e=>e?.id)));
-  if(a.deadlineDetails!==undefined){
-   const details=a.deadlineDetails;
-   check(object(details)&&str(details.title)&&details.title.trim()&&str(details.note)&&scheduleColors.includes(details.color));
-  }
-  for(const e of a.events)check(object(e)&&str(e.id)&&str(e.title)&&str(e.type)&&date(e.date)&&time(e.time)&&str(e.note)&&
-   (e.color===undefined||scheduleColors.includes(e.color)));
- }
- for(const {questions} of data.applications){
-  check(list(questions)&&unique(questions.map(q=>q?.id)));
-  for(const q of questions){
-   check(object(q)&&str(q.id)&&q.id&&str(q.prompt)&&limit(q.limit)&&list(q.branches)&&q.branches.length>0&&list(q.snapshots)&&list(q.messages));
-   check(unique(q.snapshots.map(s=>s?.id))&&unique(q.branches.map(b=>b?.id))&&unique(q.messages.map(m=>m?.id)));
-   const snapshots=new Set(q.snapshots.map(s=>s.id)),branches=new Set(q.branches.map(b=>b.id));
-   if(q.activeBranchId!==undefined)check(str(q.activeBranchId)&&branches.has(q.activeBranchId));
-   for(const s of q.snapshots)check(object(s)&&str(s.id)&&s.id&&str(s.text)&&str(s.title)&&str(s.description)&&str(s.label)&&Number.isFinite(s.order)&&branches.has(s.branchId)&&refs(s.parentIds,snapshots));
-   const owned=[];
-   for(const b of q.branches){
-    check(object(b)&&str(b.id)&&b.id&&str(b.name)&&/^#[0-9a-f]{6}$/i.test(b.color)&&Number.isFinite(b.order)&&object(b.draft)&&str(b.draft.text)&&typeof b.draft.dirty==='boolean'&&refs(b.snapshotIds,snapshots)&&refs(b.fromIds,snapshots)&&refs(b.draft.baseIds,snapshots));
-    if(b.draft.closed!==undefined)check(typeof b.draft.closed==='boolean');
-    if(b.autoFromId!==undefined)check(str(b.autoFromId)&&snapshots.has(b.autoFromId)&&b.snapshotIds.length===0);
-    if(b.sources!==undefined)check(list(b.sources)&&b.sources.every(s=>object(s)&&['optionId','optionName','recordKey','label','title','text'].every(k=>str(s[k]))));
-    check(b.snapshotIds.every(id=>q.snapshots.find(s=>s.id===id).branchId===b.id));owned.push(...b.snapshotIds);
-   }
-   check(owned.length===q.snapshots.length&&unique(owned));
-   for(const m of q.messages)check(object(m)&&str(m.id)&&['user','assistant'].includes(m.role)&&str(m.text)&&(m.candidate===undefined||str(m.candidate)));
-   try{graphRecords(q)}catch{fail('INVALID_BACKUP')}
-  }
- }
- return data;
-}
 export function postingSections(application){
  if(application.sections!==undefined)return application.sections;
  return [
@@ -208,7 +143,6 @@ export function importPostingText(text){
 }
 export function safeUrl(value){try{const u=new URL(value);return['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}
 export function errorMessage(error){return({DUPLICATE_VERSION_NAME:'같은 이름의 버전이 있어요. 다른 이름을 입력해 주세요.',SNAPSHOT_IN_USE:'이 기록 뒤에 이어진 기록이나 분기가 있어요. 끝 기록부터 삭제해 주세요.',LAST_BRANCH:'마지막 버전은 삭제할 수 없어요.',DRAFT_CONFLICT:'이미 작성 중인 글이 있어요.',EMPTY_TEXT:'본문을 입력해 주세요.',NO_CHANGES:'이전 스냅샷과 달라진 내용이 없어요.',SELECTION_REQUIRED:'문항별 버전을 선택해 주세요.',INVALID_BACKUP:'지원하는 백업 형식이 아니거나 기록 연결이 손상됐어요.',INVALID_GRAPH:'기록 연결을 확인할 수 없어요.',BRANCH_NOT_FOUND:'분기를 찾을 수 없어요.',SNAPSHOT_NOT_FOUND:'기록을 찾을 수 없어요.'})[error.message]||'처리하지 못했어요. 입력한 내용을 확인해 주세요.';}
-export function updateQuestion(store,applicationId,questionId,update){return{...store,applications:store.applications.map(a=>a.id===applicationId?{...a,questions:a.questions.map(q=>q.id===questionId?(typeof update==='function'?update(q):update):q)}:a)};}
 export function activateBranch(question,branchId){branch(question,branchId);return {...question,activeBranchId:branchId};}
 export function visibleGraphRecords(question){return graphRecords(question).filter(r=>r.kind!=='draft'||(r.dirty&&!r.closed));}
 export function defaultRecordKey(question,branchId){const b=branch(question,branchId);if((b.draft.dirty&&!b.draft.closed)||!b.snapshotIds.length)return 'draft:'+b.id;const id=b.snapshotIds.at(-1)||b.draft.baseIds[0];return id?'snapshot:'+id:'draft:'+b.id;}

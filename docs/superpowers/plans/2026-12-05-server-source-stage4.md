@@ -136,9 +136,9 @@
 - `model.js`에서 작업공간 검증(`validateStore`)과 작업공간 단위 함수(`updateQuestion` 등)를 지운다. 작성 이력 화면이 쓰는 문항 모양 함수는 남긴다.
 - `main.jsx`의 오류 화면에서 "작성한 기록은 브라우저에 보관돼 있어요." 문장을 지운다.
 
-- [ ] `storage.test.js`를 `forgetLegacyStorage` 테스트로 바꿔 실패를 확인한다: 옛 작업공간·공통 자소서 접근 키는 지우고, 작성 중인 글 복구용 사본(`janovel.writing-draft.`)과 화면 설정(`janovel.preferences.`)은 남긴다.
-- [ ] 구현한다. `rg -n "server-sync|use-server-sync|seed\.js|loadStore|saveStore|validateStore|workspaceKey|storeFromOtherTab|janovel-attachments|serverDeletes" frontend/src`에는 `forgetLegacyStorage`의 IndexedDB 이름만 남아야 한다. `rg -n "application\.server|\.example\b|putAttachment|getAttachment|attachmentId|createApplication" frontend/src`도 실행해 남은 호출이 없는지 확인한다.
-- [ ] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
+- [x] `storage.test.js`를 `forgetLegacyStorage` 테스트로 바꿔 실패를 확인한다: 옛 작업공간·공통 자소서 접근 키는 지우고, 작성 중인 글 복구용 사본(`janovel.writing-draft.`)과 화면 설정(`janovel.preferences.`)은 남긴다.
+- [x] 구현한다. `rg -n "server-sync|use-server-sync|seed\.js|loadStore|saveStore|validateStore|workspaceKey|storeFromOtherTab|janovel-attachments|serverDeletes" frontend/src`에는 `forgetLegacyStorage`의 IndexedDB 이름만 남아야 한다. `rg -n "application\.server|\.example\b|putAttachment|getAttachment|attachmentId|createApplication" frontend/src`도 실행해 남은 호출이 없는지 확인한다.
+- [x] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 7. 브라우저 검증과 문서 반영
 
