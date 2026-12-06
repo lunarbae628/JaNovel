@@ -1,16 +1,13 @@
 import {auth, authorizedFetch} from '../auth.js';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, Image, Link, Plus, Trash2, Upload, X} from 'lucide-react';
-import {BackLink, Field, IconButton, Modal, Notice} from '../components/UI.jsx';
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, Image, Link, PencilLine, Plus, Trash2, Upload, X} from 'lucide-react';
+import {Field, IconButton, Modal, Notice} from '../components/UI.jsx';
 import {normalizeQuestionLimit, postingSections, safeUrl, uid} from '../model.js';
 import {appendEssayTemplate, essayTemplateApi, importItems} from '../essay-template.js';
 import {serverRequest} from '../server-api.js';
 import {registrationBody, questionPayload, questionPublication, reportableQuestions} from '../posting-questions.js';
 import {serverErrorMessage} from '../server-errors.js';
-const sources = [
-  ['link', '링크', Link],
-  ['image', '이미지', Image],
-];
+
 const defaultStages = ['서류 전형', '기술 면접', '최종 면접'];
 const newStages = names => names.map(name => ({id: null, name}));
 const pasteKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘' : 'Ctrl';
@@ -55,46 +52,65 @@ function useImagePreview(file) {
   return preview;
 }
 
-function PostingSource({type, onTypeChange, url, onUrlChange, file, onFileChange, preview, error, importing, onPrepare}) {
-  return <main className="page posting-page posting-source-page">
-    <BackLink className="page-back" to="/applications">지원 현황</BackLink>
-    <div className="posting-intro">
-      <h1>공고 등록</h1>
-      <p>채용공고 링크나 이미지를 추가하거나 필요한 정보만 직접 입력하세요.</p>
-    </div>
-    <form className="posting-source-card" onSubmit={onPrepare} aria-busy={importing}>
-      <div className="posting-source-options" role="group" aria-label="공고 입력 방법">
-        {sources.map(([key, label, Icon]) => <button key={key} type="button" aria-pressed={type === key} disabled={importing}
-          onClick={() => onTypeChange(key)}><Icon size={16} aria-hidden="true"/>{label}</button>)}
-      </div>
-      <div className="posting-source-fields">
-        {type === 'link' && <Field label="채용공고 링크">
-          <input type="url" inputMode="url" value={url} onChange={onUrlChange} placeholder="https://" disabled={importing}/>
-        </Field>}
-        {type === 'image' && <>
+function PostingSource({type, onTypeChange, url, onUrlChange, file, onFileChange, preview, error, importing, onPrepare, onManualEntry}) {
+  const imageMode = type === 'image';
+  const fieldRef = useRef(null);
+  const focusSource = useRef(false);
+  useLayoutEffect(() => {
+    if (focusSource.current) fieldRef.current?.focus();
+    focusSource.current = false;
+  }, [type]);
+
+  return <form className="posting-source-card" onSubmit={onPrepare} aria-busy={importing}>
+        <div className="posting-source-modes" role="group" aria-label="공고를 가져올 방법">
+          {[[false, Link, '링크'], [true, Image, '이미지']].map(([image, Icon, label]) =>
+            <button type="button" key={label} aria-pressed={imageMode === image} disabled={importing} onClick={() => {
+              focusSource.current = true;
+              onTypeChange(image ? 'image' : 'link');
+              if (imageMode === image) fieldRef.current?.focus();
+            }}><Icon size={16} aria-hidden="true"/>{label}</button>)}
+        </div>
+        {!imageMode ? <>
+          <label className="posting-source-label" htmlFor="posting-source-url">채용공고 링크</label>
+          <div className="posting-link-row">
+            <div className="posting-link-field">
+              <Link size={18} aria-hidden="true"/>
+              <input ref={fieldRef} id="posting-source-url" type="url" inputMode="url" value={url} onChange={onUrlChange}
+                placeholder="공고 주소를 붙여넣으세요" required disabled={importing} aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'posting-source-error' : undefined}/>
+            </div>
+            <button type="submit" className="button primary posting-source-submit" disabled={importing}>
+              공고 가져오기 <ArrowRight size={16} aria-hidden="true"/>
+            </button>
+          </div>
+        </> : <>
           <label className="posting-upload">
-            <input type="file" accept={imageTypes.join(',')} onChange={onFileChange} disabled={importing}/>
+            <input ref={fieldRef} type="file" accept={imageTypes.join(',')} onChange={onFileChange} disabled={importing}
+              aria-describedby={error ? 'posting-source-error' : undefined}/>
             <Upload size={20} aria-hidden="true"/>
             <span>{file ? '이미지 바꾸기' : '공고 이미지 선택'}</span>
             <small>{file ? file.name : <>클릭하거나 <kbd>{pasteKey}</kbd><kbd>V</kbd>로 붙여넣기</>}</small>
             {!file && <small>JPG, PNG, WEBP · 최대 10MB</small>}
           </label>
           {preview && <img className="posting-source-thumbnail" src={preview} alt="선택한 공고 이미지"/>}
+          <div className="posting-image-actions">
+            <button type="submit" className="button primary posting-source-submit" disabled={importing || !file}>
+              공고 가져오기 <ArrowRight size={16} aria-hidden="true"/>
+            </button>
+          </div>
         </>}
-        {error && <Notice type="error">{error}</Notice>}
-      </div>
-      <div className="posting-source-footer">
-        <small>가져온 내용은 다음 화면에서 확인하고 수정할 수 있어요.</small>
-        <button className="button primary" disabled={importing}>
-          {importing ? '가져오는 중…' : (type === 'link' ? url.trim() : file) ? '공고 가져오기' : '직접 입력'}
-          <ArrowRight size={16} aria-hidden="true"/>
-        </button>
-      </div>
-    </form>
-  </main>;
+        {error && <div id="posting-source-error"><Notice type="error">{error}</Notice></div>}
+        <div className="posting-source-alternatives">
+          <span>공고를 가져오기 어렵다면</span>
+          <button type="button" disabled={importing} onClick={onManualEntry}>
+            <PencilLine size={14} aria-hidden="true"/>직접 입력
+          </button>
+        </div>
+      </form>;
+
 }
 
-function PostingImportWaiting({phase, onClose, onManualEntry}) {
+function PostingImportWaiting({phase, onManualEntry}) {
   const [elapsed, setElapsed] = useState(0);
   const [processingTime, setProcessingTime] = useState(0);
 
@@ -113,7 +129,7 @@ function PostingImportWaiting({phase, onClose, onManualEntry}) {
 
   const percent = Math.min(94, Math.round(100 * (1 - Math.exp(-processingTime / 6))));
 
-  return <Modal title="채용공고를 가져오고 있어요" className="posting-import-modal" onClose={onClose}>
+  return <>
     <div className="posting-import-progress" data-phase={phase}>
       <div className="posting-import-visual" aria-hidden="true">
         <span className="posting-import-document"><FileText size={39} strokeWidth={1.35}/></span>
@@ -135,7 +151,7 @@ function PostingImportWaiting({phase, onClose, onManualEntry}) {
         직접 입력하기 <ArrowRight size={16} aria-hidden="true"/>
       </button>
     </div>
-  </Modal>;
+  </>;
 }
 
 function StageFields({stages, onChange}) {
@@ -277,7 +293,7 @@ function SharedQuestionReport({version, scopeKey, questions, onReported}) {
   </div>;
 }
 
-export default function Posting({navigate, existing, profile, register, savePosting, reloadPosting, group, onClose}) {
+export default function Posting({first, onRegistered, navigate, existing, profile, register, savePosting, reloadPosting, group, onClose}) {
   const [type, setType] = useState('link');
   const editingBase = useRef(existing);
   const formRef = useRef(null);
@@ -476,6 +492,7 @@ export default function Posting({navigate, existing, profile, register, savePost
   useEffect(() => {
     if (existing || review || importing) return undefined;
     const paste = event => {
+      if (document.querySelector('[aria-modal="true"]') && !event.target.closest?.('.posting-source-modal')) return;
       const image = Array.from(event.clipboardData?.files || []).find(item => item.type.startsWith('image/'));
       if (!image) return;
       event.preventDefault();
@@ -486,33 +503,42 @@ export default function Posting({navigate, existing, profile, register, savePost
     return () => document.removeEventListener('paste', paste);
   }, [existing, review, importing]);
 
+  function resetPreparedSource(source) {
+    if (preparedSource.current === source) return;
+    preparedSource.current = source;
+    importedSource.current = null;
+    setData(postingDraft());
+    setImportedPosting(null);
+    setPositionSelection('');
+    setManualQuestionKey(null);
+    setSharedEdits(null);
+    setSourceText('');
+    setImportNotice('');
+  }
+
   function prepare(event) {
     event.preventDefault();
     if (importRequest.current) return;
-    const link = type === 'link' ? safeUrl(url.trim()) : '';
-    if (type === 'link' && url.trim() && !link) {
-      setError('http 또는 https 공고 주소를 입력해 주세요.');
+    const input = type === 'image' ? file : safeUrl(url.trim());
+    if (!input) {
+      if (type === 'link' && url.trim()) setError('http 또는 https 공고 주소를 입력해 주세요.');
       return;
     }
     setError('');
-    const input = type === 'image' ? file : link;
-    const source = input || type;
-    if (preparedSource.current !== source) {
-      preparedSource.current = source;
-      importedSource.current = null;
-      setData(postingDraft());
-      setImportedPosting(null);
-      setPositionSelection('');
-      setManualQuestionKey(null);
-      setSharedEdits(null);
-      setSourceText('');
-      setImportNotice('');
-    }
-    if (!input || importedSource.current === source) {
+    resetPreparedSource(input);
+    if (importedSource.current === input) {
       setReview(true);
       return;
     }
     loadPosting(type === 'image' ? 'import-image' : 'import', input);
+  }
+
+  function startManualEntry() {
+    resetPreparedSource('manual');
+    setUrl(type === 'link' ? safeUrl(url.trim()) : '');
+    setFile(null);
+    setType('link');
+    enterManually();
   }
 
   // refresh는 저장한 추출 결과를 건너뛰고 원문을 다시 읽게 한다.
@@ -602,6 +628,7 @@ export default function Posting({navigate, existing, profile, register, savePost
     event.preventDefault();
     if (saving || importRequest.current || needsPosition) return;
 
+    const openWriting = event.nativeEvent.submitter?.value === 'write';
     const questions = displayedQuestions.map(question => ({...question, prompt:question.prompt.trim(), limit:normalizeQuestionLimit(question.limit)}))
       .filter(question => question.prompt);
     const company = data.company.trim();
@@ -624,6 +651,7 @@ export default function Posting({navigate, existing, profile, register, savePost
         stages:data.stages.map(stage => ({...stage, name:stage.name.trim()})).filter(stage => stage.name),
       };
       let nextPath;
+      let newApplication;
       if (existing) {
         const changes = group === 'basics' ? {company, role, url:link, deadline:data.deadline, deadlineTime:values.deadlineTime}
           : {[group]: values[group]};
@@ -638,15 +666,17 @@ export default function Posting({navigate, existing, profile, register, savePost
         });
       } else {
         const {created, imageFailed} = await register(registrationBody(values), type === 'image' ? file : null);
+        newApplication = created;
         nextPath = imageFailed ? '/application/' + created.id + '?image=failed'
-          : (created.questions.length ? '/write/' : '/application/') + created.id;
+          : openWriting && created.questions.length ? '/write/' + created.id : null;
       }
       if (publication === 'shareable' && sharedQuestions.length) {
         await sendSharedQuestions('', {...JSON.parse(questionKey), questions:sharedQuestions})
           .catch(() => {});
       }
       if (existing) onClose();
-      else navigate(nextPath);
+      else if (nextPath) navigate(nextPath);
+      else onRegistered(newApplication);
     } catch (problem) {
       setConflict(problem.status === 409);
       setError(serverErrorMessage(problem));
@@ -768,19 +798,39 @@ export default function Posting({navigate, existing, profile, register, savePost
             <button type="button" className="button" disabled={saving} onClick={closeReview}>
               {!existing && <ArrowLeft size={15} aria-hidden="true"/>}{existing ? '취소' : '이전'}
             </button>
-            <button type="submit" className="button primary" disabled={saving || needsPosition}>
-              {saving ? '저장 중…' : existing ? '변경 저장' : sharedQuestions.length ? '등록하고 작성' : '공고 등록'}
-            </button>
+            <div className="posting-save-actions">
+              <button type="submit" className="button primary" disabled={saving || needsPosition}>
+                {saving ? '저장 중…' : existing ? '변경 저장' : '공고 등록'}
+              </button>
+              {!existing && sharedQuestions.length > 0 && <button type="submit" value="write" className="button" disabled={saving || needsPosition}>등록하고 작성</button>}
+            </div>
           </div>
         </div>
       </form>
   );
   if (existing) return form;
-  return <>
+  const source = <section className="posting-welcome" aria-label="공고 등록">
+    <header>
+      <div className="posting-messages" aria-hidden="true">
+        <span>이번 공고가<br/>마지막이길!</span>
+        <span>오늘도 정말<br/>애썼어요.</span>
+        <span>좋은 소식이<br/>찾아오길!</span>
+      </div>
+      <div className="posting-folder" aria-hidden="true"><i/><b/><span/></div>
+    </header>
     <PostingSource type={type} onTypeChange={value => {setType(value);setError('');}}
-      url={url} onUrlChange={event => updateUrl(event.target.value)}
-      file={file} onFileChange={selectImage} preview={preview} error={review ? '' : error} importing={importing} onPrepare={prepare}/>
-    {importing ? <PostingImportWaiting phase={importProgress} onClose={closeReview} onManualEntry={enterManually}/>
-      : review && <Modal title="공고 내용 확인" className="posting-review-modal" onClose={closeReview}>{form}</Modal>}
+      url={url} onUrlChange={event => updateUrl(event.target.value)} file={file} onFileChange={selectImage}
+      preview={preview} error={review ? '' : error} importing={importing} onPrepare={prepare} onManualEntry={startManualEntry}/>
+  </section>;
+  const stage = importing ? 'import' : review ? 'review' : 'source';
+  return <>
+    {first && source}
+    {(!first || stage !== 'source') && <Modal key={stage}
+      title={importing ? '채용공고를 가져오고 있어요' : review ? '공고 내용 확인' : '공고 추가'}
+      className={importing ? 'posting-import-modal' : review ? 'posting-review-modal' : 'posting-source-modal'}
+      onClose={first ? closeReview : () => {if (!saving) {cancelImport(); onClose();}}}>
+      {importing ? <PostingImportWaiting phase={importProgress} onManualEntry={enterManually}/>
+        : review ? form : source}
+    </Modal>}
   </>;
 }

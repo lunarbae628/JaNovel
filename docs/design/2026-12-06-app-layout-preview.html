@@ -758,7 +758,7 @@ function selectable(options,value,placeholder) {
     options.map(([id,name]) => '<option value="' + id + '"' + (value === id ? " selected" : "") + '>' + esc(name) + '</option>').join("");
 }
 function applications() {
-  return pageHeader("지원 현황", control("공고 등록",{action:"register",symbol:"plus",primary:true})) + upcomingStrip() +
+  return pageHeader("지원 현황", control("공고 추가",{action:"register",symbol:"plus",primary:true})) + upcomingStrip() +
     '<div class="dashboard-tools"><div class="view-row"><div id="groups">' + groupButtons() + '</div>' + viewSwitch() + '</div><div class="toolbar">' +
     '<label class="find">' + icon("search") + '<span class="sr-only">회사·직무 검색</span><input id="search" type="search" placeholder="회사·직무 검색" value="' + esc(query) + '"></label>' +
     '<select class="select" id="status-filter" aria-label="상태 필터">' + selectable(statusOptions,statusFilter,"전체 상태") + '</select>' +

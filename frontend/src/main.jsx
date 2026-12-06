@@ -5,7 +5,6 @@ import Auth from './pages/Auth.jsx';
 import Schedule from './pages/Schedule.jsx';
 import {interviewFor} from './interview.js';
 import {Applications, Detail} from './pages/Applications.jsx';
-import Posting from './pages/Posting.jsx';
 import Editor from './pages/Editor.jsx';
 import Merge from './pages/Merge.jsx';
 import {CareerLayout} from './components/CareerLayout.jsx';
@@ -130,7 +129,9 @@ function App({user}) {
   const selected = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
   const serverQuestionId = templateRoute ? selected?.serverId : selected?.id;
   const question = selected && {...selected, messages: chatMessages.get(serverQuestionId) ?? []};
-  const careerPage = !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
+  const postingEntry = kind === 'posting' && !aid;
+  const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
+  const careerSection = postingEntry ? '/applications' : '/' + (kind || 'applications');
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
       : kind === 'community' && aid === 'write' ? '글쓰기' : pageTitles[kind] || '지원 기록');
@@ -184,12 +185,11 @@ function App({user}) {
       session={matchingSession} navigate={navigate} onChange={action => updateInterview(baseApplication.id, action)}
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
-    const section = '/' + (kind || 'applications');
     content = <>
-      {section === '/applications' ? <Applications setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
-        statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : section === '/schedule' ?
+      {careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+        statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
-          onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : section === '/community' ?
+          onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
@@ -215,8 +215,6 @@ function App({user}) {
         <button type="button" className="button primary" onClick={() => setTemplateQuestionsOpen(true)}>문항 추가</button>
       </ServerState>
     </main>;
-  } else if (kind === 'posting' && !aid) {
-    content = <Posting profile={user} navigate={navigate} register={detail.register}/>;
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
       content = <Detail schedules={schedules} key={id} application={application} query={query} navigate={navigate}
@@ -235,7 +233,7 @@ function App({user}) {
     }
   }
 
-  const needsSchedule = ['applications', 'schedule', 'interviews', 'application'].includes(kind) || !kind;
+  const needsSchedule = postingEntry || ['applications', 'schedule', 'interviews', 'application'].includes(kind) || !kind;
   if (detailRoute && id == null) {
     content = <Empty title="지원 기록을 찾을 수 없어요" action={<a className="button" href="#/applications">지원 현황</a>}/>;
   } else if (detailRoute && (detail.query.isPending || detail.query.isError)) {
@@ -249,7 +247,7 @@ function App({user}) {
     ['application', 'posting'].includes(kind) || (kind === 'essay-template' && !question) ||
     (['write', 'merge'].includes(kind) && application && !question);
   if (workspacePage) {
-    const section = careerPage ? '/' + (kind || 'applications') : kind === 'essay-template' ? '/essay-template' : '/applications';
+    const section = careerPage ? careerSection : kind === 'essay-template' ? '/essay-template' : '/applications';
     content = <CareerLayout section={section} view={scheduleView} user={user}
       route={pageRoute} pageHasMain={!careerPage} onToggleSidebar={() => setPreferences(previous => ({
         ...previous, sidebarCollapsed: !previous.sidebarCollapsed,

@@ -160,9 +160,17 @@ const sortOptions = [
   {value: 'deadline', label: '마감 임박순'}, {value: 'newest', label: '최근 등록순'}, {value: 'company', label: '회사명순'},
 ];
 
-export function Applications({setBoardPreferences, dashboard, setDashboard, onRemove, view, navigate, onApplicationChange, schedules, statuses, statusEditor, onStatusChange, reloadApplication}) {
+export function Applications({profile, register, postingEntry, setBoardPreferences, dashboard, setDashboard, onRemove, view, navigate, onApplicationChange, schedules, statuses, statusEditor, onStatusChange, reloadApplication}) {
   const {layout, group, filter: selectedStatus, search, sort} = dashboard;
   const update = changes => setDashboard(previous => ({...previous, ...changes}));
+  const [adding, setAdding] = useState(false);
+  const [registered, setRegistered] = useState(null);
+  const addButton = useRef(null);
+  function closePosting() {
+    setAdding(false);
+    if (postingEntry) navigate('/applications');
+    requestAnimationFrame(() => addButton.current?.focus());
+  }
   const [editingStatuses, setEditingStatuses] = useState(false);
   const [remove, setRemove] = useState(null);
   const [scheduleEditor, setScheduleEditor] = useState(null);
@@ -207,12 +215,23 @@ export function Applications({setBoardPreferences, dashboard, setDashboard, onRe
   }
 
   return <>
-    <div className="career-content applications-dashboard">
+    <div className={'career-content applications-dashboard' + (applications.length ? '' : ' is-empty')}>
       <header className="application-page-heading">
-        <h1>지원 현황</h1>
+        {applications.length > 0 && <h1>지원 현황</h1>}
         <div><a className="career-button" href="#/essay-template"><FileText size={15} aria-hidden="true"/>내 공통 자소서</a>
-          <button className="career-button primary" onClick={() => navigate('/posting')}><Plus size={16}/>공고 등록</button></div>
+          {applications.length > 0 && <button ref={addButton} className="career-button primary" aria-haspopup="dialog"
+            onClick={() => {setRegistered(null); setAdding(true);}}><Plus size={16}/>공고 추가</button>}</div>
       </header>
+      {(!applications.length || adding || postingEntry) && <Posting key={registered?.id ?? 'new'} first={!applications.length} profile={profile}
+        navigate={navigate} onClose={closePosting} register={(input, file) => {
+          setAdding(true);
+          return register(input, file);
+        }} onRegistered={created => {setRegistered(created); closePosting();}}/>}
+      {registered && applications.some(item => item.id === registered.id) && <div className="posting-receipt" role="status">
+        <span>{registered.company} 공고를 등록했어요.</span><a href={'#/application/' + registered.id}>공고 보기</a>
+        <IconButton label="등록 알림 닫기" onClick={() => setRegistered(null)}>×</IconButton>
+      </div>}
+      {applications.length > 0 && <>
       <UpcomingApplications events={events}/>
       <div className="application-tools">
         <div className="application-view-row">
@@ -247,6 +266,7 @@ export function Applications({setBoardPreferences, dashboard, setDashboard, onRe
           </table></div>
         : <div className="career-sheet"><Empty title={hasFilters ? '조건에 맞는 지원이 없어요' : '등록한 지원이 없어요'}
           action={hasFilters && <button className="career-button" onClick={() => update({group:'', filter:'', search:''})}>필터 초기화</button>}/></div>}
+      </>}
     </div>
     {remove && <RemoveApplication application={remove} onClose={() => setRemove(null)}
       onRemove={() => onRemove(remove.id, remove.version)} onReload={async () => {await reloadApplication(remove.id); setRemove(null);}}/>}

@@ -4,6 +4,31 @@
   align-content: start;
   gap: 20px;
 }
+.applications-dashboard.is-empty {
+  flex: 1; grid-template-rows: minmax(max-content, .75fr) auto 1.25fr; align-content: stretch;
+  padding-block: 24px;
+  background: radial-gradient(ellipse at 30% 36%, #dce6f6 0%, transparent 56%),
+    radial-gradient(ellipse at 82% 48%, #e9e9f4 0%, transparent 46%);
+}
+.applications-dashboard.is-empty .application-page-heading { align-self: start; justify-content: flex-end; }
+.applications-dashboard.is-empty .posting-welcome {
+  justify-self: center; width: min(100%, 1060px);
+  background: linear-gradient(120deg, #f4f7fd, #fff 72%);
+  border-color: #f5f8ff; box-shadow: 0 16px 50px -24px #3a557640;
+}
+.applications-dashboard.is-empty .posting-source-card { background: transparent; }
+.applications-dashboard.is-empty .posting-welcome header {
+  min-height: 176px;
+  background: radial-gradient(ellipse at 100% 105%, #425c8a, transparent 65%),
+    linear-gradient(115deg, var(--career-brand), #24365d);
+}
+.applications-dashboard.is-empty .posting-welcome header::before {
+  content: ''; position: absolute; right: -80px; bottom: -94px; width: 225px; height: 180px;
+  border-radius: 50%; border: 1px solid #dbe8ff22; box-shadow: 0 0 0 22px #dbe8ff08;
+}
+@media (min-width: 821px) {
+  .applications-dashboard.is-empty .posting-welcome header { min-height: 320px; }
+}
 .application-page-heading, .application-page-heading > div, .application-view-row, .application-upcoming header,
 .application-groups, .application-filters, .application-view-switch, .application-lane header { display: flex; align-items: center; }
 .application-page-heading, .application-upcoming header, .application-view-row, .application-lane header { justify-content: space-between; gap: 12px; }
