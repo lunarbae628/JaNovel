@@ -122,5 +122,5 @@
 
 ## Task 5. 문서
 
-- [ ] [제품 기획](../../planning/01-product-plan.md)의 현재 구현과 공유용 [index.html](../../planning/index.html), [프론트 가이드](../../../frontend/README.md)·[백엔드 가이드](../../../backend/README.md)의 지원 결과 설명, [설계 원문](../../planning/15-server-source-frontend.md#서버에-없는-데이터)의 결과 선택지 줄, [DBML](../../planning/posting-reference-proposal.dbml)을 고친다. "지원 단계", "현재 단계", "현재 전형", "결과 선택지", "outcome", "progress", "최종 합격"으로 검색해 남은 설명을 고친다.
-- [ ] 검증 결과를 의사결정 로그에 남기고 커밋한다.
+- [x] [제품 기획](../../planning/01-product-plan.md)의 현재 구현과 공유용 [index.html](../../planning/index.html), [프론트 가이드](../../../frontend/README.md)·[백엔드 가이드](../../../backend/README.md)의 지원 결과 설명, [설계 원문](../../planning/15-server-source-frontend.md#서버에-없는-데이터)의 결과 선택지 줄, [DBML](../../planning/posting-reference-proposal.dbml)을 고친다. "지원 단계", "현재 단계", "현재 전형", "결과 선택지", "outcome", "progress", "최종 합격"으로 검색해 남은 설명을 고친다.
+- [x] 검증 결과를 의사결정 로그에 남기고 커밋한다.
