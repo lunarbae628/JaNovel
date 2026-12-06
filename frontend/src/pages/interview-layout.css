@@ -72,7 +72,6 @@
 .interview-source {
   min-width: 0; padding: 18px; border-radius: 13px; background: #edf1f8; scroll-margin-top: 68px;
 }
-.interview-source h2 { margin-bottom: 8px; font-size: 16px; }
 .interview-source-types { display: flex; gap: 14px; border-bottom: 1px solid #cfd8e8; }
 .interview-source-types button { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--career-muted); font-size: 13px; }
 .interview-source-types button[aria-pressed=true] { color: var(--primary); font-weight: 700; border-color: var(--primary); }
@@ -112,5 +111,7 @@
   .interview-picker { width: 100%; min-height: 44px; }
   .interview-desk #interview-answer { min-height: 250px; }
   .interview-source { padding: 16px; }
-  .interview-source-body { overflow: visible; max-height: none; }
+  .interview-source-types { display: none; }
+  .interview-jump [aria-pressed=true] { color: var(--primary); background: var(--career-active); }
+  .interview-source-body { margin-top: 0; overflow: visible; max-height: none; }
 }

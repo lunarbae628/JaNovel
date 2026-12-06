@@ -2,7 +2,7 @@ import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
 import {leaveInterview, interviewApi, interviewListOptions, interviewList, plannedInterviews} from '../interview-query.js';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, ArrowRight, ChevronRight, FileText, Mic, Pencil, Plus, Trash2} from 'lucide-react';
+import {ArrowLeft, ArrowRight, ChevronRight, Mic, Pencil, Plus, Trash2} from 'lucide-react';
 import {BackLink, IconButton, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
@@ -127,15 +127,18 @@ function QuestionReference({question, onChange}) {
   </details>;
 }
 
-function InterviewMaterials({application, submissions, designated, panelRef, question, onQuestionChange}) {
-  const [source, setSource] = useState('essay');
+function SourceChoices({source, onSelect, className}) {
+  return [['essay', '자소서'], ['company', '회사정보']].map(([value, label]) =>
+    <button type="button" key={value} className={className} aria-pressed={source === value}
+      onClick={() => onSelect(value)}>{label}</button>);
+}
+
+function InterviewMaterials({application, submissions, designated, panelRef, question, onQuestionChange, source, onSelect}) {
   const sections = postingSections(application).filter(section => section.body.trim());
   const url = safeUrl(application.url);
-  return <aside ref={panelRef} className="interview-source" aria-label="준비 자료" tabIndex={-1}>
-    <h2>준비 자료</h2>
+  return <aside ref={panelRef} className="interview-source" aria-label="자소서 및 회사정보" tabIndex={-1}>
     <div className="interview-source-types" role="group" aria-label="자료 종류">
-      <button type="button" aria-pressed={source === 'essay'} onClick={() => setSource('essay')}>제출 자소서</button>
-      <button type="button" aria-pressed={source === 'company'} onClick={() => setSource('company')}>회사 자료</button>
+      <SourceChoices source={source} onSelect={onSelect}/>
     </div>
     <div className="interview-source-body" key={source}>
       {source === 'company' ? <>
@@ -171,6 +174,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const [editing, setEditing] = useState(null);
   const answerPanel = useRef(null);
   const sourcePanel = useRef(null);
+  const [source, setSource] = useState('essay');
   const editButton = useRef(null);
   const promptInput = useRef(null);
   const settledEdit = useRef(null);
@@ -282,7 +286,10 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         <>
           <nav className="interview-jump" aria-label="작업 위치">
             <button className="career-button" onClick={() => jumpTo(answerPanel)}><Pencil size={14}/>답변 작성</button>
-            <button className="career-button" onClick={() => jumpTo(sourcePanel)}><FileText size={14}/>준비 자료</button>
+            <SourceChoices className="career-button" source={source} onSelect={value => {
+              setSource(value);
+              jumpTo(sourcePanel);
+            }}/>
           </nav>
           <div className="interview-desk">
             <aside className="interview-questions">
@@ -332,7 +339,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
                     ? setEditing({...editing, answer: event.target.value}) : updateQuestion({answer: event.target.value})}/>
               </> : <p className="career-empty-copy">예상 질문을 추가해 주세요.</p>}
             </section>
-            <InterviewMaterials application={application} submissions={submissions} designated={designated} panelRef={sourcePanel}
+            <InterviewMaterials application={application} submissions={submissions} designated={designated} panelRef={sourcePanel} source={source} onSelect={setSource}
               question={addingQuestion ? null : question} onQuestionChange={updateQuestion}/>
           </div>
         </>}
