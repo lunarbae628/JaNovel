@@ -152,3 +152,19 @@ test('지원 건 일정은 종류 미선택 시 면접이며 새 일정 폼은 �
   assert.equal(applicationScheduleEvent({type:'과제'}).type,'과제');
   assert.equal(scheduleFormTitle({}),'일정 추가'); assert.equal(scheduleFormTitle({id:'old'}),'일정 수정');
 });
+
+test('날짜별 직접 순서는 월간과 주간에 함께 적용하고 기간 일정과 다른 날짜를 유지한다', () => {
+  const day = '2026-12-09';
+  const earlier = {...plan, id: 'a', start: day, end: day, time: '09:00'};
+  const later = {...earlier, id: 'a', applicationId: 3, time: '10:30'};
+  const spanning = {...plan, id: 'long', start: '2026-12-08', end: '2026-12-10'};
+  const events = [earlier, later, spanning];
+  const days = weekDays(day);
+  const order = {[day]: ['/a', '3/a']};
+  const pack = packWeek(events, days, order);
+  const bars = pack.filter(({event}) => event.start === day).sort((a, b) => a.lane - b.lane);
+  assert.deepEqual(bars.map(({event}) => event.time), ['09:00', '10:30']);
+  assert.deepEqual(pack.find(({event}) => event.id === 'long'), packWeek(events, days).find(({event}) => event.id === 'long'));
+  const getTimes = weekAgenda(events, days, {[day]: ['3/a', '/a']}).find(entry => entry.day === day).events;
+  assert.deepEqual(getTimes.map(event => event.time), ['', '10:30', '09:00']);
+});

@@ -185,7 +185,7 @@ function App({user}) {
     content = <>
       {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : section === '/schedule' ?
-        <Schedule key={search} view={scheduleView} initialDate={query.get('date')} navigate={navigate}
+        <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : section === '/community' ?
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
         kind === 'friends' ?

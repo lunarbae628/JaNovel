@@ -246,10 +246,24 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
   background: var(--schedule-bg); color: var(--schedule-ink); text-align: left; font-size: 12px; line-height: 17px;
   align-self: start;
 }
-.schedule-bar.moving { opacity: .35; }
+.schedule-bar[data-order-key], .schedule-week-item[data-order-key] { position: relative; }
+.schedule-bar[data-drop-edge]::after, .schedule-week-item[data-drop-edge]::after {
+  content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--primary); pointer-events: none;
+}
+:is(.schedule-bar, .schedule-week-item)[data-drop-edge=before]::after { top: -3px; }
+:is(.schedule-bar, .schedule-week-item)[data-drop-edge=after]::after { bottom: -3px; }
+.schedule-order-handle {
+  flex: none; display: grid; place-items: center; min-width: 24px; min-height: 30px;
+  cursor: grab; touch-action: none; color: var(--career-muted);
+}
+.schedule-order-handle:hover { color: var(--primary); }
+@media (pointer: coarse) {
+  .schedule-order-handle { min-width: 44px; min-height: 44px; }
+}
+.schedule-bar.moving, .schedule-week-item.moving { opacity: .35; }
 .schedule-calendar.moving-event, .schedule-calendar.moving-event * { cursor: grabbing; }
 .schedule-drag-ghost {
-  position: fixed; z-index: 200; display: grid; gap: 1px; max-width: 220px; padding: 6px 10px 6px 9px; pointer-events: none;
+  position: fixed; top: 0; left: 0; z-index: 200; display: grid; gap: 1px; min-width: 100px; padding: 4px 8px; pointer-events: none; will-change: transform;
   border-inline-start: 3px solid var(--schedule-accent); border-radius: 4px; background: var(--schedule-bg); color: var(--schedule-ink);
   box-shadow: 0 6px 18px #1b264f33; font-size: 12px; line-height: 1.4;
 }

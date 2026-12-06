@@ -58,10 +58,23 @@ export const weekDays = date => {
   return Array.from({length: 7}, (_, day) => addDays(first, day));
 };
 
-export const weekAgenda = (events, days) => days.map(day => ({
+export const scheduleDisplayKey = event => (event.applicationId ?? '') + '/' + event.id;
+export const isSingleDaySchedule = event => event.start === event.end;
+
+export function orderDaySchedules(events, order, eventOf = event => event) {
+  if (!order?.length) return events;
+  const index = new Map(order.map((id, position) => [id, position]));
+  const positions = event => index.get(scheduleDisplayKey(eventOf(event))) ?? order.length;
+  const ordered = events.filter(event => isSingleDaySchedule(eventOf(event)))
+    .sort((a, b) => positions(a) - positions(b));
+  let next = 0;
+  return events.map(event => isSingleDaySchedule(eventOf(event)) ? ordered[next++] : event);
+}
+
+export const weekAgenda = (events, days, dayOrder = {}) => days.map(day => ({
   day,
-  events: events.filter(event => event.start <= day && event.end >= day)
-    .sort((a, b) => (a.time || '').localeCompare(b.time || '')),
+  events: orderDaySchedules(events.filter(event => event.start <= day && event.end >= day)
+    .sort((a, b) => (a.time || '').localeCompare(b.time || '')), dayOrder[day]),
 }));
 
 export function shiftDates({start, end}, from, to) {
@@ -144,7 +157,7 @@ export function replaceOccurrence(item, date, replacement) {
     completed: item.completed.includes(date) ? [replacement.start] : []}];
 }
 
-export function packWeek(events, days) {
+export function packWeek(events, days, dayOrder = {}) {
   const first = days[0];
   const last = days.at(-1);
   const segments = events.filter(event => event.start <= last && event.end >= first)
@@ -156,13 +169,22 @@ export function packWeek(events, days) {
     .sort((a, b) => Number(Boolean(b.event.applicationId)) - Number(Boolean(a.event.applicationId)) ||
       a.startColumn - b.startColumn || b.endColumn - a.endColumn || a.event.time.localeCompare(b.event.time));
   const lanes = [];
-  return segments.map(segment => {
+  const packed = segments.map(segment => {
     let lane = lanes.findIndex(items => items.every(other =>
       other.endColumn <= segment.startColumn || other.startColumn >= segment.endColumn));
     if (lane === -1) lane = lanes.push([]) - 1;
     lanes[lane].push(segment);
     return {...segment, lane};
   });
+  for (const day of days) {
+    if (!dayOrder[day]?.length) continue;
+    const slots = packed.filter(bar => bar.event.start === day && isSingleDaySchedule(bar.event))
+      .sort((a, b) => a.lane - b.lane);
+    const ordered = orderDaySchedules(slots, dayOrder[day], bar => bar.event).map(bar => bar.event);
+    // 하루 막대가 쓰던 행만 바꿔 여러 날에 걸친 일정의 자리를 유지한다.
+    slots.forEach((bar, index) => { bar.event = ordered[index]; });
+  }
+  return packed;
 }
 
 export const scheduleFormTitle = item => item.deadline ? '지원 마감 수정' : item.id ? '일정 수정' : '일정 추가';

@@ -1,10 +1,17 @@
+import {isDateKey} from './schedule.js';
+
 const preferencesKey = accountId => 'janovel.preferences.' + accountId;
 
 function normalize(value) {
   const left = value?.leftWidth;
   const right = value?.rightWidth;
   const ids = Array.isArray(value?.recentApplications) ? value.recentApplications : [];
+  const dayOrder = Object.fromEntries(Object.entries(value?.scheduleDayOrder ?? {})
+    .filter(([day, keys]) => isDateKey(day) && Array.isArray(keys))
+    .map(([day, keys]) => [day, [...new Set(keys.filter(key => typeof key === 'string' && key))]])
+    .filter(([, keys]) => keys.length > 1));
   return {
+    ...(Object.keys(dayOrder).length > 0 && {scheduleDayOrder: dayOrder}),
     sidebarCollapsed: value?.sidebarCollapsed === true,
     leftWidth: Number.isFinite(left) && left >= 200 && left <= 620 ? left : 240,
     rightWidth: Number.isFinite(right) && right >= 260 && right <= 500 ? right : 320,

@@ -1,7 +1,7 @@
 import {moveScheduleItem, replaceScheduleOccurrence} from '../schedule-query.js';
 import {serverErrorMessage} from '../server-errors.js';
 import React, {useEffect, useRef, useState} from 'react';
-import {Check, ChevronLeft, ChevronRight, ListChecks, Plus, Repeat2, CalendarDays} from 'lucide-react';
+import {Check, ChevronLeft, ChevronRight, ListChecks, GripVertical, Plus, Repeat2, CalendarDays} from 'lucide-react';
 import Dropdown from '../components/Dropdown.jsx';
 import {Field, Modal, Notice} from '../components/UI.jsx';
 import {allEvents} from './Applications.jsx';
@@ -9,7 +9,7 @@ import {uid} from '../model.js';
 import {
   applicationScheduleEvent, scheduleFormTitle, addDays, applicationEventTypes, calendarSelection, calendarWeeks, completeOccurrence, isDateKey, packWeek, projectSchedule, replaceOccurrence,
   saveApplicationEvent, scheduleColors, scheduleFormDates, scheduleFormRepeat, scheduleItemDates,
-  scheduleTone, shiftDates, todayKey, validateScheduleItem, weekAgenda, weekDays,
+  isSingleDaySchedule, scheduleDisplayKey, scheduleTone, shiftDates, todayKey, validateScheduleItem, weekAgenda, weekDays,
 } from '../schedule.js';
 
 const colors = ['기본', '파랑', '보라', '초록', '황토', '분홍'];
@@ -143,13 +143,16 @@ function ScheduleDetail({event, onClose, onEdit, onRemove, onToggle, onPrepare})
   </Modal>;
 }
 
-export default function Schedule({view, initialDate, navigate, schedules, onApplicationChange, reloadApplication}) {
+export default function Schedule({view, initialDate, navigate, schedules, onApplicationChange, reloadApplication, setPreferences}) {
   const today = todayKey();
   const [selected, setSelected] = useState(isDateKey(initialDate) ? initialDate : today);
   const [month, setMonth] = useState(selected.slice(0, 7) + '-01');
   const [drag, setDrag] = useState(null);
   const anchor = useRef('');
   const moving = useRef(null);
+  const ghost = useRef(null);
+  const ghostFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(ghostFrame.current), []);
   const suppressClick = useRef(false);
   const clickTimer = useRef(0);
   const [move, setMove] = useState(null);
@@ -159,6 +162,7 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
   const [dialog, setDialog] = useState(null);
   useEffect(() => setDialog(null), [schedules.reloadCount]);
   const items = view.scheduleItems;
+  const dayOrder = view.preferences.scheduleDayOrder ?? {};
   const applications = view.applications;
   const supportEvents = applications.flatMap(allEvents).map(item => ({
     ...item, start: item.date, end: item.endDate || item.date,
@@ -169,7 +173,7 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
   const undated = supportEvents.filter(event => !event.date);
   const days = weekDays(weekAnchor);
   const agenda = weekAgenda([...supportEvents.filter(item => isDateKey(item.start)),
-    ...projectSchedule(items, days[0], days[6])], days);
+    ...projectSchedule(items, days[0], days[6])], days, dayOrder);
   const weekOffset = Math.round((Date.parse(days[0]) - Date.parse(weekDays(today)[0])) / (7 * 86_400_000));
   const weekTitle = {'-1': '지난 주', 0: '이번 주', 1: '다음 주'}[weekOffset] || shortDay(days[0]) + ' 주';
   const moveRange = move && move.to !== move.from && shiftDates(move.event, move.from, move.to);
@@ -273,36 +277,116 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
     if (end && end !== start) add(start, end);
   }
 
+  function positionGhost() {
+    const current = moving.current;
+    if (ghost.current && current) {
+      ghost.current.style.transform = `translate3d(${current.x - current.offsetX}px, ${current.y - current.offsetY}px, 0)`;
+    }
+  }
+
+  function startMove(down, event, weekly = false, handle = false) {
+    if (down.button !== 0 || (down.pointerType === 'touch' && !handle) || (weekly && !isSingleDaySchedule(event))) return;
+    const from = weekly ? event.start : dateAtPointer(down);
+    if (!from) return;
+    const item = handle ? down.currentTarget.closest('[data-order-key]') : down.currentTarget;
+    const {left, top, width} = item.getBoundingClientRect();
+    moving.current = {event, from, weekly, key: scheduleDisplayKey(event), pointerId: down.pointerId,
+      x: down.clientX, y: down.clientY, offsetX: down.clientX - left, offsetY: down.clientY - top, width, active: false};
+  }
+
+  function getOrderTarget(surface, current, pointer, to) {
+    if (to !== current.from || !isSingleDaySchedule(current.event)) return null;
+    const entries = [...surface.querySelectorAll('[data-order-day="' + to + '"]')].map(node => {
+      const {top, height} = node.getBoundingClientRect();
+      return {id: node.dataset.orderKey, middle: top + height / 2};
+    }).sort((a, b) => a.middle - b.middle);
+    if (entries.length < 2) return null;
+    const others = entries.filter(entry => entry.id !== current.key);
+    const following = others.find(entry => pointer.clientY < entry.middle);
+    const position = following ? others.indexOf(following) : others.length;
+    if (entries[position]?.id === current.key) return null;
+    const keys = others.map(entry => entry.id);
+    keys.splice(position, 0, current.key);
+    return {id: following?.id ?? others.at(-1).id, edge: following ? 'before' : 'after', keys};
+  }
+
+  function orderAttributes(event, weekly) {
+    if (!isSingleDaySchedule(event)) return {};
+    const key = scheduleDisplayKey(event);
+    return {'data-order-day': event.start, 'data-order-key': key,
+      'data-drop-edge': move?.weekly === weekly && move?.target?.id === key && move.from === event.start
+        ? move.target.edge : undefined};
+  }
+
+  function commitOrder(day, keys) {
+    setPreferences(previous => ({...previous, scheduleDayOrder: {...previous.scheduleDayOrder, [day]: keys}}));
+  }
+
+  function orderWithKeyboard(keyEvent, day, event) {
+    const step = {ArrowUp: -1, ArrowDown: 1}[keyEvent.key];
+    if (!step) return;
+    const dayList = keyEvent.currentTarget.closest('[data-week-day]');
+    const keys = [...dayList.querySelectorAll('[data-order-key]')].map(node => node.dataset.orderKey);
+    const index = keys.indexOf(scheduleDisplayKey(event));
+    const target = index + step;
+    if (target < 0 || target >= keys.length) return;
+    keyEvent.preventDefault();
+    keys.splice(target, 0, keys.splice(index, 1)[0]);
+    commitOrder(day, keys);
+  }
+
   function previewMove(event) {
-    if (!moving.current) return;
-    if (!event.buttons) {
-      moving.current = null;
-      setMove(null);
+    const current = moving.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    if (!event.buttons && event.pointerType !== 'touch') {
+      cancelPointer();
       return;
     }
-    const {from, x, y} = moving.current;
-    if (!move && Math.hypot(event.clientX - x, event.clientY - y) < 5) return;
-    const to = dateAtPointer(event) || move?.to || from;
-    setMove({...moving.current, to, x: event.clientX, y: event.clientY});
+    const {clientX, clientY} = event;
+    if (!current.active) {
+      if (Math.hypot(clientX - current.x, clientY - current.y) < 5) return;
+      current.active = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      clearTimeout(clickTimer.current);
+    }
+    current.x = clientX;
+    current.y = clientY;
+    const day = current.weekly
+      ? document.elementFromPoint(clientX, clientY)?.closest('[data-week-day]')?.dataset.weekDay
+      : dateAtPointer(event);
+    const to = !current.weekly && !current.event.repeat ? day || current.from : current.from;
+    const target = getOrderTarget(event.currentTarget, current, event, day);
+    if (!current.preview || current.preview.to !== to || current.preview.target?.id !== target?.id ||
+      current.preview.target?.edge !== target?.edge) {
+      current.preview = {event: current.event, from: current.from, to, weekly: current.weekly, target};
+      setMove(current.preview);
+    }
+    if (!ghostFrame.current) ghostFrame.current = requestAnimationFrame(() => {
+      ghostFrame.current = 0;
+      positionGhost();
+    });
   }
 
   function finishMove(event) {
     const current = moving.current;
-    if (!current) return;
-    moving.current = null;
-    setMove(null);
+    if (!current || current.pointerId !== event.pointerId) return;
+    const target = current.preview?.target;
+    cancelPointer();
+    if (!current.active) return;
+    suppressClick.current = true;
+    setTimeout(() => { suppressClick.current = false; }, 150);
     const to = dateAtPointer(event);
-    if (move) {
-      suppressClick.current = true;
-      setTimeout(() => { suppressClick.current = false; }, 150);
+    if (target) commitOrder(current.from, target.keys);
+    else if (!current.weekly && !current.event.repeat && to && to !== current.from) {
+      moveEvent(current.event, shiftDates(current.event, current.from, to));
     }
-    if (!to || to === current.from) return;
-    moveEvent(current.event, shiftDates(current.event, current.from, to));
   }
 
   function cancelPointer() {
     clearDrag();
     moving.current = null;
+    cancelAnimationFrame(ghostFrame.current);
+    ghostFrame.current = 0;
     setMove(null);
   }
 
@@ -326,9 +410,10 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
         <div className="schedule-weekdays" aria-hidden="true">{weekdays.map(day => <span key={day}>{day}</span>)}</div>
         <div className={'schedule-calendar' + (move ? ' moving-event' : '')} onPointerMove={event => { previewRange(event); previewMove(event); }}
           onPointerUp={event => { finishRange(event); finishMove(event); }}
-          onPointerCancel={cancelPointer} onPointerLeave={cancelPointer}>
+          onPointerCancel={cancelPointer} onLostPointerCapture={event => {if (event.target === event.currentTarget) cancelPointer();}}
+          onPointerLeave={() => {if (!moving.current?.active) cancelPointer();}}>
           {weeks.map(days => {
-            const bars = packWeek(events, days);
+            const bars = packWeek(events, days, dayOrder);
             const lanes = Math.max(1, ...bars.map(bar => bar.lane + 1));
             return <div className="schedule-week" key={days[0]} style={{'--lanes': lanes}}>
               {days.map((day, index) => {
@@ -355,16 +440,13 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
               {bars.map(({event, startColumn, endColumn, lane}) => <div
                 key={(event.applicationId || '') + '/' + event.id + '/' + event.date}
                 className={'schedule-bar schedule-tone ' + scheduleTone(event) + (event.done ? ' completed' : '') +
-                  (event.repeat ? '' : ' movable') + (move?.event.id === event.id && move.event.applicationId === event.applicationId ? ' moving' : '')}
+                  ' movable' + (!move?.weekly && move?.from >= event.start && move.from <= event.end &&
+                    scheduleDisplayKey(move.event) === scheduleDisplayKey(event) ? ' moving' : '')}
                 style={{gridColumn: startColumn + ' / ' + endColumn, gridRow: lane + 2}}
-                onPointerDown={down => {
-                  if (down.button !== 0 || down.pointerType === 'touch' || event.repeat) return;
-                  const from = dateAtPointer(down);
-                  if (from) moving.current = {event, from, x: down.clientX, y: down.clientY};
-                }}>
+                {...orderAttributes(event, false)} onPointerDown={down => startMove(down, event)}>
                 {isTask(event) && <Checkbox event={event} onToggle={completeEvent}/>}
                 <button type="button" className="schedule-bar-main"
-                  title={[eventTitle(event), event.repeat ? '클릭: 상세 · 더블클릭: 수정' : '클릭: 상세 · 더블클릭: 수정 · 끌어서 날짜 이동'].join(' · ')}
+                  title={[eventTitle(event), event.repeat ? '클릭: 상세 · 더블클릭: 수정 · 끌어서 순서 변경' : '클릭: 상세 · 더블클릭: 수정 · 끌어서 순서나 날짜 변경'].join(' · ')}
                   aria-label={[event.company, eventTitle(event), formatDay(event.date), '상세 보기'].filter(Boolean).join(' · ')}
                   onClick={click => {
                     if (suppressClick.current) return;
@@ -383,9 +465,9 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
         </div>
       </section>
       {move && <div className={'schedule-drag-ghost schedule-tone ' + scheduleTone(move.event)} aria-hidden="true"
-        style={{left: move.x + 14, top: move.y + 14}}>
+        ref={node => {ghost.current = node; positionGhost();}} style={{width: moving.current?.width}}>
         <strong>{eventTitle(move.event)}</strong>
-        <small>{moveRange ? rangeLabel(moveRange) : '같은 날짜'}</small>
+        <small>{move.target ? '순서 변경' : moveRange ? rangeLabel(moveRange) : '같은 날짜'}</small>
       </div>}
       <section className="schedule-week-panel" aria-labelledby="schedule-week-heading">
         <div className="schedule-week-heading">
@@ -399,20 +481,31 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
             <button className="career-button schedule-arrow" aria-label="다음 주" onClick={() => setWeekAnchor(addDays(days[0], 7))}><ChevronRight size={15}/></button>
           </div>
         </div>
-        <ol className="schedule-week-days">
-          {agenda.map(({day, events: dayEvents}) => <li key={day}
+        <ol className="schedule-week-days" onPointerMove={previewMove} onPointerUp={finishMove}
+          onPointerCancel={cancelPointer} onLostPointerCapture={event => {if (event.target === event.currentTarget) cancelPointer();}}
+          onPointerLeave={() => {if (!moving.current?.active) cancelPointer();}}>
+          {agenda.map(({day, events: dayEvents}) => <li key={day} data-week-day={day}
             className={'schedule-week-day' + (day === today ? ' today' : '') + (dayEvents.length ? '' : ' idle')}>
             <div className="schedule-week-date"><span>{weekdayName(day)}</span><strong>{dayNumber(day)}</strong></div>
             {dayEvents.length > 0 && <ul>{dayEvents.map(event =>
               <li key={(event.applicationId || '') + '/' + event.id + '/' + event.date}
-                className={'schedule-week-item schedule-tone ' + scheduleTone(event) + (event.done ? ' completed' : '')}>
+                className={'schedule-week-item schedule-tone ' + scheduleTone(event) + (event.done ? ' completed' : '') +
+                  (move?.weekly && move.from === day && scheduleDisplayKey(move.event) === scheduleDisplayKey(event) ? ' moving' : '')}
+                {...orderAttributes(event, true)} onPointerDown={down => startMove(down, event, true)}>
                 {isTask(event) && <Checkbox event={event} onToggle={completeEvent}/>}
-                <button type="button" className="schedule-week-main" onClick={() => showDetail(event)}>
+                <button type="button" className="schedule-week-main" onClick={() => {if (!suppressClick.current) showDetail(event);}}>
                   {event.time && <small className="time">{event.time}{event.endTime && ' ~ ' + event.endTime}</small>}
                   <strong>{event.company || eventTitle(event)}</strong>
                   {event.company && <em>{eventTitle(event)}</em>}
                   {event.note && <p>{event.note}</p>}
                 </button>
+                {isSingleDaySchedule(event) && dayEvents.filter(isSingleDaySchedule).length > 1 &&
+                  <button type="button" className="schedule-order-handle" aria-label={eventTitle(event) + ' 순서 변경'}
+                    title="끌거나 위아래 방향키로 순서 변경"
+                    onPointerDown={down => {down.stopPropagation(); startMove(down, event, true, true);}}
+                    onKeyDown={keyEvent => orderWithKeyboard(keyEvent, day, event)}>
+                    <GripVertical size={16} aria-hidden="true"/>
+                  </button>}
               </li>)}</ul>}
           </li>)}
         </ol>
