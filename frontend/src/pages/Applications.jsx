@@ -209,7 +209,7 @@ export function Applications({view, navigate, onApplicationChange, schedules, st
         </div>
       </div>
       <span className="visually-hidden" role="status">지원 {filtered.length}건</span>
-      {filtered.length || (layout === 'board' && applications.length > 0 && !search.trim() && shownStages.length > 0)
+      {filtered.length || (layout === 'board' && !search.trim() && shownStages.length > 0)
         ? layout === 'board' ? <ApplicationBoard rows={filtered} statuses={shownStages} statusOptions={statusOptions}
             onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange}/>
           : <div className="career-sheet application-list-sheet"><table className="application-table">

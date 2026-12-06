@@ -75,6 +75,30 @@ export function statusRefetchKeys({moveTo} = {}) {
   return keys;
 }
 
+export async function refreshStatusQueries(client, chains, change, save) {
+  const affected = [];
+  if (change?.moveTo != null) {
+    for (const [id, chain] of chains) {
+      const key = applicationKey(id);
+      const before = client.getQueryData(key);
+      if (before?.statusId === change.id && before.version === chain.version()) {
+        affected.push({key, chain, version: before.version});
+      }
+    }
+  }
+
+  await save();
+  await Promise.all(statusRefetchKeys(change).map(queryKey => client.invalidateQueries({queryKey})));
+  await Promise.all(affected.map(async ({key, chain, version}) => {
+    await client.refetchQueries({queryKey: key, exact: true, type: 'inactive'});
+    const after = client.getQueryData(key);
+    // 이 탭의 상태 이동으로 오른 버전만 이어받는다.
+    if (after?.statusId === change.moveTo && after.version === version + 1) {
+      chain.advance(version, after.version);
+    }
+  }));
+}
+
 export function applicationView(data, statuses) {
   const {id, company, role, lastQuestionId, version, questionSetVersion} = data;
   const serverDeadline = data.deadline ?? null;
@@ -218,6 +242,9 @@ export function createVersionChain(version) {
   return {
     run,
     version: () => version,
+    advance(previousVersion, nextVersion) {
+      if (!conflict && version === previousVersion) version = nextVersion;
+    },
     reset(nextVersion) {
       generation++;
       conflict = undefined;

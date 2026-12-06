@@ -1,6 +1,7 @@
 package com.janovel.global.devseed;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.application.app.ApplicationService;
@@ -105,23 +106,17 @@ class DevSeedTests {
         }
 
         @Test
-        @DisplayName("예시에 쓰는 상태 이름을 바꾼 개발 계정은 해당 예시를 등록 기본 상태로 다시 받는다")
-        void keepsRegistrationStatusWhenSampleNameIsMissing() {
+        @DisplayName("예시에 쓰는 상태 이름을 찾지 못하면 예시를 남기지 않고 실행을 중단한다")
+        void stopsWhenSampleStatusNameIsMissing() {
             long userId = emptyDevAccount();
             jdbc.sql("UPDATE application_statuses SET name = '서류 통과' WHERE user_id = ? AND name = '서류 합격'")
                     .param(userId).update();
 
-            devSeed.run(new DefaultApplicationArguments());
+            assertThatThrownBy(() -> devSeed.run(new DefaultApplicationArguments()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("서류 합격");
 
-            var seeded = applications.findAllByUser(userId);
-            assertThat(seeded).extracting(ApplicationSummary::company)
-                    .containsExactly("모노랩", "솔빛테크", "브릭스", "루트페이");
-            long interested = jdbc.sql("SELECT id FROM application_statuses WHERE user_id = ? AND name = '관심'")
-                    .param(userId).query(Long.class).single();
-            assertThat(detailOf(userId, seeded, "솔빛테크").statusId()).isEqualTo(interested);
-            assertThat(detailOf(userId, seeded, "브릭스").statusId()).isEqualTo(interested);
-            assertThat(jdbc.sql("SELECT name FROM application_statuses WHERE user_id = ?")
-                    .param(userId).query(String.class).list()).contains("서류 통과").doesNotContain("서류 합격");
+            assertThat(applications.findAllByUser(userId)).isEmpty();
         }
 
         @Test
