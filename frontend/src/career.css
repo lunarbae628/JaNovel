@@ -173,7 +173,12 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
   .career-content { padding: 18px var(--workspace-gutter) 24px; }
 }
 .schedule-month-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.schedule-month-heading h1 { font-size: 18px; }
+.schedule-page-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.schedule-page-heading h1 { font-size: clamp(26px, 2.35vw, 34px); margin: 0; }
+.schedule-month { border: 1px solid var(--career-border); border-radius: 14px; background: white; overflow: clip; }
+.schedule-month-heading { justify-content: space-between; padding: 14px 16px 0; }
+.schedule-month-heading h2 { font-size: 18px; }
+.schedule-month .schedule-week:last-child .schedule-cell { border-bottom: 0; }
 .schedule-month-heading > div { display: flex; gap: 6px; }
 .schedule-undated span { font-variant-numeric: tabular-nums; color: var(--primary); }
 .schedule-arrow { width: 38px; padding: 0; }
