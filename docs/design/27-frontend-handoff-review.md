@@ -1,5 +1,7 @@
 # Figma 인계
 
+앱 틀과 지원 현황·공고·일정·면접 준비의 배치는 [2026-12-06 승인한 디자인](2026-12-06-app-layout-direction.md)을 따른다. 아래 Figma 링크는 개별 기능과 이전 화면 흐름을 확인할 때 사용한다.
+
 [JaNovel Figma](https://www.figma.com/design/ArLSPAcNklUKhcpk8V4zyf)에서 화면과 전환을 확인한다. 작업 시점의 Figma 시안은 디자인 참고로 쓰고, 구현된 동작은 [프론트 가이드](../../frontend/README.md)와 코드에서, 이후 기능 범위는 [제품 기획](../planning/01-product-plan.md)에서 확인한다.
 
 ## 화면 노드
