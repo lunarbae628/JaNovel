@@ -12,22 +12,33 @@ test('패널 너비와 최근 작성은 계정별로 저장한다', () => {
   writePreferences(saved, 'first', {leftWidth: 300, rightWidth: 400, recentApplications: [17]});
   writePreferences(saved, 'second', {leftWidth: 350, rightWidth: 300, recentApplications: [5]});
   assert.deepEqual(JSON.parse(saved.getItem('janovel.preferences.first')),
-    {leftWidth: 300, rightWidth: 400, recentApplications: [17]});
-  assert.deepEqual(readPreferences(saved, 'second'), {leftWidth: 350, rightWidth: 300, recentApplications: [5]});
+    {leftWidth: 300, rightWidth: 400, recentApplications: [17], sidebarCollapsed: false});
+  assert.deepEqual(readPreferences(saved, 'second'), {leftWidth: 350, rightWidth: 300, recentApplications: [5], sidebarCollapsed: false});
 });
 
 test('손상된 환경 설정이나 저장소 접근 오류가 있으면 기본 너비로 읽는다', () => {
   const saved = storage();
   saved.setItem('janovel.preferences.first', '[invalid');
-  assert.deepEqual(readPreferences(saved, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: []});
+  assert.deepEqual(readPreferences(saved, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: [], sidebarCollapsed: false});
   saved.setItem('janovel.preferences.first', '{"leftWidth":"300","rightWidth":-1,"recentApplications":42}');
-  assert.deepEqual(readPreferences(saved, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: []});
+  assert.deepEqual(readPreferences(saved, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: [], sidebarCollapsed: false});
   const blocked = {getItem() {throw new Error('저장소에 접근할 수 없어요.');}};
-  assert.deepEqual(readPreferences(blocked, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: []});
+  assert.deepEqual(readPreferences(blocked, 'first'), {leftWidth: 240, rightWidth: 320, recentApplications: [], sidebarCollapsed: false});
 });
 
 test('최근 작성은 번호가 있는 서로 다른 지원 건 두 개까지만 보관한다', () => {
   const saved = storage();
   writePreferences(saved, 'first', {leftWidth: 240, rightWidth: 320, recentApplications: [3, 3, '2', 5, 8]});
   assert.deepEqual(readPreferences(saved, 'first').recentApplications, [3, 5]);
+});
+
+test('사이드바 접기 설정은 계정별로 복원하고 기존 설정과 잘못된 값은 펼쳐서 연다', () => {
+  const saved = storage();
+  writePreferences(saved, 'first', {sidebarCollapsed: true});
+  assert.equal(readPreferences(saved, 'first').sidebarCollapsed, true);
+  assert.equal(readPreferences(saved, 'second').sidebarCollapsed, false);
+  for (const value of [{leftWidth: 300}, {sidebarCollapsed: 'true'}]) {
+    saved.setItem('janovel.preferences.first', JSON.stringify(value));
+    assert.equal(readPreferences(saved, 'first').sidebarCollapsed, false);
+  }
 });

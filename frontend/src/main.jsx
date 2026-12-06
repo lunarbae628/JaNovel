@@ -182,9 +182,7 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
-    content = <CareerLayout section={section} view={scheduleView} user={user}
-      inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
-      unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
+    content = <>
       {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules} outcomes={listing.outcomes} reloadApplication={detail.reload}/> : section === '/schedule' ?
         <Schedule key={search} view={scheduleView} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : section === '/community' ?
@@ -202,7 +200,7 @@ function App({user}) {
           }}/> :
         <Interviews view={scheduleView} navigate={navigate} query={query}
           schedules={schedules} onInterviewChange={updateInterview}/>}
-    </CareerLayout>;
+    </>;
   } else if (templateRoute && (templateQuery.isPending || templateQuery.isError || !question)) {
     content = <main className="page essay-template-page">
       <BackLink className="page-back" to={templateReturnPath || '/applications'}>
@@ -244,6 +242,20 @@ function App({user}) {
   }
   if (needsSchedule) content = <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState>;
   if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload}>{content}</ServerState>;
+  const workspacePage = (careerPage && !(practice && !expiredPractice)) ||
+    ['application', 'posting'].includes(kind) || (kind === 'essay-template' && !question) ||
+    (['write', 'merge'].includes(kind) && application && !question);
+  if (workspacePage) {
+    const section = careerPage ? '/' + (kind || 'applications') : kind === 'essay-template' ? '/essay-template' : '/applications';
+    content = <CareerLayout section={section} view={scheduleView} user={user}
+      route={pageRoute} pageHasMain={!careerPage} onToggleSidebar={() => setPreferences(previous => ({
+        ...previous, sidebarCollapsed: !previous.sidebarCollapsed,
+      }))}
+      inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
+      unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
+      {content}
+    </CareerLayout>;
+  }
   const problem = detail.problem;
   return <>
     {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}

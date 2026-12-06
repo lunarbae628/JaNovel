@@ -119,7 +119,8 @@
 .merge-title-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
 .merge-title-actions small { color: #586274; }
 .posting-page h1, .detail-page h1, .submissions-page h1 { line-height: 1.45; letter-spacing: -.02em; }
-.posting-source-page { max-width: 680px; padding-top: clamp(24px,7vh,70px); }
+.career-main > .page { width: 100%; max-width: none; margin: 0; padding: 24px var(--workspace-gutter) 32px; }
+.posting-source-card { max-width: 680px; }
 .posting-intro { margin: 8px 0 22px; }
 .posting-intro h1 { font-size: clamp(24px,4vw,32px); }
 .posting-intro p { margin-top: 5px; color: #586274; }
@@ -282,7 +283,6 @@
   background: #f8fafd; color: var(--primary);
 }
 .posting-question-add:hover { background: #eef3fa; }
-.essay-template-page { max-width: 900px; }
 .essay-template-page h1 { margin: 16px 0 20px; }
 .essay-template-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(116px, 156px) auto; gap: 10px; align-items: center; }
 .essay-template-fields .field { margin: 0 0 14px; }
