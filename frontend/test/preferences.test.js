@@ -42,3 +42,13 @@ test('사이드바 접기 설정은 계정별로 복원하고 기존 설정과 �
     assert.equal(readPreferences(saved, 'first').sidebarCollapsed, false);
   }
 });
+
+test('보드 직접 순서와 사용 여부는 계정별로 저장한다', () => {
+  const saved = storage();
+  writePreferences(saved, 'first', {boardOrder: [5, 2, 5, -1, '3'], boardManual: true});
+  assert.deepEqual(readPreferences(saved, 'first').boardOrder, [5, 2]);
+  assert.equal(readPreferences(saved, 'first').boardManual, true);
+  assert.equal(readPreferences(saved, 'second').boardOrder, undefined);
+  writePreferences(saved, 'first', {...readPreferences(saved, 'first'), boardManual: false});
+  assert.equal(readPreferences(saved, 'first').boardManual, false);
+});

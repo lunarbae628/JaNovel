@@ -14,3 +14,15 @@ export function dashboardRows(applications, {today, group, status, search = '', 
     (a.deadline < today ? b.deadline.localeCompare(a.deadline) : a.deadline.localeCompare(b.deadline)) ||
     a.deadlineTime?.localeCompare(b.deadlineTime) || b.id - a.id);
 }
+
+export function applyBoardOrder(rows, order) {
+  const positions = new Map(order.map((id, index) => [id, index]));
+  return [...rows].sort((a, b) => (positions.get(a.id) ?? order.length) - (positions.get(b.id) ?? order.length));
+}
+
+export function placeBoardCard(rows, id, targetId, after) {
+  const order = rows.map(row => row.id).filter(rowId => rowId !== id);
+  const target = order.indexOf(targetId);
+  order.splice(target < 0 ? order.length : target + Number(after), 0, id);
+  return order;
+}

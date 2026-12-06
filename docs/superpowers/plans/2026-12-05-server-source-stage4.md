@@ -1,6 +1,6 @@
 # 서버를 원본으로 바꾸기 4단계 구현 계획
 
-> 서버 원본 전환 4단계의 실행 기록이다. 결과 선택지와 진행 상태 경로는 당시 계약이며, 현재 규칙과 API는 [지원 상태 개편 계획](2026-12-06-application-status.md)을 따른다.
+> 서버 원본 전환 4단계의 실행 기록이다. 공고 상세의 편집·저장 방식은 [프론트 가이드](../../../frontend/README.md)를 따른다. 결과 선택지와 진행 상태 경로는 당시 계약이며, 현재 규칙과 API는 [지원 상태 개편 계획](2026-12-06-application-status.md)을 따른다.
 
 > 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다.
 

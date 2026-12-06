@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dashboardRows, dashboardStages} from '../src/application-dashboard.js';
+import {applyBoardOrder, dashboardRows, dashboardStages, placeBoardCard} from '../src/application-dashboard.js';
 
 const today = '2026-12-06';
 const applications = [
@@ -31,4 +31,13 @@ test('보드 칸은 빈 상태까지 서버 순서를 유지하고 상태 번호
   assert.deepEqual(ids('', ''), [23, 13, 30]);
   assert.deepEqual(ids('in_progress', ''), [23, 13]);
   assert.deepEqual(ids('', '13'), [13]);
+});
+
+test('보드에서 숨겨진 카드를 포함해 다른 카드의 상대 순서를 보존한다', () => {
+  const order = placeBoardCard(applications, 4, 3, true);
+  assert.deepEqual(order, [5, 3, 4, 2, 1]);
+  const restored = applyBoardOrder([...applications, {id: 6}], order);
+  assert.deepEqual(restored.filter(row => row.statusId === 13).map(row => row.id), [3, 4]);
+  assert.equal(restored.at(-1).id, 6);
+  assert.deepEqual(placeBoardCard(restored, 5, undefined, true), [3, 4, 2, 1, 6, 5]);
 });

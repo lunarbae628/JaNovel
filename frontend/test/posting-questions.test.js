@@ -6,7 +6,7 @@ import {writingPath} from '../src/model.js';
 const questions = [{prompt:'지원 동기를 알려 주세요.', limit:null}];
 
 test('문항 없이 등록한 지원 건은 문항 추가 화면으로, 문항이 있으면 첫 문항 작성 화면으로 간다', () => {
-  assert.equal(writingPath({id: 12, questions: []}), '/posting/12');
+  assert.equal(writingPath({id: 12, questions: []}), '/application/12?edit=questions');
   assert.equal(writingPath({id: 12, questions: [{id: 31}, {id: 32}]}), '/write/12/31');
 });
 

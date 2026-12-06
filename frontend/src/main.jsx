@@ -78,13 +78,17 @@ function App({user}) {
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
   const [chatMessages, setChatMessages] = useState(() => new Map());
+  const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'deadline'});
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
   const [originalPath, originalSearch] = route.split('?');
   const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
-  const pageRoute = legacySocialRoute ? '/friends' +
-    (originalPath === '/chat' && originalSearch ? '?' + originalSearch : '') : route;
+  const legacyPosting = originalPath === '/applications' ? new URLSearchParams(originalSearch).get('posting') : null;
+  const postingRoute = legacyPosting !== null ? '/application/' + encodeURIComponent(legacyPosting)
+    : /^\/posting\/[^/]+$/.test(originalPath) ? originalPath.replace('/posting/', '/application/') + '?edit=basics' : null;
+  const pageRoute = postingRoute ?? (legacySocialRoute ? '/friends' +
+    (originalPath === '/chat' && originalSearch ? '?' + originalSearch : '') : route);
   const [path, search] = pageRoute.split('?');
   const [, kind, aid, qid] = path.split('/');
   const query = new URLSearchParams(search);
@@ -100,8 +104,7 @@ function App({user}) {
   const interviewRoute = kind === 'interviews' && (aid || query.get('application'));
   const detailRoute = !templateRoute && (Boolean(interviewRoute) ||
     (Boolean(aid) && ['application', 'posting', 'write', 'merge'].includes(kind)));
-  const dashboardPosting = kind === 'applications' ? query.get('posting') : null;
-  const id = routeId(dashboardPosting ?? (detailRoute ? interviewRoute || aid : null));
+  const id = detailRoute ? routeId(interviewRoute || aid) : null;
   const detail = useApplication(id, listing.statuses, applicationChains);
   const openedVersion = useRef(Promise.resolve());
   const rememberVersion = useCallback((questionId, versionId) => {
@@ -147,11 +150,11 @@ function App({user}) {
   }, [kind, id, Boolean(application), templateRoute]);
 
   useEffect(() => {
-    if (!legacySocialRoute) return;
+    if (!legacySocialRoute && !postingRoute) return;
     if (originalPath === '/inbox') setInboxOpen(true);
     history.replaceState(history.state, '', '#' + pageRoute);
     navigate(pageRoute);
-  }, [legacySocialRoute, originalPath, pageRoute, navigate]);
+  }, [legacySocialRoute, postingRoute, originalPath, pageRoute, navigate]);
 
   const openEssayTemplate = () => {
     setTemplateReturnPath(location.hash.slice(1));
@@ -183,7 +186,7 @@ function App({user}) {
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
     content = <>
-      {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+      {section === '/applications' ? <Applications setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : section === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : section === '/community' ?
@@ -212,14 +215,13 @@ function App({user}) {
         <button type="button" className="button primary" onClick={() => setTemplateQuestionsOpen(true)}>문항 추가</button>
       </ServerState>
     </main>;
-  } else if (kind === 'posting' && (!aid || application)) {
-    content = <Posting key={aid || 'new'} existing={application} profile={user} navigate={navigate}
-      register={detail.register} savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>;
+  } else if (kind === 'posting' && !aid) {
+    content = <Posting profile={user} navigate={navigate} register={detail.register}/>;
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
       content = <Detail schedules={schedules} key={id} application={application} query={query} navigate={navigate}
-        statuses={listing.statuses} statusEditor={listing.statusEditor} save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
-        saveProblem={detail.problem?.id === id ? detail.problem : null}/>;
+        save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
+        savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
@@ -266,7 +268,7 @@ function App({user}) {
         {preparation.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
     {schedules.error && <div className="storage-banner" role="alert">{serverErrorMessage(schedules.error)}
       <button onClick={schedules.reload}>{schedules.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
-    {problem && <div className="storage-banner" role="alert">
+    {problem && problem.kind !== 'remove' && <div className="storage-banner" role="alert">
       {problem.error.status === 409 ? '다른 곳에서 바뀌었어요' : serverErrorMessage(problem.error)}
       <button onClick={() => {
         if (shouldReload) {
@@ -277,12 +279,6 @@ function App({user}) {
     </div>}
     <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
-    {dashboardPosting !== null && (application && !detail.query.isError
-      ? <Posting key={id} existing={application} profile={user} navigate={navigate} returnPath="/applications"
-          savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>
-      : <Modal title="공고 정보 수정" onClose={() => navigate('/applications')}>
-          {id === null ? <Notice>지원 기록을 찾을 수 없어요.</Notice> : <ServerState query={detail.query} onRetry={detail.query.refetch}/>}
-        </Modal>)}
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}

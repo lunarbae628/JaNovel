@@ -98,7 +98,7 @@ test('지원 건을 열면 마지막으로 쓰던 문항으로 가고 그 문항
  assert.equal(writingPath(application), '/write/application-1/' + first.id);
  assert.equal(writingPath({...application, lastQuestionId: second.id}), '/write/application-1/' + second.id);
  assert.equal(writingPath({...application, lastQuestionId: 'question-deleted'}), '/write/application-1/' + first.id);
- assert.equal(writingPath({id: 'application-2', questions: [], lastQuestionId: second.id}), '/posting/application-2');
+ assert.equal(writingPath({id: 'application-2', questions: [], lastQuestionId: second.id}), '/application/application-2?edit=questions');
 });
 
 test('지원 건 주소의 submissions=open에서만 제출본 창을 연다', async () => {

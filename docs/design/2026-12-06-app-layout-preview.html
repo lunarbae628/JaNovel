@@ -167,7 +167,6 @@ strong { font-weight: 680; }
 .lane-head { display: flex; justify-content: space-between; gap: 4px; min-height: 29px; align-items: center; }
 .lane-head h2 { min-width: 0; }
 .lane-head .status { font-weight: 740; }
-.lane-count { color: var(--muted); font-size: 12px; padding-right: 3px; }
 .board-card { display: grid; min-height: 82px; align-content: center; gap: 9px; background: var(--paper); padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
 .board-card:hover { border-color: #93a4cb; }
 .board-card .company { gap: 10px; }
@@ -178,7 +177,8 @@ strong { font-weight: 680; }
 .board-card .when .icon { width: 13px; height: 13px; }
 .lane-empty { padding: 10px 3px; font-size: 12px; color: var(--muted); text-align: center; border: 1px dashed var(--line); border-radius: 7px; }
 .detail-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(230px,30%); gap: 17px; align-items: start; }
-.detail-grid > div, .detail-grid > aside { display: grid; gap: 16px; min-width: 0; }
+.detail-grid > .panel { min-width: 0; }
+.detail-grid > .panel > section + section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 18px; }
 .detail-copy { padding: 17px 18px; }
 .detail-copy h3 { margin: 12px 0 4px; }
 .detail-copy h3:first-child { margin-top: 0; }
@@ -252,6 +252,12 @@ strong { font-weight: 680; }
 .groups { border-bottom: 0; }
 .dashboard-tools { gap: 14px; }
 .applications-list { border-color: transparent; }
+.preview-procedure ol { display:grid; gap:8px; padding:0; margin:0; list-style:none; }
+.preview-procedure b { color:var(--primary); margin-right:4px; }
+.preview-row-actions { display:flex; align-items:center; gap:8px; }
+.preview-row-actions summary { display:grid; place-items:center; min-width:36px; min-height:36px; cursor:pointer; list-style:none; }
+.preview-row-actions details { position:relative; }
+.preview-row-actions details button { position:absolute; z-index:2; right:0; white-space:nowrap; }
 .applications-list .job { display: inline; font-size: 16px; }
 .applications-list .row-sub { margin-top: 2px; }
 .table th:first-child, .table td:first-child { padding-left: 22px; }
@@ -292,7 +298,6 @@ strong { font-weight: 680; }
   .toolbar .segments { grid-column: 1/-1; margin: 0; width: 100%; }
   .segments button { flex: 1; min-height: 44px; }
   .detail-grid, .calendar-layout { grid-template-columns: minmax(0,1fr); gap: 11px; }
-  .detail-grid aside { grid-row: 1; }
   .table, .table tbody { display: block; }
   .table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .table tr { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 8px; padding: 10px 11px; }
@@ -303,6 +308,7 @@ strong { font-weight: 680; }
   .table td:nth-child(3)::before { content: "마감 "; color: var(--muted); font-size: 12px; }
   .table td:nth-child(4) { grid-area: 1/2; justify-self: end; align-self: center; }
   .table td:nth-child(4) .status { max-width: 108px; }
+  .applications-list .table td:nth-child(5) { grid-area: 3/2; justify-self: end; }
   .board { grid-auto-flow: row; grid-auto-columns: minmax(0,1fr); overflow: visible; padding-bottom: 0; }
   .lane { min-height: 0; }
   .lane.empty-lane .lane-empty { padding-block: 6px; }
@@ -591,6 +597,7 @@ const shapes = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   pencil: '<path d="m14 6 4 4M5 19l4-1L20 7l-3-3L6 15z"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 4v5m4-5v5"/>',
   mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/>'
 };
@@ -714,7 +721,7 @@ function renderShell() {
     '<button type="button" class="rail-toggle" data-act="rail" aria-expanded="' + !collapsed + '" aria-label="' + (collapsed ? "사이드바 펼치기" : "사이드바 접기") + '" title="' + (collapsed ? "사이드바 펼치기" : "사이드바 접기") + '">' + icon("panel") + '</button></div>' +
     '<nav class="rail-nav" aria-label="전역 메뉴">' + navItems.map(([href,label,symbol]) =>
       '<a class="rail-link" href="#' + href + '" title="' + label + '" aria-label="' + label + '"' + (href === current ? ' aria-current="page"' : "") + '>' + icon(symbol) + '<span class="rail-text">' + label + '</span></a>').join("") + '</nav>' +
-    '<section class="recent" aria-label="최근 작성"><h2>최근 작성</h2>' + [records[0],records[2],records[1]].map(record =>
+    '<section class="recent" aria-label="최근 작성"><h2>최근 작성</h2>' + [records[0],records[2],records[1]].filter(Boolean).map(record =>
       '<a href="#/write/' + record.id + '">' + icon("file") + '<span class="recent-label"><strong>' + esc(record.company) + '</strong><span>' + esc(record.role) + '</span></span></a>').join("") + '</section>' +
     '<div class="rail-bottom"><button type="button" class="rail-link" data-act="inbox" aria-label="수신함" title="수신함">' + icon("bell") + '<span class="rail-text">수신함</span></button>' +
     '<button type="button" class="rail-link rail-account" data-act="account" aria-label="계정" title="계정"><span class="avatar" aria-hidden="true">민</span><span class="rail-text">김민서</span>' + icon("down") + '</button></div>';
@@ -761,16 +768,21 @@ function applications() {
 function nextEvent(record) {
   return events.filter(event => event.record === record.id && event.date >= today).sort((a,b) => a.date.localeCompare(b.date))[0];
 }
+function removeControl(record) {
+  return control(record.company + " 지원 기록 삭제",{action:"remove-application",value:record.id,symbol:"trash",iconOnly:true,compact:true});
+}
 function tableRows(rows) {
   if (!rows.length) return '<div class="panel empty">조건에 맞는 지원 건이 없어요.</div>';
-  return '<div class="panel applications-list"><table class="table"><caption class="sr-only">지원 건 목록</caption><thead><tr><th scope="col">회사·직무</th><th scope="col">다음 일정</th><th scope="col">마감</th><th scope="col">상태</th></tr></thead><tbody>' +
+  return '<div class="panel applications-list"><table class="table"><caption class="sr-only">지원 건 목록</caption><thead><tr><th scope="col">회사·직무</th><th scope="col">다음 일정</th><th scope="col">마감</th><th scope="col">상태</th><th scope="col">자소서</th></tr></thead><tbody>' +
     rows.map(record => {
       const event = nextEvent(record);
-      return '<tr><td><div class="company"><div><button class="job" type="button" data-act="edit-posting" data-value="' + record.id + '">' + esc(record.company) + '</button>' +
+      return '<tr><td><div class="company"><div>' + link(record.company,"/application/" + record.id,"job") +
         '<span class="row-sub">' + esc(record.role) + '</span></div></div></td>' +
         '<td><span class="row-time">' + (event ? dateLabel(event.date) + " " + event.time : "—") + '</span>' +
         (event ? '<span class="row-sub">' + esc(event.title) + '</span>' : "") + '</td>' +
-        '<td class="row-time">' + dateLabel(record.deadline) + '</td><td>' + statusChip(record.status) + '</td></tr>';
+        '<td class="row-time">' + control(record.deadline ? dateLabel(record.deadline) : "마감 미정",{action:"edit-deadline",value:record.id,compact:true}) + '</td><td>' + statusChip(record.status) + '</td><td><div class="preview-row-actions">' +
+        link("자소서 열기","/write/" + record.id,"link small") + '<details><summary aria-label="' + esc(record.company) + ' 더보기">' + icon("more") +
+        '</summary>' + control("지원 기록 삭제",{action:"remove-application",value:record.id,symbol:"trash",compact:true}) + '</details></div></td></tr>';
     }).join("") + '</tbody></table></div>';
 }
 function boardRows(rows) {
@@ -780,11 +792,11 @@ function boardRows(rows) {
   return '<div class="board" tabindex="0" role="region" aria-label="상태별 지원 보드">' + shown.map(([id]) => {
     const items = rows.filter(record => record.status === id);
     return '<section class="lane' + (items.length ? "" : " empty-lane") + '"><div class="lane-head"><h2>' + statusChip(id) +
-      '</h2><span class="lane-count" aria-label="' + items.length + '건">' + items.length + '</span></div>' +
+      '</h2></div>' +
       (items.length ? items.map(record =>
-        '<a class="board-card" href="#/application/' + record.id + '"><div class="company">' + mark(record) +
+        '<div><a class="board-card" href="#/application/' + record.id + '"><div class="company">' + mark(record) +
         '<div><strong>' + esc(record.company) + '</strong><span class="row-sub">' + esc(record.role) + '</span></div></div>' +
-        '<span class="when">' + icon("calendar") + (record.deadline ? "마감 " + dateLabel(record.deadline) : "마감 미정") + '</span></a>').join("") :
+        '</a>' + control(record.deadline ? "마감 " + dateLabel(record.deadline) : "마감 미정",{action:"edit-deadline",value:record.id,symbol:"calendar",compact:true}) + removeControl(record) + '</div>').join("") :
         '<p class="lane-empty">지원 건 없음</p>') + '</section>';
   }).join("") + '</div>';
 }
@@ -838,20 +850,21 @@ function upcomingStrip() {
     }).join("") + '</ul>' : '<p class="muted">다가오는 일정이 없어요.</p>') + '</section>';
 }
 function detail(record) {
-  const actions = control("공고 수정",{action:"edit-posting",symbol:"pencil"}) + link("자소서 작성","/write/" + record.id,"btn primary","file");
+  const actions = control("제출본",{action:"submissions",symbol:"file"}) + link("자소서 작성","/write/" + record.id,"btn primary");
   return pageHeader(record.role,actions,'<strong>' + esc(record.company) + '</strong>') +
-    '<div class="detail-grid"><div><section class="panel">' + sectionHeader("공고 내용") + '<div class="detail-copy">' +
+    '<div class="detail-grid"><div class="panel"><section>' + sectionHeader("공고 내용") + '<div class="detail-copy">' +
     '<h3>주요 업무</h3><p>서비스 API를 설계하고 운영하며, 데이터 저장 흐름을 정리합니다. 서비스 장애와 처리 지연을 분석하고 복구 방법을 개선합니다.</p>' +
     '<h3>지원 요건</h3><p>Java와 Spring Boot를 사용한 개발 경험, 관계형 데이터베이스와 트랜잭션에 대한 이해가 필요합니다.</p>' +
     '<h3>우대 사항</h3><p>서비스 배포 후 문제를 재현하고 로그와 지표로 원인을 확인해 본 경험이 있으면 좋습니다.</p></div>' +
     '<details class="original"><summary>공고 원문 보기</summary><p class="read">제품에서 발생하는 기록을 안정적으로 저장하고 조회할 수 있도록 백엔드 시스템을 설계합니다. 지원 단계에서 진행한 프로젝트의 문제 해결 과정과 본인이 직접 맡은 작업을 설명해 주세요.</p></details></section>' +
-    '<section class="panel">' + sectionHeader("자소서 문항") + '<ol class="prompt-list">' + essayPrompts.map((prompt,index) =>
-      '<li>' + control("Q" + (index + 1) + " " + prompt,{action:"essay",value:index}) + '</li>').join("") + '</ol></section></div>' +
-    '<aside aria-label="지원 정보"><section class="panel">' + sectionHeader("지원 정보") + '<dl class="facts">' +
-    '<div><dt>상태</dt><dd><select class="select" id="edit-status" aria-label="지원 상태">' + selectable(statusOptions,record.status) + '</select></dd></div>' +
-    '<div><dt>지원 마감</dt><dd>' + (record.deadline ? '<time datetime="' + record.deadline + '">' + record.deadline.replaceAll("-",".") + '</time>' : "미정") + '</dd></div>' +
-    '<div><dt>채용 절차</dt><dd class="small">서류 · 기술 면접 · 최종 면접</dd></div></dl></section>' +
-    '<section class="panel agenda">' + sectionHeader("지원 일정",preparations.has(record.id) ? link("면접 준비","/interviews/" + record.id,"link small") : "") +
+    '<section>' + sectionHeader("자소서 문항") + '<ol class="prompt-list">' + essayPrompts.map((prompt,index) =>
+      '<li>Q' + (index + 1) + " " + esc(prompt) + '</li>').join("") + '</ol></section></div>' +
+    '<aside class="panel" aria-label="지원 정보"><section>' + sectionHeader("지원 정보",control("기본 정보 수정",{action:"edit-posting",compact:true})) + '<div id="inline-basics"></div><dl class="facts">' +
+    '<div><dt>지원 마감</dt><dd>' + (record.deadline ? '<time datetime="' + record.deadline + '">' + record.deadline.replaceAll("-",".") + '</time>' : "미정") + '</dd></div></dl></section>' +
+    '<section class="preview-procedure">' + sectionHeader("채용 절차") + '<ol>' +
+    ["서류 전형","기술 면접","최종 면접"].map((stage,index) => '<li><b aria-hidden="true">' + (index + 1) + '</b> ' + stage + '</li>').join("") +
+    '</ol></section>' +
+    '<section class="agenda">' + sectionHeader("지원 일정",preparations.has(record.id) ? link("면접 준비","/interviews/" + record.id,"link small") : "") +
     agendaList(events.filter(event => event.record === record.id),"예정된 일정이 없어요.") + '</section></aside></div>';
 }
 function interview() {
@@ -1187,6 +1200,7 @@ function navigate(moveFocus = true) {
       sourceType = prep.source ?? "essay";
     } else route = "/interviews";
   }
+  if ((route.startsWith("/application/") || route.startsWith("/write/")) && !records.some(r => r.id===Number(route.split("/")[2]))) route="/applications";
   questionEditing = "";
   mobileOpen = false;
   draw();
@@ -1207,18 +1221,17 @@ function modal(title,body,confirm,confirmLabel = "저장") {
   };
   if (!dialog.open) dialog.showModal();
 }
-function postingModal(record) {
-  modal(record ? "공고 수정" : "공고 등록",
-    '<label>회사<input name="company" maxlength="60" required value="' + esc(record?.company) + '"></label>' +
+function postingFields(record) {
+  return '<label>회사<input name="company" maxlength="60" required value="' + esc(record?.company) + '"></label>' +
     '<label>직무<input name="role" maxlength="100" required value="' + esc(record?.role) + '"></label>' +
-    '<label>마감일<input name="deadline" type="date" value="' + esc(record?.deadline) + '"></label>',
-    form => {
-      const data = {company:form.get("company").trim(), role:form.get("role").trim(), deadline:form.get("deadline")};
-      if (!data.company || !data.role) return false;
-      if (record) Object.assign(record,data);
-      else records.push({...data,id:records.at(-1).id + 1,status:"saved",accent:"green"});
-      afterEdit();
-    });
+    '<label>마감일<input name="deadline" type="date" value="' + esc(record?.deadline) + '"></label>';
+}
+function savePostingFields(form, record) {
+  const data = {company:form.get("company").trim(), role:form.get("role").trim(), deadline:form.get("deadline")};
+  if (!data.company || !data.role) return false;
+  if (record) Object.assign(record,data);
+  else records.push({...data,id:(records.at(-1)?.id ?? 0) + 1,status:"saved",accent:"green"});
+  afterEdit();
 }
 function editQuestion(mode) {
   questionEditing = mode;
@@ -1303,8 +1316,32 @@ const actions = {
   "account":() => modal("계정",'<p>김민서</p>'),
   "group":updateGroup,
   "view":setView,
-  "register":() => postingModal(),
-  "edit-posting":id => postingModal(id ? records.find(record => record.id === Number(id)) : currentRecord()),
+  "register":() => modal("공고 등록",postingFields(),form => savePostingFields(form)),
+  "edit-posting":() => {
+    const host = $("#inline-basics"), record = currentRecord();
+    host.innerHTML = '<form class="dialog-body">' + postingFields(record) + '<div class="actions">' +
+      control("취소",{action:"cancel-posting"}) + '<button class="btn primary" type="submit">변경 저장</button></div></form>';
+    host.querySelector("input").focus();
+    host.querySelector("form").onsubmit = event => {event.preventDefault();savePostingFields(new FormData(event.currentTarget),record);};
+  },
+  "cancel-posting":draw,
+  "edit-deadline":id => {
+    const record = records.find(row => row.id === Number(id));
+    modal("지원 마감 수정",'<label>날짜<input name="deadline" type="date" value="' + esc(record.deadline) + '"></label>',form => {
+      record.deadline = form.get("deadline");
+      afterEdit();
+    });
+  },
+  "submissions":() => modal("자소서 제출본",'<p class="muted">지정된 제출본이 없어요.</p>'),
+  "remove-application":id => {
+    const record = records.find(row => row.id === Number(id));
+    modal("지원 기록 삭제",'<p>' + esc(record.company) + ' · ' + esc(record.role) + '</p><p>문항·작성 기록·일정도 함께 삭제돼요.</p>',() => {
+      records.splice(records.indexOf(record),1);
+      for (let i=events.length-1;i>=0;i--) if (events[i].record===record.id) events.splice(i,1);
+      preparations.delete(record.id);
+      afterEdit();
+    },"삭제");
+  },
   "essay":value => modal(essayPrompts[Number(value)],essayTexts[Number(value)].split("\n\n").map(text => '<p class="read">' + esc(text) + '</p>').join("")),
   "source":value => { sourceType = preparations.get(currentRecord().id).source = value; refreshSource(); },
   "add-note":addNote,
@@ -1378,7 +1415,6 @@ document.addEventListener("change",event => {
     $("#content").innerHTML = interview(); $(".question-picker").focus();
   }
   if (event.target.id === "sort") { sortMode = event.target.value; renderResults(); }
-  if (event.target.id === "edit-status") currentRecord().status = event.target.value;
 });
 document.addEventListener("input",event => {
   if (event.target.form?.id==="new-post") {

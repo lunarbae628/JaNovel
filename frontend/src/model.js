@@ -3,11 +3,12 @@ export const colors=['#274690','#39816F','#A4753E','#8869A4','#63758C','#657D55'
 export function branchColor(b){if(b.id?.startsWith('server-version-'))return b.color;if(!previousColors.includes(b.color)&&!colors.includes(b.color))return b.color;return colors[b.order]||`hsl(${Math.round(b.order*137.508)%360} 30% 44%)`;}
 
 export const uid=(prefix='id')=>prefix+'-'+crypto.randomUUID();
+export const editQuestionsPath = id => '/application/' + id + '?edit=questions';
 // 지원 건을 열면 마지막으로 쓰던 문항으로 간다. 그 문항이 지워졌거나 기록이 없으면 첫 문항이다.
 // 문항 안에서는 그 문항의 현재 버전(activeBranchId)으로 열린다.
 export function writingPath(application) {
  const question = application.questions.find(q => q.id === application.lastQuestionId) || application.questions[0];
- return question ? '/write/' + application.id + '/' + question.id : '/posting/' + application.id;
+ return question ? '/write/' + application.id + '/' + question.id : editQuestionsPath(application.id);
 }
 const now=()=>new Date().toISOString();
 const clone=value=>structuredClone(value);

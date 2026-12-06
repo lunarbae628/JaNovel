@@ -7,8 +7,6 @@ import {appendEssayTemplate, essayTemplateApi, importItems} from '../essay-templ
 import {serverRequest} from '../server-api.js';
 import {registrationBody, questionPayload, questionPublication, reportableQuestions} from '../posting-questions.js';
 import {serverErrorMessage} from '../server-errors.js';
-import {StageFields} from './Applications.jsx';
-
 const sources = [
   ['link', '링크', Link],
   ['image', '이미지', Image],
@@ -140,6 +138,26 @@ function PostingImportWaiting({phase, onClose, onManualEntry}) {
   </Modal>;
 }
 
+function StageFields({stages, onChange}) {
+  function move(index, offset) {
+    const next = [...stages];
+    const other = index + offset;
+    [next[index], next[other]] = [next[other], next[index]];
+    onChange(next);
+  }
+  return <div className="stage-fields">
+    {stages.map((stage, index) => <div key={stage.id ?? 'new-' + index}>
+      <input aria-label={'채용 단계 ' + (index + 1)} value={stage.name} maxLength={50}
+        onChange={event => onChange(stages.map((row, position) => position === index
+          ? {...row, name: event.target.value} : row))}/>
+      <IconButton label={'단계 ' + (index + 1) + ' 위로'} disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp size={15}/></IconButton>
+      <IconButton label={'단계 ' + (index + 1) + ' 아래로'} disabled={index === stages.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15}/></IconButton>
+      <IconButton label={'단계 ' + (index + 1) + ' 삭제'} onClick={() => onChange(stages.filter((_, position) => position !== index))}><Trash2 size={15}/></IconButton>
+    </div>)}
+    <button type="button" className="text-button" onClick={() => onChange([...stages, {id: null, name: ''}])}><Plus size={15}/>단계 추가</button>
+  </div>;
+}
+
 function PostingSectionFields({sections, onChange}) {
   const list = useRef(null);
   const added = useRef('');
@@ -259,9 +277,13 @@ function SharedQuestionReport({version, scopeKey, questions, onReported}) {
   </div>;
 }
 
-export default function Posting({navigate, existing, profile, register, savePosting, reloadPosting, returnPath}) {
+export default function Posting({navigate, existing, profile, register, savePosting, reloadPosting, group, onClose}) {
   const [type, setType] = useState('link');
   const editingBase = useRef(existing);
+  const formRef = useRef(null);
+  useLayoutEffect(() => {
+    if (group) (formRef.current?.querySelector('input, textarea') ?? formRef.current?.querySelector('button'))?.focus();
+  }, [group]);
   const [conflict, setConflict] = useState(false);
   const [review, setReview] = useState(Boolean(existing));
   const [url, setUrl] = useState(existing?.url || '');
@@ -291,7 +313,8 @@ export default function Posting({navigate, existing, profile, register, savePost
     .some(question => question.prompt?.trim());
   const referenceLink = safeUrl(url.trim());
   const role = data.role.trim();
-  const questionKey = !existing?.questions.length && review && !needsPosition && !hasImportedQuestions && referenceLink && role
+  const show = section => !group || group === section;
+  const questionKey = show('questions') && !existing?.questions.length && review && !needsPosition && !hasImportedQuestions && referenceLink && role
     ? JSON.stringify({url:referenceLink, role}) : '';
   const lookup = questionKey && questionLookup?.key === questionKey ? questionLookup : null;
   const sharedVersion = manualQuestionKey === null ? lookup?.version : null;
@@ -560,7 +583,7 @@ export default function Posting({navigate, existing, profile, register, savePost
   function closeReview() {
     if (saving) return;
     cancelImport();
-    if (existing) navigate(returnPath ?? '/application/' + existing.id);
+    if (existing) onClose();
     else {
       setError('');
       setReview(false);
@@ -588,8 +611,8 @@ export default function Posting({navigate, existing, profile, register, savePost
       setError('작성 기록을 보관하려면 기존 문항의 내용을 입력해 주세요.');
       return;
     }
-    if (url.trim() && !link) {setError('http 또는 https 공고 주소를 입력해 주세요.');return;}
-    if (data.sections.some(section => !section.title.trim())) {setError('공고 항목의 이름을 입력해 주세요.');return;}
+    if (show('basics') && url.trim() && !link) {setError('http 또는 https 공고 주소를 입력해 주세요.');return;}
+    if (show('sections') && data.sections.some(section => !section.title.trim())) {setError('공고 항목의 이름을 입력해 주세요.');return;}
 
     setError('');
     setSaving(true);
@@ -602,7 +625,9 @@ export default function Posting({navigate, existing, profile, register, savePost
       };
       let nextPath;
       if (existing) {
-        await savePosting(editingBase.current, values, {
+        const changes = group === 'basics' ? {company, role, url:link, deadline:data.deadline, deadlineTime:values.deadlineTime}
+          : {[group]: values[group]};
+        await savePosting(editingBase.current, changes, {
           onRefresh: latest => { editingBase.current = latest; },
           onStages: stages => setData(current => ({...current, stages})),
           onAdded: (row, id) => {
@@ -611,7 +636,6 @@ export default function Posting({navigate, existing, profile, register, savePost
             setData(current => ({...current, questions: [...questions]}));
           },
         });
-        nextPath = returnPath ?? '/application/' + existing.id;
       } else {
         const {created, imageFailed} = await register(registrationBody(values), type === 'image' ? file : null);
         nextPath = imageFailed ? '/application/' + created.id + '?image=failed'
@@ -621,7 +645,8 @@ export default function Posting({navigate, existing, profile, register, savePost
         await sendSharedQuestions('', {...JSON.parse(questionKey), questions:sharedQuestions})
           .catch(() => {});
       }
-      navigate(nextPath);
+      if (existing) onClose();
+      else navigate(nextPath);
     } catch (problem) {
       setConflict(problem.status === 409);
       setError(serverErrorMessage(problem));
@@ -632,7 +657,12 @@ export default function Posting({navigate, existing, profile, register, savePost
 
   async function reloadEdit() {
     try {
-      editingBase.current = await reloadPosting(existing.id);
+      const latest = await reloadPosting(existing.id);
+      editingBase.current = latest;
+      setData(postingDraft(latest));
+      setUrl(latest.url || '');
+      setManualQuestionKey(null);
+      setSharedEdits(null);
       setConflict(false);
       setError('');
     } catch (problem) {
@@ -640,13 +670,8 @@ export default function Posting({navigate, existing, profile, register, savePost
     }
   }
 
-  return <>
-    {!existing && <PostingSource type={type} onTypeChange={value => {setType(value);setError('');}}
-      url={url} onUrlChange={event => updateUrl(event.target.value)}
-      file={file} onFileChange={selectImage} preview={preview} error={review ? '' : error} importing={importing} onPrepare={prepare}/>}
-    {importing ? <PostingImportWaiting phase={importProgress} onClose={closeReview} onManualEntry={enterManually}/>
-      : review && <Modal title={existing ? '공고 정보 수정' : '공고 내용 확인'} className="posting-review-modal" onClose={closeReview}>
-      <form className="posting-review-form" onSubmit={submit}>
+  const form = (
+      <form ref={formRef} className={group ? "detail-inline-form" : "posting-review-form"} onSubmit={submit}>
         <div className="posting-review-scroll">
           {importNotice && <Notice>{importNotice}</Notice>}
           {reusedPosting && <div className="posting-reused">
@@ -664,7 +689,7 @@ export default function Posting({navigate, existing, profile, register, savePost
             </Field>
           </div>}
           {!needsPosition && <fieldset className="posting-review-fields" disabled={saving}>
-            <section className="posting-review-group" aria-labelledby="posting-basics-title">
+            {show('basics') && <section className="posting-review-group" aria-labelledby="posting-basics-title">
               <div className="posting-group-heading"><h3 id="posting-basics-title">기본 정보</h3></div>
               <div className="posting-basics-grid">
                 <Field label={<>회사 <span className="posting-required" aria-hidden="true">*</span></>}>
@@ -679,13 +704,13 @@ export default function Posting({navigate, existing, profile, register, savePost
                 <Field label="마감 시간"><input type="time" value={data.deadlineTime} onChange={event => change('deadlineTime', event.target.value)}/></Field>
               </div>
               <Field label="지원 링크"><input type="url" value={url} onChange={event => updateUrl(event.target.value)} placeholder="https://"/></Field>
-            </section>
-            <PostingSectionFields sections={data.sections} onChange={value => change('sections', value)}/>
-            <section className="posting-review-group" aria-labelledby="posting-stages-title">
+            </section>}
+            {show('sections') && <PostingSectionFields sections={data.sections} onChange={value => change('sections', value)}/>}
+            {show('stages') && <section className="posting-review-group" aria-labelledby="posting-stages-title">
               <div className="posting-group-heading"><h3 id="posting-stages-title">채용 절차</h3></div>
               <StageFields stages={data.stages} onChange={value => change('stages', value)}/>
-            </section>
-            <section className="posting-review-group" aria-labelledby="posting-questions-title">
+            </section>}
+            {show('questions') && <section className="posting-review-group" aria-labelledby="posting-questions-title">
               <div className="posting-group-heading posting-questions-heading">
                 <h3 id="posting-questions-title">자소서 문항</h3>
                 {canLoadTemplate && <button type="button" className="button small posting-question-template"
@@ -733,12 +758,12 @@ export default function Posting({navigate, existing, profile, register, savePost
               <button type="button" className="button posting-question-add" onClick={addQuestion}>
                 <Plus size={16} aria-hidden="true"/>문항 추가
               </button>
-            </section>
+            </section>}
           </fieldset>}
         </div>
         <div className="posting-review-footer">
           {error && <Notice type="error">{error}</Notice>}
-          {conflict && <button type="button" className="text-button" disabled={saving} onClick={() => void reloadEdit()}>다시 불러오기</button>}
+          {conflict && <button type="button" className="text-button" disabled={saving} onClick={() => void reloadEdit()}>서버 값 다시 불러오기</button>}
           <div className="posting-review-buttons">
             <button type="button" className="button" disabled={saving} onClick={closeReview}>
               {!existing && <ArrowLeft size={15} aria-hidden="true"/>}{existing ? '취소' : '이전'}
@@ -749,6 +774,13 @@ export default function Posting({navigate, existing, profile, register, savePost
           </div>
         </div>
       </form>
-    </Modal>}
+  );
+  if (existing) return form;
+  return <>
+    <PostingSource type={type} onTypeChange={value => {setType(value);setError('');}}
+      url={url} onUrlChange={event => updateUrl(event.target.value)}
+      file={file} onFileChange={selectImage} preview={preview} error={review ? '' : error} importing={importing} onPrepare={prepare}/>
+    {importing ? <PostingImportWaiting phase={importProgress} onClose={closeReview} onManualEntry={enterManually}/>
+      : review && <Modal title="공고 내용 확인" className="posting-review-modal" onClose={closeReview}>{form}</Modal>}
   </>;
 }

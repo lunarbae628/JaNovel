@@ -171,17 +171,7 @@ export function useApplication(id, statuses, chains) {
       await client.invalidateQueries({queryKey: statusesKey});
       return result;
     }, 'status', expectedVersion),
-    sections: sections => run(id, async (current, version) => {
-      const result = await api.sections(id, sections.map(({title, body}) => ({title, body})), version);
-      cacheDetail(id, {...current, sections: result.body, version: result.version});
-      return result;
-    }),
-    stages: stages => run(id, async (current, version) => {
-      const result = await api.stages(id, stages, version);
-      cacheDetail(id, {...current, stages: result.body, version: result.version});
-      return result;
-    }, 'stages'),
-    remove: () => run(id, async (_current, version) => {
+    remove: expectedVersion => run(id, async (_current, version) => {
       const result = await api.remove(id, version);
       client.removeQueries({queryKey: applicationKey(id)});
       client.setQueryData(applicationsKey, rows => rows?.filter(item => item.id !== id));
@@ -190,7 +180,7 @@ export function useApplication(id, statuses, chains) {
       void client.invalidateQueries({queryKey: ['interviews']});
       await client.invalidateQueries({queryKey: statusesKey});
       return result;
-    }, 'remove'),
+    }, 'remove', expectedVersion),
   });
   return {query, application, save: saveFor(id), saveFor, problem, reload, register, savePosting, reloadPosting, imageLink: api.imageLink};
 }
