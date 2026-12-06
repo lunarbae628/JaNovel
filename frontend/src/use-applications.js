@@ -1,12 +1,12 @@
-import {useMemo, useRef, useState} from 'react';
+import {useMemo, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {applicationKey, applicationsApi, applicationsKey, applicationView, basicsBody, createVersionChain,
-  postingRequests, savePostingRequests, statusRefetchKeys, statusesKey} from './applications-query.js';
+  postingRequests, refreshStatusQueries, savePostingRequests, statusesKey} from './applications-query.js';
 import {serverRequest} from './server-api.js';
 
 const empty = [];
 
-export function useApplications() {
+export function useApplications(chains) {
   const client = useQueryClient();
   const api = useMemo(() => applicationsApi(serverRequest()), []);
   const list = useQuery({queryKey: applicationsKey, queryFn: api.list});
@@ -19,19 +19,20 @@ export function useApplications() {
     isError,
     error: list.error ?? statusQuery.error,
   };
-  async function changeStatuses(request, apply, change) {
-    let result;
-    try {
-      result = await request();
-    } catch (error) {
-      if (['STATUS_NOT_FOUND', 'STATUS_MOVE_REQUIRED', 'STATUS_ORDER_MISMATCH'].includes(error.code)) {
-        void client.invalidateQueries({queryKey: statusesKey});
+  function changeStatuses(request, apply, change) {
+    return refreshStatusQueries(client, chains, change, async () => {
+      let result;
+      try {
+        result = await request();
+      } catch (error) {
+        if (['STATUS_NOT_FOUND', 'STATUS_MOVE_REQUIRED', 'STATUS_ORDER_MISMATCH'].includes(error.code)) {
+          void client.invalidateQueries({queryKey: statusesKey});
+        }
+        throw error;
       }
-      throw error;
-    }
-    await client.cancelQueries({queryKey: statusesKey});
-    client.setQueryData(statusesKey, rows => rows && apply(rows, result));
-    await Promise.all(statusRefetchKeys(change).map(queryKey => client.invalidateQueries({queryKey})));
+      await client.cancelQueries({queryKey: statusesKey});
+      client.setQueryData(statusesKey, rows => rows && apply(rows, result));
+    });
   }
 
   const statusEditor = {
@@ -40,7 +41,7 @@ export function useApplications() {
       (rows, updated) => rows.map(status => status.id === id ? updated : status)),
     reorder: ids => changeStatuses(() => api.orderStatuses(ids), (_rows, ordered) => ordered),
     remove: (id, moveTo) => changeStatuses(() => api.deleteStatus(id, moveTo),
-      rows => rows.filter(status => status.id !== id), {moveTo}),
+      rows => rows.filter(status => status.id !== id), {id, moveTo}),
     refresh: statusQuery.refetch,
     refreshing: statusQuery.isFetching,
     refreshFailed: statusQuery.isRefetchError,
@@ -49,10 +50,9 @@ export function useApplications() {
     reload: () => Promise.all([list.refetch(), statusQuery.refetch()])};
 }
 
-export function useApplication(id, statuses) {
+export function useApplication(id, statuses, chains) {
   const client = useQueryClient();
   const api = useMemo(() => applicationsApi(serverRequest()), []);
-  const chains = useRef(new Map());
   const [problem, setProblem] = useState(null);
   const detailOptions = id => ({
     queryKey: applicationKey(id),
@@ -74,10 +74,10 @@ export function useApplication(id, statuses) {
     const attempt = () => run(id, action, kind, expectedVersion);
     try {
       const initial = await detail(id);
-      let chain = chains.current.get(id);
+      let chain = chains.get(id);
       if (!chain) {
         chain = createVersionChain(expectedVersion ?? initial.version);
-        chains.current.set(id, chain);
+        chains.set(id, chain);
       }
       const result = await chain.run(async version => {
         await client.cancelQueries({queryKey: applicationKey(id)});
@@ -95,7 +95,7 @@ export function useApplication(id, statuses) {
   async function reload(id) {
     try {
       const latest = await client.fetchQuery(detailOptions(id));
-      chains.current.get(id)?.reset(latest.version);
+      chains.get(id)?.reset(latest.version);
       void client.invalidateQueries({queryKey: applicationsKey});
       setProblem(previous => previous?.id === id ? null : previous);
     } catch (error) {
@@ -119,17 +119,17 @@ export function useApplication(id, statuses) {
 
   async function reloadPosting(id) {
     const latest = await client.fetchQuery(detailOptions(id));
-    chains.current.get(id)?.reset(latest.version);
+    chains.get(id)?.reset(latest.version);
     void client.invalidateQueries({queryKey: applicationsKey});
     return applicationView(latest, statuses);
   }
 
   async function savePosting(base, values, {onAdded, onStages, onRefresh}) {
     const id = base.id;
-    let application = chains.current.get(id);
+    let application = chains.get(id);
     if (!application) {
       application = createVersionChain(base.version);
-      chains.current.set(id, application);
+      chains.set(id, application);
     }
     try {
       await client.cancelQueries({queryKey: applicationKey(id)});

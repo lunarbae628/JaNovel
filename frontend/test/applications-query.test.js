@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {QueryClient} from '@tanstack/react-query';
 import {applicationStatusView, applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests,
-  routeId, savePostingRequests, statusMenu, statusRefetchKeys, statusesKey} from '../src/applications-query.js';
+  refreshStatusQueries, routeId, savePostingRequests, statusMenu, statusRefetchKeys, statusesKey} from '../src/applications-query.js';
 
 const statuses = [
   {id: 1, name: '관심', color: 'gray', group: 'not_started', applicationCount: 1},
@@ -34,6 +35,56 @@ test('상태 목록 편집 뒤 상태와 지원 건을 다시 받고 지원 건�
   assert.deepEqual(statusesKey, ['application-statuses']);
   assert.deepEqual(statusRefetchKeys(), [['application-statuses'], ['applications']]);
   assert.deepEqual(statusRefetchKeys({moveTo: 3}), [['application-statuses'], ['applications'], ['application']]);
+});
+
+test('상태를 바꾼 상세에서 그 상태를 옮겨 지우고 항목·전형·마감을 차례로 저장한다', async () => {
+  const client = new QueryClient();
+  let server = {id: 12, statusId: 1, version: 3};
+  const detailKey = ['application', 12];
+  const fetchDetail = () => ({...server});
+  await client.fetchQuery({queryKey: detailKey, queryFn: fetchDetail});
+  const request = (version, statusId = server.statusId) => {
+    assert.equal(version, server.version, '지원 건의 If-Match');
+    server = {...server, statusId, version: version + 1};
+    return {version: server.version};
+  };
+  const chain = createVersionChain(3);
+  await chain.run(version => request(version, 4));
+  client.setQueryData(detailKey, {...server});
+
+  await refreshStatusQueries(client, new Map([[12, chain]]), {id: 4, moveTo: 3}, async () => {
+    server = {...server, statusId: 3, version: 5};
+  });
+  assert.deepEqual(client.getQueryData(detailKey), {id: 12, statusId: 3, version: 5});
+  for (const version of [5, 6, 7]) {
+    await chain.run(sent => {
+      assert.equal(sent, version);
+      return request(sent);
+    });
+  }
+  client.clear();
+});
+
+test('이동에서 생긴 버전만 반영하고 다른 탭에서 먼저 바뀐 지원 건의 기준은 보존한다', async () => {
+  const client = new QueryClient();
+  const server = new Map([
+    [12, {id: 12, statusId: 4, version: 5}],
+    [13, {id: 13, statusId: 4, version: 4}],
+    [14, {id: 14, statusId: 2, version: 4}],
+  ]);
+  const chains = new Map([...server.keys()].map(id => [id, createVersionChain(4)]));
+  for (const id of server.keys()) {
+    await client.fetchQuery({queryKey: ['application', id], queryFn: () => ({...server.get(id)})});
+  }
+
+  await refreshStatusQueries(client, chains, {id: 4, moveTo: 3}, async () => {
+    server.set(12, {id: 12, statusId: 3, version: 6});
+    server.set(13, {id: 13, statusId: 3, version: 6});
+    server.set(14, {id: 14, statusId: 3, version: 5});
+  });
+
+  assert.deepEqual([...chains.values()].map(chain => chain.version()), [4, 4, 4]);
+  client.clear();
 });
 
 test('상태 관리 API는 상태 번호를 보내고 지원 건 상태를 바꿀 때만 지원 건 버전을 보낸다', async () => {

@@ -6,7 +6,7 @@ Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고
 
 Google OAuth 클라이언트 설정은 `backend/.env`의 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`에서 읽는다. 로컬의 승인된 리디렉션 URI는 `http://localhost:5173/login/oauth2/code/google`이다.
 
-`local` 프로필의 `POST /api/auth/dev-login`은 고정된 개발 계정으로 로그인한다. 로컬 백엔드는 시작할 때 개발 계정이 없으면 만들고, 지원 건이 0개면 [예시 JSON](src/main/resources/dev-seed/sample-workspace.json)의 지원 건 4건과 작성 이력·일정·면접 준비를 한 트랜잭션으로 넣는다. 지원 건이 하나라도 있으면 초기화를 건너뛴다. 지원 건을 모두 지운 개발 계정에는 다음 시작 때 예시가 다시 생긴다.
+`local` 프로필의 `POST /api/auth/dev-login`은 고정된 개발 계정으로 로그인한다. 로컬 백엔드는 시작할 때 개발 계정이 없으면 만들고, 지원 건이 0개면 [예시 JSON](src/main/resources/dev-seed/sample-workspace.json)의 지원 건 4건과 작성 이력·일정·면접 준비를 한 트랜잭션으로 넣는다. 지원 건이 하나라도 있으면 초기화를 건너뛴다. 개발 계정의 지원 건을 모두 지우면 백엔드를 다시 켤 때 예시를 넣는다. 예시가 쓰는 상태 이름이 계정에 없으면 이름을 표시한 예외를 내고 백엔드 시작을 멈춘다.
 
 로그인 유지와 종료는 각각 `POST /api/auth/refresh`, `POST /api/auth/logout`을 쓴다. 이 세 API는 허용된 `Origin`을 요구한다. 기본 허용 출처는 `http://localhost:5173`이다. 프론트를 `http://127.0.0.1:5174`에서 열 때는 백엔드 실행 환경에 `JANOVEL_AUTH_ALLOWED_ORIGINS=http://127.0.0.1:5174`를 넣는다. 배포 환경에서는 서비스 출처를 지정한다. [인증과 계정 기획](../docs/planning/10-authentication-plan.md)
 

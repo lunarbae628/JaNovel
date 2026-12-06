@@ -83,6 +83,11 @@ public class DevSeed implements ApplicationRunner {
             var sample = read();
             var statusIds = statuses.list(userId).stream()
                     .collect(Collectors.toMap(ApplicationStatusView::name, ApplicationStatusView::id));
+            for (var application : sample.applications()) {
+                if (!statusIds.containsKey(application.status())) {
+                    throw new IllegalStateException("예시 지원 상태를 찾을 수 없습니다: " + application.status());
+                }
+            }
             // 목록은 최근 등록한 지원 건이 먼저라, 거꾸로 넣어야 JSON(브라우저 예시) 순서대로 보인다.
             sample.applications().reversed().forEach(application -> seed(userId, application, statusIds.get(application.status())));
             log.info("개발 계정에 예시 지원 건 {}개를 넣었습니다.", sample.applications().size());
@@ -97,12 +102,12 @@ public class DevSeed implements ApplicationRunner {
         }
     }
 
-    private void seed(long userId, SampleApplication sample, Long statusId) {
+    private void seed(long userId, SampleApplication sample, long statusId) {
         var detail = applications.register(userId, valid(new ApplicationRegistration(sample.company(), sample.role(),
                 sample.deadline(), null, null, sample.sections(), sample.stages(),
                 sample.questions().stream().map(question ->
                         new ApplicationRegistration.Question(question.prompt(), question.limit(), null)).toList())));
-        if (statusId != null && statusId != detail.statusId()) {
+        if (statusId != detail.statusId()) {
             applications.changeStatus(userId, detail.id(), detail.version(), new ApplicationStatusChange(statusId));
         }
         for (int index = 0; index < sample.questions().size(); index++) {

@@ -71,7 +71,8 @@ function App({user}) {
   useEffect(() => {
     writePreferences(preferencesStorage, user.accountId, preferences);
   }, [preferencesStorage, user.accountId, preferences]);
-  const listing = useApplications();
+  const [applicationChains] = useState(() => new Map());
+  const listing = useApplications(applicationChains);
   const schedules = useSchedule(listing.applications);
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
@@ -100,7 +101,7 @@ function App({user}) {
   const detailRoute = !templateRoute && (Boolean(interviewRoute) ||
     (Boolean(aid) && ['application', 'posting', 'write', 'merge'].includes(kind)));
   const id = detailRoute ? routeId(interviewRoute || aid) : null;
-  const detail = useApplication(id, listing.statuses);
+  const detail = useApplication(id, listing.statuses, applicationChains);
   const openedVersion = useRef(Promise.resolve());
   const rememberVersion = useCallback((questionId, versionId) => {
     const send = serverRequest();
