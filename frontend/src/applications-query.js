@@ -196,13 +196,14 @@ export function createVersionChain(version) {
   let conflict;
   let generation = 0;
 
-  function run(request) {
+  function run(request, displayedVersion) {
     const epoch = generation;
     const pending = tail.then(async () => {
       if (epoch !== generation) throw new DOMException('저장 기준이 바뀌었어요.', 'AbortError');
       if (conflict) throw conflict;
       try {
-        const result = await request(version);
+        const requestVersion = displayedVersion == null ? version : Math.max(version, displayedVersion);
+        const result = await request(requestVersion);
         if (epoch === generation) version = result.version;
         return result;
       } catch (error) {

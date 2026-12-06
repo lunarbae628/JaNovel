@@ -195,6 +195,20 @@ test('지원 건 저장이 겹치면 앞 응답의 버전을 다음 요청에 �
   assert.equal(chain.version(), 6);
 });
 
+test('화면에 이동된 지원 건의 새 버전이 보이면 기존 저장 순서에서도 그 버전으로 변경한다', async () => {
+  const chain = createVersionChain(2);
+  const versions = [];
+  const save = async version => {
+    versions.push(version);
+    return {version: version + 1};
+  };
+
+  await Promise.all([chain.run(save, 4), chain.run(save, 4)]);
+
+  assert.deepEqual(versions, [4, 5]);
+  assert.equal(chain.version(), 6);
+});
+
 test('409 뒤 기다리던 저장과 새 저장은 보내지 않고 다시 읽은 버전으로만 재개한다', async () => {
   const chain = createVersionChain(2);
   const stale = Object.assign(new Error('다른 곳에서 바뀌었어요'), {status: 409});

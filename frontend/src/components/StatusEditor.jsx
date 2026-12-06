@@ -18,16 +18,25 @@ function saveOnEnter(event, save) {
   }
 }
 
-function MoveStatus({status, statuses, error, busy, onClose, onMove}) {
+function StatusListRecovery({actions}) {
+  return actions.refreshFailed && <Notice type="error">
+    상태 목록을 다시 받지 못했어요.{' '}
+    <button type="button" className="text-button" disabled={actions.refreshing}
+      onClick={() => void actions.refresh()}>다시 불러오기</button>
+  </Notice>;
+}
+
+function MoveStatus({status, statuses, actions, error, busy, onClose, onMove}) {
   const [target, setTarget] = useState('');
   return <Modal title={'지원 건 ' + status.applicationCount + '개를 옮길 상태'} onClose={onClose}
     className="status-move">
     <Dropdown field label="옮길 상태" options={statusMenu(statuses.filter(item => item.id !== status.id)).slice(0, -1)}
       value={target} onChange={setTarget} renderLabel={statusOptionLabel} disabled={busy}/>
     {error && <Notice type="error">{error}</Notice>}
+    <StatusListRecovery actions={actions}/>
     <div className="form-actions">
       <button type="button" className="button" onClick={onClose} disabled={busy}>취소</button>
-      <button type="button" className="button primary" disabled={!target || busy}
+      <button type="button" className="button primary" disabled={!target || busy || actions.refreshing || actions.refreshFailed}
         onClick={() => onMove(Number(target))}>옮기고 삭제</button>
     </div>
   </Modal>;
@@ -108,7 +117,7 @@ export default function StatusEditor({statuses, actions, onClose}) {
   }
 
   if (moving) {
-    return <MoveStatus status={moving} statuses={statuses} busy={busy} error={error} onClose={closeMove}
+    return <MoveStatus status={moving} statuses={statuses} actions={actions} busy={busy} error={error} onClose={closeMove}
       onMove={async id => {
         if (await save(() => actions.remove(moving.id, id))) setMoving(null);
       }}/>;
@@ -116,6 +125,7 @@ export default function StatusEditor({statuses, actions, onClose}) {
 
   return <Modal title="상태" onClose={close} className="status-editor">
     {error && <Notice type="error">{error}</Notice>}
+    <StatusListRecovery actions={actions}/>
     <div className="status-editor-groups" aria-busy={busy}>
       {statusGroups.map(({value: group, label}) => {
         const rows = statuses.filter(status => status.group === group);
@@ -137,7 +147,8 @@ export default function StatusEditor({statuses, actions, onClose}) {
                 onClick={() => reorder(status.id, rows[index - 1].id)}><ArrowUp size={16}/></IconButton>
               <IconButton label={status.name + ' 아래로'} disabled={busy || index === rows.length - 1}
                 onClick={() => reorder(status.id, rows[index + 1].id)}><ArrowDown size={16}/></IconButton>
-              <IconButton label={status.name + ' 삭제'} disabled={busy} onClick={() => remove(status)}>
+              <IconButton label={status.name + ' 삭제'} disabled={busy || actions.refreshing || actions.refreshFailed}
+                onClick={() => remove(status)}>
                 <Trash2 size={16}/>
               </IconButton>
             </div>

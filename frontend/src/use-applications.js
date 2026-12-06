@@ -19,23 +19,31 @@ export function useApplications() {
     isError,
     error: list.error ?? statusQuery.error,
   };
-  async function changeStatuses(request, change) {
+  async function changeStatuses(request, apply, change) {
+    let result;
     try {
-      await request();
+      result = await request();
     } catch (error) {
       if (['STATUS_NOT_FOUND', 'STATUS_MOVE_REQUIRED', 'STATUS_ORDER_MISMATCH'].includes(error.code)) {
         void client.invalidateQueries({queryKey: statusesKey});
       }
       throw error;
     }
+    await client.cancelQueries({queryKey: statusesKey});
+    client.setQueryData(statusesKey, rows => rows && apply(rows, result));
     await Promise.all(statusRefetchKeys(change).map(queryKey => client.invalidateQueries({queryKey})));
   }
 
   const statusEditor = {
-    add: input => changeStatuses(() => api.addStatus(input)),
-    update: (id, input) => changeStatuses(() => api.updateStatus(id, input)),
-    reorder: ids => changeStatuses(() => api.orderStatuses(ids)),
-    remove: (id, moveTo) => changeStatuses(() => api.deleteStatus(id, moveTo), {moveTo}),
+    add: input => changeStatuses(() => api.addStatus(input), (rows, added) => [...rows, added]),
+    update: (id, input) => changeStatuses(() => api.updateStatus(id, input),
+      (rows, updated) => rows.map(status => status.id === id ? updated : status)),
+    reorder: ids => changeStatuses(() => api.orderStatuses(ids), (_rows, ordered) => ordered),
+    remove: (id, moveTo) => changeStatuses(() => api.deleteStatus(id, moveTo),
+      rows => rows.filter(status => status.id !== id), {moveTo}),
+    refresh: statusQuery.refetch,
+    refreshing: statusQuery.isFetching,
+    refreshFailed: statusQuery.isRefetchError,
   };
   return {query, statuses, statusEditor, applications,
     reload: () => Promise.all([list.refetch(), statusQuery.refetch()])};
@@ -75,7 +83,7 @@ export function useApplication(id, statuses) {
         await client.cancelQueries({queryKey: applicationKey(id)});
         const current = client.getQueryData(applicationKey(id)) ?? initial;
         return action(current, version);
-      });
+      }, expectedVersion);
       setProblem(previous => previous?.id === id ? null : previous);
       return result.body;
     } catch (error) {
@@ -98,6 +106,7 @@ export function useApplication(id, statuses) {
   async function register(input, file) {
     const created = await api.register(input);
     cacheDetail(created.id, created);
+    await client.invalidateQueries({queryKey: statusesKey});
     if (!file) return {created, imageFailed: false};
     try {
       await api.uploadImage(created.id, file);
@@ -145,18 +154,19 @@ export function useApplication(id, statuses) {
   }
 
   const saveFor = id => ({
-    basics: (change, {deadlineChanged = false} = {}) => run(id, async (current, version) => {
+    basics: (change, {deadlineChanged = false, expectedVersion} = {}) => run(id, async (current, version) => {
       const view = applicationView(current, statuses);
       const next = typeof change === 'function' ? change(view) : {...view, ...change};
       const result = await api.update(id, basicsBody(next, {deadlineChanged}), version);
       cacheDetail(id, result.body);
       return result;
-    }),
+    }, 'basics', expectedVersion),
     status: (statusId, expectedVersion) => run(id, async (_current, version) => {
       const result = await api.setStatus(id, statusId, version);
       client.setQueryData(applicationsKey, rows => rows?.map(row => row.id === id
         ? {...row, statusId: result.body.statusId, version: result.version} : row));
       cacheDetail(id, result.body);
+      await client.invalidateQueries({queryKey: statusesKey});
       return result;
     }, 'status', expectedVersion),
     sections: sections => run(id, async (current, version) => {
@@ -176,6 +186,7 @@ export function useApplication(id, statuses) {
       void client.invalidateQueries({queryKey: applicationsKey});
       void client.invalidateQueries({queryKey: ['schedule-items']});
       void client.invalidateQueries({queryKey: ['interviews']});
+      await client.invalidateQueries({queryKey: statusesKey});
       return result;
     }, 'remove'),
   });

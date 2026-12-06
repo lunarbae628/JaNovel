@@ -22,11 +22,12 @@ function upcomingEvents(applications) {
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 }
 
-function EditableField({label, value, maxLength, onSave}) {
+function EditableField({label, value, version, maxLength, onSave}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const [isSaving, setIsSaving] = useState(false);
   const saving = useRef(false);
+  const startingVersion = useRef(version);
   const button = useRef(null);
   const restoreFocus = useRef(false);
 
@@ -45,7 +46,7 @@ function EditableField({label, value, maxLength, onSave}) {
       saving.current = true;
       setIsSaving(true);
       try {
-        await onSave(next);
+        await onSave(next, startingVersion.current);
       } catch {
         return;
       } finally {
@@ -64,7 +65,7 @@ function EditableField({label, value, maxLength, onSave}) {
       event.preventDefault();
       finish(event.currentTarget, event.key === 'Enter', true);
     }}/> : <button className="dashboard-field" title={value} ref={button} aria-label={label + ': ' + value}
-    onClick={() => {setDraft(value); setEditing(true);}}>{value}<Pencil size={12} aria-hidden="true"/></button>;
+    onClick={() => {startingVersion.current = version; setDraft(value); setEditing(true);}}>{value}<Pencil size={12} aria-hidden="true"/></button>;
 }
 
 function StatusPicker({application, options, onSave, onEdit, ...props}) {
@@ -164,11 +165,13 @@ export function Applications({view, navigate, onApplicationChange, onStatusChang
               const separateInterview = interview && interview.id !== event?.id;
               const remaining = schedules.length - (separateInterview ? 2 : 1);
               const writingLabel = application.questionCount ? '자소서 열기' : '문항 추가';
-              const setField = (field, value) => onApplicationChange(application.id, {[field]: value});
+              const setField = (field, value, expectedVersion) => onApplicationChange(application.id, {[field]: value}, {expectedVersion});
               return <li key={application.id} className="dashboard-grid dashboard-row">
                 <div className="dashboard-company">
-                  <EditableField label="회사명 수정" value={application.company} maxLength={100} onSave={value => setField('company', value)}/>
-                  <EditableField label="직무 수정" value={application.role} maxLength={150} onSave={value => setField('role', value)}/>
+                  <EditableField label="회사명 수정" value={application.company} version={application.version} maxLength={100}
+                    onSave={(value, version) => setField('company', value, version)}/>
+                  <EditableField label="직무 수정" value={application.role} version={application.version} maxLength={150}
+                    onSave={(value, version) => setField('role', value, version)}/>
                 </div>
                 <button className="dashboard-event dashboard-field" type="button" aria-label={application.company + ' 일정 수정'}
                   onClick={() => setScheduleId(application.id)}>

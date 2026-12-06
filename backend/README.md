@@ -71,7 +71,7 @@ Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 
 ## 지원 상태와 공고 이미지
 
 - **지원 건 목록.** `GET /api/applications` 항목에 전형(`stages`), 상태 번호(`statusId`), 문항 수(`questionCount`)를 담는다. 전형과 문항 수는 사용자 단위 쿼리로 읽어 지원 건 수와 상관없이 쿼리 수가 같다.
-- **지원 상태 목록.** `GET /api/application-statuses`는 계정의 상태와 각 상태를 쓰는 지원 건 수를 순서대로 준다. 목록이 비었으면 기본 상태 9개를 만든다. `POST /api/application-statuses`로 추가하고 `PATCH /api/application-statuses/{id}`로 이름·색·묶음을 고친다. `PUT /api/application-statuses/order`에는 전체 상태 번호를 새 순서로 보낸다. 상태 목록에는 `If-Match`가 없다.
+- **지원 상태 목록.** `GET /api/application-statuses`는 계정의 상태와 각 상태를 쓰는 지원 건 수를 순서대로 준다. 목록이 비었으면 기본 상태 9개를 만든다. `POST /api/application-statuses`로 추가하고 `PATCH /api/application-statuses/{id}`로 이름·색·묶음을 고친다. `PUT /api/application-statuses/order`에는 전체 상태 번호를 새 순서로 보낸다. 상태 목록에는 `If-Match`가 없다. 한 상태의 이름·색·묶음을 함께 바꾸므로 두 탭에서 같은 상태를 고치면 마지막 요청의 값이 적용된다.
 - **지원 상태 삭제.** `DELETE /api/application-statuses/{id}`로 지운다. 쓰는 지원 건이 있으면 `moveTo`에 옮길 상태 번호를 보낸다. 옮겨진 지원 건은 각 버전이 오른다. 마지막 상태는 `400 STATUS_LAST_ONE`, 옮길 상태가 빠지면 `400 STATUS_MOVE_REQUIRED`다.
 - **지원 건 상태 변경.** `PUT /api/applications/{id}/status`에 `statusId`와 지원 건의 `If-Match`를 보낸다. 없거나 다른 계정의 상태는 `400 STATUS_NOT_FOUND`다. 새 지원 건은 시작 전의 첫 상태를 쓰며, 시작 전 상태가 없으면 전체 목록의 첫 상태를 사용한다. 채용 전형은 별도 API로 고친다.
 - **공고 이미지.** `PUT·GET·DELETE /api/applications/{id}/image`. 올리기는 multipart 파트 `image`로 PNG·JPEG·WebP를 받고(`400 IMAGE_TYPE_UNSUPPORTED`), 10MB를 넘으면 `413 POSTING_IMAGE_TOO_LARGE`, 저장소 실패는 `503 IMAGE_STORAGE_UNAVAILABLE`이다. 조회는 5분짜리 서명 주소를 주며 이미지가 없으면 `404 IMAGE_NOT_FOUND`다. 상세의 `hasImage`로 이미지가 있는지 알 수 있다. 이미지는 `If-Match` 대상이 아니고 지원 건 버전을 올리지 않는다.
