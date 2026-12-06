@@ -24,7 +24,7 @@
 .editor-page .history-panel { background: #f4f6fa; }
 .editor-page .chat-panel { background: #f8f9fc; }
 .editor-page .question-tabs > button[aria-current] { font-weight: 700; }
-.career-tabs :is([aria-current=page], [aria-pressed=true])::after, .dashboard-counts [aria-pressed=true]::after,
+.career-tabs :is([aria-current=page], [aria-pressed=true])::after,
 .editor-page .question-tabs > button[aria-current]::after {
   position: absolute; inset: auto var(--selection-inset, 0) 0; height: 2px; background: var(--primary); content: "";
 }
@@ -384,4 +384,33 @@
   .submission-list > button { flex: 0 0 145px; }
   .merge-title-row { align-items: flex-start; flex-direction: column; gap: 4px; }
   .merge-result .body-editor { min-height: 290px; }
+}
+
+.career-main .detail-page {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 30%); align-content: start;
+  gap: 20px; color: var(--career-ink);
+}
+.application-header { grid-column: 1 / -1; min-width: 0; }
+.application-title-row, .detail-facts dl { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.application-title-row { flex-wrap: wrap; }
+.application-title-row h1 { font-size: clamp(24px, 2.3vw, 34px); overflow-wrap: anywhere; }
+.application-title-row p, .detail-facts dt { color: var(--career-muted); }
+.application-title-row .detail-actions { margin: 0; }
+.detail-main, .career-main .detail-page .application-side { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.career-main .detail-page .application-side { margin: 0; padding: 0; border: 0; }
+.detail-card { padding: clamp(16px, 1.5vw, 24px); background: white; border: 1px solid var(--career-border); border-radius: 14px; min-width: 0; }
+.detail-card :is(h2, h3) { margin: 0; font-size: 16px; }
+.detail-card .section-heading { display: flex; flex-wrap: wrap; margin: 0 0 12px; }
+.detail-facts .section-heading { margin: 15px 0 4px; }
+.detail-facts dl { flex-wrap: wrap; }
+.detail-facts dl, .detail-facts dd, .detail-facts .procedure-line { margin: 0; }
+.detail-main .posting-original p, .detail-main .posting-detail-sections { max-width: var(--workspace-reading); overflow-wrap: anywhere; }
+.detail-page :is(.question-link > small, .detail-event button > small, .procedure-line) { color: var(--career-muted); }
+.detail-main > .danger { margin: 0; justify-self: start; color: #9d343e; }
+.detail-main .question-link strong { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .career-main .detail-page { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .detail-main, .career-main .detail-page .application-side { display: contents; }
+  .detail-facts { grid-row: 2; }
+  .detail-main > .danger { order: 1; }
 }
