@@ -42,6 +42,19 @@ Chromium에서 로컬 개발 계정과 격리 PostgreSQL의 예시 지원 건 4�
 | R9. GitHub 나란히 비교 | 상단 도구 줄 아래에 같은 폭의 두 비교 칸을 놓고 대응하는 줄을 같은 높이에 맞춘다. 긴 요소만 각 칸에서 줄바꿈한다. | 작성의 기존 나란히 비교에서 본문 폭과 비교 도구 위치. | [09-github-split.png](../../_workspace/design-references/09-github-split.png) · [공개 PR의 비교 화면](https://github.com/github/docs/pull/47204/files?diff=split) · [공식 비교 방식 안내](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/reviewing-proposed-changes-in-a-pull-request) |
 | R10. Notion 문서 탐색·편집 | 왼쪽 탐색과 오른쪽 문서가 분리되고, 읽는 영역에서는 제목·속성·본문의 크기와 간격이 구분된다. 글 편집 도구를 본문 근처에서 찾을 수 있다. | 내 공통 자소서, 작성, 공고 원문. 제목과 긴 글의 읽기 폭을 앱 전체 폭과 독립적으로 다룬다. | [10-notion-navigation.png](../../_workspace/design-references/10-notion-navigation.png) · [10-notion-editor.png](../../_workspace/design-references/10-notion-editor.png) · [공식 첫 문서 가이드](https://www.notion.com/help/create-your-first-page) |
 
+## Task 2 추가 조사 — 회사 선택과 답변 옆 자료
+
+첫 조사 이후 회사 목록과 면접 자료 탐색을 다시 설계하면서 공식 사이트 여섯 곳의 제품 화면을 더 살폈다. 아래 캡처는 각 사이트가 공개한 예시다.
+
+| 화면 | 관찰한 배치 | 시안에 반영한 판단 | 화면 · 출처 |
+| --- | --- | --- | --- |
+| R11. Attio 회사 레코드 | 레코드 이름 밑에 정보 종류를 나열해 대상을 바꾸는 곳과 내용을 바꾸는 곳의 높이가 다르다. | 회사는 목록에서 고르고 제출본과 회사 메모는 그 회사의 자료 칸 안에서 고른다. | [화면](../../_workspace/design-references/11-attio.png) · [공식 레코드 가이드](https://attio.com/help/reference/managing-your-data/records/configure-record-pages) |
+| R12. Craft 문서 화면 | 좁은 탐색 영역 옆에 문서 제목과 본문 미리보기가 한 단위로 묶인다. 2026년 1월 웹 UI 개편에서 메뉴 간격과 위계를 조정했다. | 회사 자료 한 건은 제목과 본문을 한 장에 둔다. 질문·답변을 쓰는 가운데 칸은 흰 종이처럼 여백을 준다. | [화면](../../_workspace/design-references/12-craft.png) · [공식 웹 UI 개편](https://www.craft.do/blog/craft-update-3-3-7) |
+| R13. Readwise Reader 자료 목록 | 항목 이름은 왼쪽 축에 맞고 건수와 날짜는 별도 열에 모인다. 정보가 촘촘해도 이름을 따라 내려가며 찾을 수 있다. | 면접 목록의 회사·직무와 일정·답변 수를 독립된 열로 정렬한다. | [화면](../../_workspace/design-references/13-reader.png) · [공식 자료 탐색 가이드](https://docs.readwise.io/reader/docs/faqs/highlights-tags-notes) |
+| R14. Todoist 예정 일정 | 날짜가 가로축을 만들고 일정은 해당 날짜 아래에 놓인다. | 지원 현황에서 가장 가까운 날짜를 진하게 표시하고 나머지 두 날짜는 같은 높이에 놓는다. | [화면](../../_workspace/design-references/14-todoist.png) · [공식 일정 화면 안내](https://www.todoist.com/help/todoist/get-started/plan-your-week-with-the-upcoming-view-OKOg1mR8) |
+| R15. Granola 홈 | 예정된 만남은 위에서 날짜와 함께 읽고, 아래에서는 기록 제목을 짧은 행으로 훑는다. | 면접 준비 첫 화면에서 다음 면접 하나는 크게, 나머지 회사는 비교하기 쉬운 목록으로 둔다. | [화면](../../_workspace/design-references/15-granola.png) · [공식 홈 화면 설명](https://docs.granola.ai/help-center/getting-started/granola-101) |
+| R16. Slite 자료 선택 | 출처 종류와 그 안의 개별 문서를 같은 선택 영역에서 탐색한다. | 자료 칸의 위치를 유지하고 그 안에서 자료 종류와 문서를 바꾼다. 현재 두 종류에는 검색창 없이 이름을 그대로 노출한다. | [화면](../../_workspace/design-references/16-slite.png) · [공식 자료 선택 화면](https://slite.com/changelog/a-better-way-to-fix-knowledge-gaps) |
+
 ## 비교한 방향
 
 | 방향 | 대표 레퍼런스 | 장점 | 비용 |

@@ -1,0 +1,1438 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>JaNovel · 앱 레이아웃 시안</title>
+<style>
+:root {
+  --canvas: #f6f8fb;
+  --paper: #fff;
+  --rail: #ffffff;
+  --rail-ink: #586274;
+  --rail-active: #eaf0fa;
+  --primary: #274690;
+  --primary-hover: #203b7b;
+  --active: #eaf0fa;
+  --ink: #202735;
+  --muted: #586274;
+  --line: #dfe4ed;
+  --soft: #f3f5fa;
+  --danger: #942d36;
+  --focus: #576ca8;
+  --read: 76ch;
+  --rail-width: 216px;
+  --gutter: clamp(28px, 3.3vw, 64px);
+  --control-radius: 8px;
+  --panel-radius: 14px;
+  font: 14px/1.55 Inter, "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+  font-synthesis: none;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select, summary { cursor: pointer; }
+button { background: none; border: 0; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.rail :focus-visible { outline-color: var(--focus); }
+[hidden] { display: none !important; }
+h1 { font-size: 34px; line-height: 1.24; letter-spacing: -.045em; font-weight: 690; overflow-wrap: anywhere; }
+h2 { font-size: 17px; line-height: 1.45; letter-spacing: -.025em; }
+h3 { font-size: 15px; line-height: 1.5; letter-spacing: -.015em; }
+strong { font-weight: 680; }
+.icon { display: inline-block; width: 17px; height: 17px; flex: none; vertical-align: middle; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.numeral { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+.skip { position: fixed; z-index: 10; inset: 8px auto auto 8px; padding: 8px 12px; background: var(--paper); transform: translateY(-150%); }
+.skip:focus { transform: none; }
+.shell { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); min-height: 100dvh; }
+.shell.is-collapsed { --rail-width: 64px; }
+.rail { position: sticky; top: 0; z-index: 4; height: 100dvh; display: flex; flex-direction: column; overflow-y: auto; color: var(--ink); background: var(--rail); border-right: 1px solid var(--line); padding: 30px 12px 12px; }
+.brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 34px; }
+.brand a, .mobile-brand { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; color: #1b264f; font-size: 24px; font-weight: 700; letter-spacing: -.04em; }
+.rail-toggle { color: var(--rail-ink); width: 30px; height: 32px; display: grid; place-items: center; border-radius: 7px; flex: none; }
+.rail-toggle:hover, .rail-link:hover, .recent a:hover { background: var(--soft); color: var(--ink); }
+.rail-nav { display: grid; gap: 5px; }
+.rail-link { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px; color: var(--rail-ink); padding: 0 10px; border-radius: 8px; text-align: left; white-space: nowrap; }
+.rail-link[aria-current=page] { background: var(--rail-active); color: var(--primary); font-weight: 650; }
+.rail-link[aria-current=page] .icon { color: var(--primary); }
+.recent { margin: 24px 0 12px; padding: 17px 0 0; border-top: 1px solid var(--line); }
+.recent h2 { padding: 0 10px 8px; font-size: 12px; color: var(--rail-ink); font-weight: 590; }
+.recent a { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border-radius: 8px; }
+.recent .icon { margin-top: 2px; width: 15px; height: 15px; color: var(--rail-ink); }
+.recent-label { display: grid; min-width: 0; gap: 1px; }
+.recent-label span { color: var(--rail-ink); font-size: 11px; }
+.recent-label span, .recent-label strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.recent-label strong { font-size: 12px; }
+.rail-bottom { margin-top: auto; display: grid; gap: 3px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rail-account { margin-top: 3px; color: var(--ink); }
+.avatar { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; font-size: 12px; font-weight: 750; background: var(--active); color: var(--primary); flex: none; }
+.rail-account > .icon:last-child { margin-left: auto; }
+.shell.is-collapsed .rail :is(.brand a,.recent,.rail-text,.rail-account > .icon:last-child) { display: none; }
+.shell.is-collapsed .brand { padding-inline: 0; justify-content: center; }
+.shell.is-collapsed .rail-link { justify-content: center; padding-inline: 0; }
+.mobile-bar { display: none; }
+.main { min-width: 0; }
+.shell.is-writing { grid-template-columns: minmax(0,1fr); }
+.shell.is-writing :is(.rail,.mobile-bar) { display: none; }
+.topbar { display: flex; align-items: center; min-height: 55px; border-bottom: 1px solid var(--line); padding: 0 var(--gutter); background: var(--paper); }
+.topbar[data-root=true] { display: none; }
+.crumb { display: flex; gap: 9px; align-items: center; font-size: 13px; min-width: 0; color: var(--muted); }
+.crumb a:hover { color: var(--primary); text-decoration: underline; }
+.crumb strong { color: var(--ink); }
+.crumb .icon { width: 13px; height: 13px; }
+.content { padding: 38px var(--gutter) 40px; display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; }
+.page-head { display: flex; gap: 16px; align-items: center; justify-content: space-between; min-width: 0; }
+.page-head .context { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn, .select, .find { min-height: 40px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--paper); }
+.btn { display: inline-flex; gap: 7px; align-items: center; justify-content: center; padding: 0 12px; white-space: nowrap; font-size: 13px; font-weight: 640; }
+.btn:hover, .select:hover { background: var(--soft); }
+.btn.primary { color: #fff; background: var(--primary); border-color: var(--primary); }
+.btn.primary:hover { background: var(--primary-hover); }
+.btn.quiet { border-color: transparent; background: transparent; }
+.btn.quiet:hover { background: var(--soft); }
+.btn.icon-button { padding: 0; width: 40px; }
+.btn.compact { min-height: 34px; padding-inline: 9px; }
+.icon-button.compact { width: 34px; padding: 0; }
+.btn[aria-expanded=true]:not(.primary) { color: var(--primary); background: var(--active); }
+.link { color: var(--primary); font-weight: 650; }
+.link:hover { text-decoration: underline; }
+.select { width: auto; max-width: 100%; padding: 0 8px; font-size: 13px; }
+.find { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--muted); min-width: 0; }
+.find:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.find input { flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; outline: 0; font-size: 13px; }
+.find input::placeholder { color: var(--muted); opacity: 1; }
+.panel { border: 1px solid var(--line); background: var(--paper); border-radius: var(--panel-radius); min-width: 0; }
+.panel-head { min-height: 56px; padding: 11px 16px; display: flex; gap: 9px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.panel-head h2 { display: flex; gap: 8px; align-items: center; }
+.panel-head h2 .icon { color: var(--primary); }
+.dashboard-tools { display: grid; gap: 11px; }
+.groups, .segments { display: flex; gap: 3px; min-width: 0; align-items: center; }
+.groups { border-bottom: 1px solid var(--line); gap: 19px; }
+.groups button { white-space: nowrap; color: var(--muted); min-height: 38px; padding: 2px 2px 8px; font-size: 13px; font-weight: 620; border-bottom: 2px solid transparent; }
+.groups button[aria-pressed=true] { color: var(--primary); border-color: var(--primary); font-weight: 730; }
+.groups span { margin-left: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar .find { width: clamp(180px, 24vw, 320px); }
+.toolbar .segments { margin-left: auto; }
+.segments { width: fit-content; padding: 3px; background: var(--soft); border: 1px solid var(--line); border-radius: 9px; }
+.segments button { min-height: 32px; border-radius: 6px; padding: 0 10px; font-size: 13px; font-weight: 590; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); }
+.segments button[aria-pressed=true] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px rgba(31,59,47,.09); font-weight: 700; }
+.segments button .icon { width: 15px; height: 15px; }
+.table { width: 100%; text-align: left; border-collapse: collapse; }
+.table th { padding: 0 12px; height: 39px; color: var(--muted); font-size: 12px; font-weight: 520; background: var(--paper); white-space: nowrap; }
+.table th:first-child { border-top-left-radius: 11px; padding-left: 16px; }
+.table th:last-child { border-top-right-radius: 11px; }
+.table td { padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: middle; height: 66px; }
+.table td:first-child { padding-left: 16px; }
+.table td:last-child { padding-right: 16px; }
+.table tr:focus-within, .table tbody tr:hover { background: var(--canvas); }
+.company { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.company-mark { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1px solid var(--line); border-radius: 8px; color: var(--primary); background: var(--active); font-size: 13px; font-weight: 740; }
+.company-mark[data-accent=blue] { color: #365b81; background: #edf3fa; }
+.company-mark[data-accent=plum] { color: #61427c; background: #f4edf8; }
+.company-mark[data-accent=ochre] { color: #765116; background: #f9f2e5; }
+.company .job { display: block; width: fit-content; font-weight: 700; }
+.company .job:hover { color: var(--primary); text-decoration: underline; }
+.row-time { white-space: nowrap; font-size: 13px; }
+.row-sub { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.status { --status-ink:#46574e; --status-bg:#edf1ee; --status-dot:#596c61; display: inline-flex; gap: 6px; align-items: center; max-width: 100%; border-radius: 20px; padding: 4px 9px; font-size: 12px; font-weight: 650; line-height: 1.35; color: var(--status-ink); background: var(--status-bg); overflow-wrap: anywhere; }
+.status::before, .event-dot { content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--status-dot); }
+[data-tone=ochre] { --status-bg: #faf1dd; --status-ink:#745015; --status-dot:#96701d; }
+[data-tone=blue] { --status-bg: #eaf1fb; --status-ink:#31547f; --status-dot:#507eb4; }
+[data-tone=purple] { --status-bg: #f1ecf9; --status-ink:#634485; --status-dot:#8863ab; }
+[data-tone=green] { --status-bg: #e5f3e9; --status-ink:#236044; --status-dot:#39875e; }
+[data-tone=red] { --status-bg: #faebed; --status-ink:#8e3540; --status-dot:#aa515c; }
+.agenda { overflow: hidden; }
+.agenda-list a, .agenda-list button { display: grid; grid-template-columns: 35px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 14px; }
+.agenda-list li + li { border-top: 1px solid var(--line); }
+.agenda-list a:hover, .agenda-list button:hover { background: var(--canvas); }
+.agenda-day { text-align: center; padding: 4px 0; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); color: var(--primary); line-height: 1.2; }
+.agenda-day strong { display: block; font-size: 15px; }
+.agenda-day small { font-size: 10px; }
+.agenda-text { min-width: 0; }
+.agenda-text strong { display: block; font-size: 13px; }
+.agenda-text span { display: block; font-size: 11px; color: var(--muted); }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+.board { display: grid; grid-auto-columns: minmax(218px, 1fr); grid-auto-flow: column; gap: 10px; align-items: start; padding: 1px 1px 12px; overflow-x: auto; scrollbar-color: #a9b5ce var(--soft); }
+.lane { min-width: 0; min-height: 220px; display: grid; align-content: start; gap: 10px; padding: 0 2px 12px; border-radius: var(--panel-radius); background: transparent; }
+.lane-head { display: flex; justify-content: space-between; gap: 4px; min-height: 29px; align-items: center; }
+.lane-head h2 { min-width: 0; }
+.lane-head .status { font-weight: 740; }
+.lane-count { color: var(--muted); font-size: 12px; padding-right: 3px; }
+.board-card { display: grid; min-height: 82px; align-content: center; gap: 9px; background: var(--paper); padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.board-card:hover { border-color: #93a4cb; }
+.board-card .company { gap: 10px; }
+.board-card .company-mark { width: 28px; height: 28px; }
+.board-card strong { line-height: 1.35; font-size: 15px; }
+.board-card .row-sub { font-size: 11px; }
+.board-card .when { display: flex; color: var(--muted); font-size: 11px; gap: 5px; align-items: center; padding: 5px 0 0; border-top: 1px solid var(--line); }
+.board-card .when .icon { width: 13px; height: 13px; }
+.lane-empty { padding: 10px 3px; font-size: 12px; color: var(--muted); text-align: center; border: 1px dashed var(--line); border-radius: 7px; }
+.detail-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(230px,30%); gap: 17px; align-items: start; }
+.detail-grid > div, .detail-grid > aside { display: grid; gap: 16px; min-width: 0; }
+.detail-copy { padding: 17px 18px; }
+.detail-copy h3 { margin: 12px 0 4px; }
+.detail-copy h3:first-child { margin-top: 0; }
+.detail-copy p, .read { max-width: var(--read); line-height: 1.8; overflow-wrap: anywhere; }
+.facts { padding: 5px 15px; }
+.facts > div { display: grid; grid-template-columns: minmax(64px,.65fr) minmax(0,1.35fr); align-items: center; gap: 8px; min-height: 51px; }
+.facts > div + div { border-top: 1px solid var(--line); }
+.facts dt { color: var(--muted); }
+.facts dd { overflow-wrap: anywhere; }
+.facts select { width: 100%; min-height: 36px; }
+.prompt-list li + li { border-top: 1px solid var(--line); }
+.prompt-list .btn { justify-content: flex-start; gap: 8px; width: 100%; padding: 12px 17px; text-align: left; border: 0; border-radius: 0; white-space: normal; overflow-wrap: anywhere; }
+.prompt-list button:hover { background: var(--soft); }
+.prompt-list button .icon { margin-left: auto; }
+.original { padding: 0 18px 16px; }
+.original summary, .material summary { color: var(--primary); font-weight: 650; }
+.original p { padding-top: 8px; }
+.work-grid { display: grid; grid-template-columns: minmax(175px,.75fr) minmax(0,2fr); gap: 14px; align-items: start; }
+.question-list ol button { display: flex; gap: 8px; width: 100%; min-height: 47px; align-items: flex-start; padding: 9px; border-radius: 7px; text-align: left; }
+.question-list ol button:hover, .question-list ol button[aria-current=true] { background: var(--active); }
+.question-list ol button[aria-current=true] { color: var(--primary); font-weight: 680; }
+.question-list ol { padding: 7px; }
+.question-list small { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.answer-head { padding: 15px 16px 11px; border-bottom: 1px solid var(--line); }
+.answer-head h2 { font-size: 19px; overflow-wrap: anywhere; }
+.answer-tools { margin-top: 9px; display: flex; align-items: center; justify-content: space-between; }
+.answer textarea { display: block; resize: vertical; width: 100%; min-height: 275px; border: none; border-radius: 0 0 12px 12px; padding: 15px 16px; background: var(--paper); line-height: 1.8; }
+.answer textarea:focus-visible { outline-offset: -4px; }
+.answer .question-input { border: 1px solid var(--line); border-radius: 8px; padding: 7px; min-height: 76px; }
+.calendar-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 17px; }
+.calendar-controls { justify-content: flex-start; }
+.calendar-controls .actions { margin-left: auto; }
+.week-range { padding: 8px 14px 0; }
+.agenda-list .is-selected a, .agenda-list .is-selected button { background: var(--active); }
+.week-heading, .month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
+.week-heading { text-align: center; color: var(--muted); font-size: 12px; background: var(--canvas); padding-block: 7px; }
+.day { min-height: clamp(84px,11dvh,118px); border-top: 1px solid var(--line); padding: 5px; display: grid; gap: 3px; align-content: start; }
+.day:not(:nth-child(7n)) { border-right: 1px solid var(--line); }
+.day:hover { background: var(--canvas); }
+.day.is-other { background: var(--canvas); }
+.day[aria-pressed=true] { background: var(--active); box-shadow: inset 0 0 0 2px var(--focus); }
+.day:focus-visible { outline-offset: -3px; }
+.day-number { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; }
+.day[aria-current=date] .day-number { background: var(--primary); color: white; font-weight: 700; }
+.calendar-event { display: flex; align-items: center; gap: 4px; color: var(--status-ink); background: var(--status-bg); text-align: left; font-size: 11px; padding: 3px 4px; border-radius: 4px; min-width: 0; }
+.calendar-event span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.calendar-event i { display: none; }
+.dialog { width: min(calc(100% - 26px), 500px); max-height: 85dvh; padding: 0; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: var(--panel-radius); box-shadow: 0 18px 60px #1b264f25; }
+.dialog::backdrop { background: #1b264f70; }
+.dialog-body { padding: 16px; display: grid; gap: 12px; }
+.dialog-body label { display: grid; gap: 5px; }
+.dialog-body input, .dialog-body textarea { border: 1px solid var(--line); border-radius: var(--control-radius); padding: 8px; width: 100%; }
+.dialog-body textarea { min-height: 100px; resize: vertical; }
+.dialog-body .actions { justify-content: flex-end; }
+.upcoming { padding: 17px 24px 20px; border-radius: 16px; background: var(--active); }
+.upcoming header, .view-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.upcoming h2 { font-size: 15px; color: #1b264f; }
+.upcoming header { margin-bottom: 13px; }
+.upcoming ul { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.upcoming li + li { border-left: 1px solid #ccd7ea; padding-left: clamp(12px,2vw,34px); }
+.upcoming li :is(a,button) { display: flex; align-items: center; gap: 13px; text-align: left; padding: 0 10px 0 0; }
+.upcoming li :is(a,button):hover strong { text-decoration: underline; }
+.upcoming time { display: grid; place-items: center; min-width: 48px; padding: 6px 4px; border-radius: 10px; background: var(--paper); color: var(--primary); }
+.upcoming time b { font-size: 25px; line-height: 1.05; font-weight: 630; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.upcoming time small { font-size: 10px; font-weight: 650; }
+.upcoming li span { min-width: 0; }
+.upcoming li strong, .upcoming li span small { display: block; }
+.upcoming li strong { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.upcoming li span small { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.view-row { padding-bottom: 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.groups { border-bottom: 0; }
+.dashboard-tools { gap: 14px; }
+.applications-list { border-color: transparent; }
+.applications-list .job { font-size: 16px; }
+.applications-list .row-sub { margin-top: 2px; }
+.table th:first-child, .table td:first-child { padding-left: 22px; }
+@media (min-width: 761px) {
+  .mobile-brand { font-size: 22px; }
+  .select { background-color: transparent; border-color: transparent; }
+  .toolbar .find { margin-right: auto; }
+}
+@media (min-width: 761px) and (max-width: 1120px) {
+  :root { --gutter: 22px; }
+}
+@media (max-width: 760px) {
+  :root { --gutter: 16px; }
+  .shell, .shell.is-collapsed { display: block; }
+  .mobile-bar { display: flex; height: 57px; justify-content: space-between; align-items: center; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); background: var(--paper); }
+  .mobile-brand { font-size: 17px; }
+  .rail { display: none; position: static; height: auto; padding: 10px var(--gutter); }
+  .shell.mobile-open .rail { display: flex; }
+  .rail .brand { display: none; }
+  .rail .recent { display: none; }
+  .rail-bottom { margin-top: 8px; padding-top: 8px; }
+  .shell.is-collapsed .rail :is(.rail-text,.rail-account > .icon:last-child) { display: initial; }
+  .shell.is-collapsed .rail-link { justify-content: flex-start; padding-inline: 10px; }
+  .topbar { min-height: 41px; }
+  .content { gap: 14px; padding-top: 18px; }
+  .page-head { gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+  h1 { font-size: 26px; }
+  .page-head .context { margin-top: 4px; }
+  .page-head .btn { min-height: 40px; padding-inline: 8px; }
+  :is(.btn,.select,.find) { min-height: 44px; }
+  .btn.icon-button { width: 44px; }
+  .btn.compact { min-height: 44px; }
+  .btn.icon-button.compact { width: 44px; }
+  .groups { gap: clamp(6px, 3.2vw, 18px); }
+  .groups button { min-height: 44px; }
+  .toolbar { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .toolbar .find { width: auto; grid-column: 1/-1; }
+  .toolbar .segments { grid-column: 1/-1; margin: 0; width: 100%; }
+  .segments button { flex: 1; min-height: 44px; }
+  .detail-grid, .calendar-layout { grid-template-columns: minmax(0,1fr); gap: 11px; }
+  .detail-grid aside { grid-row: 1; }
+  .table, .table tbody { display: block; }
+  .table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .table tr { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 8px; padding: 10px 11px; }
+  .table tr + tr { border-top: 1px solid var(--line); }
+  .table td, .table td:first-child, .table td:last-child { padding: 0; border: 0; height: auto; }
+  .table td:nth-child(2) { grid-area: 2/1; }
+  .table td:nth-child(3) { grid-area: 2/2; text-align: right; }
+  .table td:nth-child(3)::before { content: "마감 "; color: var(--muted); font-size: 12px; }
+  .table td:nth-child(4) { grid-area: 1/2; justify-self: end; align-self: center; }
+  .table td:nth-child(4) .status { max-width: 108px; }
+  .board { grid-auto-flow: row; grid-auto-columns: minmax(0,1fr); overflow: visible; padding-bottom: 0; }
+  .lane { min-height: 0; }
+  .lane.empty-lane .lane-empty { padding-block: 6px; }
+  .board-card { min-height: 66px; }
+  .question-list ol { max-height: 176px; overflow-y: auto; }
+  .answer textarea { min-height: 212px; }
+  .calendar-controls { gap: 3px; padding: 6px 8px; }
+  .calendar-controls .actions { gap: 2px; }
+  .calendar-controls .btn.icon-button { width: 44px; }
+  .day { min-height: 52px; padding: 3px; justify-items: center; }
+  .calendar-event { padding: 0; background: none; }
+  .calendar-event span { display: none; }
+  .calendar-event i { display: block; }
+}
+@media (max-width: 760px) {
+  .mobile-brand { font-size: 21px; }
+  .upcoming { padding: 12px 14px 14px; }
+  .upcoming header { margin-bottom: 10px; }
+  .upcoming ul { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+  .upcoming li { flex: 0 0 auto; max-width: 92%; scroll-snap-align: start; }
+  .upcoming li + li { padding-left: 12px; }
+  .upcoming time { min-width: 38px; }
+  .upcoming time b { font-size: 22px; }
+  .upcoming li strong { font-size: 13px; }
+  .upcoming li :is(a,button) { gap: 8px; padding-right: 16px; }
+  .view-row { gap: 4px; }
+  .view-row .segments { padding: 1px; }
+  .view-row .segments button { padding: 0 5px; min-width: 44px; }
+  .view-row .segments .icon { display: none; }
+  .groups { gap: 8px; }
+  .groups span { margin-left: 2px; }
+  .toolbar { display: flex; gap: 4px; }
+  .toolbar .find { width: auto; flex: 1 1 112px; }
+  .toolbar .select { min-width: 0; padding-inline: 3px; }
+  .table td:first-child { padding-left: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .rail-link, .status, .day { transition: background-color 120ms ease, color 120ms ease; }
+}
+.back-index { display: inline-flex; align-items:center; gap:5px; width:fit-content; color:var(--primary); font-weight:600; }
+.back-index .icon { width:14px; }
+.next-interview { position:relative; isolation:isolate; overflow:hidden; display:flex; align-items:center; gap:clamp(16px,2.5vw,38px); padding:clamp(22px,3vw,48px); border-radius:20px; background:#eaf0fa; }
+.next-interview::after { content:""; position:absolute; z-index:-1; right:-80px; bottom:-290px; width:370px; height:370px; border:1px solid #b8c7e3; border-radius:42%; box-shadow:0 0 0 16px #eaf0fa,0 0 0 17px #c0cde5,0 0 0 33px #eaf0fa,0 0 0 34px #c8d3e8,0 0 0 50px #eaf0fa,0 0 0 51px #d1dbed; transform:rotate(-20deg); pointer-events:none; }
+.folio-date { display:grid; place-items:center; flex:none; width:90px; background:white; color:#1b264f; border-radius:9px; box-shadow:1px 4px 0 -1px white,2px 6px 0 -1px #c7d3e9,0 7px 16px #1b264f12; transform:rotate(-3deg); }
+.folio-date small { width:100%; padding:4px; color:white; background:var(--primary); border-radius:9px 9px 0 0; text-align:center; font-weight:650; }
+.folio-date b { font:normal 48px/1.02 Georgia,serif; padding-top:5px; letter-spacing:-.06em; }
+.folio-date span { color:var(--muted); padding:1px 0 7px; font-size:11px; }
+.next-copy { min-width:0; }
+.next-copy p { font-weight:650; color:var(--primary); margin-bottom:5px; }
+.next-copy h2 { font-size:clamp(23px,2.2vw,36px); color:#1b264f; word-break:keep-all; overflow-wrap:anywhere; }
+.next-copy span { display:block; color:var(--muted); margin-top:4px; }
+.next-interview .btn { margin-left:auto; }
+.directory { padding-block:4px; }
+.directory header { padding:0 0 12px; }
+.directory h2 { font-size:20px; }
+.directory h2 small { font-size:14px; color:var(--muted); }
+.directory ul { background:white; border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+.directory li + li { border-top:1px solid var(--soft); }
+.directory li a { display:grid; grid-template-columns:auto minmax(140px,1.6fr) minmax(90px,.8fr) minmax(74px,.5fr) auto; align-items:center; gap:16px; padding:20px 22px; }
+.directory li a:is(:hover,:focus-visible) { background:var(--canvas); outline-offset:-3px; }
+.directory .company-mark { width:42px; height:44px; border:0; border-radius:13px; font-size:18px; }
+.dir-company strong { font-size:17px; }
+.directory li small { display:block; color:var(--muted); }
+.dir-count { color:var(--muted); font-size:12px; }
+.dir-count progress { display:block; appearance:none; border:0; width:56px; height:4px; margin-top:6px; color:var(--primary); background:var(--line); border-radius:8px; overflow:hidden; }
+.dir-count progress::-webkit-progress-bar { background:var(--line); }
+.dir-count progress::-webkit-progress-value { background:var(--primary); }
+.dir-count progress::-moz-progress-bar { background:var(--primary); }
+.work-grid { grid-template-columns:minmax(180px,.8fr) minmax(300px,1.62fr) minmax(250px,1fr); align-items:start; gap:clamp(12px,1.5vw,26px); }
+.question-list { border:0; background:transparent; }
+.question-list .panel-head { padding-inline:0; }
+.question-list ol { padding:9px 0; }
+.question-list ol button { line-height:1.5; padding:11px; }
+.answer-head { padding:clamp(18px,2vw,32px); padding-bottom:12px; }
+.answer-head h2 { font-size:clamp(21px,1.65vw,28px); line-height:1.5; letter-spacing:-.035em; }
+.answer-tools .btn { background:transparent; border-color:transparent; }
+.answer-tools .btn:hover { background:var(--soft); }
+.answer textarea { padding:clamp(18px,2vw,32px); min-height:340px; font-size:15px; line-height:1.95; }
+.source-shelf { background:#f0f3f9; border-color:transparent; padding:20px; scroll-margin-top:62px; }
+.source-shelf header { margin-bottom:12px; }
+.source-types { display:flex; border-bottom:1px solid #cfd8e8; gap:14px; }
+.source-types button { color:var(--muted); padding:7px 0; border-bottom:2px solid transparent; }
+.source-types [aria-pressed=true] { color:var(--primary); font-weight:700; border-color:var(--primary); }
+.source-body { margin-top:16px; font-size:14px; }
+.source-body section { background:var(--paper); border-radius:4px 13px 13px 4px; border-left:3px solid #cbd6ec; padding:16px; }
+.source-body section + section, .source-body .btn { margin-top:12px; }
+.source-body p { max-width:var(--read); line-height:1.85; margin:8px 0 0; white-space:pre-line; overflow-wrap:anywhere; }
+.source-body h3 { color:#1b264f; overflow-wrap:anywhere; }
+.source-body { max-height:max(480px,64vh); overflow:auto; }
+.question-picker, .jump-nav { display:none; }
+.upcoming { border-radius:18px; background:white; border:1px solid var(--line); border-top:3px solid #c7d5ed; }
+.upcoming li + li { border-color:var(--line); }
+.upcoming time { background:var(--canvas); border-radius:6px; }
+.upcoming time b { font:normal 32px/1 Georgia,serif; }
+.upcoming li:first-child time { background:var(--primary); color:white; }
+@media (max-width:1180px) {
+  .work-grid { grid-template-columns:minmax(0,1.4fr) minmax(220px,1fr); }
+  .question-list { grid-column:1/-1; display:flex; align-items:center; gap:16px; }
+  .question-list .panel-head { gap:8px; border:0; flex:none; }
+  .question-list ol { display:none; }
+  .question-picker { display:block; width:min(100%,540px); min-width:0; border-color:var(--line); background:white; }
+}
+@media (max-width:760px) {
+  .back-index { min-height:32px; }
+  .next-interview { gap:13px 17px; display:grid; grid-template-columns:64px minmax(0,1fr); padding:20px; }
+  .folio-date { width:64px; grid-row:1/3; }
+  .folio-date b { font-size:39px; }
+  .next-copy h2 { font-size:20px; }
+  .next-copy p, .next-copy span { font-size:12px; }
+  .next-interview .btn { margin:0; width:fit-content; min-height:40px; }
+  .directory li a { grid-template-columns:38px minmax(0,1fr) auto; gap:7px 12px; padding:15px; }
+  .directory .company-mark { width:36px; height:38px; }
+  .dir-event { grid-row:2; grid-column:2; font-size:12px; }
+  .dir-event small { display:inline; margin-left:5px; }
+  .dir-count { grid-column:3; grid-row:1/3; }
+  .directory li .icon { display:none; }
+  .work-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+  .question-list { display:grid; gap:0; }
+  .question-list .panel-head { min-height:40px; padding:0; }
+  .question-picker { width:100%; text-overflow:ellipsis; }
+  .jump-nav { display:flex; position:sticky; top:0; z-index:2; background:var(--canvas); padding:5px 0; border-bottom:1px solid var(--line); gap:8px; }
+  .jump-nav button { background:white; }
+  .jump-nav .icon { width:14px; }
+  .answer textarea { min-height:240px; }
+  .source-shelf { padding:16px; }
+  .source-types button { min-height:44px; }
+  .source-body { max-height:none; overflow:visible; }
+}
+/* 기존 게시판·친구 화면의 읽는 순서와 탐색 영역을 따른다. */
+.content.social-page { padding:18px clamp(16px,2.1vw,36px) 24px; gap:10px; background:white; min-height:100dvh; align-content:start; }
+.board-feed { width:min(100%,1360px); margin-inline:auto; }
+.social-toolbar,.post-meta,.social-compose,.person-result,.contacts-head,.conversation-head .thread-width { display:flex; align-items:center; gap:10px; }
+.social-toolbar { padding-bottom:8px; border-bottom:1px solid var(--line); gap:16px; }
+.social-toolbar .groups,.friend-switch { border:0; }
+.social-toolbar .find { width:clamp(150px,19vw,260px); margin-left:auto; }
+.social-page .find { background:var(--canvas); border-color:transparent; }
+.post-list li + li,.post-comments li + li { border-top:1px solid var(--line); }
+.post-list a { display:block; padding:13px 4px; }
+.post-list a:hover strong,.post-list a:focus-visible strong { color:var(--primary); }
+.post-list strong { font-size:17px; line-height:1.4; letter-spacing:-.025em; overflow-wrap:anywhere; }
+.post-excerpt { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; overflow:hidden; margin:3px 0 7px; max-width:105ch; line-height:1.55; color:var(--muted); }
+.post-meta { gap:10px; }
+.post-meta small,.byline,.person-result small,.contacts small,.conversation-head small,.thread small { color:var(--muted); font-size:12px; }
+.post-meta .byline { margin-left:auto; }
+.replies { display:inline-flex; gap:3px; align-items:center; }
+.replies .icon { width:14px; height:14px; }
+.topic-tag { display:inline-block; padding:1px 7px; font-size:12px; font-weight:650; border-radius:4px; background:var(--soft); color:var(--muted); }
+.tone-1 { background:#f3eff9; color:#584570; }
+.tone-2 { background:#edf2fb; color:#294780; }
+.tone-3 { background:#edf5f0; color:#27604a; }
+.reading-pane,.social-editor { width:min(100%,78ch); margin-inline:auto; }
+.small-back { display:inline-flex; margin-bottom:16px; }
+.article-title { margin:6px 0; font-size:26px; line-height:1.45; overflow-wrap:anywhere; }
+.study-info,.byline { color:var(--muted); }
+.study-info { margin:12px 0 0; }
+.reading,.post-comments p,.dialog-comments p,.thread p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.reading { margin:14px 0 18px; font-size:15px; line-height:1.8; }
+.post-comments { margin-top:18px; padding-top:12px; border-top:1px solid var(--line); }
+.post-comments li,.dialog-comments li { padding:8px 0; }
+.social-compose { margin-top:8px; }
+.social-compose input,.social-editor :is(input,textarea) { padding:9px 12px; border:1px solid var(--line); border-radius:6px; background:white; min-width:0; }
+.social-compose input { flex:1; }
+.social-compose button:disabled { opacity:.45; }
+#post-comment { display:grid; }
+#post-comment label { display:grid; gap:5px; font-weight:650; }
+#post-comment textarea { padding:9px; border:1px solid var(--line); border-radius:6px; resize:vertical; }
+#post-comment button { justify-self:end; }
+.social-editor { display:grid; gap:15px; padding:18px 0; border:none; }
+.social-editor header,.social-editor footer,.title-input { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+.editor-sheet { width:min(100%,78ch); margin-inline:auto; }
+.social-editor label { display:flex; gap:6px; align-items:center; }
+.social-editor .title-input input { flex:1; font-size:21px; font-weight:650; }
+.social-editor :is(input,textarea) { border:0; padding:10px 2px; }
+.title-input { border-bottom:1px solid var(--line); }
+.social-editor footer { padding-top:8px; border-top:1px solid var(--line); }
+.social-editor small { color:var(--muted); white-space:nowrap; }
+.social-editor button:disabled { opacity:.5; }
+.social-editor :is(select,button) { justify-self:start; }
+.content.social-page:has(.social-space) { padding:0; }
+.social-space { display:grid; grid-template-columns:clamp(224px,19vw,276px) minmax(0,1fr); min-height:100dvh; }
+.contacts { min-width:0; padding:14px 10px; border-right:1px solid var(--line); }
+.contacts-head { justify-content:space-between; padding:0 3px; gap:4px; }
+.contacts h1,.conversation-head h2 { font-size:16px; line-height:1.4; letter-spacing:-.02em; }
+.contacts h1 small { font-weight:500; white-space:nowrap; }
+.contacts .find { margin:10px 2px 8px; }
+.contacts li a,.person-result { display:flex; align-items:center; gap:8px; padding:7px 9px; min-height:50px; border-radius:6px; }
+.contacts li a { position:relative; }
+.contacts a[aria-current=page] { background:var(--active); color:var(--primary); }
+.contacts a[aria-current=page]::before { content:""; position:absolute; left:0; height:21px; width:2px; background:var(--primary); }
+.contacts li a:hover { background:var(--soft); }
+.contacts li a>span:last-child { min-width:0; }
+.contacts li :is(strong,small) { display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.study-channels { margin-top:9px; padding-top:7px; border-top:1px solid var(--line); }
+.study-channels h3 { margin:0 8px 3px; font-size:12px; color:var(--muted); }
+.person-mark { width:34px; height:34px; border-radius:50%; border:0; }
+.person-result>:last-child { margin-left:auto; }
+.conversation { --thread-width:1120px; min-width:0; display:flex; flex-direction:column; }
+.conversation-head { border-bottom:1px solid var(--line); }
+.thread-width,.chat-body,.shared-calendar { width:min(100%,var(--thread-width)); margin-inline:auto; }
+.conversation-head .thread-width { gap:9px; padding:6px 16px; min-height:54px; }
+.friend-switch { margin-left:12px; align-self:stretch; gap:14px; }
+.friend-switch button { padding:0 2px; display:flex; align-items:center; gap:5px; }
+.friend-switch .icon { width:15px; }
+.chat-body { padding:0 16px 14px; flex:1; display:flex; flex-direction:column; min-height:0; }
+.thread { display:flex; flex-direction:column; align-items:flex-start; flex:1; min-height:0; gap:7px; padding:12px 0 8px; overflow-y:auto; }
+.thread li:first-child { margin-top:auto; }
+.thread li { max-width:min(84%,62ch); }
+.thread .mine { align-self:flex-end; }
+.thread li>div { display:flex; align-items:flex-end; gap:6px; }
+.thread li.mine>div { flex-direction:row-reverse; }
+.thread li small { font-size:11px; white-space:nowrap; }
+.thread p { padding:7px 12px; background:var(--soft); border-radius:12px 12px 12px 4px; }
+.thread .mine p { background:var(--primary); color:white; border-radius:12px 12px 4px 12px; }
+.thread .sender { color:var(--muted); font-size:12px; }
+.thread .person-mark { width:26px; height:26px; font-size:11px; }
+.chat-body .social-compose { padding:3px; border:1px solid var(--line); border-radius:10px; }
+.chat-body .social-compose:focus-within { box-shadow:0 0 0 1px var(--focus); }
+.chat-body .social-compose input { border:0; outline:0; }
+.shared-calendar { padding:10px 16px; }
+.shared-calendar .panel-head { padding:4px 0 8px; border:0; }
+.shared-calendar .day { min-height:clamp(54px,8dvh,90px); }
+.shared-agenda { padding:12px 0; border-top:1px solid var(--line); }
+.shared-agenda h3 { margin-bottom:6px; }
+@media(min-width:761px) and (min-height:480px) {
+ .social-space { height:100dvh; grid-template-rows:minmax(0,1fr); }
+ .contacts,.shared-calendar { overflow-y:auto; }
+ .conversation { min-height:0; }
+}
+@media(max-width:840px) {
+ .social-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 10px; }
+ .social-toolbar .groups { grid-column:1/-1; }
+ .social-toolbar .find { width:100%; grid-row:2; grid-column:1; }
+}
+@media(max-width:760px) {
+ .content.social-page { padding:10px 14px 18px; min-height:calc(100dvh - 57px); }
+ .social-toolbar .groups { justify-content:space-between; }
+ .post-list a { padding:11px 0; }
+ .post-list strong { font-size:16px; }
+ .post-excerpt { -webkit-line-clamp:2; }
+ .social-space { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(240px,1fr); min-height:calc(100dvh - 57px); }
+ .contacts { padding:9px 12px; border:0; border-bottom:1px solid var(--line); }
+ #contacts ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); }
+ .contacts .find { margin:6px 0; }
+ .contacts li a { min-height:44px; padding:4px; }
+ .study-channels { margin-top:3px; padding-top:3px; }
+ .study-channels ul { max-width:100%; }
+ .conversation-head .thread-width { padding:5px 12px; }
+ .chat-body { padding:0 12px 10px; }
+ .thread { max-height:55dvh; }
+ .shared-calendar { padding:6px 12px; }
+ .shared-calendar .day { min-height:48px; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#workspace">본문으로 바로 가기</a>
+<div id="shell" class="shell">
+  <header class="mobile-bar" id="mobile-bar"></header>
+  <aside class="rail" id="rail" aria-label="작업공간 메뉴"></aside>
+  <main id="workspace" class="main" tabindex="-1">
+    <div class="topbar" id="topbar"></div>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+<dialog class="dialog" id="dialog" aria-labelledby="dialog-title"></dialog>
+<script>
+"use strict";
+
+const shapes = {
+  people: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/>',
+  book: '<path d="M4 5h5a3 3 0 0 1 3 3v12a3 3 0 0 0-3-3H4zM20 5h-5a3 3 0 0 0-3 3v12a3 3 0 0 1 3-3h5z"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  board: '<rect x="3" y="5" width="5" height="13" rx="1"/><rect x="10" y="5" width="4" height="9" rx="1"/><rect x="16" y="5" width="5" height="11" rx="1"/>',
+  brief: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18m-11 0v2h4v-2"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-8 8h2m4 0h2"/>',
+  chat: '<path d="M20 11.5A7.5 7.5 0 0 1 12.5 19a8 8 0 0 1-3-.5L4 20l1.5-4.7A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9 11h.01m3 0h.01m3 0h.01"/>',
+  file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4M9 12h6m-6 4h6"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  material: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16m3-12h.01m0 4h.01"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  pencil: '<path d="m14 6 4 4M5 19l4-1L20 7l-3-3L6 15z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 4v5m4-5v5"/>',
+  mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/>'
+};
+const icon = name => '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + shapes[name] + '</svg>';
+const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+const $ = selector => document.querySelector(selector);
+const shell = $("#shell");
+const dialog = $("#dialog");
+const today = "2026-12-06";
+const weekdays = ["일","월","화","수","목","금","토"];
+const statusOptions = [
+  ["saved","관심","gray","start"], ["draft","작성 중","ochre","active"], ["sent","서류 제출","blue","active"],
+  ["screened","서류 합격","purple","active"], ["interviewed","면접 합격","purple","active"],
+  ["offer","최종 합격","green","done"], ["screenRejected","서류 불합격","red","done"],
+  ["interviewRejected","면접 불합격","red","done"], ["cancelled","지원 취소","gray","done"]
+];
+const statusById = Object.fromEntries(statusOptions.map(([id,name,tone,group]) => [id,{name,tone,group}]));
+const groupOptions = [["all","전체"],["start","시작 전"],["active","진행 중"],["done","종료"]];
+const records = [
+  {id:1, company:"모노랩", role:"Java / Spring 백엔드", status:"draft", deadline:"2026-12-08", accent:"plum"},
+  {id:2, company:"브릭스", role:"백엔드 개발자", status:"sent", deadline:"2026-12-10", accent:"blue"},
+  {id:3, company:"솔빛테크", role:"플랫폼 백엔드 개발자", status:"screened", deadline:"2026-12-12", accent:"green"},
+  {id:4, company:"루트페이", role:"결제 플랫폼 개발", status:"saved", deadline:"2026-12-15", accent:"ochre"},
+  {id:5, company:"파도시스템즈", role:"서비스 엔지니어", status:"interviewed", deadline:"2026-12-03", accent:"blue"},
+  {id:6, company:"레코드웍스", role:"서비스 백엔드 개발", status:"draft", deadline:"2026-12-17", accent:"plum"},
+  {id:7, company:"오름스튜디오", role:"서버 개발자", status:"sent", deadline:"2026-12-04", accent:"ochre"},
+  {id:8, company:"모아인프라", role:"클라우드 플랫폼 개발", status:"saved", deadline:"", accent:"blue"},
+  {id:9, company:"단층소프트", role:"서버 애플리케이션 개발", status:"offer", deadline:"2026-11-27", accent:"green"},
+  {id:10, company:"테라워크", role:"데이터 플랫폼 개발", status:"screenRejected", deadline:"2026-11-28", accent:"plum"},
+  {id:11, company:"맑은데이터", role:"데이터 엔지니어", status:"screened", deadline:"2026-12-14", accent:"green"}
+];
+const events = [
+  {date:"2026-12-09", time:"19:00", title:"코딩테스트", record:2, tone:"blue"},
+  {date:"2026-12-11", time:"14:00", title:"기술 면접", record:3, tone:"green"},
+  {date:"2026-12-14", time:"11:00", title:"최종 면접", record:5, tone:"green"},
+  {date:"2026-12-16", time:"18:00", title:"과제 제출", record:11, tone:"purple"}
+];
+const platformQuestions = [
+  {title:"실패한 요청의 복구 경로를 어떻게 설계했나요?", answer:"먼저 실패 지점을 저장 전과 저장 후로 나눴습니다. 저장이 끝난 뒤 외부 작업이 실패하면 처리해야 할 작업을 같은 트랜잭션에 남기고, 작업자가 상태를 보고 다시 실행하도록 했습니다.\n\n동일한 요청을 여러 번 받아도 중복으로 반영되지 않도록 요청 키를 기록했습니다. 통합 테스트에서는 외부 시스템 응답을 지연시키고 같은 작업을 두 번 실행해 결과가 한 번만 반영되는지 확인했습니다."},
+  {title:"정합성이 개선됐다는 것을 어떻게 확인했나요?", answer:"같은 요청을 동시에 보낸 뒤 두 저장소에 연결된 데이터가 한 세트만 남는지 확인했습니다."},
+  {title:"설계 의견이 갈렸을 때 어떤 기준을 세웠나요?", answer:"복구 절차에서 사람이 개입해야 하는 지점과 재시도를 자동화할 수 있는 지점을 먼저 나눴습니다."},
+  {title:"작업 기록 자체가 실패하면 어떻게 처리하나요?", answer:""},
+  {title:"기존 방식으로 되돌린다면 어떤 비용이 있나요?", answer:""},
+  {title:"이 팀에서 해결해 보고 싶은 문제는 무엇인가요?", answer:""}
+];
+const essayPrompts = [
+  "지원한 이유와 입사 후 목표를 작성해 주세요.",
+  "개발 과정에서 가장 어려웠던 문제와 해결 과정을 설명해 주세요."
+];
+const essayTexts = [
+  "서비스를 운영하는 팀이 기록을 신뢰할 수 있어야 한다고 생각합니다. 지원 상태나 처리 결과가 어느 화면에서나 동일하게 보이려면 상태를 바꾸는 조건과 저장 경계를 먼저 명확히 해야 합니다.\n\n팀 프로젝트에서는 저장이 끝난 직후 다음 작업이 실패해 화면에 일부 결과만 남는 문제를 다뤘습니다. 두 저장소의 상태를 함께 조회해 재현했고, 재시도에 필요한 작업 내용을 기존 데이터와 함께 남기도록 저장 순서를 정리했습니다.\n\n입사 후에는 장애를 발견했을 때 어떤 데이터가 영향을 받았는지 운영자가 바로 확인할 수 있는 시스템을 만들고 싶습니다.",
+  "요청을 다시 보냈을 때 같은 기록이 두 번 쌓이는 문제가 있었습니다. 성공한 요청의 결과와 요청 식별자를 같은 트랜잭션에 기록하고, 이후 같은 요청에는 저장된 결과를 다시 돌려주었습니다.\n\n통합 테스트는 서버가 처리했지만 클라이언트가 응답을 받지 못하는 상황부터 구성했습니다. 같은 시점에 요청이 도착할 때도 데이터가 한 번만 반영되는지 확인했습니다."
+];
+const preparations = new Map([
+  [3, {questions: platformQuestions, essay: true, notes: [{title:"플랫폼 팀 조사 메모", body:"팀은 여러 서비스가 함께 쓰는 주문 처리 기반을 운영한다. 장애 복구와 재시도 정책을 설명할 수 있도록 프로젝트 사례를 정리해 두자."}]}],
+  [5, {questions: [{title:"장애를 발견하고 복구한 경험이 있나요?",answer:"알림이 발생한 시점과 배포 이력을 함께 확인했습니다."}], essay:false, notes:[{title:"최종 면접에서 물어볼 점",body:"서비스 운영 중 온콜 인수인계는 어떻게 진행하는지 물어보자."}]}],
+  [1, {questions: [{title:"API 응답 시간을 줄인 경험이 있나요?",answer:""}], essay:false, notes:[]}]
+]);
+let questions = [];
+let sourceType = "essay";
+const navItems = [
+  ["/applications","지원 현황","brief"], ["/schedule","일정","calendar"], ["/interviews","면접 준비","chat"],
+  ["/community","커뮤니티","people"], ["/friends","친구","person"]
+];
+const mobileMedia = matchMedia("(max-width: 760px)");
+
+let route = "/applications";
+let view = "list";
+let query = "";
+let statusFilter = "all";
+let groupFilter = "all";
+let sortMode = "deadline";
+let selectedDate = today;
+let monthDate = today.slice(0,7) + "-01";
+let weekAnchor = today;
+let selectedQuestion = 0;
+let questionEditing = "";
+
+let mobileOpen = false;
+let collapsed = false;
+
+function control(label, options = {}) {
+  const {action, symbol, value, primary, compact, iconOnly, expanded} = options;
+  const marks = (primary ? " primary" : "") + (compact ? " compact" : "") + (iconOnly ? " icon-button" : "");
+  return '<button type="button" class="btn' + marks + '" data-act="' + action + '"' +
+    (value == null ? "" : ' data-value="' + esc(value) + '"') +
+    (iconOnly ? ' aria-label="' + esc(label) + '" title="' + esc(label) + '"' : "") +
+    (expanded == null ? "" : ' aria-expanded="' + expanded + '"') + '>' +
+    (symbol ? icon(symbol) : "") + (iconOnly ? "" : esc(label)) + '</button>';
+}
+function link(label, routeTo, style = "", symbol = "") {
+  return '<a class="' + style + '" href="#' + routeTo + '">' + (symbol ? icon(symbol) : "") + esc(label) + '</a>';
+}
+function dateLabel(date) {
+  return date ? Number(date.slice(5,7)) + "." + date.slice(8,10) : "미정";
+}
+function statusChip(id) {
+  const status = statusById[id];
+  return '<span class="status" data-tone="' + status.tone + '">' + status.name + '</span>';
+}
+function mark(record) {
+  return '<span class="company-mark" data-accent="' + record.accent + '" aria-hidden="true">' + esc(record.company.slice(0,1)) + '</span>';
+}
+function sectionHeader(title, extra = "", symbol = "") {
+  return '<div class="panel-head"><h2>' + (symbol ? icon(symbol) : "") + esc(title) + '</h2>' + extra + '</div>';
+}
+function pageHeader(title, actions = "", context = "") {
+  return '<header class="page-head"><div><h1 tabindex="-1">' + esc(title) + '</h1>' +
+    (context ? '<div class="context muted">' + context + '</div>' : "") + '</div>' +
+    (actions ? '<div class="actions">' + actions + '</div>' : "") + '</header>';
+}
+function renderShell() {
+  shell.classList.toggle("is-collapsed", collapsed);
+  shell.classList.toggle("mobile-open", mobileOpen);
+  shell.classList.toggle("is-writing", route.startsWith("/write/"));
+  const current = route.startsWith("/application") ? "/applications" : "/" + route.split("/")[1];
+  $("#mobile-bar").innerHTML = '<a class="mobile-brand" href="#/applications">JaNovel.</a>' +
+    control(mobileOpen ? "메뉴 닫기" : "메뉴 열기", {action:"mobile-menu", symbol:mobileOpen ? "close" : "menu",iconOnly:true,expanded:mobileOpen});
+  $("#rail").innerHTML =
+    '<div class="brand"><a href="#/applications">JaNovel.</a>' +
+    '<button type="button" class="rail-toggle" data-act="rail" aria-expanded="' + !collapsed + '" aria-label="' + (collapsed ? "사이드바 펼치기" : "사이드바 접기") + '" title="' + (collapsed ? "사이드바 펼치기" : "사이드바 접기") + '">' + icon("panel") + '</button></div>' +
+    '<nav class="rail-nav" aria-label="전역 메뉴">' + navItems.map(([href,label,symbol]) =>
+      '<a class="rail-link" href="#' + href + '" title="' + label + '" aria-label="' + label + '"' + (href === current ? ' aria-current="page"' : "") + '>' + icon(symbol) + '<span class="rail-text">' + label + '</span></a>').join("") + '</nav>' +
+    '<section class="recent" aria-label="최근 작성"><h2>최근 작성</h2>' + [records[0],records[2],records[1]].map(record =>
+      '<a href="#/write/' + record.id + '">' + icon("file") + '<span class="recent-label"><strong>' + esc(record.company) + '</strong><span>' + esc(record.role) + '</span></span></a>').join("") + '</section>' +
+    '<div class="rail-bottom"><button type="button" class="rail-link" data-act="inbox" aria-label="수신함" title="수신함">' + icon("bell") + '<span class="rail-text">수신함</span></button>' +
+    '<button type="button" class="rail-link rail-account" data-act="account" aria-label="계정" title="계정"><span class="avatar" aria-hidden="true">민</span><span class="rail-text">김민서</span>' + icon("down") + '</button></div>';
+}
+function renderCrumb(record) {
+  const trail = $("#topbar");
+  trail.dataset.root = String(!record || !route.startsWith("/application/"));
+  const parent = route.startsWith("/application/") ? link("지원 현황","/applications") + icon("right") : "";
+  const name = currentTitle(record);
+  trail.innerHTML = '<nav class="crumb" aria-label="현재 위치">' + icon("brief") + parent +
+    '<strong aria-current="page">' + esc(name) + '</strong></nav>';
+}
+function currentTitle(record) {
+  if (route.startsWith("/application/")) return record.company;
+  if (route.startsWith("/friends")) return "친구";
+  if (route.startsWith("/community")) return "커뮤니티";
+  if (route === "/schedule") return "일정";
+  if (route.startsWith("/interviews")) return "면접 준비";
+  if (route.startsWith("/write/")) return "자소서 작성";
+  return "지원 현황";
+}
+function groupButtons() {
+  return '<div class="groups" aria-label="상태 묶음">' + groupOptions.map(([id,name]) => {
+    const count = records.filter(record => id === "all" || statusById[record.status].group === id).length;
+    return '<button type="button" data-act="group" data-value="' + id + '" aria-pressed="' + (groupFilter === id) + '">' + name + '<span>' + count + '</span></button>';
+  }).join("") + '</div>';
+}
+function viewSwitch() {
+  return '<div class="segments" role="group" aria-label="지원 현황 보기">' + [["list","목록"],["board","보드"]].map(([id,name]) =>
+    '<button type="button" data-act="view" data-value="' + id + '" aria-pressed="' + (view === id) + '">' + icon(id) + name + '</button>').join("") + '</div>';
+}
+function selectable(options,value,placeholder) {
+  return (placeholder ? '<option value="all">' + placeholder + '</option>' : "") +
+    options.map(([id,name]) => '<option value="' + id + '"' + (value === id ? " selected" : "") + '>' + esc(name) + '</option>').join("");
+}
+function applications() {
+  return pageHeader("지원 현황", control("공고 등록",{action:"register",symbol:"plus",primary:true})) + upcomingStrip() +
+    '<div class="dashboard-tools"><div class="view-row"><div id="groups">' + groupButtons() + '</div>' + viewSwitch() + '</div><div class="toolbar">' +
+    '<label class="find">' + icon("search") + '<span class="sr-only">회사·직무 검색</span><input id="search" type="search" placeholder="회사·직무 검색" value="' + esc(query) + '"></label>' +
+    '<select class="select" id="status-filter" aria-label="상태 필터">' + selectable(statusOptions,statusFilter,"전체 상태") + '</select>' +
+    '<select class="select" id="sort" aria-label="정렬">' + selectable([["deadline","마감 임박순"],["newest","최근 등록순"],["company","회사명순"]],sortMode) + '</select>' +
+    '</div></div><section id="results" aria-label="지원 기록"></section><span class="sr-only" role="status" id="result-count"></span>';
+}
+function nextEvent(record) {
+  return events.filter(event => event.record === record.id && event.date >= today).sort((a,b) => a.date.localeCompare(b.date))[0];
+}
+function tableRows(rows) {
+  if (!rows.length) return '<div class="panel empty">조건에 맞는 지원 건이 없어요.</div>';
+  return '<div class="panel applications-list"><table class="table"><caption class="sr-only">지원 건 목록</caption><thead><tr><th scope="col">회사·직무</th><th scope="col">다음 일정</th><th scope="col">마감</th><th scope="col">상태</th></tr></thead><tbody>' +
+    rows.map(record => {
+      const event = nextEvent(record);
+      return '<tr><td><div class="company"><div>' + link(record.company,"/application/" + record.id,"job") +
+        '<span class="row-sub">' + esc(record.role) + '</span></div></div></td>' +
+        '<td><span class="row-time">' + (event ? dateLabel(event.date) + " " + event.time : "—") + '</span>' +
+        (event ? '<span class="row-sub">' + esc(event.title) + '</span>' : "") + '</td>' +
+        '<td class="row-time">' + dateLabel(record.deadline) + '</td><td>' + statusChip(record.status) + '</td></tr>';
+    }).join("") + '</tbody></table></div>';
+}
+function boardRows(rows) {
+  if (!rows.length && (query || statusFilter !== "all")) return '<div class="panel empty">조건에 맞는 지원 건이 없어요.</div>';
+  const shown = statusOptions.filter(([id,,,group]) => (groupFilter === "all" || groupFilter === group) &&
+    (statusFilter === "all" || statusFilter === id));
+  return '<div class="board" tabindex="0" role="region" aria-label="상태별 지원 보드">' + shown.map(([id]) => {
+    const items = rows.filter(record => record.status === id);
+    return '<section class="lane' + (items.length ? "" : " empty-lane") + '"><div class="lane-head"><h2>' + statusChip(id) +
+      '</h2><span class="lane-count" aria-label="' + items.length + '건">' + items.length + '</span></div>' +
+      (items.length ? items.map(record =>
+        '<a class="board-card" href="#/application/' + record.id + '"><div class="company">' + mark(record) +
+        '<div><strong>' + esc(record.company) + '</strong><span class="row-sub">' + esc(record.role) + '</span></div></div>' +
+        '<span class="when">' + icon("calendar") + (record.deadline ? "마감 " + dateLabel(record.deadline) : "마감 미정") + '</span></a>').join("") :
+        '<p class="lane-empty">지원 건 없음</p>') + '</section>';
+  }).join("") + '</div>';
+}
+function allEvents() {
+  return [...events, ...records.filter(record => record.deadline).map(record => ({
+    date:record.deadline, time:"", title:"지원 마감", record:record.id, tone:"ochre"
+  }))].sort((a,b) => (a.date + a.time).localeCompare(b.date + b.time));
+}
+function agendaList(items,emptyLabel,highlight = "") {
+  if (!items.length) return '<p class="empty">' + emptyLabel + '</p>';
+  return '<ul class="agenda-list">' + items.map(event => {
+    const record = records.find(record => record.id === event.record);
+    const date = new Date(event.date + "T00:00:00");
+    const info = '<span class="agenda-day"><strong>' + date.getDate() + '</strong><small>' + weekdays[date.getDay()] + '</small></span>' +
+      '<span class="agenda-text"><strong>' + esc(event.title) + '</strong><span>' + esc(record?.company) +
+      (event.time ? (record ? " · " : "") + event.time : "") + '</span></span>';
+    return '<li' + (event.date === highlight ? ' class="is-selected"' : '') + '>' + (record ? '<a href="#/application/' + record.id + '">' + info + '</a>' : '<button type="button" data-act="event-info" data-value="' + events.indexOf(event) + '">' + info + '</button>') + '</li>';
+  }).join("") + '</ul>';
+}
+function resultRows() {
+  const search = query.trim().toLocaleLowerCase("ko");
+  const rows = records.filter(record => (record.company + " " + record.role).toLocaleLowerCase("ko").includes(search) &&
+    (statusFilter === "all" || statusFilter === record.status) &&
+    (groupFilter === "all" || groupFilter === statusById[record.status].group));
+  if (sortMode === "company") return rows.sort((a,b) => a.company.localeCompare(b.company,"ko"));
+  if (sortMode === "newest") return rows.sort((a,b) => b.id - a.id);
+  const priority = record => !record.deadline ? 2 : record.deadline < today ? 1 : 0;
+  return rows.sort((a,b) => priority(a) - priority(b) ||
+    (priority(a) === 1 ? b.deadline.localeCompare(a.deadline) : a.deadline.localeCompare(b.deadline)));
+}
+function renderResults() {
+  const rows = resultRows();
+  const results = $("#results");
+  const count = $("#result-count");
+  if (!results || !count) return;
+  count.textContent = "지원 건 " + rows.length + "개";
+  results.innerHTML = view === "board" ? boardRows(rows) : tableRows(rows);
+}
+function upcomingStrip() {
+  const upcoming = allEvents().filter(event => event.date >= today).slice(0,3);
+  return '<section class="upcoming" aria-label="다가오는 일정"><header><h2>다가오는 일정</h2>' +
+    link("전체 일정","/schedule","link small") + '</header>' +
+    (upcoming.length ? '<ul>' + upcoming.map(event => {
+      const date = new Date(event.date + "T12:00:00");
+      const company = records.find(record => record.id === event.record)?.company;
+      const content = '<time datetime="' + event.date + '"><small>' + (date.getMonth()+1) + '월</small><b>' +
+        String(date.getDate()).padStart(2,"0") + '</b></time><span><strong>' + esc(company ? company + " · " + event.title : event.title) +
+        '</strong><small>' + weekdays[date.getDay()] + '요일' + (event.time ? ' · ' + esc(event.time) : '') + '</small></span>';
+      return '<li>' + (company ? '<a href="#/application/' + event.record + '">' + content + '</a>' :
+        '<button type="button" data-act="event-info" data-value="' + events.indexOf(event) + '">' + content + '</button>') + '</li>';
+    }).join("") + '</ul>' : '<p class="muted">다가오는 일정이 없어요.</p>') + '</section>';
+}
+function detail(record) {
+  const actions = control("공고 수정",{action:"edit-posting",symbol:"pencil"}) + link("자소서 작성","/write/" + record.id,"btn primary","file");
+  return pageHeader(record.role,actions,'<strong>' + esc(record.company) + '</strong>') +
+    '<div class="detail-grid"><div><section class="panel">' + sectionHeader("공고 내용") + '<div class="detail-copy">' +
+    '<h3>주요 업무</h3><p>서비스 API를 설계하고 운영하며, 데이터 저장 흐름을 정리합니다. 서비스 장애와 처리 지연을 분석하고 복구 방법을 개선합니다.</p>' +
+    '<h3>지원 요건</h3><p>Java와 Spring Boot를 사용한 개발 경험, 관계형 데이터베이스와 트랜잭션에 대한 이해가 필요합니다.</p>' +
+    '<h3>우대 사항</h3><p>서비스 배포 후 문제를 재현하고 로그와 지표로 원인을 확인해 본 경험이 있으면 좋습니다.</p></div>' +
+    '<details class="original"><summary>공고 원문 보기</summary><p class="read">제품에서 발생하는 기록을 안정적으로 저장하고 조회할 수 있도록 백엔드 시스템을 설계합니다. 지원 단계에서 진행한 프로젝트의 문제 해결 과정과 본인이 직접 맡은 작업을 설명해 주세요.</p></details></section>' +
+    '<section class="panel">' + sectionHeader("자소서 문항") + '<ol class="prompt-list">' + essayPrompts.map((prompt,index) =>
+      '<li>' + control("Q" + (index + 1) + " " + prompt,{action:"essay",value:index}) + '</li>').join("") + '</ol></section></div>' +
+    '<aside aria-label="지원 정보"><section class="panel">' + sectionHeader("지원 정보") + '<dl class="facts">' +
+    '<div><dt>상태</dt><dd><select class="select" id="edit-status" aria-label="지원 상태">' + selectable(statusOptions,record.status) + '</select></dd></div>' +
+    '<div><dt>지원 마감</dt><dd>' + (record.deadline ? '<time datetime="' + record.deadline + '">' + record.deadline.replaceAll("-",".") + '</time>' : "미정") + '</dd></div>' +
+    '<div><dt>채용 절차</dt><dd class="small">서류 · 기술 면접 · 최종 면접</dd></div></dl></section>' +
+    '<section class="panel agenda">' + sectionHeader("지원 일정",preparations.has(record.id) ? link("면접 준비","/interviews/" + record.id,"link small") : "") +
+    agendaList(events.filter(event => event.record === record.id),"예정된 일정이 없어요.") + '</section></aside></div>';
+}
+function interview() {
+  const record = currentRecord();
+  const selected = questions[selectedQuestion];
+  const questionActions = control("질문 추가",{action:"add-question",symbol:"plus",iconOnly:true,compact:true});
+  const questionList = '<section class="panel question-list">' + sectionHeader("예상 질문",questionActions) +
+    '<select class="select question-picker" aria-label="예상 질문 선택">' + questions.map((q,i) =>
+      '<option value="' + i + '"' + (i === selectedQuestion ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(q.title) + '</option>').join("") + '</select><ol>' + questions.map((item,index) => '<li><button type="button" data-act="question" data-value="' + index + '"' +
+      (index === selectedQuestion ? ' aria-current="true"' : "") + '><small>' + String(index + 1).padStart(2,"0") + '</small><span>' + esc(item.title) + '</span></button></li>').join("") + '</ol></section>';
+  const title = questionEditing ? '<textarea class="question-input" aria-label="예상 질문" id="question-title" maxlength="1000" placeholder="질문을 입력하세요">' +
+    (questionEditing === "edit" ? esc(selected.title) : "") + '</textarea>' : '<h2>' + esc(selected?.title) + '</h2>';
+  const main = (selected || questionEditing) ? '<section class="panel answer"><header class="answer-head">' + title + '<div class="answer-tools">' +
+    '<span id="answer-length" class="muted small">' + (selected?.answer.length ?? 0) + '자</span><div class="actions">' + (questionEditing ? '' : (
+    control("녹음",{action:"record",symbol:"mic",iconOnly:true,compact:true}) +
+    control("질문 수정",{action:"edit-question",symbol:"pencil",iconOnly:true,compact:true}) +
+    control("질문 삭제",{action:"delete-question",symbol:"trash",iconOnly:true,compact:true}))) + '</div></div></header>' +
+    '<textarea id="answer" aria-label="답변" placeholder="답변을 입력하세요">' + esc(questionEditing === "add" ? "" : selected?.answer) + '</textarea></section>' :
+    '<section class="panel answer empty">아직 작성한 질문이 없어요. </section>';
+  const event = interviewEvent(record.id);
+  return '<a class="back-index" href="#/interviews">' + icon("left") + '면접 준비 목록</a>' +
+    pageHeader(record.company, "", esc(record.role) + (event ? " · " + esc(event.title) + " · " + dateLabel(event.date) + " " + esc(event.time) : "")) +
+    '<nav class="jump-nav" aria-label="작업 위치">' + control("답변 작성",{action:"jump-answer",symbol:"pencil"}) +
+    control("준비 자료",{action:"jump-source",symbol:"file"}) + '</nav><div class="work-grid">' +
+    questionList + main + '<aside class="panel source-shelf" tabindex="-1" aria-label="준비 자료">' + sourceShelf() + '</aside></div>';
+}
+function interviewEvent(id) {
+  return events.filter(e => e.record === id && (e.type === "면접" || e.title.includes("면접")) && e.date >= today)
+    .sort((a,b) => a.date.localeCompare(b.date))[0];
+}
+function interviewIndex() {
+  const rows = records.filter(record => preparations.has(record.id)).sort((a,b) =>
+    (interviewEvent(a.id)?.date ?? "9999").localeCompare(interviewEvent(b.id)?.date ?? "9999"));
+  const first = rows.find(r => interviewEvent(r.id));
+  let feature = "";
+  if (first) {
+    const event = interviewEvent(first.id);
+    const date = new Date(event.date + "T12:00:00");
+    feature = '<article class="next-interview"><div class="folio-date"><small>' + (date.getMonth()+1) + '월</small><b>' +
+      date.getDate() + '</b><span>' + weekdays[date.getDay()] + '요일</span></div><div class="next-copy"><p>다가오는 면접</p><h2>' +
+      esc(first.company) + ' · ' + esc(event.title) + '</h2><span>' + esc(first.role) + ' · ' + esc(event.time) + '</span></div>' +
+      link("면접 준비하기","/interviews/" + first.id,"btn primary") + '</article>';
+  }
+  return pageHeader("면접 준비",control("면접 추가",{action:"new-interview",symbol:"plus"})) + feature + '<section class="directory"><header><h2>준비 중인 회사 <small>' +
+    rows.length + '</small></h2></header><ul>' + rows.map(record => {
+    const prep = preparations.get(record.id), event = interviewEvent(record.id);
+    const filled = prep.questions.filter(q => q.answer.trim()).length;
+    return '<li><a href="#/interviews/' + record.id + '">' + mark(record) + '<span class="dir-company"><strong>' +
+      esc(record.company) + '</strong><small>' + esc(record.role) + '</small></span><span class="dir-event">' +
+      (event ? esc(event.title) + '<small>' + dateLabel(event.date) + ' · ' + esc(event.time) + '</small>' : '일정 미정') +
+      '</span><span class="dir-count">답변 ' + filled + ' / ' + prep.questions.length +
+      '<progress aria-label="답변이 있는 질문" value="' + filled + '" max="' + Math.max(prep.questions.length,1) + '"></progress></span>' +
+      icon("right") + '</a></li>';
+  }).join("") + '</ul></section>';
+}
+function sourceShelf() {
+  const prep = preparations.get(currentRecord().id);
+  const choose = (id,label) => '<button type="button" data-act="source" data-value="' + id +
+    '" aria-pressed="' + (id === sourceType) + '">' + label + '</button>';
+  const essayBody = prep.essay ? essayPrompts.map((prompt,i) => '<section><h3>' + esc(prompt) + '</h3>' +
+    essayTexts[i].split("\n\n").map(t => '<p>' + esc(t) + '</p>').join("") + '</section>').join("") :
+    '<p>설정한 제출본이 없어요.</p>' + control("제출본 설정하러 가기",{action:"choose-submission"});
+  const notesBody = prep.notes.map(n => '<section><h3>' + esc(n.title) + '</h3><p>' + esc(n.body) + '</p></section>').join("") ||
+    '<p>아직 추가한 회사 자료가 없어요.</p>';
+  return '<header><h2>준비 자료</h2></header><div class="source-types" role="group" aria-label="자료 종류">' +
+    choose("essay","제출 자소서") + choose("company","회사 자료") + '</div><div class="source-body">' +
+    (sourceType === "essay" ? essayBody : notesBody + control("메모 추가",{action:"add-note",symbol:"plus",compact:true})) + '</div>';
+}
+function newInterview() {
+  modal("면접 추가",'<label>지원 건<select name="id" required>' + records.map(r => '<option value="' + r.id + '">' +
+    esc(r.company + " · " + r.role) + '</option>').join("") + '</select></label><label>면접 이름<input name="title" value="기술 면접" required></label>' +
+    '<label>날짜<input type="date" name="date" required></label><label>시각<input type="time" name="time"></label>',form => {
+    const id = Number(form.get("id")), title = form.get("title").trim();
+    if (!title) return false;
+    if (!preparations.has(id)) preparations.set(id,{questions:[],essay:false,notes:[]});
+    events.push({record:id,type:"면접",title,date:form.get("date"),time:form.get("time"),tone:"blue"});
+    afterEdit();
+  },"추가");
+}
+function refreshSource() {
+  $(".source-shelf").innerHTML = sourceShelf();
+  $('.source-types [aria-pressed="true"]').focus({preventScroll:true});
+}
+function addNote() {
+  modal("회사 자료 추가",'<label>제목<input name="title" required maxlength="120"></label><label>메모<textarea name="body" required></textarea></label>',form => {
+    const title = form.get("title").trim(), body = form.get("body").trim();
+    if (!title || !body) return false;
+    preparations.get(currentRecord().id).notes.push({title,body});
+    refreshSource();
+  });
+}
+function dateKey(date) {
+  return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2,"0") + "-" + String(date.getDate()).padStart(2,"0");
+}
+function calendarDays(monthKey = monthDate, selected = selectedDate, entries = allEvents(), action = "day") {
+  const month = new Date(monthKey + "T12:00:00");
+  const last = new Date(month.getFullYear(),month.getMonth() + 1,0).getDate();
+  const gridStart = new Date(month.getFullYear(),month.getMonth(),1 - month.getDay(),12);
+  const weeks = Math.ceil((month.getDay() + last) / 7);
+  return Array.from({length:weeks * 7},(_,index) => {
+    const day = new Date(gridStart.getFullYear(),gridStart.getMonth(),gridStart.getDate() + index,12);
+    const key = dateKey(day);
+    const dayEvents = entries.filter(event => event.date === key);
+    const label = (day.getMonth() + 1) + "월 " + day.getDate() + "일 " + weekdays[day.getDay()] + "요일" + (dayEvents.length ? " 일정 " + dayEvents.length + "건" : "");
+    return '<button type="button" class="day' + (day.getMonth() === month.getMonth() ? "" : " is-other") +
+      '" data-act="' + action + '" data-value="' + key + '" aria-label="' + label + '" aria-pressed="' + (key === selected) + '"' +
+      (key === today ? ' aria-current="date"' : "") + '><span class="day-number">' + day.getDate() + '</span>' +
+      dayEvents.slice(0,3).map(event => {
+        const record = records.find(record => record.id === event.record);
+        return '<span class="calendar-event" data-tone="' + event.tone + '"><i class="event-dot"></i><span>' + esc(record?.company ?? event.title) +
+          (record ? " · " + esc(event.title) : "") + '</span></span>';
+      }).join("") + (dayEvents.length > 3 ? '<small>+' + (dayEvents.length - 3) + '</small>' : "") + '</button>';
+  }).join("");
+}
+function shiftDate(key,offset) {
+  const date = new Date(key + "T12:00:00");
+  date.setDate(date.getDate() + offset);
+  return dateKey(date);
+}
+function schedule() {
+  const anchor = new Date(weekAnchor + "T12:00:00");
+  const weekStart = shiftDate(weekAnchor,-anchor.getDay());
+  const weekEnd = shiftDate(weekStart,6);
+  const weekActions = '<div class="actions">' + control("이전 주",{action:"week",value:-1,symbol:"left",iconOnly:true,compact:true}) +
+    control("이번 주",{action:"week",value:0,compact:true}) +
+    control("다음 주",{action:"week",value:1,symbol:"right",iconOnly:true,compact:true}) + '</div>';
+  const monthTitle = monthDate.slice(0,4) + "년 " + Number(monthDate.slice(5,7)) + "월";
+  return pageHeader("일정",control("일정 추가",{action:"add-event",symbol:"plus",primary:true})) +
+    '<div class="calendar-layout"><section class="panel"><div class="panel-head calendar-controls"><h2>' + monthTitle +
+    '</h2><div class="actions">' + control("오늘",{action:"today",compact:true}) +
+    control("이전 달",{action:"month",value:-1,symbol:"left",iconOnly:true,compact:true}) +
+    control("다음 달",{action:"month",value:1,symbol:"right",iconOnly:true,compact:true}) +
+    '</div></div><div class="week-heading" aria-hidden="true">' + weekdays.map(day => '<span>' + day + '</span>').join("") +
+    '</div><div class="month-grid" aria-label="' + monthTitle + '">' + calendarDays() + '</div></section>' +
+    '<aside class="panel agenda" aria-label="주간 일정">' + sectionHeader("주간 일정",weekActions) +
+    '<p class="week-range muted small">' + dateLabel(weekStart) + ' – ' + dateLabel(weekEnd) + '</p>' +
+    agendaList(allEvents().filter(event => event.date >= weekStart && event.date <= weekEnd),"이번 주에 일정이 없어요.",selectedDate) + '</aside></div>';
+}
+function writing(record) {
+  const back = link("공고 상세","/application/" + record.id,"btn","left");
+  return pageHeader("자소서 작성",back,'<strong>' + esc(record.company) + '</strong><span>' + esc(record.role) + '</span>') +
+    '<section class="panel">' + sectionHeader("작성 중") + '<div class="detail-copy"><h3>' + esc(essayPrompts[0]) + '</h3>' +
+    essayTexts[0].split("\n\n").map(text => '<p class="read">' + esc(text) + '</p>').join("") + '</div></section>';
+}
+const topics = ["자유","질문","스터디 모집","합격 후기"];
+const posts = [
+  {"id": 1, "title": "백엔드 시스템 설계 면접 스터디", "author": "이지안", "meta": "온라인 · 주 1회 · 4명 모집", "body": "매주 한 가지 설계 문제를 골라 30분씩 발표하고 피드백해요. 첫 주 주제는 채용 공고를 모아 보는 서비스예요. 개발 경험이 적어도 참여할 수 있어요.", "topic": "스터디 모집", "comments": []},
+  {"id": 2, "title": "프로젝트 소개를 1분 안에 어떻게 정리하시나요?", "author": "한 걸음", "body": "지원 직무와 관련된 프로젝트가 두 개인데, 한 가지만 깊게 말할지 둘 다 짧게 소개할지 고민입니다. 면접에서 어떻게 이야기하셨나요?", "topic": "질문", "comments": []},
+  {"id": 3, "title": "백엔드 신입 면접에서 받았던 저장·복구 질문", "author": "개발하는 토끼", "meta": "기술 면접 · 최종 합격", "body": "면접에서는 먼저 저장 흐름을 그림으로 설명했어요. 두 요청이 같은 문서를 수정하면 데이터가 어떻게 되는지, 중간에 DB 연결이 끊기면 어떤 화면을 보여주는지까지 질문을 받았어요. 테스트에서 재현한 상황을 기준으로 답하니 설명하기 수월했어요.", "topic": "합격 후기", "comments": []},
+  {"id": 4, "title": "이번 주 지원 목표 같이 정해요", "author": "정하린", "body": "저는 금요일까지 공고 세 곳을 읽고 지원할 곳을 두 곳으로 좁혀보려고 해요. 다들 이번 주에 어떤 계획 세웠나요?", "topic": "자유", "comments": []},
+  {"id": 5, "title": "평일 저녁 코딩테스트 풀이 모임", "author": "정하린", "meta": "온라인 · 평일 저녁 · 6명 모집", "body": "각자 문제를 풀고 접근 방식과 놓친 테스트 케이스를 공유해요. 매주 월요일에 문제 세 개를 정합니다.", "topic": "스터디 모집", "comments": []},
+  {"id": 6, "title": "서비스 운영 경험을 포트폴리오에 정리한 방법", "author": "한 걸음", "meta": "서류 · 기술 면접 · 최종 합격", "body": "사용 기술 목록을 줄이고 어떤 문제를 발견했는지, 어떻게 확인했고 무엇을 바꿨는지를 한 페이지에 담았어요. 수치가 있는 개선은 측정 조건도 같이 기록했습니다.", "topic": "합격 후기", "comments": []},
+  {"id": 7, "title": "지원동기와 경험 문항 같이 다듬기", "author": "박민준", "meta": "온라인 · 격주 토요일 · 3명 모집", "body": "지원동기와 경험 문항을 하나씩 가져와 서로 읽고, 설명이 부족한 부분을 질문으로 남기는 모임이에요.", "topic": "스터디 모집", "comments": []},
+  {"id": 8, "title": "채용연계형 인턴 면접과 전환 과정", "author": "라운드", "meta": "인턴 전형 · 최종 합격", "body": "과제에서 우선 구현할 범위를 정한 이유와, 시간이 더 있었다면 어떤 테스트를 추가할지를 구체적으로 설명했어요. 인턴 기간에는 리뷰에서 받은 피드백을 다음 작업에 적용한 사례를 기록해 두었습니다.", "topic": "합격 후기", "comments": []}
+].map((post,i)=>({...post,date:shiftDate(today,-i)}));
+let topic = "전체", postQuery = "";
+const people = [
+  {id:"jian",name:"이지안",mark:"지",color:"blue",friend:true,chat:[["이지안","이번 주에 자소서 서로 한 번씩 봐줄까?"]]},
+  {id:"minjun",name:"박민준",mark:"민",color:"ochre",friend:true,chat:[["박민준","모의면접 일정 잡히면 캘린더에 공유할게!"]]},
+  {id:"harin",name:"정하린",mark:"하",color:"plum",chat:[]},
+  {id:"doyun",name:"김도윤",mark:"윤",color:"blue",chat:[]},
+  {id:"study",name:"백엔드 면접 스터디",color:"plum",group:true,chat:[["이지안","이번 주에는 트랜잭션을 연습하면 어때요?"],["박민준","제가 면접관 역할을 맡을게요."]]}
+];
+const sharedEvents = [
+  {id:"e1",owner:"jian",title:"면접 답변 정리",date:today,tone:"blue",comments:[["박민준","내일 예상 질문도 같이 볼까요?"]]},
+  {id:"e2",owner:"jian",title:"모의면접",date:shiftDate(today,5),tone:"purple",comments:[]},
+  {id:"e3",owner:"minjun",title:"기술 면접",date:today,tone:"blue",comments:[]}
+];
+const invites = new Set();
+let friendQuery = "", friendDay = today, friendMode = "chat";
+function searchField(id,label,value) {
+  return '<label class="find">' + icon("search") + '<input type="search" id="'+id+'" aria-label="'+label+'" placeholder="'+label+'" value="'+esc(value)+'"></label>';
+}
+function topicLabel(value) {
+  return '<span class="topic-tag tone-'+topics.indexOf(value)+'">'+esc(value)+'</span>';
+}
+function visiblePosts() {
+  const term = postQuery.trim().toLowerCase();
+  return posts.filter(p => (topic === "전체" || p.topic === topic) &&
+    [p.title,p.body,p.author].some(t => t.toLowerCase().includes(term)));
+}
+function currentPost(rows = visiblePosts()) {
+  return rows.find(p => p.id === Number(route.split("/")[2])) ?? rows[0];
+}
+function boardResults() {
+  const rows = visiblePosts();
+  if (!rows.length) return '<p class="empty" role="status">조건에 맞는 글이 없어요.</p>';
+  return '<ul class="post-list" aria-label="게시글 목록">'+rows.map(p=>'<li><a href="#/community/'+p.id+'">'+
+    '<strong>'+esc(p.title)+'</strong><p class="post-excerpt">'+esc(p.body)+'</p>'+
+    '<span class="post-meta">'+topicLabel(p.topic)+'<small class="replies">'+icon("chat")+' 댓글'+(p.comments.length?' '+p.comments.length:'')+'</small>'+
+    '<small class="byline">'+esc(p.author)+' · '+esc(p.date.slice(2).replaceAll("-","."))+'</small></span></a></li>').join("")+'</ul>';
+}
+function boardPage() {
+  return '<div class="board-feed"><h1 class="sr-only" tabindex="-1">커뮤니티</h1><div class="social-toolbar"><div class="groups" role="group" aria-label="게시판 말머리">'+["전체",...topics].map(t =>
+    '<button type="button" data-act="topic" data-value="'+t+'" aria-pressed="'+(topic===t)+'">'+t+'</button>').join("")+'</div>'+
+    link("글쓰기","/community/write","btn primary","pencil")+searchField("post-search","게시글 검색",postQuery)+'</div>'+
+    '<div id="board-results">'+boardResults()+'</div></div>';
+}
+function commentsList(items) {
+  return items.map(([author,body]) => '<li><strong>'+esc(author)+'</strong><p>'+esc(body)+'</p></li>').join("") || '<li class="muted">아직 댓글이 없어요.</li>';
+}
+const socialDrafts = new Map();
+function composeForm(id,label,action,key) {
+  const draft=socialDrafts.get(key) || "";
+  const attrs=' name="text" data-draft="'+key+'" maxlength="600" required aria-label="'+label+'"';
+  const field=id==="post-comment" ? '<label>'+label+'<textarea rows="3"'+attrs+'>'+esc(draft)+'</textarea></label>' :
+    '<input'+attrs+' value="'+esc(draft)+'" placeholder="'+label+'">';
+  return '<form class="social-compose" id="'+id+'">'+field+'<button class="btn primary"'+(!draft.trim()?' disabled':'')+'>'+action+'</button></form>';
+
+}
+function boardReader(p) {
+  return '<article class="reading-pane">'+link("목록으로","/community","small-back back-index","left")+
+    '<div class="article-copy">'+topicLabel(p.topic)+'<h1 class="article-title" tabindex="-1">'+esc(p.title)+'</h1>'+
+    '<p class="byline">'+esc(p.author)+' · '+dateLabel(p.date)+'</p>'+
+    (p.meta ? '<p class="study-info">'+esc(p.meta)+'</p>' : '')+'<p class="reading">'+esc(p.body)+'</p>'+
+    (p.topic === "스터디 모집" && p.author !== "나" ? control(p.joined ? "신청 취소":"참여 신청",{action:"post-join",primary:!p.joined}) : '')+'</div>'+
+    '<section class="post-comments"><h3>댓글 <small>'+p.comments.length+'</small></h3><ul>'+commentsList(p.comments)+'</ul>'+
+    composeForm("post-comment","댓글 작성","댓글 등록","post-"+p.id)+'</section></article>';
+}
+function boardWriter() {
+  return '<div class="editor-sheet">'+link("목록으로","/community","back-index","left")+
+    '<form class="social-editor" id="new-post"><header><h1 tabindex="-1">글쓰기</h1><label>말머리<select name="topic" class="select">'+topics.map(t=>'<option'+(topic===t?" selected":"")+'>'+t+'</option>').join("")+
+    '</select></label></header><div class="title-input"><input name="title" aria-label="제목" maxlength="80" required placeholder="제목을 입력하세요"><small id="title-limit">0 / 80자</small></div>'+
+    '<textarea name="body" aria-label="내용" rows="8" maxlength="2400" required placeholder="본문을 입력하세요"></textarea>'+
+    '<footer><small id="body-limit">0 / 2,400자</small><button class="btn primary" disabled>게시글 등록</button></footer></form></div>';
+}
+function personMark(p) {
+  return '<span aria-hidden="true" class="person-mark company-mark" data-accent="'+p.color+'">'+(p.group?icon("people"):esc(p.mark))+'</span>';
+}
+function matchesPerson(p,query) { return (p.name+" @"+p.id).toLowerCase().includes(query.trim().toLowerCase()); }
+function contact() {
+  return people.find(p=>p.id===route.split("/")[2] && (p.friend || p.group)) ||
+    people[0];
+}
+function contactRows() {
+  const rows=people.filter(p=>(p.friend || p.group) && matchesPerson(p,friendQuery));
+  function list(items) {
+    return '<ul>'+items.map(p=>'<li><a href="#/friends/'+p.id+(friendMode==="calendar" && !p.group?"/calendar/"+today:"")+'"'+(p.id===contact().id?' aria-current="page"':'')+'>'+personMark(p)+
+      '<span><strong>'+esc(p.name)+'</strong><small>'+esc((p.chat.at(-1)?.[0]==="나"?"나 · ":"")+(p.chat.at(-1)?.[1] || "@"+p.id))+'</small></span></a></li>').join("")+'</ul>';
+  }
+  const individuals=rows.filter(p=>!p.group), groups=rows.filter(p=>p.group);
+  return (individuals.length?list(individuals):"")+(groups.length?'<section class="study-channels"><h3>스터디</h3>'+list(groups)+'</section>':"")||
+    '<p class="empty">일치하는 대화가 없어요.</p>';
+}
+function friendThread(p) {
+  const bubbles = p.chat.map(([from,text,time]) => '<li class="'+(from==="나"?"mine":"")+'"><span class="'+(p.group && from!=="나"?"sender":"sr-only")+'">'+esc(from)+'</span>'+
+    '<div>'+(from==="나"?"":personMark(people.find(person=>person.name===from) || p))+'<p>'+esc(text)+'</p>'+(time?'<small>'+esc(time)+'</small>':'')+'</div></li>').join("");
+  return '<ol class="thread" aria-label="메시지">'+(bubbles || '<li class="empty">아직 메시지가 없어요.</li>')+'</ol>'+
+    composeForm("chat-send","메시지 입력","보내기","chat-"+p.id);
+}
+function friendCalendar(p) {
+  const entries=sharedEvents.filter(e=>e.owner===p.id), picked=entries.filter(e=>e.date===friendDay);
+  const controls=control("이전 달",{action:"friend-month",value:-1,symbol:"left",iconOnly:true})+control("오늘",{action:"friend-day",value:today})+control("다음 달",{action:"friend-month",value:1,symbol:"right",iconOnly:true});
+  return '<section class="shared-calendar">'+sectionHeader(friendDay.slice(0,4)+'년 '+Number(friendDay.slice(5,7))+'월','<div class="actions">'+controls+'</div>')+
+    '<div class="week-heading">'+weekdays.map(d=>'<span>'+d+'</span>').join("")+'</div><div class="month-grid">'+calendarDays(friendDay.slice(0,7)+"-01",friendDay,entries,"friend-day")+
+    '</div><div class="shared-agenda"><h3>'+dateLabel(friendDay)+' 일정</h3>'+(picked.map(e=>control(e.title+' · 댓글 '+e.comments.length,{action:"event-comments",value:e.id})).join("") || '<p class="muted">이 날짜에 볼 수 있는 일정이 없어요.</p>')+'</div></section>';
+}
+function friendsPage() {
+  const p=contact();
+  const contacts='<aside class="contacts"><div class="contacts-head"><h1 tabindex="-1">친구 목록 <small>'+people.filter(person=>person.friend).length+'명</small></h1>'+
+    control("친구 추가",{action:"friend-add",symbol:"plus",primary:true})+'</div>'+searchField("friend-search","이름 또는 @아이디",friendQuery)+
+    '<div id="contacts">'+contactRows()+'</div>'+(invites.size?'<small class="muted">초대 대기 '+invites.size+'명</small>':'')+'</aside>';
+  const switches=p.group?'':'<div class="groups friend-switch" role="group" aria-label="친구 화면 보기">'+['chat','calendar'].map((mode,i)=>
+    '<button type="button" data-act="friend-mode" data-value="'+mode+'" aria-pressed="'+(mode===friendMode)+'">'+icon(i?"calendar":"chat")+" "+["채팅","캘린더"][i]+'</button>').join("")+'</div>';
+  return '<div class="social-space">'+contacts+'<section class="conversation"><header class="conversation-head"><div class="thread-width">'+personMark(p)+
+    '<div><h2>'+esc(p.name)+'</h2><small>'+(p.group?"그룹 채팅":"@"+p.id)+'</small></div>'+switches+'</div></header>'+
+    (p.group || friendMode==="chat"?'<div class="chat-body">'+friendThread(p)+'</div>':friendCalendar(p))+'</section></div>';
+}
+function addFriendMatches(term) {
+  const matches=people.filter(p=>!p.group && matchesPerson(p,term));
+  return matches.map(p=>'<div class="person-result">'+personMark(p)+'<span>'+esc(p.name)+' <small>@'+p.id+'</small></span>'+
+    (p.friend?'<small>친구</small>':control("추가",{action:"add-person",value:p.id}))+'</div>').join("") || '<p>검색 결과가 없어요.</p>';
+}
+function showFriendSearch() {
+  modal("친구 추가",searchField("directory-search","이름 또는 @아이디","")+'<div id="directory-results">'+addFriendMatches("")+'</div>'+control("이메일로 초대",{action:"invite-friend"}));
+}
+function showEventComments(id) {
+  const e=sharedEvents.find(e=>e.id===id && e.owner===contact().id);
+  if (!e) return;
+  modal(e.title,'<ul class="dialog-comments">'+commentsList(e.comments)+'</ul><label>댓글 입력<input name="text" maxlength="600" required></label>',form=>{
+    const text=form.get("text").trim(); if (!text) return false;
+    e.comments.push(["나",text]);draw();
+  },"댓글 등록");
+}
+
+function currentRecord() {
+  return records.find(item => item.id === Number(route.split("/")[2])) ?? records[0];
+}
+function draw() {
+  const record = currentRecord();
+  renderShell();
+  renderCrumb(record);
+  const content = $("#content");
+  content.classList.toggle("social-page", route.startsWith("/friends") || route.startsWith("/community"));
+  if (route === "/schedule") content.innerHTML = schedule();
+  else if (route === "/community") content.innerHTML = boardPage();
+  else if (route === "/community/write") content.innerHTML = boardWriter();
+  else if (route.startsWith("/community/")) content.innerHTML = boardReader(currentPost());
+  else if (route.startsWith("/friends")) {
+    content.innerHTML = friendsPage();
+    const thread = content.querySelector(".thread");
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }
+  else if (route === "/interviews") content.innerHTML = interviewIndex();
+  else if (route.startsWith("/interviews/")) content.innerHTML = interview();
+  else if (route.startsWith("/application/")) content.innerHTML = detail(record);
+  else if (route.startsWith("/write/")) content.innerHTML = writing(record);
+  else {
+    content.innerHTML = applications();
+    renderResults();
+  }
+}
+function navigate(moveFocus = true) {
+  const locationRoute = location.hash.slice(1);
+  route = /^\/(applications|schedule|friends(?:\/[a-z]+(?:\/calendar\/\d{4}-\d{2}-\d{2})?)?|community(?:\/(?:write|\d+))?|interviews(?:\/\d+)?|application\/\d+|write\/\d+)$/.test(locationRoute) ? locationRoute : "/applications";
+  if (route.startsWith("/community/") && route!=="/community/write") {
+    const post=posts.find(p=>p.id===Number(route.split("/")[2]));
+    if (!post) route="/community";
+    else if (!visiblePosts().includes(post)) { topic="전체"; postQuery=""; }
+  }
+  if (route==="/friends") { friendMode="chat"; friendDay=today; }
+  if (route.startsWith("/friends/")) {
+    const [, , id, mode, date] = route.split("/");
+    if (contact().id !== id) route = "/friends";
+    friendMode = mode === "calendar" && !contact().group ? "calendar" : "chat";
+    friendDay = sharedEvents.some(e=>e.owner===id && e.date===date) ? date : today;
+  }
+  if (route.startsWith("/interviews/")) {
+    const prep = preparations.get(Number(route.split("/")[2]));
+    if (prep) {
+      questions = prep.questions;
+      selectedQuestion = Math.min(prep.selected ?? 0, Math.max(questions.length - 1, 0));
+      sourceType = prep.source ?? "essay";
+    } else route = "/interviews";
+  }
+  questionEditing = "";
+  mobileOpen = false;
+  draw();
+  if (moveFocus) {
+    ($("#content .article-title") || $("#content h1")).focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+}
+function modal(title,body,confirm,confirmLabel = "저장") {
+  dialog.innerHTML = '<div class="panel-head"><h2 id="dialog-title">' + esc(title) + '</h2>' +
+    control("닫기",{action:"close-dialog",symbol:"close",iconOnly:true,compact:true}) + '</div>' +
+    '<form class="dialog-body">' + body + (confirm ? '<div class="actions"><button class="btn primary" type="submit">' + esc(confirmLabel) + '</button></div>' : "") + '</form>';
+  dialog.querySelector("form").onsubmit = event => {
+    event.preventDefault();
+    if (!confirm) return;
+    if (confirm(new FormData(event.currentTarget)) === false) return;
+    dialog.close();
+  };
+  if (!dialog.open) dialog.showModal();
+}
+function postingModal(record) {
+  modal(record ? "공고 수정" : "공고 등록",
+    '<label>회사<input name="company" maxlength="60" required value="' + esc(record?.company) + '"></label>' +
+    '<label>직무<input name="role" maxlength="100" required value="' + esc(record?.role) + '"></label>' +
+    '<label>마감일<input name="deadline" type="date" value="' + esc(record?.deadline) + '"></label>',
+    form => {
+      const data = {company:form.get("company").trim(), role:form.get("role").trim(), deadline:form.get("deadline")};
+      if (!data.company || !data.role) return false;
+      if (record) Object.assign(record,data);
+      else records.push({...data,id:records.at(-1).id + 1,status:"saved",accent:"green"});
+      afterEdit();
+    });
+}
+function editQuestion(mode) {
+  questionEditing = mode;
+  $("#content").innerHTML = interview();
+  $("#question-title").focus();
+}
+function commitQuestion(title) {
+  const text = title.trim();
+  if (text && questionEditing === "add") {
+    questions.push({title:text,answer:""});
+    selectedQuestion = preparations.get(currentRecord().id).selected = questions.length - 1;
+  } else if (text && questionEditing === "edit") {
+    questions[selectedQuestion].title = text;
+  }
+  questionEditing = "";
+}
+function eventModal() {
+  modal("일정 추가",'<label>일정 이름<input name="title" maxlength="70" required></label>' +
+    '<label>날짜<input type="date" name="date" value="' + selectedDate + '" required></label><label>시각<input type="time" name="time"></label>',
+    form => {
+      const title = form.get("title").trim();
+      if (!title) return false;
+      selectedDate = weekAnchor = form.get("date");
+      monthDate = selectedDate.slice(0,7) + "-01";
+      events.push({date:selectedDate,time:form.get("time"),title,tone:"blue"});
+      afterEdit();
+    });
+}
+function afterEdit() {
+  draw();
+  requestAnimationFrame(() => $("#content h1")?.focus({preventScroll:true}));
+}
+function refreshButton(action,value) {
+  $("#content").innerHTML = route === "/schedule" ? schedule() : interview();
+  const selector = '[data-act="' + action + '"]' + (value == null ? "" : '[data-value="' + value + '"]');
+  const control = Array.from(document.querySelectorAll(selector)).find(node => node.getClientRects().length);
+  (control ?? $("#content h1")).focus({preventScroll:true});
+}
+function updateGroup(group) {
+  groupFilter = group;
+  if (group !== "all" && statusFilter !== "all" && statusById[statusFilter].group !== group) {
+    statusFilter = "all";
+    $("#status-filter").value = "all";
+  }
+  $("#groups").innerHTML = groupButtons();
+  $('[data-act="group"][data-value="' + group + '"]').focus();
+  renderResults();
+}
+function setView(next) {
+  view = next;
+  document.querySelectorAll('[data-act="view"]').forEach(button => button.setAttribute("aria-pressed",String(button.dataset.value === view)));
+  renderResults();
+}
+function changeMonth(value) {
+  const date = new Date(monthDate + "T12:00:00");
+  date.setMonth(date.getMonth() + Number(value));
+  weekAnchor = selectedDate = monthDate = dateKey(date);
+  refreshButton("month",value);
+}
+const actions = {
+  "topic":value => { topic=value; route="/community"; history.replaceState(null,"","#/community"); draw(); $('.social-toolbar [aria-pressed="true"]').focus(); },
+  "post-join":() => { const p=currentPost(); p.joined=!p.joined; draw(); $('[data-act="post-join"]').focus(); },
+  "friend-mode":value => { friendMode=value; draw(); $('.conversation [aria-pressed="true"]').focus(); },
+  "friend-day":value => { friendDay=value; draw(); $('.shared-calendar .day[aria-pressed="true"]').focus({preventScroll:true}); },
+  "friend-month":value => {
+    const d=new Date(friendDay.slice(0,7)+"-01T12:00:00"); d.setMonth(d.getMonth()+Number(value)); friendDay=dateKey(d); draw();
+    $('.shared-calendar [data-act="friend-month"][data-value="'+value+'"]').focus();
+  },
+  "friend-add":showFriendSearch,
+  "add-person":id => {
+    people.find(p=>p.id===id).friend=true;
+    $("#directory-results").innerHTML=addFriendMatches($("#directory-search").value);
+    draw(); $("#directory-search").focus();
+  },
+  "invite-friend":() => modal("이메일로 초대",'<label>친구 이메일<input type="email" name="email" required maxlength="254"></label><p class="muted">예시 목록에 초대 대기로 표시됩니다.</p>',form=>{
+    invites.add(form.get("email").trim().toLowerCase());draw();
+  },"초대 추가"),
+  "event-comments":showEventComments,
+  "rail":() => { collapsed = !collapsed; renderShell(); $('[data-act="rail"]').focus(); },
+  "mobile-menu":() => { mobileOpen = !mobileOpen; renderShell(); $('[data-act="mobile-menu"]').focus(); },
+  "inbox":() => modal("수신함",'<p class="muted">새 알림이 없어요.</p>'),
+  "account":() => modal("계정",'<p>김민서</p>'),
+  "group":updateGroup,
+  "view":setView,
+  "register":() => postingModal(),
+  "edit-posting":() => postingModal(currentRecord()),
+  "essay":value => modal(essayPrompts[Number(value)],essayTexts[Number(value)].split("\n\n").map(text => '<p class="read">' + esc(text) + '</p>').join("")),
+  "source":value => { sourceType = preparations.get(currentRecord().id).source = value; refreshSource(); },
+  "add-note":addNote,
+  "new-interview":newInterview,
+  "choose-submission":() => modal("제출본 설정",'<label>제출본<select name="version"><option>지원서 제출본 · 예시</option></select></label>',() => {
+    preparations.get(currentRecord().id).essay = true; refreshSource();
+  },"선택"),
+  "jump-answer":() => { const target = $("#answer") ?? $('[data-act="add-question"]'); target.focus(); target.scrollIntoView({block:"center"}); },
+  "jump-source":() => { const shelf = $(".source-shelf"); shelf.focus(); shelf.scrollIntoView({block:"start"}); },
+  "question":value => { selectedQuestion = preparations.get(currentRecord().id).selected = Number(value); refreshButton("question",value); },
+  "add-question":() => editQuestion("add"),
+  "edit-question":() => editQuestion("edit"),
+  "delete-question":() => modal("질문 삭제",'<p>' + esc(questions[selectedQuestion].title) + '</p>', () => {
+    questions.splice(selectedQuestion,1);
+    selectedQuestion = preparations.get(currentRecord().id).selected = Math.max(0,Math.min(selectedQuestion,questions.length - 1));
+    afterEdit();
+  },"삭제"),
+  "record":() => modal("녹음",'<p class="muted">시안에서는 녹음 권한을 요청하지 않습니다.</p>'),
+  "day":value => { weekAnchor = selectedDate = value; refreshButton("day",value); },
+  "week":value => { weekAnchor = value === "0" ? today : shiftDate(weekAnchor,Number(value)*7); refreshButton("week",value); },
+  "today":() => { weekAnchor = selectedDate = today; monthDate = today.slice(0,7) + "-01"; refreshButton("today"); },
+  "month":changeMonth,
+  "add-event":eventModal,
+  "event-info":value => { const event = events[Number(value)]; modal(event.title,'<p>' + dateLabel(event.date) + " " + esc(event.time) + '</p>'); },
+  "close-dialog":() => dialog.close()
+};
+document.addEventListener("click",event => {
+  if (event.target.closest(".skip")) {
+    event.preventDefault();
+    $("#workspace").focus();
+    return;
+  }
+  const target = event.target.closest("[data-act]");
+  if (target) actions[target.dataset.act](target.dataset.value);
+  else if (mobileOpen && event.target.closest(".rail a")) {
+    mobileOpen = false;
+    renderShell();
+  }
+});
+document.addEventListener("keydown",event => {
+  if (event.target.id !== "question-title" || event.isComposing) return;
+  if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+    event.preventDefault();
+    const editMode = questionEditing;
+    commitQuestion(event.key === "Escape" ? "" : event.target.value);
+    refreshButton(editMode === "add" ? "add-question" : "edit-question");
+  }
+});
+document.addEventListener("focusout",event => {
+  if (event.target.id !== "question-title" || !questionEditing) return;
+  commitQuestion(event.target.value);
+  requestAnimationFrame(() => {
+    if (route.startsWith("/interviews/") && $("#question-title") === event.target) {
+      const sameControl = document.activeElement?.id;
+      $("#content").innerHTML = interview();
+      if (sameControl) document.getElementById(sameControl)?.focus({preventScroll:true});
+    }
+  });
+});
+document.addEventListener("change",event => {
+  if (event.target.id === "status-filter") {
+    statusFilter = event.target.value;
+    if (statusFilter !== "all" && groupFilter !== "all" && statusById[statusFilter].group !== groupFilter) {
+      groupFilter = "all";
+      $("#groups").innerHTML = groupButtons();
+    }
+    renderResults();
+  }
+  if (event.target.matches(".question-picker")) {
+    selectedQuestion = preparations.get(currentRecord().id).selected = Number(event.target.value);
+    $("#content").innerHTML = interview(); $(".question-picker").focus();
+  }
+  if (event.target.id === "sort") { sortMode = event.target.value; renderResults(); }
+  if (event.target.id === "edit-status") currentRecord().status = event.target.value;
+});
+document.addEventListener("input",event => {
+  if (event.target.form?.id==="new-post") {
+    const form=event.target.form;
+    $("#title-limit").textContent=form.elements.title.value.length+" / 80자";
+    $("#body-limit").textContent=form.elements.body.value.length.toLocaleString("ko-KR")+" / 2,400자";
+    form.querySelector("button").disabled=!(form.elements.title.value.trim() && form.elements.body.value.trim());
+  }
+  if (event.target.dataset.draft) {
+    socialDrafts.set(event.target.dataset.draft,event.target.value);
+    event.target.form.querySelector("button").disabled=!event.target.value.trim();
+  }
+  if (event.target.id === "directory-search") $("#directory-results").innerHTML=addFriendMatches(event.target.value);
+  if (event.target.id === "post-search") {
+    postQuery=event.target.value;
+    if (route!=="/community" && !visiblePosts().some(p=>p.id===Number(route.split("/")[2]))) {
+      route="/community"; history.replaceState(null,"","#/community");
+    }
+    $("#board-results").innerHTML=boardResults();
+  }
+  if (event.target.id === "friend-search") {friendQuery=event.target.value; $("#contacts").innerHTML=contactRows();}
+  if (event.target.id === "search") { query = event.target.value; renderResults(); }
+  if (event.target.id === "answer") {
+    if (questionEditing === "add" || !questions[selectedQuestion]) return;
+    questions[selectedQuestion].answer = event.target.value;
+    $("#answer-length").textContent = event.target.value.length + "자";
+  }
+});
+document.addEventListener("submit",event => {
+  const form=event.target;
+  if (!["new-post","post-comment","chat-send"].includes(form.id)) return;
+  event.preventDefault();
+  const data=new FormData(form);
+  if (form.id==="new-post") {
+    const title=data.get("title").trim(), body=data.get("body").trim();
+    if (!title || !body) return;
+    const id=Math.max(...posts.map(p=>p.id))+1;
+    topic=data.get("topic"); postQuery="";
+    posts.unshift({id,title,body,topic,author:"나",date:today,comments:[]});
+    location.hash="/community/"+id;
+  } else {
+    const text=data.get("text").trim();
+    if (!text) return;
+    socialDrafts.delete(form.elements.text.dataset.draft);
+    const items=form.id==="chat-send" ? contact().chat : currentPost().comments;
+    if (form.id==="chat-send") items.push(["나",text,new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hour12:false})]);
+    else items.push(["나",text]);
+    draw();
+    document.querySelector("#"+form.id+" [name=text]").focus({preventScroll:true});
+  }
+});
+window.addEventListener("hashchange",() => navigate());
+navigate(false);
+</script>
+</body>
+</html>
