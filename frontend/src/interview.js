@@ -64,5 +64,34 @@ export function materialAnswers(rows) {
   return rows.map(({questionId, position, prompt, label, body}) =>
     ({questionId, number: position, title: prompt, label, text: body}));
 }
-// career.css의 1120px 이하에서는 자소서 칸이 질문 편집 칸 자리를 대신한다. 이때는 편집 칸을 먼저 보인다.
-export const materialsBesideEditor = (media = globalThis.matchMedia) => !media?.('(max-width: 1120px)').matches;
+
+export const settlePrompt = (input, previous) => input.trim() || previous;
+
+export function plannedInterviews(application, today) {
+  const events = application.events.filter(event => event.type === '면접');
+  const dated = events.filter(event => event.date).sort((a, b) =>
+    (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const active = [...dated.filter(event => (event.endDate || event.date) >= today), ...events.filter(event => !event.date)];
+  return active.length ? active : dated.slice(-1);
+}
+
+export function interviewDirectory(summaries, today) {
+  const companies = summaries.map(summary => {
+    const events = plannedInterviews(summary.application, today);
+    const next = events.find(event => event.date && (event.endDate || event.date) >= today);
+    return {...summary, events, next};
+  }).filter(({events, questionCount, records, application}) =>
+    events.length || questionCount || records?.length || ['서류 전형', '작성 중', '최종 면접', '기술 면접'].includes(application.status));
+  const dateKey = ({next}) => next ? next.date + (next.time || '') : '9999';
+  companies.sort((a, b) => dateKey(a).localeCompare(dateKey(b)));
+  return {companies, upcoming: companies.find(company => company.next)};
+}
+
+export async function practiceWritingText(questions, readHistory) {
+  const bodies = await Promise.all(questions.map(async question => {
+    const {versions, activeVersionId} = await readHistory(question.id);
+    const active = versions.find(version => version.id === activeVersionId) ?? versions[0];
+    return active?.draft.body || '';
+  }));
+  return bodies.filter(body => body.trim()).join('\n');
+}

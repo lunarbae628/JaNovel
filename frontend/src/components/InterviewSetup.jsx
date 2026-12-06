@@ -2,29 +2,38 @@ import Dropdown from './Dropdown.jsx';
 import React, {useMemo, useState} from 'react';
 import {ArrowRight, ClipboardList, FileText, Plus, Upload, Volume2, X} from 'lucide-react';
 import {Field, IconButton, Notice} from './UI.jsx';
-import {materialExcerpts, materialKinds, materialQuestions, practiceModeLabels} from '../interview.js';
+import {materialExcerpts, materialKinds, materialQuestions, practiceModeLabels, practiceWritingText} from '../interview.js';
 import {readMaterialFile} from '../interview-material-file.js';
 import {uid, answerLabel} from '../model.js';
 
-export default function InterviewSetup({application, designated, questions, questionsPath, initialMode, expired, onStart}) {
+export default function InterviewSetup({application, designated, questions, questionsPath, initialMode, expired, readHistory, onStart}) {
   const [mode, setMode] = useState(initialMode);
   const [includeDesignated, setIncludeDesignated] = useState(true);
   const [documents, setDocuments] = useState([]);
   const [kind, setKind] = useState(materialKinds[0]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState('');
   const [feedback, setFeedback] = useState('');
   const tailored = useMemo(() => {
     const answers = includeDesignated ? designated.map(answer => ({kind: '자기소개서', text: answer.text})) : [];
     return materialQuestions([...answers, ...documents]);
   }, [designated, documents, includeDesignated]);
   const activeQuestions = mode === 'materials' ? tailored : questions;
-  const savedText = application.questions.map(question => {
-    const branch = question.branches.find(item => item.id === question.activeBranchId) || question.branches[0];
-    return branch.draft.text;
-  }).join('\n');
-  const savedName = '현재 작성본';
+  const savedName = '작성 중인 글';
+
+  async function addWriting() {
+    setReading('writing');
+    try {
+      const text = await practiceWritingText(application.questions, readHistory);
+      if (text.trim()) addDocument(savedName, text, '자기소개서');
+      else setFeedback('작성 중인 글에 본문이 없어요.');
+    } catch {
+      setFeedback('작성 중인 글을 불러오지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      setReading('');
+    }
+  }
 
   function addDocument(name, text, materialKind) {
     if (!materialExcerpts(text).length) {
@@ -42,13 +51,13 @@ export default function InterviewSetup({application, designated, questions, ques
     input.value = '';
     if (!file) return;
     setFeedback('');
-    setReading(true);
+    setReading('file');
     try {
       addDocument(file.name, await readMaterialFile(file), kind);
     } catch (error) {
       setFeedback(error.message || '파일을 열지 못했어요.');
     } finally {
-      setReading(false);
+      setReading('');
     }
   }
 
@@ -76,7 +85,7 @@ export default function InterviewSetup({application, designated, questions, ques
       <div className="practice-upload">
         <Dropdown field label="자료 종류" value={kind} disabled={reading} options={materialKinds} onChange={setKind}/>
         <label className="career-button practice-file">
-          <Upload size={15} aria-hidden="true"/>{reading ? '파일 읽는 중…' : '파일 추가'}
+          <Upload size={15} aria-hidden="true"/>{reading === 'file' ? '파일 읽는 중…' : '파일 추가'}
           <input aria-label="자료 파일 추가" type="file" disabled={reading}
             accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" onChange={upload}/>
         </label>
@@ -84,8 +93,8 @@ export default function InterviewSetup({application, designated, questions, ques
       <p className="practice-file-hint">PDF·TXT·MD, 파일당 10MB까지 · 텍스트를 선택할 수 있는 PDF</p>
       <div className="practice-material-actions">
         <button className="career-button" aria-expanded={pasteOpen} onClick={() => setPasteOpen(!pasteOpen)}>본문 붙여넣기</button>
-        {savedText.trim() && <button className="career-button" disabled={documents.some(doc => doc.text === savedText)}
-          onClick={() => addDocument(savedName, savedText, '자기소개서')}><Plus size={14}/>현재 작성본 추가</button>}
+        {application.questions.length > 0 && readHistory && <button className="career-button" disabled={reading || documents.some(doc => doc.name === savedName && doc.kind === '자기소개서')}
+          onClick={addWriting}><Plus size={14}/>{reading === 'writing' ? '글 불러오는 중…' : '작성 중인 글 추가'}</button>}
       </div>
       {pasteOpen && <div className="practice-paste">
         <Field label={kind + ' 본문'}>
