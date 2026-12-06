@@ -1,27 +1,47 @@
 import {useMemo, useRef, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {applicationKey, applicationsApi, applicationsKey, applicationView, basicsBody, createVersionChain,
-  outcomesKey, postingRequests, progressFor, savePostingRequests, stageRemovalResets} from './applications-query.js';
+  postingRequests, savePostingRequests, statusRefetchKeys, statusesKey} from './applications-query.js';
 import {serverRequest} from './server-api.js';
 
 const empty = [];
 
 export function useApplications() {
+  const client = useQueryClient();
   const api = useMemo(() => applicationsApi(serverRequest()), []);
   const list = useQuery({queryKey: applicationsKey, queryFn: api.list});
-  const choices = useQuery({queryKey: outcomesKey, queryFn: api.outcomes});
-  const outcomes = choices.data ?? empty;
-  const applications = useMemo(() => (list.data ?? empty).map(data => applicationView(data, outcomes)), [list.data, outcomes]);
-  const isError = list.isError || choices.isError;
+  const statusQuery = useQuery({queryKey: statusesKey, queryFn: api.statuses});
+  const statuses = statusQuery.data ?? empty;
+  const applications = useMemo(() => (list.data ?? empty).map(data => applicationView(data, statuses)), [list.data, statuses]);
+  const isError = list.isError || (statusQuery.isError && !statusQuery.data);
   const query = {
-    isPending: !isError && (list.isPending || choices.isPending),
+    isPending: !isError && (list.isPending || statusQuery.isPending),
     isError,
-    error: list.error ?? choices.error,
+    error: list.error ?? statusQuery.error,
   };
-  return {query, outcomes, applications, reload: () => Promise.all([list.refetch(), choices.refetch()])};
+  async function changeStatuses(request, change) {
+    try {
+      await request();
+    } catch (error) {
+      if (['STATUS_NOT_FOUND', 'STATUS_MOVE_REQUIRED', 'STATUS_ORDER_MISMATCH'].includes(error.code)) {
+        void client.invalidateQueries({queryKey: statusesKey});
+      }
+      throw error;
+    }
+    await Promise.all(statusRefetchKeys(change).map(queryKey => client.invalidateQueries({queryKey})));
+  }
+
+  const statusEditor = {
+    add: input => changeStatuses(() => api.addStatus(input)),
+    update: (id, input) => changeStatuses(() => api.updateStatus(id, input)),
+    reorder: ids => changeStatuses(() => api.orderStatuses(ids)),
+    remove: (id, moveTo) => changeStatuses(() => api.deleteStatus(id, moveTo), {moveTo}),
+  };
+  return {query, statuses, statusEditor, applications,
+    reload: () => Promise.all([list.refetch(), statusQuery.refetch()])};
 }
 
-export function useApplication(id, outcomes) {
+export function useApplication(id, statuses) {
   const client = useQueryClient();
   const api = useMemo(() => applicationsApi(serverRequest()), []);
   const chains = useRef(new Map());
@@ -31,7 +51,7 @@ export function useApplication(id, outcomes) {
     queryFn: ({signal}) => api.detail(id, {signal}),
   });
   const query = useQuery({...detailOptions(id), enabled: id != null});
-  const application = useMemo(() => query.data ? applicationView(query.data, outcomes) : null, [query.data, outcomes]);
+  const application = useMemo(() => query.data ? applicationView(query.data, statuses) : null, [query.data, statuses]);
 
   async function detail(id) {
     return client.getQueryData(applicationKey(id)) ?? client.fetchQuery(detailOptions(id));
@@ -42,13 +62,13 @@ export function useApplication(id, outcomes) {
     void client.invalidateQueries({queryKey: applicationsKey});
   }
 
-  async function run(id, action, kind) {
-    const attempt = () => run(id, action, kind);
+  async function run(id, action, kind, expectedVersion) {
+    const attempt = () => run(id, action, kind, expectedVersion);
     try {
       const initial = await detail(id);
       let chain = chains.current.get(id);
       if (!chain) {
-        chain = createVersionChain(initial.version);
+        chain = createVersionChain(expectedVersion ?? initial.version);
         chains.current.set(id, chain);
       }
       const result = await chain.run(async version => {
@@ -56,7 +76,6 @@ export function useApplication(id, outcomes) {
         const current = client.getQueryData(applicationKey(id)) ?? initial;
         return action(current, version);
       });
-      if (result.followUpError) throw result.followUpError;
       setProblem(previous => previous?.id === id ? null : previous);
       return result.body;
     } catch (error) {
@@ -93,7 +112,7 @@ export function useApplication(id, outcomes) {
     const latest = await client.fetchQuery(detailOptions(id));
     chains.current.get(id)?.reset(latest.version);
     void client.invalidateQueries({queryKey: applicationsKey});
-    return applicationView(latest, outcomes);
+    return applicationView(latest, statuses);
   }
 
   async function savePosting(base, values, {onAdded, onStages, onRefresh}) {
@@ -127,47 +146,29 @@ export function useApplication(id, outcomes) {
 
   const saveFor = id => ({
     basics: (change, {deadlineChanged = false} = {}) => run(id, async (current, version) => {
-      const view = applicationView(current, outcomes);
+      const view = applicationView(current, statuses);
       const next = typeof change === 'function' ? change(view) : {...view, ...change};
       const result = await api.update(id, basicsBody(next, {deadlineChanged}), version);
       cacheDetail(id, result.body);
       return result;
     }),
-    progress: label => run(id, async (current, version) => {
-      const result = await api.progress(id, progressFor(label, applicationView(current, outcomes), outcomes), version);
+    status: (statusId, expectedVersion) => run(id, async (_current, version) => {
+      const result = await api.setStatus(id, statusId, version);
+      client.setQueryData(applicationsKey, rows => rows?.map(row => row.id === id
+        ? {...row, statusId: result.body.statusId, version: result.version} : row));
       cacheDetail(id, result.body);
       return result;
-    }),
+    }, 'status', expectedVersion),
     sections: sections => run(id, async (current, version) => {
       const result = await api.sections(id, sections.map(({title, body}) => ({title, body})), version);
       cacheDetail(id, {...current, sections: result.body, version: result.version});
       return result;
     }),
-    stages: stages => {
-      let resetProgress = false;
-      const setInterested = async version => {
-        const result = await api.progress(id, {status: 'interested', currentStageId: null, outcomeOptionId: null}, version);
-        cacheDetail(id, result.body);
-        return result;
-      };
-      return run(id, async (current, version) => {
-        if (resetProgress) return setInterested(version);
-        const result = await api.stages(id, stages, version);
-        resetProgress = stageRemovalResets(current, result.body);
-        // 서버는 상태와 상관없이 지운 현재 전형의 선택을 비운다.
-        const kept = result.body.some(stage => stage.id === current.currentStageId);
-        cacheDetail(id, {...current, stages: result.body, version: result.version,
-          currentStageId: kept ? current.currentStageId : null});
-        if (!resetProgress) return result;
-        try {
-          return await setInterested(result.version);
-        } catch (error) {
-          if (error.status === 409) throw error;
-          // 전형은 이미 서버에 반영됐다. 재시도는 그 응답 번호로 진행 상태만 보낸다.
-          return {...result, followUpError: error};
-        }
-      }, 'stages');
-    },
+    stages: stages => run(id, async (current, version) => {
+      const result = await api.stages(id, stages, version);
+      cacheDetail(id, {...current, stages: result.body, version: result.version});
+      return result;
+    }, 'stages'),
     remove: () => run(id, async (_current, version) => {
       const result = await api.remove(id, version);
       client.removeQueries({queryKey: applicationKey(id)});

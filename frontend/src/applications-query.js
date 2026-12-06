@@ -1,9 +1,8 @@
 export const applicationsKey = ['applications'];
 export const applicationKey = id => ['application', id];
-export const outcomesKey = ['application-outcomes'];
 export const statusesKey = ['application-statuses'];
 
-const statusGroups = [
+export const statusGroups = [
   {value: 'not_started', label: '시작 전'},
   {value: 'in_progress', label: '진행 중'},
   {value: 'done', label: '종료'},
@@ -25,7 +24,6 @@ export function applicationsApi(send) {
   return {
     list: () => body('GET', base),
     detail: (id, {signal} = {}) => body('GET', path(id), undefined, undefined, {signal}),
-    outcomes: () => body('GET', '/api/application-outcomes'),
     statuses: () => body('GET', statuses),
     addStatus: input => body('POST', statuses, input),
     updateStatus: (id, input) => body('PATCH', statusPath(id), input),
@@ -35,7 +33,6 @@ export function applicationsApi(send) {
     setStatus: (id, statusId, version) => send('PUT', path(id) + '/status', {statusId}, version),
     register: input => body('POST', base, input),
     update: (id, input, version) => send('PUT', path(id), input, version),
-    progress: (id, input, version) => send('PUT', path(id) + '/progress', input, version),
     sections: (id, sections, version) => send('PUT', path(id) + '/sections', {sections}, version),
     stages: (id, stages, version) => send('PUT', path(id) + '/stages', {stages}, version),
     remove: (id, version) => send('DELETE', path(id), undefined, version),
@@ -78,45 +75,16 @@ export function statusRefetchKeys({moveTo} = {}) {
   return keys;
 }
 
-export function stageLabel(app, outcomes) {
-  switch (app.status) {
-    case 'interested': return '관심';
-    case 'closed': return outcomes.find(option => option.id === app.outcomeOptionId)?.name ?? '결과 미지정';
-    case 'in_progress': return app.stages.find(stage => stage.id === app.currentStageId)?.name ?? '작성 중';
-    default: return '작성 중';
-  }
-}
-
-export function progressFor(label, app, outcomes) {
-  const option = outcomes.find(outcome => outcome.name === label);
-  if (option || label === '결과 미지정') {
-    return {status: 'closed', currentStageId: app.currentStageId ?? null, outcomeOptionId: option?.id ?? null};
-  }
-  if (label === '작성 중') return {status: 'writing', currentStageId: null, outcomeOptionId: null};
-  const currentIndex = app.stageIds.indexOf(app.currentStageId);
-  const stageIndex = app.stages[currentIndex] === label ? currentIndex : app.stages.indexOf(label);
-  return {
-    status: label === '관심' || stageIndex < 0 ? 'interested' : 'in_progress',
-    currentStageId: label === '관심' ? null : app.stageIds[stageIndex] ?? null,
-    outcomeOptionId: null,
-  };
-}
-
-// 지운 전형이 지금 진행 중인 전형이었을 때만 관심으로 되돌린다. 끝난 지원 건은 서버가 상태와 결과를 그대로 둔다.
-export function stageRemovalResets({status, currentStageId}, stages) {
-  return status === 'in_progress' && currentStageId != null && !stages.some(stage => stage.id === currentStageId);
-}
-
-export function applicationView(data, outcomes) {
-  const {id, company, role, currentStageId, lastQuestionId, version, questionSetVersion} = data;
+export function applicationView(data, statuses) {
+  const {id, company, role, lastQuestionId, version, questionSetVersion} = data;
   const serverDeadline = data.deadline ?? null;
   const fixed = serverDeadline?.kind === 'fixed' ? serverDeadline : null;
   const {title = null, note = null, color = null} = fixed ?? {};
   const deadlineDetails = title !== null || note !== null || color !== null
     ? {title: title?.trim() ? title : '지원 마감', note: note ?? '', color: color ?? 'default'} : undefined;
   return {
-    id, company, role, status: stageLabel(data, outcomes), serverStatus: data.status,
-    stages: data.stages.map(stage => stage.name), stageIds: data.stages.map(stage => stage.id), currentStageId,
+    id, company, role, ...applicationStatusView(data, statuses),
+    stages: data.stages.map(stage => stage.name), stageIds: data.stages.map(stage => stage.id),
     deadline: fixed?.date ?? '', deadlineTime: fixed?.time?.slice(0, 5) ?? '', serverDeadline,
     ...(deadlineDetails && {deadlineDetails}),
     url: data.sourceUrl ?? '', sourceText: data.sourceText ?? '',
@@ -184,9 +152,6 @@ export function postingRequests(detail, values) {
   requests.push(...edits);
   if (!same(naturalOrder, order)) requests.push({kind: 'orderQuestions', ids: order});
 
-  if (stageRemovalResets({status: detail.serverStatus, currentStageId: detail.currentStageId}, stages)) {
-    requests.push({kind: 'progress', body: progressFor('관심', detail, [])});
-  }
   return requests;
 }
 
@@ -195,7 +160,6 @@ export async function savePostingRequests(api, id, requests, {application, quest
   for (const request of requests) {
     switch (request.kind) {
       case 'update':
-      case 'progress':
         await application.run(version => api[request.kind](id, request.body, version));
         break;
       case 'sections':

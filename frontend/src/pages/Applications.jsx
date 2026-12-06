@@ -4,11 +4,12 @@ import {QuestionSubmissions} from './Editor.jsx';
 import {Plus,ChevronRight,Search,ArrowUp,ArrowDown,Trash2,CalendarDays,FileText,Pencil} from 'lucide-react';
 import {BackLink,IconButton,Modal,Field,Notice,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
+import StatusChip, {statusOptionLabel} from '../components/StatusChip.jsx';
+import StatusEditor from '../components/StatusEditor.jsx';
+import {statusGroups, statusMenu} from '../applications-query.js';
 import {recentApplications} from '../components/CareerLayout.jsx';
 import {applicationSubmissionsPath,postingSections,safeUrl,submissionsOpen,uid,writingPath} from '../model.js';
 import {applicationEventTypes, saveApplicationEvent, todayKey, validateScheduleItem} from '../schedule.js';
-const stageOptions = (application, outcomes) => [...new Set(['관심', '작성 중', ...application.stages, application.status,
-  ...outcomes.map(outcome => outcome.name)])];
 export function allEvents(application) {
   const {id, company, deadline, deadlineTime, deadlineDetails, events} = application;
   const due = {id: 'deadline-' + id, title: '지원 마감', note: '', ...deadlineDetails,
@@ -16,10 +17,6 @@ export function allEvents(application) {
   return (deadline ? [due, ...events] : events).map(event => ({...event, applicationId: id, company}));
 }
 const weekdayLabel = new Intl.DateTimeFormat('ko-KR', {weekday: 'short', timeZone: 'UTC'});
-const stageGroup = (status, outcomes) => status === '관심' || status === '작성 중' ||
-  status === '결과 미지정' || outcomes.some(outcome => outcome.name === status)
-  ? status : '전형 진행';
-
 function upcomingEvents(applications) {
   return applications.flatMap(allEvents).filter(event => event.date >= todayKey())
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -70,14 +67,21 @@ function EditableField({label, value, maxLength, onSave}) {
     onClick={() => {setDraft(value); setEditing(true);}}>{value}<Pencil size={12} aria-hidden="true"/></button>;
 }
 
-function StagePicker({application, outcomes, onSave, ...props}) {
+function StatusPicker({application, options, onSave, onEdit, ...props}) {
   const [draft, setDraft] = useState(null);
-  return <Dropdown {...props} value={draft ?? application.status} options={stageOptions(application, outcomes)}
+  const current = String(application.statusId);
+  return <Dropdown {...props} value={draft ?? current} options={options}
+    placeholder={application.status}
+    renderLabel={(option, text) => option ? statusOptionLabel(option, text) : <StatusChip>{text}</StatusChip>}
     onChange={value => {
+      if (value === 'edit-statuses') {
+        onEdit();
+        return;
+      }
+      if (value === current || draft !== null) return;
       setDraft(value);
-      // 고른 단계를 바로 보이고, 저장이 끝나거나 실패하면 서버 값으로 돌아간다. 실패 안내는 저장 안내 칸이 맡는다.
-      const settle = () => setDraft(current => current === value ? null : current);
-      void onSave(value).then(settle, settle);
+      const settle = () => setDraft(null);
+      void onSave(Number(value), application.version).then(settle, settle);
     }}/>;
 }
 
@@ -98,19 +102,22 @@ function ApplicationSchedule({application, onSave, onClose, onReload, reloadAppl
   </Modal>;
 }
 
-export function Applications({view, navigate, onApplicationChange, schedules, outcomes, reloadApplication}) {
+export function Applications({view, navigate, onApplicationChange, onStatusChange, schedules,
+  statuses, statusEditor, reloadApplication}) {
   const [group, setGroup] = useState('');
-  const [filter, setFilter] = useState('');
+  const [selectedStatus, setFilter] = useState('');
+  const [editingStatuses, setEditingStatuses] = useState(false);
   const [search, setSearch] = useState('');
   const [scheduleId, setScheduleId] = useState('');
   useEffect(() => setScheduleId(''), [schedules.reloadCount]);
   const {applications} = view;
   const events = upcomingEvents(applications);
-  const stages = [...new Set(applications.flatMap(application => stageOptions(application, outcomes)))];
-  const groups = ['', '관심', '작성 중', '전형 진행'];
+  const filter = statuses.some(item => String(item.id) === selectedStatus) ? selectedStatus : '';
+  const groups = [{value: '', label: '전체'}, ...statusGroups];
+  const statusOptions = statusMenu(statuses);
   const filtered = applications.filter(application =>
-    (!group || stageGroup(application.status, outcomes) === group) &&
-    (!filter || application.status === filter) &&
+    (!group || application.statusGroup === group) &&
+    (!filter || String(application.statusId) === filter) &&
     (application.company + ' ' + application.role).toLowerCase().includes(search.trim().toLowerCase()));
   const hasFilters = group || filter || search.trim();
   const recent = recentApplications(view);
@@ -132,19 +139,20 @@ export function Applications({view, navigate, onApplicationChange, schedules, ou
               <input aria-label="회사·직무 검색" placeholder="회사·직무 검색" value={search}
                 onChange={event => setSearch(event.target.value)}/>
             </label>
-            <Dropdown className="dashboard-select" label="지원 단계 필터" value={filter}
-              options={[{value: '', label: '전체 단계'}, ...stages]}
+            <Dropdown className="dashboard-select" label="상태 필터" value={filter} renderLabel={statusOptionLabel}
+              options={[{value: '', label: '전체 상태'}, ...statusOptions.slice(0, -1)]}
               onChange={value => {setFilter(value); setGroup('');}}/>
           </div>
         </div>
         <div className="dashboard-counts" aria-label="지원 상태별 보기">
-          {groups.map(name => <button key={name} type="button" aria-pressed={!filter && group === name} onClick={() => {
-            setGroup(name); setFilter('');
-          }}>{name || '전체'} <span>{name ? applications.filter(item => stageGroup(item.status, outcomes) === name).length : applications.length}</span></button>)}
+          {groups.map(({value, label}) => <button key={value} type="button" aria-pressed={!filter && group === value}
+            onClick={() => {setGroup(value); setFilter('');}}>
+            {label} <span>{value ? applications.filter(item => item.statusGroup === value).length : applications.length}</span>
+          </button>)}
         </div>
         {filtered.length ? <>
           <div className="dashboard-columns dashboard-grid" aria-hidden="true">
-            <span>회사·직무</span><span>일정</span><span>단계</span>
+            <span>회사·직무</span><span>일정</span><span>상태</span>
           </div>
           <ul className="dashboard-rows">
             {filtered.map(application => {
@@ -173,9 +181,9 @@ export function Applications({view, navigate, onApplicationChange, schedules, ou
                     </span>}
                   </> : '일정 없음'}
                 </button>
-                <StagePicker className="dashboard-stage-field" application={application} outcomes={outcomes}
-                  triggerClassName={'dashboard-stage' + (stageGroup(application.status, outcomes) === '전형 진행' ? ' accented' : '')}
-                  label={application.company + ' 지원 단계 수정'} onSave={value => setField('status', value)}/>
+                <StatusPicker className="dashboard-status-field" application={application} options={statusOptions}
+                  label={application.company + ' 상태 수정'} onEdit={() => setEditingStatuses(true)}
+                  onSave={(statusId, version) => onStatusChange(application.id, statusId, version)}/>
                 <a className="dashboard-write" href={'#' + (application.questionCount ? '/write/' : '/posting/') + application.id} aria-label={application.company + ' ' + writingLabel}
                   title={writingLabel}><span>{writingLabel}</span><ChevronRight size={14}/></a>
               </li>;
@@ -211,6 +219,7 @@ export function Applications({view, navigate, onApplicationChange, schedules, ou
         </ul>
       </section>}
     </div>
+    {editingStatuses && <StatusEditor statuses={statuses} actions={statusEditor} onClose={() => setEditingStatuses(false)}/>}
     {scheduleApplication && <ApplicationSchedule onReload={schedules.reload} reloadApplication={reloadApplication} application={scheduleApplication} onClose={() => setScheduleId('')}
       onSave={event => event.deadline ? onApplicationChange(scheduleId, current => saveApplicationEvent(current, event), {deadlineChanged: true}) : schedules.save(event, scheduleApplication)}/>}
   </>;
@@ -385,7 +394,8 @@ function PostingImage({applicationId, imageLink}) {
   </details>;
 }
 
-export function Detail({application:a,query,navigate,save,schedules,outcomes,reloadApplication,saveProblem,imageLink}) {
+export function Detail({application:a,query,navigate,save,schedules,statuses,statusEditor,reloadApplication,saveProblem,imageLink}) {
+ const[editingStatuses,setEditingStatuses]=useState(false);
  const[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([]);
  const[remove,setRemove]=useState(false);
  const sectionDraft=useSectionDraft(postingSections(a),save.sections);
@@ -398,7 +408,9 @@ export function Detail({application:a,query,navigate,save,schedules,outcomes,rel
     onBlur={sectionDraft.flush} onChange={event=>sectionDraft.change(section.id,event.target.value)}/>
   </Field>)}
  </div>}
- <div className="section-heading"><h2>자소서 문항</h2><button className="text-button" onClick={()=>navigate('/posting/'+a.id)}><Plus size={15}/>{a.questions.length ? '문항 추가·수정' : '문항 추가'}</button></div>{!a.questions.length && <p className="muted">등록한 자소서 문항이 없어요.</p>}{a.questions.map((q,i)=><button className="question-link" key={q.id} onClick={()=>navigate('/write/'+a.id+'/'+q.id)}><span>Q{i+1}</span><strong>{q.prompt}</strong><small>{q.limit == null ? '제한 없음' : q.limit + '자'}</small><ChevronRight size={16}/></button>)}{a.sourceText&&<details className="image-details posting-original"><summary>공고 원문 보기</summary><p>{a.sourceText}</p></details>}{a.hasImage&&<PostingImage applicationId={a.id} imageLink={imageLink}/>}<button className="text-button danger" onClick={()=>setRemove(true)}>지원 기록 삭제</button></div><aside className="application-side"><StagePicker field label="현재 단계" application={a} outcomes={outcomes} onSave={save.progress}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>schedules.remove(e).catch(()=>{})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>navigate(applicationSubmissionsPath(a.id))}>제출본</button>}</aside></main>
+ <div className="section-heading"><h2>자소서 문항</h2><button className="text-button" onClick={()=>navigate('/posting/'+a.id)}><Plus size={15}/>{a.questions.length ? '문항 추가·수정' : '문항 추가'}</button></div>{!a.questions.length && <p className="muted">등록한 자소서 문항이 없어요.</p>}{a.questions.map((q,i)=><button className="question-link" key={q.id} onClick={()=>navigate('/write/'+a.id+'/'+q.id)}><span>Q{i+1}</span><strong>{q.prompt}</strong><small>{q.limit == null ? '제한 없음' : q.limit + '자'}</small><ChevronRight size={16}/></button>)}{a.sourceText&&<details className="image-details posting-original"><summary>공고 원문 보기</summary><p>{a.sourceText}</p></details>}{a.hasImage&&<PostingImage applicationId={a.id} imageLink={imageLink}/>}<button className="text-button danger" onClick={()=>setRemove(true)}>지원 기록 삭제</button></div><aside className="application-side"><StatusPicker field label="상태" application={a} options={statusMenu(statuses)}
+    onEdit={()=>setEditingStatuses(true)} onSave={save.status}/><div className="section-heading"><h2>일정</h2><button className="text-button" onClick={()=>setEvent({})}><Plus size={15}/>추가</button></div>{allEvents(a).sort((x,y)=>x.date.localeCompare(y.date)).map(e=><div className="detail-event" key={e.id}><button onClick={()=>setEvent(e)}><small>{dateLabel(e.date,e.time)}</small><strong>{e.title}</strong></button>{!e.deadline&&<IconButton label={e.title+' 삭제'} onClick={()=>schedules.remove(e).catch(()=>{})}><Trash2 size={14}/></IconButton>}</div>)}<button className="button primary full" onClick={()=>navigate(writingPath(a))}>{a.questions.length ? '자소서 작성' : '문항 추가'}</button>{a.questions.length > 0 && <button className="button full" onClick={()=>navigate(applicationSubmissionsPath(a.id))}>제출본</button>}</aside></main>
+ {editingStatuses&&<StatusEditor statuses={statuses} actions={statusEditor} onClose={()=>setEditingStatuses(false)}/>}
  {submissionsOpen(query)&&<QuestionSubmissions application={a} currentQuestion={a.questions[0]} onClose={()=>navigate('/application/'+a.id)}/>}
  {event && <Modal title={event.deadline ? '지원 마감 수정' : event.id ? '일정 수정' : '일정 추가'} onClose={() => setEvent(null)}>
    <EventForm onReload={event.deadline ? () => reloadApplication(a.id) : schedules.reload}

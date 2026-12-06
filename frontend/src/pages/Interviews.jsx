@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
-import {leaveInterview, interviewApi, interviewListOptions, interviewList} from '../interview-query.js';
+import {leaveInterview, interviewApi, interviewListOptions, interviewList, interviewPreparationList, plannedInterviews} from '../interview-query.js';
 import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowLeft, ArrowRight, CalendarDays, Mic, Plus, Trash2} from 'lucide-react';
 import {Field, Modal, Notice} from '../components/UI.jsx';
@@ -13,7 +13,6 @@ import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnsw
 import {routeId} from '../applications-query.js';
 import {applicationSubmissionsPath, writingPath, answerLabel} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
-import {todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
 
 const timeLabel = (day, time) => new Intl.DateTimeFormat('ko-KR', {
@@ -21,14 +20,6 @@ const timeLabel = (day, time) => new Intl.DateTimeFormat('ko-KR', {
 }).format(new Date(day)) + (time ? ' · ' + time : '');
 const recordDate = value => new Date(value).toLocaleDateString('ko-KR', {month: '2-digit', day: '2-digit'});
 
-
-function plannedInterviews(application) {
-  const today = todayKey();
-  const events = application.events.filter(event => event.type === '면접');
-  const dated = events.filter(event => event.date).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const active = [...dated.filter(event => (event.endDate || event.date) >= today), ...events.filter(event => !event.date)];
-  return active.length ? active : dated.slice(-1);
-}
 
 export function interviewTitle(application) {
   return application.company + ' · ' + (plannedInterviews(application)[0]?.title || '면접 준비');
@@ -62,9 +53,7 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
   const summaries=interviewList(applications,listQuery.data || []);
   const records=summaries.flatMap(({application,records})=>records.map(record=>({application,record})))
     .sort((a,b)=>b.record.createdAt.localeCompare(a.record.createdAt));
-  const planned=summaries.map(summary=>({...summary,events:plannedInterviews(summary.application)}))
-    .filter(({application,events,questionCount})=>events.length || questionCount ||
-      ['서류 전형','작성 중','최종 면접','기술 면접'].includes(application.status));
+  const planned=interviewPreparationList(summaries);
   const tab = query.get('tab') === 'records' ? 'records' : 'planned';
   const recordsPath = '/interviews?tab=records';
   const opened = tab === 'records' && records.find(({application, record}) =>
@@ -98,7 +87,7 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
                 <ul>{events.length ? events.map(event => <li key={event.id}>
                   <strong>{event.title}</strong>
                   <span>{event.date ? timeLabel(event.date, event.time) : '날짜 미정'}</span>
-                </li>) : <li><strong>{application.status}</strong><span>일정 미정</span></li>}</ul>
+                </li>) : <li><span>일정 미정</span></li>}</ul>
               </div>
               <a className="career-button interview-open" href={'#/interviews/' + application.id}
                 aria-label={application.company + ' 면접 준비하기'}>준비하기<ArrowRight size={14}/></a>

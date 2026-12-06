@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applicationStatusView, applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests,
-  progressFor, routeId, savePostingRequests, stageLabel, stageRemovalResets, statusMenu, statusRefetchKeys,
-  statusesKey} from '../src/applications-query.js';
+  routeId, savePostingRequests, statusMenu, statusRefetchKeys, statusesKey} from '../src/applications-query.js';
 
 const statuses = [
   {id: 1, name: '관심', color: 'gray', group: 'not_started', applicationCount: 1},
@@ -64,17 +63,15 @@ test('상태 관리 API는 상태 번호를 보내고 지원 건 상태를 바�
   ]);
 });
 
-const outcomes = [{id: 30, name: '최종 합격'}];
 const stages = [{id: 10, name: '서류'}, {id: 20, name: '면접'}];
 const fixed = {kind: 'fixed', date: '2026-12-19', time: '15:07:00', title: null, note: null, color: null};
 const alwaysOpen = {kind: 'always_open', date: null, time: null, title: null, note: null, color: null};
 
 function detail(overrides = {}) {
-  return {id: 12, company: '이전 회사', role: '백엔드', status: 'in_progress', currentStageId: 20,
-    outcomeOptionId: null, stages, sections: [], questions: [], version: 3, questionSetVersion: 6, ...overrides};
+  return {id: 12, company: '이전 회사', role: '백엔드', statusId: 3, stages, sections: [], questions: [], version: 3, questionSetVersion: 6, ...overrides};
 }
 
-const view = overrides => applicationView(detail(overrides), outcomes);
+const view = overrides => applicationView(detail(overrides), statuses);
 const stageEdits = [{id: 10, name: '서류'}, {id: 20, name: '면접'}];
 
 test('지원 건 주소는 양의 안전 정수 서버 번호로 읽는다', () => {
@@ -84,27 +81,15 @@ test('지원 건 주소는 양의 안전 정수 서버 번호로 읽는다', () 
   }
 });
 
-test('서버 상태를 화면 단계와 결과로 표시하고 선택한 전형과 결과를 서버 번호로 보낸다', () => {
-  for (const [status, currentStageId, outcomeOptionId, label] of [
-    ['interested', null, null, '관심'],
-    ['writing', null, null, '작성 중'],
-    ['submitted', null, null, '작성 중'],
-    ['in_progress', 20, null, '면접'],
-    ['in_progress', null, null, '작성 중'],
-    ['closed', 20, 30, '최종 합격'],
-    ['closed', null, null, '결과 미지정'],
-  ]) {
-    assert.equal(stageLabel(detail({status, currentStageId, outcomeOptionId}), outcomes), label);
-  }
-  for (const [label, status, currentStageId, outcomeOptionId] of [
-    ['관심', 'interested', null, null],
-    ['작성 중', 'writing', null, null],
-    ['서류', 'in_progress', 10, null],
-    ['최종 합격', 'closed', 20, 30],
-    ['결과 미지정', 'closed', 20, null],
-  ]) {
-    assert.deepEqual(progressFor(label, view(), outcomes), {status, currentStageId, outcomeOptionId});
-  }
+test('지원 건 목록과 상세에 상태 번호와 현재 이름·색·묶음을 표시한다', () => {
+  const result = view();
+  assert.deepEqual(
+    [result.statusId, result.status, result.statusColor, result.statusGroup],
+    [3, '서류 합격', 'purple', 'in_progress'],
+  );
+  const missing = view({statusId: 99});
+  assert.deepEqual([missing.status, missing.statusColor, missing.statusGroup],
+    ['상태 없음', 'gray', 'not_started']);
 });
 
 test('목록 항목의 마감 시각을 분까지 표시하고 빠진 상세와 일정 메모는 비워 둔다', () => {
@@ -140,22 +125,10 @@ test('이름을 바꾼 전형은 같은 id로 보낸다', () => {
   assert.deepEqual(postingRequests(view(), {stages: edited}), [{kind: 'stages', stages: edited}]);
 });
 
-test('지우고 같은 이름으로 새로 추가한 전형은 id null로 보내고 현재 전형은 관심으로 바꾼다', () => {
+test('지우고 같은 이름으로 새로 추가한 전형은 id null로 보내고 상태 변경 요청을 만들지 않는다', () => {
   const edited = [stageEdits[0], {id: null, name: '면접'}];
-  assert.deepEqual(postingRequests(view(), {stages: edited}), [
-    {kind: 'stages', stages: edited},
-    {kind: 'progress', body: {status: 'interested', currentStageId: null, outcomeOptionId: null}},
-  ]);
-});
-
-test('끝난 지원 건에서 그때의 전형을 지워도 결과를 관심으로 되돌리지 않는다', () => {
-  const closed = applicationView(detail({status: 'closed', outcomeOptionId: 30}), outcomes);
-  assert.equal(closed.status, '최종 합격');
-  assert.deepEqual(postingRequests(closed, {stages: [{id: 10, name: '서류'}]}),
-    [{kind: 'stages', stages: [{id: 10, name: '서류'}]}]);
-  assert.equal(stageRemovalResets({status: 'closed', currentStageId: 20}, [{id: 10, name: '서류'}]), false);
-  assert.equal(stageRemovalResets({status: 'in_progress', currentStageId: 20}, [{id: 10, name: '서류'}]), true);
-  assert.equal(stageRemovalResets({status: 'in_progress', currentStageId: 20}, stages), false);
+  const current = {...view(), serverStatus: 'in_progress', currentStageId: 20};
+  assert.deepEqual(postingRequests(current, {stages: edited}), [{kind: 'stages', stages: edited}]);
 });
 
 test('서버와 같은 값을 저장하는 공고 수정은 요청을 보내지 않는다', () => {
@@ -175,7 +148,7 @@ test('문항을 추가하면서 순서를 바꾸면 추가 응답의 id로 순�
     questions: [{prompt: '첫 문항', limit: 500}, {id: 41, prompt: '고친 둘째 문항', limit: null}],
   });
   assert.deepEqual(plan.map(item => item.kind), [
-    'update', 'sections', 'stages', 'deleteQuestion', 'addQuestion', 'updateQuestion', 'orderQuestions', 'progress',
+    'update', 'sections', 'stages', 'deleteQuestion', 'addQuestion', 'updateQuestion', 'orderQuestions',
   ]);
   assert.deepEqual(plan.find(item => item.kind === 'orderQuestions').ids, [{row: 0}, 41]);
 
@@ -196,7 +169,6 @@ test('문항을 추가하면서 순서를 바꾸면 추가 응답의 id로 순�
     ['POST', '/api/applications/12/questions', 7],
     ['PUT', '/api/applications/12/questions/41', 8],
     ['PUT', '/api/applications/12/questions/order', 9],
-    ['PUT', '/api/applications/12/progress', 6],
   ]);
   assert.deepEqual(calls[6].body, {ids: [70, 41]});
 });
