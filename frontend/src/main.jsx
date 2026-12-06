@@ -100,7 +100,8 @@ function App({user}) {
   const interviewRoute = kind === 'interviews' && (aid || query.get('application'));
   const detailRoute = !templateRoute && (Boolean(interviewRoute) ||
     (Boolean(aid) && ['application', 'posting', 'write', 'merge'].includes(kind)));
-  const id = detailRoute ? routeId(interviewRoute || aid) : null;
+  const dashboardPosting = kind === 'applications' ? query.get('posting') : null;
+  const id = routeId(dashboardPosting ?? (detailRoute ? interviewRoute || aid : null));
   const detail = useApplication(id, listing.statuses, applicationChains);
   const openedVersion = useRef(Promise.resolve());
   const rememberVersion = useCallback((questionId, versionId) => {
@@ -276,6 +277,12 @@ function App({user}) {
     </div>}
     <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
+    {dashboardPosting !== null && (application && !detail.query.isError
+      ? <Posting key={id} existing={application} profile={user} navigate={navigate} returnPath="/applications"
+          savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>
+      : <Modal title="공고 정보 수정" onClose={() => navigate('/applications')}>
+          {id === null ? <Notice>지원 기록을 찾을 수 없어요.</Notice> : <ServerState query={detail.query} onRetry={detail.query.refetch}/>}
+        </Modal>)}
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}

@@ -252,7 +252,7 @@ strong { font-weight: 680; }
 .groups { border-bottom: 0; }
 .dashboard-tools { gap: 14px; }
 .applications-list { border-color: transparent; }
-.applications-list .job { font-size: 16px; }
+.applications-list .job { display: inline; font-size: 16px; }
 .applications-list .row-sub { margin-top: 2px; }
 .table th:first-child, .table td:first-child { padding-left: 22px; }
 @media (min-width: 761px) {
@@ -766,7 +766,7 @@ function tableRows(rows) {
   return '<div class="panel applications-list"><table class="table"><caption class="sr-only">지원 건 목록</caption><thead><tr><th scope="col">회사·직무</th><th scope="col">다음 일정</th><th scope="col">마감</th><th scope="col">상태</th></tr></thead><tbody>' +
     rows.map(record => {
       const event = nextEvent(record);
-      return '<tr><td><div class="company"><div>' + link(record.company,"/application/" + record.id,"job") +
+      return '<tr><td><div class="company"><div><button class="job" type="button" data-act="edit-posting" data-value="' + record.id + '">' + esc(record.company) + '</button>' +
         '<span class="row-sub">' + esc(record.role) + '</span></div></div></td>' +
         '<td><span class="row-time">' + (event ? dateLabel(event.date) + " " + event.time : "—") + '</span>' +
         (event ? '<span class="row-sub">' + esc(event.title) + '</span>' : "") + '</td>' +
@@ -1304,7 +1304,7 @@ const actions = {
   "group":updateGroup,
   "view":setView,
   "register":() => postingModal(),
-  "edit-posting":() => postingModal(currentRecord()),
+  "edit-posting":id => postingModal(id ? records.find(record => record.id === Number(id)) : currentRecord()),
   "essay":value => modal(essayPrompts[Number(value)],essayTexts[Number(value)].split("\n\n").map(text => '<p class="read">' + esc(text) + '</p>').join("")),
   "source":value => { sourceType = preparations.get(currentRecord().id).source = value; refreshSource(); },
   "add-note":addNote,

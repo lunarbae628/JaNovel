@@ -25,7 +25,7 @@ function upcomingEvents(applications, today) {
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 }
 
-function EditableField({label, value, version, maxLength, onSave, href}) {
+function EditableRole({value, version, onSave}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const [isSaving, setIsSaving] = useState(false);
@@ -60,18 +60,15 @@ function EditableField({label, value, version, maxLength, onSave, href}) {
     setEditing(false);
   }
 
-  return editing ? <input autoFocus aria-label={label} value={draft} readOnly={isSaving} onChange={event => setDraft(event.target.value)} maxLength={maxLength}
+  return editing ? <input autoFocus aria-label="직무 수정" value={draft} readOnly={isSaving} onChange={event => setDraft(event.target.value)} maxLength={150}
     onFocus={event => event.target.select()}
     onBlur={event => finish(event.currentTarget, true)}
     onKeyDown={event => {
       if (event.nativeEvent.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
       event.preventDefault();
       finish(event.currentTarget, event.key === 'Enter', true);
-    }}/> : <div className="application-edit-field">
-      {href && <a href={href} className="application-name" title={value}>{value}</a>}
-      <button className={href ? 'application-edit-icon' : 'application-role'} title={href ? label : value} ref={button} aria-label={label + ': ' + value}
-    onClick={() => {startingVersion.current = version; setDraft(value); setEditing(true);}}>{!href && value}<Pencil size={12} aria-hidden="true"/></button>
-    </div>;
+    }}/> : <button className="application-role" title="직무 수정" ref={button} aria-label={'직무 수정: ' + value}
+      onClick={() => {startingVersion.current = version; setDraft(value); setEditing(true);}}>{value}</button>;
 }
 
 function ApplicationSchedule({application, onSave, onClose, onReload, reloadApplication}) {
@@ -113,12 +110,11 @@ function ApplicationRow({application, today, statusOptions, onStatusChange, onEd
   const otherInterview = interview && interview.id !== next?.id;
   const remaining = schedules.length - (otherInterview ? 2 : 1);
   const writingLabel = application.questionCount ? '자소서 열기' : '문항 추가';
-  const setField = (field, value, expectedVersion) => onChange(application.id, {[field]: value}, {expectedVersion});
   return <tr>
     <td className="application-company">
-      <EditableField label="회사명 수정" value={application.company} version={application.version} maxLength={100} href={'#/application/' + application.id}
-        onSave={(value, version) => setField('company', value, version)}/>
-      <EditableField label="직무 수정" value={application.role} version={application.version} maxLength={150} onSave={(value, version) => setField('role', value, version)}/>
+      <a href={'#/applications?posting=' + application.id} className="application-name" aria-haspopup="dialog">{application.company}</a>
+      <EditableRole value={application.role} version={application.version}
+        onSave={(role, expectedVersion) => onChange(application.id, {role}, {expectedVersion})}/>
     </td>
     <td className="application-schedule">
       <span className="application-mobile-label">일정</span>

@@ -149,8 +149,10 @@ export function useApplication(id, statuses, chains) {
       }
       throw error;
     }
-    void client.invalidateQueries({queryKey: applicationKey(id)});
-    void client.invalidateQueries({queryKey: applicationsKey});
+    await Promise.all([
+      client.invalidateQueries({queryKey: applicationKey(id)}),
+      client.invalidateQueries({queryKey: applicationsKey}),
+    ]);
   }
 
   const saveFor = id => ({

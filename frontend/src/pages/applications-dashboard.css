@@ -61,14 +61,12 @@
 .application-table th:last-child { width: 105px; }
 .application-table td { border-top: 1px solid var(--career-border); font-size: 13px; }
 .application-table tr:focus-within td, .application-table tr:hover td { background: #fafbfd; }
-.application-edit-field, .application-role { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.application-edit-icon { display: inline-grid; flex: none; place-content: center; padding: 5px; border-radius: 5px; color: var(--career-muted); }
-.application-edit-icon:hover, .application-role:hover, .application-event-button:hover { background: var(--career-surface); }
-.application-name { color: var(--career-ink); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
-.application-role { max-width: 100%; padding: 2px 0; text-align: left; overflow-wrap: anywhere; color: var(--career-muted); font-size: 12px; }
-.application-role svg { flex: none; opacity: 0; }
-.application-role:is(:hover, :focus-visible) svg { opacity: 1; }
-.application-company input { max-width: 100%; min-width: 0; }
+.application-role:hover, .application-event-button:hover { background: var(--career-surface); }
+.application-name { min-width: 0; color: var(--career-ink); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.application-role { display: block; max-width: 100%; padding: 2px 0; text-align: left; overflow-wrap: anywhere; color: var(--career-muted); font-size: 12px; }
+.application-stage .dropdown-trigger { border-color: transparent; background: transparent; }
+.application-stage .dropdown-trigger > .lucide-chevron-down { display: none; }
+.application-company input { display: block; max-width: 100%; min-width: 0; }
 .application-event-button { display: grid; gap: 3px; max-width: 100%; padding: 3px 0; border-radius: 4px; text-align: left; overflow-wrap: anywhere; }
 .application-event-button strong, .application-deadline time { font-weight: 550; font-variant-numeric: tabular-nums; }
 .application-event-button small, .application-deadline { color: var(--career-muted); }
