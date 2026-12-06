@@ -1,4 +1,5 @@
 import {createSaveQueue} from './save-queue.js';
+import {todayKey} from './schedule.js';
 
 export const interviewKey = id => ['interview',id];
 export function interviewBody(view) {
@@ -82,4 +83,16 @@ export const interviewListOptions = api => ({queryKey:['interviews'],queryFn:()=
 export const interviewList = (applications, rows) => applications.map(application => ({application,
   ...(rows.find(row => row.applicationId===application.id) || {questionCount:0,records:[]}),
 }));
+export function plannedInterviews(application, today = todayKey()) {
+  const events = application.events.filter(event => event.type === '면접');
+  const dated = events.filter(event => event.date).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const active = [...dated.filter(event => (event.endDate || event.date) >= today), ...events.filter(event => !event.date)];
+  return active.length ? active : dated.slice(-1);
+}
+
+export function interviewPreparationList(summaries, today = todayKey()) {
+  return summaries.map(summary => ({...summary, events: plannedInterviews(summary.application, today)}))
+    .filter(({events, questionCount}) => events.length || questionCount > 0);
+}
+
 export const interviewAddressState = application => application ? 'ready' : 'notFound';

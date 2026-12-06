@@ -71,7 +71,8 @@ function App({user}) {
   useEffect(() => {
     writePreferences(preferencesStorage, user.accountId, preferences);
   }, [preferencesStorage, user.accountId, preferences]);
-  const listing = useApplications();
+  const [applicationChains] = useState(() => new Map());
+  const listing = useApplications(applicationChains);
   const schedules = useSchedule(listing.applications);
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
@@ -99,8 +100,9 @@ function App({user}) {
   const interviewRoute = kind === 'interviews' && (aid || query.get('application'));
   const detailRoute = !templateRoute && (Boolean(interviewRoute) ||
     (Boolean(aid) && ['application', 'posting', 'write', 'merge'].includes(kind)));
-  const id = detailRoute ? routeId(interviewRoute || aid) : null;
-  const detail = useApplication(id, listing.outcomes);
+  const dashboardPosting = kind === 'applications' ? query.get('posting') : null;
+  const id = routeId(dashboardPosting ?? (detailRoute ? interviewRoute || aid : null));
+  const detail = useApplication(id, listing.statuses, applicationChains);
   const openedVersion = useRef(Promise.resolve());
   const rememberVersion = useCallback((questionId, versionId) => {
     const send = serverRequest();
@@ -155,10 +157,8 @@ function App({user}) {
     setTemplateReturnPath(location.hash.slice(1));
     navigate('/essay-template');
   };
-  const changeApplication = (id, change, options) => {
-    const save = detail.saveFor(id);
-    return change.status ? save.progress(change.status) : save.basics(change, options);
-  };
+  const changeApplication = (id, change, options) => detail.saveFor(id).basics(change, options);
+  const changeStatus = (applicationId, statusId, version) => detail.saveFor(applicationId).status(statusId, version);
   const reloadTemplate = async () => {
     const result = await templateQuery.refetch({throwOnError: true});
     return result.data;
@@ -182,10 +182,9 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
-    content = <CareerLayout section={section} view={scheduleView} user={user}
-      inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
-      unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
-      {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules} outcomes={listing.outcomes} reloadApplication={detail.reload}/> : section === '/schedule' ?
+    content = <>
+      {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+        statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : section === '/schedule' ?
         <Schedule key={search} view={scheduleView} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : section === '/community' ?
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
@@ -202,7 +201,7 @@ function App({user}) {
           }}/> :
         <Interviews view={scheduleView} navigate={navigate} query={query}
           schedules={schedules} onInterviewChange={updateInterview}/>}
-    </CareerLayout>;
+    </>;
   } else if (templateRoute && (templateQuery.isPending || templateQuery.isError || !question)) {
     content = <main className="page essay-template-page">
       <BackLink className="page-back" to={templateReturnPath || '/applications'}>
@@ -219,7 +218,7 @@ function App({user}) {
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
       content = <Detail schedules={schedules} key={id} application={application} query={query} navigate={navigate}
-        outcomes={listing.outcomes} save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
+        statuses={listing.statuses} statusEditor={listing.statusEditor} save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
         saveProblem={detail.problem?.id === id ? detail.problem : null}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
@@ -244,7 +243,23 @@ function App({user}) {
   }
   if (needsSchedule) content = <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState>;
   if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload}>{content}</ServerState>;
+  const workspacePage = (careerPage && !(practice && !expiredPractice)) ||
+    ['application', 'posting'].includes(kind) || (kind === 'essay-template' && !question) ||
+    (['write', 'merge'].includes(kind) && application && !question);
+  if (workspacePage) {
+    const section = careerPage ? '/' + (kind || 'applications') : kind === 'essay-template' ? '/essay-template' : '/applications';
+    content = <CareerLayout section={section} view={scheduleView} user={user}
+      route={pageRoute} pageHasMain={!careerPage} onToggleSidebar={() => setPreferences(previous => ({
+        ...previous, sidebarCollapsed: !previous.sidebarCollapsed,
+      }))}
+      inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
+      unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
+      {content}
+    </CareerLayout>;
+  }
   const problem = detail.problem;
+  const statusUnavailable = problem?.error.code === 'STATUS_NOT_FOUND';
+  const shouldReload = problem?.error.status === 409 || statusUnavailable;
   return <>
     {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
       <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
@@ -254,12 +269,20 @@ function App({user}) {
     {problem && <div className="storage-banner" role="alert">
       {problem.error.status === 409 ? '다른 곳에서 바뀌었어요' : serverErrorMessage(problem.error)}
       <button onClick={() => {
-        if (problem.error.status === 409) void detail.reload(problem.id);
-        else void problem.attempt().catch(() => {});
-      }}>{problem.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button>
+        if (shouldReload) {
+          void detail.reload(problem.id);
+          if (statusUnavailable) void listing.reload();
+        } else void problem.attempt().catch(() => {});
+      }}>{shouldReload ? '다시 불러오기' : '다시 시도'}</button>
     </div>}
     <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
+    {dashboardPosting !== null && (application && !detail.query.isError
+      ? <Posting key={id} existing={application} profile={user} navigate={navigate} returnPath="/applications"
+          savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>
+      : <Modal title="공고 정보 수정" onClose={() => navigate('/applications')}>
+          {id === null ? <Notice>지원 기록을 찾을 수 없어요.</Notice> : <ServerState query={detail.query} onRetry={detail.query.refetch}/>}
+        </Modal>)}
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}

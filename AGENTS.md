@@ -3,7 +3,7 @@
 사용자의 직접 지시를 우선한다.
 
 - 질문이나 의견을 구하는 메시지에는 먼저 답한다. 답변과 함께 변경도 요청받았다면 답한 뒤 작업한다.
-- 제품 규칙과 로드맵은 [제품 기획](docs/planning/01-product-plan.md), 실제 실행은 [프론트 가이드](frontend/README.md)와 [백엔드 가이드](backend/README.md), Figma 참고 화면은 [Figma 인계](docs/design/27-frontend-handoff-review.md)를 기준으로 한다.
+- 제품 규칙과 로드맵은 [제품 기획](docs/planning/01-product-plan.md), 실제 실행은 [프론트 가이드](frontend/README.md)와 [백엔드 가이드](backend/README.md), 앱 레이아웃은 [승인한 디자인](docs/design/2026-12-06-app-layout-direction.md), Figma 참고 화면은 [Figma 인계](docs/design/27-frontend-handoff-review.md)를 기준으로 한다.
 - 기존 사용자 변경을 보존하고 요청 범위의 파일만 수정한다.
 - 임시 산출물은 작업이 끝나면 정리한다. 다시 만들기 어려운 자료는 Git에서 제외된 `_workspace/`에 보관하고 사용자에게 알린다.
 - 기획은 Markdown을 원문으로 관리한다. 공유용 기획 HTML을 갱신할 때는 원문과 내용을 맞춘다.

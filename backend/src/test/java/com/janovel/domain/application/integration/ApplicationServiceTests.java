@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.application.app.ApplicationService;
 import com.janovel.domain.application.dto.ApplicationSummary;
-import com.janovel.domain.application.model.ApplicationStatus;
 import com.janovel.domain.user.entity.User;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -50,7 +49,7 @@ class ApplicationServiceTests {
         assertEquals(List.of(newer.id(), older.id()), firstApplications.stream().map(ApplicationSummary::id).toList());
         assertEquals("첫 회사", firstApplications.getLast().company());
         assertEquals("백엔드", firstApplications.getLast().role());
-        assertEquals(ApplicationStatus.INTERESTED, firstApplications.getLast().status());
+        assertEquals(older.statusId(), firstApplications.getLast().statusId());
         var secondApplications = applicationService.findAllByUser(secondUserId);
         assertEquals(List.of(other.id()), secondApplications.stream().map(ApplicationSummary::id).toList());
     }

@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, UserRound, UsersRound} from 'lucide-react';
+import React, {useEffect, useRef, useState} from 'react';
+import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, Menu, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X} from 'lucide-react';
 import {auth} from '../auth.js';
 
 
@@ -17,10 +17,17 @@ export function recentApplications({preferences, applications}) {
     .filter(application => application?.questionCount);
 }
 
-export function CareerLayout({section, view, user, unreadCount, inboxOpen, onOpenInbox, children}) {
+export function CareerLayout({section, view, user, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, children}) {
   const recent = recentApplications(view);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
+
+  const collapsed = view.preferences.sidebarCollapsed;
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [route]);
+  const mobileButton = useRef(null);
+  const Content = pageHasMain ? 'div' : 'main';
+  const sidebarLabel = collapsed ? '사이드바 펼치기' : '사이드바 접기';
 
   async function logout() {
     setSigningOut(true);
@@ -33,38 +40,54 @@ export function CareerLayout({section, view, user, unreadCount, inboxOpen, onOpe
       setSigningOut(false);
     }
   }
-  return <div className="career-layout">
-    <aside className="career-sidebar">
+  return <div className={'career-layout' + (collapsed ? ' is-collapsed' : '')}>
+    <aside className="career-sidebar" onKeyDown={event => {
+      if (menuOpen && event.key === 'Escape') {
+        setMenuOpen(false);
+        mobileButton.current?.focus();
+      }
+    }}>
       <div className="career-brand">
-        <a className="career-wordmark" href="#/applications">JaNovel.</a>
-      </div>
-      <nav aria-label="전역 메뉴">
-        {links.map(([path, label, Icon]) => <a key={path} href={'#' + path}
-          aria-current={section === path ? 'page' : undefined}>
-          <Icon size={18} strokeWidth={1.5}/><span>{label}</span>
-        </a>)}
-      </nav>
-      {section !== '/applications' && recent.length > 0 && <section className="career-recent" aria-label="최근 작성">
-        <h2>최근 작성</h2>
-        {recent.map(application => <a key={application.id} href={'#/write/' + application.id}>
-          <strong>{application.company}</strong><span>{application.role}</span>
-        </a>)}
-      </section>}
-      <footer className="career-account">
-        <button className="career-inbox-link" type="button" onClick={onOpenInbox} aria-haspopup="dialog" aria-expanded={inboxOpen}
-          aria-label={unreadCount ? '수신함 · 읽지 않은 알림 ' + unreadCount + '개' : '수신함'}>
-          <Bell size={18} strokeWidth={1.5} aria-hidden="true"/><span>수신함</span>
-          {unreadCount > 0 && <small aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</small>}
+        <a className="career-wordmark" href="#/applications" aria-label="JaNovel 지원 현황" onClick={() => setMenuOpen(false)}>JaNovel.</a>
+        <button type="button" className="sidebar-toggle" aria-label={sidebarLabel} title={sidebarLabel}
+          aria-expanded={!collapsed} aria-controls="career-menu" onClick={onToggleSidebar}>
+          {collapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}
         </button>
-        {user ? <details className="career-account-menu">
-          <summary><span>{user.name || '계정'}</span></summary>
-          <div className="career-account-actions">
-            <button type="button" disabled={signingOut} onClick={logout}>로그아웃</button>
-            {logoutError && <p role="alert">{logoutError}</p>}
-          </div>
-        </details> : <a href={'#/login?return=' + encodeURIComponent(section)}>로그인</a>}
-      </footer>
+        <button ref={mobileButton} type="button" className="mobile-menu-toggle" aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'}
+          aria-expanded={menuOpen} aria-controls="career-menu" onClick={() => setMenuOpen(!menuOpen)}>
+          {menuOpen ? <X size={20}/> : <Menu size={20}/>}
+        </button>
+      </div>
+      <div id="career-menu" className={'career-menu' + (menuOpen ? ' is-open' : '')}>
+        <nav aria-label="전역 메뉴">
+          {links.map(([path, label, Icon]) => <a key={path} href={'#' + path} aria-label={label} title={label} onClick={() => setMenuOpen(false)}
+            aria-current={section === path ? 'page' : undefined}>
+            <Icon size={18} strokeWidth={1.5}/><span>{label}</span>
+          </a>)}
+        </nav>
+        {recent.length > 0 && <section className="career-recent" aria-label="최근 작성">
+          <h2>최근 작성</h2>
+          {recent.map(application => <a key={application.id} href={'#/write/' + application.id} title={application.company + ' · ' + application.role} aria-label={application.company + ' · ' + application.role}>
+            <b className="recent-initial" aria-hidden="true">{application.company.slice(0, 1)}</b>
+            <strong>{application.company}</strong><span>{application.role}</span>
+          </a>)}
+        </section>}
+        <footer className="career-account">
+          <button className="career-inbox-link" type="button" onClick={onOpenInbox} title="수신함" aria-haspopup="dialog" aria-expanded={inboxOpen}
+            aria-label={unreadCount ? '수신함 · 읽지 않은 알림 ' + unreadCount + '개' : '수신함'}>
+            <Bell size={18} strokeWidth={1.5} aria-hidden="true"/><span>수신함</span>
+            {unreadCount > 0 && <small aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</small>}
+          </button>
+          {user ? <details className="career-account-menu">
+            <summary title={user.name || '계정'} aria-label={user.name || '계정'}><UserRound size={17}/><span>{user.name || '계정'}</span></summary>
+            <div className="career-account-actions">
+              <button type="button" disabled={signingOut} onClick={logout}>로그아웃</button>
+              {logoutError && <p role="alert">{logoutError}</p>}
+            </div>
+          </details> : <a href={'#/login?return=' + encodeURIComponent(section)}>로그인</a>}
+        </footer>
+      </div>
     </aside>
-    <main className="career-main">{children}</main>
+    <Content className="career-main">{children}</Content>
   </div>;
 }

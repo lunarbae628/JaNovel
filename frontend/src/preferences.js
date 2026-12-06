@@ -5,6 +5,7 @@ function normalize(value) {
   const right = value?.rightWidth;
   const ids = Array.isArray(value?.recentApplications) ? value.recentApplications : [];
   return {
+    sidebarCollapsed: value?.sidebarCollapsed === true,
     leftWidth: Number.isFinite(left) && left >= 200 && left <= 620 ? left : 240,
     rightWidth: Number.isFinite(right) && right >= 260 && right <= 500 ? right : 320,
     recentApplications: [...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 2),

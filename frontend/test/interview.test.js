@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {emptyInterview, isInterview, materialQuestions, materialsBesideEditor, patchInterviewQuestion, startPracticeRecord} from '../src/interview.js';
+import {emptyInterview, isInterview, materialQuestions, patchInterviewQuestion, startPracticeRecord} from '../src/interview.js';
 
 const a = {id: 'a', prompt: '첫 질문', basis: 'Q1', answer: ''};
 const b = {id: 'b', prompt: '둘째 질문', basis: '', answer: '다른 답변'};
@@ -64,8 +64,37 @@ test('새 질문의 문구보다 먼저 적은 답변도 보존한다',async()=>
   assert.equal(addQuestionFromDraft(interview,{prompt:'새 질문',basis:'',answer:'먼저 쓴 답변'}).questions.at(-1).answer,'먼저 쓴 답변');
 });
 
-test('the submission panel starts closed when it would hide the question editor', () => {
-  assert.equal(materialsBesideEditor(() => ({matches: true})), false);
-  assert.equal(materialsBesideEditor(() => ({matches: false})), true);
-  assert.equal(materialsBesideEditor(undefined), true);
+test('질문 수정은 앞뒤 공백을 지우며 빈 제목이면 기존 질문을 보존한다', async () => {
+  const {settlePrompt} = await import('../src/interview.js');
+  assert.equal(settlePrompt('  수정한 질문  ', '기존 질문'), '수정한 질문');
+  assert.equal(settlePrompt('   ', '기존 질문'), '기존 질문');
+});
+
+test('회사 목록은 진행 중이거나 다가올 면접을 먼저 두고 지난 면접을 다음 면접에 포함하지 않는다', async () => {
+  const {interviewDirectory} = await import('../src/interview.js');
+  const row = (id, day, endDate) => ({
+    application: {id, events: [{type: '면접', date: day, time: '12:00', endDate}]}, questionCount: 0,
+  });
+  const rows = [row(1, '2026-10-01'), row(2, ''), row(3, '2026-12-09'), row(4, '2026-12-05', '2026-12-07')];
+  const {companies, upcoming} = interviewDirectory(rows, '2026-12-06');
+  assert.deepEqual(companies.map(row => row.application.id), [4, 3, 1, 2]);
+  assert.equal(upcoming.application.id, 4);
+  assert.equal(interviewDirectory([rows[0], rows[1]], '2026-12-06').upcoming, undefined);
+});
+
+test('준비 회사 목록은 일정이나 질문이 있어야 표시하고 연습 기록만 있는 회사는 제외한다', async () => {
+  const {interviewDirectory} = await import('../src/interview.js');
+  const row = (id, questionCount) => ({application: {id, status: '작성 중', events: []}, records: [{}], questionCount});
+  const {companies} = interviewDirectory([row(1, 0), row(2, 1)], '2026-12-06');
+  assert.deepEqual(companies.map(item => item.application.id), [2]);
+});
+
+test('모의면접 자료 추가는 문항 요약에서 각 문항의 활성 작성 본문만 조회한다', async () => {
+  const {practiceWritingText} = await import('../src/interview.js');
+  const questions = [{id: 11, prompt: '첫 문항'}, {id: 22, prompt: '둘째 문항'}];
+  const histories = new Map([
+    [11, {activeVersionId: 2, versions: [{id: 1, draft: {body: '다른 버전'}}, {id: 2, draft: {body: '선택한 버전 본문'}}]}],
+    [22, {activeVersionId: null, versions: [{id: 3, draft: {body: '다음 문항의 본문'}}]}],
+  ]);
+  assert.equal(await practiceWritingText(questions, id => histories.get(id)), '선택한 버전 본문\n다음 문항의 본문');
 });

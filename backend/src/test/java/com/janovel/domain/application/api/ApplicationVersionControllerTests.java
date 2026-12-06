@@ -1,6 +1,5 @@
 package com.janovel.domain.application.api;
 
-import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.IF_MATCH;
@@ -24,9 +23,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Import({TestcontainersConfiguration.class, TestUsers.class})
@@ -49,16 +48,11 @@ class ApplicationVersionControllerTests {
     @Autowired
     private TestUsers testUsers;
 
-    @Autowired
-    private JdbcClient jdbc;
-
     private String key;
-    private long userId;
 
     @BeforeEach
     void createUser() {
-        userId = testUsers.create();
-        key = testUsers.bearerFor(userId);
+        key = testUsers.bearer();
     }
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
@@ -87,7 +81,7 @@ class ApplicationVersionControllerTests {
                 .andExpect(status().isOk()).andExpect(header().string("ETag", "\"2\""));
         mvc.perform(json(put(base + "/stages"), "{\"stages\": [{\"name\": \"서류\"}]}").header(IF_MATCH, "2"))
                 .andExpect(status().isOk()).andExpect(header().string("ETag", "\"3\""));
-        mvc.perform(json(put(base + "/progress"), "{\"status\": \"writing\"}").header(IF_MATCH, "\"3\""))
+        mvc.perform(json(put(base + "/status"), statusBody(statusId(key, 1))).header(IF_MATCH, "\"3\""))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
         mvc.perform(get(base).header(AUTHORIZATION, key))
                 .andExpect(header().string("ETag", "\"4\"")).andExpect(jsonPath("$.version").value(4));
@@ -108,7 +102,7 @@ class ApplicationVersionControllerTests {
         mvc.perform(get(base).header(AUTHORIZATION, key))
                 .andExpect(header().string("ETag", "\"0\"")).andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.questionSetVersion").value(1));
-        mvc.perform(json(put(base + "/progress"), "{\"status\": \"writing\"}").header(IF_MATCH, "\"0\""))
+        mvc.perform(json(put(base + "/status"), statusBody(statusId(key, 1))).header(IF_MATCH, "\"0\""))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.questionSetVersion").value(1));
         mvc.perform(json(put(base + "/questions/" + question), "{\"prompt\": \"고친 문항\"}").header(IF_MATCH, "\"1\""))
@@ -120,56 +114,55 @@ class ApplicationVersionControllerTests {
     }
 
     @Test
-    @DisplayName("내 선택지로 종료한 지원 건은 목록과 상세에 결과 번호가 나오고 종료를 풀면 비운다")
-    void setsAndClearsOutcomeOption() throws Exception {
-        long option = outcome(userId, false);
+    @DisplayName("바꾼 상태 번호가 목록·상세에 나오고 옛 상태 필드는 응답에서 사라진다")
+    void changesStatusInDetailAndList() throws Exception {
         var base = "/api/applications/" + register();
+        long accepted = statusId(key, 5);
 
-        mvc.perform(json(put(base + "/progress"), """
-                        {"status":"closed","outcomeOptionId":%d}
-                        """.formatted(option)).header(IF_MATCH, "0"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomeOptionId").value(option));
+        mvc.perform(json(put(base + "/status"), statusBody(accepted)).header(IF_MATCH, "0"))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", "\"1\""))
+                .andExpect(jsonPath("$.statusId").value(accepted));
         mvc.perform(get(base).header(AUTHORIZATION, key))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomeOptionId").value(option));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.statusId").value(accepted))
+                .andExpect(jsonPath("$.status").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.currentStageId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.outcomeOptionId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.outcomeStageName").doesNotHaveJsonPath());
         mvc.perform(get("/api/applications").header(AUTHORIZATION, key))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].outcomeOptionId").value(option));
-
-        mvc.perform(json(put(base + "/progress"), """
-                        {"status":"in_progress"}
-                        """).header(IF_MATCH, "1"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.outcomeOptionId").value(nullValue()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].statusId").value(accepted))
+                .andExpect(jsonPath("$[0].status").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$[0].currentStageId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$[0].outcomeOptionId").doesNotHaveJsonPath());
     }
 
     @Test
-    @DisplayName("남의 결과·보관한 결과·종료하지 않은 상태의 결과는 400으로 거절한다")
-    void rejectsMismatchedOutcomeOptions() throws Exception {
-        long other = outcome(testUsers.create(), false);
-        long archived = outcome(userId, true);
-        long own = outcome(userId, false);
-        var path = "/api/applications/" + register() + "/progress";
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("남의 상태나 사라진 상태를 선택하면 400으로 거절하고 지원 건 버전을 유지한다")
+    void rejectsUnavailableStatuses() throws Exception {
+        String base = "/api/applications/" + register();
+        long foreign = statusId(testUsers.bearer(), 0);
+        long deleted = statusId(key, 1);
+        mvc.perform(delete("/api/application-statuses/" + deleted).header(AUTHORIZATION, key))
+                .andExpect(status().isNoContent());
 
-        for (long option : new long[]{other, archived}) {
-            mvc.perform(json(put(path), """
-                            {"status":"closed","outcomeOptionId":%d}
-                            """.formatted(option)))
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("OUTCOME_MISMATCH"));
+        for (long unavailable : new long[]{foreign, deleted}) {
+            mvc.perform(json(put(base + "/status"), statusBody(unavailable)).header(IF_MATCH, "0"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("STATUS_NOT_FOUND"));
         }
-        mvc.perform(json(put(path), """
-                        {"status":"interested","outcomeOptionId":%d}
-                        """.formatted(own)))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("OUTCOME_MISMATCH"));
-        mvc.perform(json(put(path), """
-                        {"status":"closed","outcomeOptionId":"1"}
-                        """))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        mvc.perform(get(base).header(AUTHORIZATION, key))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.statusId").value(statusId(key, 0)))
+                .andExpect(jsonPath("$.version").value(0));
     }
 
-    private long outcome(long ownerId, boolean archived) {
-        return jdbc.sql("""
-                INSERT INTO application_outcome_options (user_id, name, position, archived_at)
-                VALUES (:ownerId, '테스트 결과', 1, CASE WHEN :archived THEN now() END)
-                RETURNING id
-                """).param("ownerId", ownerId).param("archived", archived).query(Long.class).single();
+    private long statusId(String token, int index) throws Exception {
+        var result = mvc.perform(get("/api/application-statuses").header(AUTHORIZATION, token))
+                .andExpect(status().isOk()).andReturn();
+        return ((Number) JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8),
+                "$[" + index + "].id")).longValue();
+    }
+
+    private static String statusBody(long statusId) {
+        return "{\"statusId\":" + statusId + "}";
     }
 
     @Test

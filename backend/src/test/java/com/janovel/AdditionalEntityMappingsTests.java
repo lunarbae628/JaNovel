@@ -110,7 +110,11 @@ class AdditionalEntityMappingsTests {
     private QuestionSet createApplicationSet() {
         var owner = new User("owner@example.com", "지원자");
         entityManager.persist(owner);
-        var application = new Application(owner, "회사", "백엔드");
+        long statusId = jdbc.queryForObject("""
+                INSERT INTO application_statuses (user_id, name, color, "group", position)
+                VALUES (?, '관심', 'gray', 'not_started', 1) RETURNING id
+                """, Long.class, owner.getId());
+        var application = new Application(owner, "회사", "백엔드", statusId);
         entityManager.persist(application);
         var questionSet = new QuestionSet(owner.getId(), QuestionSet.Kind.APPLICATION, application.getId());
         entityManager.persist(questionSet);

@@ -1,3 +1,5 @@
+import {interviewPreparationList} from './interview-query.js';
+
 export const emptyInterview = () => ({questions: [], records: [], source: ''});
 
 export function interviewFor(application) {
@@ -64,5 +66,25 @@ export function materialAnswers(rows) {
   return rows.map(({questionId, position, prompt, label, body}) =>
     ({questionId, number: position, title: prompt, label, text: body}));
 }
-// career.css의 1120px 이하에서는 자소서 칸이 질문 편집 칸 자리를 대신한다. 이때는 편집 칸을 먼저 보인다.
-export const materialsBesideEditor = (media = globalThis.matchMedia) => !media?.('(max-width: 1120px)').matches;
+
+export const settlePrompt = (input, previous) => input.trim() || previous;
+
+export function interviewDirectory(summaries, today) {
+  const companies = interviewPreparationList(summaries, today).map(summary => {
+    const {events} = summary;
+    const next = events.find(event => event.date && (event.endDate || event.date) >= today);
+    return {...summary, events, next};
+  });
+  const dateKey = ({next}) => next ? next.date + (next.time || '') : '9999';
+  companies.sort((a, b) => dateKey(a).localeCompare(dateKey(b)));
+  return {companies, upcoming: companies.find(company => company.next)};
+}
+
+export async function practiceWritingText(questions, readHistory) {
+  const bodies = await Promise.all(questions.map(async question => {
+    const {versions, activeVersionId} = await readHistory(question.id);
+    const active = versions.find(version => version.id === activeVersionId) ?? versions[0];
+    return active?.draft.body || '';
+  }));
+  return bodies.filter(body => body.trim()).join('\n');
+}

@@ -308,9 +308,12 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
 
   return <>
     <div className="career-content schedule-content">
+      <header className="schedule-page-heading">
+        <h1>일정</h1><button type="button" className="career-button primary" onClick={() => add()}><Plus size={16}/>일정 추가</button>
+      </header>
       <section className="schedule-month" aria-label="월간 캘린더">
         <div className="schedule-month-heading">
-          <h1>{Number(month.slice(0, 4))}년 {Number(month.slice(5, 7))}월</h1>
+          <h2>{Number(month.slice(0, 4))}년 {Number(month.slice(5, 7))}월</h2>
           <div>
             {undated.length > 0 && <button className="career-button schedule-undated" onClick={() => setDialog({type: 'undated'})}>
               날짜 미정 <span>{undated.length}</span>

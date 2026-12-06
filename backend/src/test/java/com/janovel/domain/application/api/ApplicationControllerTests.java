@@ -107,7 +107,7 @@ class ApplicationControllerTests {
                 .andExpect(header().string(LOCATION, startsWith("/api/applications/")))
                 .andExpect(jsonPath("$.company").value("예시 회사"))
                 .andExpect(jsonPath("$.role").value("백엔드 개발자"))
-                .andExpect(jsonPath("$.status").value("interested"))
+                .andExpect(jsonPath("$.statusId").isNumber())
                 .andExpect(jsonPath("$.deadline.kind").value("fixed"))
                 .andExpect(jsonPath("$.deadline.date").value("2026-12-16"))
                 .andExpect(jsonPath("$.deadline.time").value("23:59"))
@@ -182,8 +182,7 @@ class ApplicationControllerTests {
                     .andExpect(jsonPath("$.length()").value(1))
                     .andExpect(jsonPath("$[0].stages[0].name").value("서류전형"))
                     .andExpect(jsonPath("$[0].stages[2].name").value("합격"))
-                    .andExpect(jsonPath("$[0].currentStageId").value(nullValue()))
-                    .andExpect(jsonPath("$[0].outcomeOptionId").value(nullValue()))
+                    .andExpect(jsonPath("$[0].statusId").isNumber())
                     .andExpect(jsonPath("$[0].questionCount").value(2));
             long one = statistics.getPrepareStatementCount() - before;
             assertTrue(one > 0);

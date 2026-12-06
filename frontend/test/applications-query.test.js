@@ -1,19 +1,128 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests, progressFor,
-  routeId, savePostingRequests, stageLabel, stageRemovalResets} from '../src/applications-query.js';
+import {QueryClient} from '@tanstack/react-query';
+import {applicationStatusView, applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests,
+  refreshStatusQueries, routeId, savePostingRequests, statusMenu, statusRefetchKeys, statusesKey} from '../src/applications-query.js';
 
-const outcomes = [{id: 30, name: '최종 합격'}];
+const statuses = [
+  {id: 1, name: '관심', color: 'gray', group: 'not_started', applicationCount: 1},
+  {id: 2, name: '최종 합격', color: 'green', group: 'done', applicationCount: 2},
+  {id: 3, name: '서류 합격', color: 'purple', group: 'in_progress', applicationCount: 3},
+  {id: 4, name: '면접 합격', color: 'blue', group: 'in_progress', applicationCount: 0},
+];
+
+test('지원 건에는 계정 상태의 이름·색·묶음을 표시한다', () => {
+  assert.deepEqual(applicationStatusView({statusId: 3}, statuses),
+    {statusId: 3, status: '서류 합격', statusColor: 'purple', statusGroup: 'in_progress'});
+});
+
+test('목록에서 사라진 상태는 회색 상태 없음으로 표시한다', () => {
+  assert.deepEqual(applicationStatusView({statusId: 99}, statuses),
+    {statusId: 99, status: '상태 없음', statusColor: 'gray', statusGroup: 'not_started'});
+});
+
+test('상태 메뉴는 묶음별로 순서를 유지하고 마지막에 상태 편집을 표시한다', () => {
+  assert.deepEqual(statusMenu(statuses), [
+    {label: '시작 전', options: [{value: '1', label: '관심', color: 'gray'}]},
+    {label: '진행 중', options: [{value: '3', label: '서류 합격', color: 'purple'},
+      {value: '4', label: '면접 합격', color: 'blue'}]},
+    {label: '종료', options: [{value: '2', label: '최종 합격', color: 'green'}]},
+    {value: 'edit-statuses', label: '상태 편집'},
+  ]);
+});
+
+test('상태 목록 편집 뒤 상태와 지원 건을 다시 받고 지원 건을 옮긴 경우 열린 상세도 다시 받는다', () => {
+  assert.deepEqual(statusesKey, ['application-statuses']);
+  assert.deepEqual(statusRefetchKeys(), [['application-statuses'], ['applications']]);
+  assert.deepEqual(statusRefetchKeys({moveTo: 3}), [['application-statuses'], ['applications'], ['application']]);
+});
+
+test('상태를 바꾼 상세에서 그 상태를 옮겨 지우고 항목·전형·마감을 차례로 저장한다', async () => {
+  const client = new QueryClient();
+  let server = {id: 12, statusId: 1, version: 3};
+  const detailKey = ['application', 12];
+  const fetchDetail = () => ({...server});
+  await client.fetchQuery({queryKey: detailKey, queryFn: fetchDetail});
+  const request = (version, statusId = server.statusId) => {
+    assert.equal(version, server.version, '지원 건의 If-Match');
+    server = {...server, statusId, version: version + 1};
+    return {version: server.version};
+  };
+  const chain = createVersionChain(3);
+  await chain.run(version => request(version, 4));
+  client.setQueryData(detailKey, {...server});
+
+  await refreshStatusQueries(client, new Map([[12, chain]]), {id: 4, moveTo: 3}, async () => {
+    server = {...server, statusId: 3, version: 5};
+  });
+  assert.deepEqual(client.getQueryData(detailKey), {id: 12, statusId: 3, version: 5});
+  for (const version of [5, 6, 7]) {
+    await chain.run(sent => {
+      assert.equal(sent, version);
+      return request(sent);
+    });
+  }
+  client.clear();
+});
+
+test('이동에서 생긴 버전만 반영하고 다른 탭에서 먼저 바뀐 지원 건의 기준은 보존한다', async () => {
+  const client = new QueryClient();
+  const server = new Map([
+    [12, {id: 12, statusId: 4, version: 5}],
+    [13, {id: 13, statusId: 4, version: 4}],
+    [14, {id: 14, statusId: 2, version: 4}],
+  ]);
+  const chains = new Map([...server.keys()].map(id => [id, createVersionChain(4)]));
+  for (const id of server.keys()) {
+    await client.fetchQuery({queryKey: ['application', id], queryFn: () => ({...server.get(id)})});
+  }
+
+  await refreshStatusQueries(client, chains, {id: 4, moveTo: 3}, async () => {
+    server.set(12, {id: 12, statusId: 3, version: 6});
+    server.set(13, {id: 13, statusId: 3, version: 6});
+    server.set(14, {id: 14, statusId: 3, version: 5});
+  });
+
+  assert.deepEqual([...chains.values()].map(chain => chain.version()), [4, 4, 4]);
+  client.clear();
+});
+
+test('상태 관리 API는 상태 번호를 보내고 지원 건 상태를 바꿀 때만 지원 건 버전을 보낸다', async () => {
+  const calls = [];
+  const api = applicationsApi(async (...args) => {
+    calls.push(args);
+    return {body: args[0] === 'GET' ? statuses : null, version: 8};
+  });
+  const input = {name: '과제 제출', color: 'blue', group: 'in_progress'};
+
+  assert.deepEqual(await api.statuses(), statuses);
+  assert.equal((await api.setStatus(12, 3, 7)).version, 8);
+  await api.addStatus(input);
+  await api.updateStatus(3, input);
+  await api.orderStatuses([1, 3, 4, 2]);
+  await api.deleteStatus(3);
+  await api.deleteStatus(3, 4);
+
+  assert.deepEqual(calls, [
+    ['GET', '/api/application-statuses'],
+    ['PUT', '/api/applications/12/status', {statusId: 3}, 7],
+    ['POST', '/api/application-statuses', input],
+    ['PATCH', '/api/application-statuses/3', input],
+    ['PUT', '/api/application-statuses/order', {ids: [1, 3, 4, 2]}],
+    ['DELETE', '/api/application-statuses/3'],
+    ['DELETE', '/api/application-statuses/3?moveTo=4'],
+  ]);
+});
+
 const stages = [{id: 10, name: '서류'}, {id: 20, name: '면접'}];
 const fixed = {kind: 'fixed', date: '2026-12-19', time: '15:07:00', title: null, note: null, color: null};
 const alwaysOpen = {kind: 'always_open', date: null, time: null, title: null, note: null, color: null};
 
 function detail(overrides = {}) {
-  return {id: 12, company: '이전 회사', role: '백엔드', status: 'in_progress', currentStageId: 20,
-    outcomeOptionId: null, stages, sections: [], questions: [], version: 3, questionSetVersion: 6, ...overrides};
+  return {id: 12, company: '이전 회사', role: '백엔드', statusId: 3, stages, sections: [], questions: [], version: 3, questionSetVersion: 6, ...overrides};
 }
 
-const view = overrides => applicationView(detail(overrides), outcomes);
+const view = overrides => applicationView(detail(overrides), statuses);
 const stageEdits = [{id: 10, name: '서류'}, {id: 20, name: '면접'}];
 
 test('지원 건 주소는 양의 안전 정수 서버 번호로 읽는다', () => {
@@ -23,27 +132,15 @@ test('지원 건 주소는 양의 안전 정수 서버 번호로 읽는다', () 
   }
 });
 
-test('서버 상태를 화면 단계와 결과로 표시하고 선택한 전형과 결과를 서버 번호로 보낸다', () => {
-  for (const [status, currentStageId, outcomeOptionId, label] of [
-    ['interested', null, null, '관심'],
-    ['writing', null, null, '작성 중'],
-    ['submitted', null, null, '작성 중'],
-    ['in_progress', 20, null, '면접'],
-    ['in_progress', null, null, '작성 중'],
-    ['closed', 20, 30, '최종 합격'],
-    ['closed', null, null, '결과 미지정'],
-  ]) {
-    assert.equal(stageLabel(detail({status, currentStageId, outcomeOptionId}), outcomes), label);
-  }
-  for (const [label, status, currentStageId, outcomeOptionId] of [
-    ['관심', 'interested', null, null],
-    ['작성 중', 'writing', null, null],
-    ['서류', 'in_progress', 10, null],
-    ['최종 합격', 'closed', 20, 30],
-    ['결과 미지정', 'closed', 20, null],
-  ]) {
-    assert.deepEqual(progressFor(label, view(), outcomes), {status, currentStageId, outcomeOptionId});
-  }
+test('지원 건 목록과 상세에 상태 번호와 현재 이름·색·묶음을 표시한다', () => {
+  const result = view();
+  assert.deepEqual(
+    [result.statusId, result.status, result.statusColor, result.statusGroup],
+    [3, '서류 합격', 'purple', 'in_progress'],
+  );
+  const missing = view({statusId: 99});
+  assert.deepEqual([missing.status, missing.statusColor, missing.statusGroup],
+    ['상태 없음', 'gray', 'not_started']);
 });
 
 test('목록 항목의 마감 시각을 분까지 표시하고 빠진 상세와 일정 메모는 비워 둔다', () => {
@@ -79,22 +176,10 @@ test('이름을 바꾼 전형은 같은 id로 보낸다', () => {
   assert.deepEqual(postingRequests(view(), {stages: edited}), [{kind: 'stages', stages: edited}]);
 });
 
-test('지우고 같은 이름으로 새로 추가한 전형은 id null로 보내고 현재 전형은 관심으로 바꾼다', () => {
+test('지우고 같은 이름으로 새로 추가한 전형은 id null로 보내고 상태 변경 요청을 만들지 않는다', () => {
   const edited = [stageEdits[0], {id: null, name: '면접'}];
-  assert.deepEqual(postingRequests(view(), {stages: edited}), [
-    {kind: 'stages', stages: edited},
-    {kind: 'progress', body: {status: 'interested', currentStageId: null, outcomeOptionId: null}},
-  ]);
-});
-
-test('끝난 지원 건에서 그때의 전형을 지워도 결과를 관심으로 되돌리지 않는다', () => {
-  const closed = applicationView(detail({status: 'closed', outcomeOptionId: 30}), outcomes);
-  assert.equal(closed.status, '최종 합격');
-  assert.deepEqual(postingRequests(closed, {stages: [{id: 10, name: '서류'}]}),
-    [{kind: 'stages', stages: [{id: 10, name: '서류'}]}]);
-  assert.equal(stageRemovalResets({status: 'closed', currentStageId: 20}, [{id: 10, name: '서류'}]), false);
-  assert.equal(stageRemovalResets({status: 'in_progress', currentStageId: 20}, [{id: 10, name: '서류'}]), true);
-  assert.equal(stageRemovalResets({status: 'in_progress', currentStageId: 20}, stages), false);
+  const current = {...view(), serverStatus: 'in_progress', currentStageId: 20};
+  assert.deepEqual(postingRequests(current, {stages: edited}), [{kind: 'stages', stages: edited}]);
 });
 
 test('서버와 같은 값을 저장하는 공고 수정은 요청을 보내지 않는다', () => {
@@ -114,7 +199,7 @@ test('문항을 추가하면서 순서를 바꾸면 추가 응답의 id로 순�
     questions: [{prompt: '첫 문항', limit: 500}, {id: 41, prompt: '고친 둘째 문항', limit: null}],
   });
   assert.deepEqual(plan.map(item => item.kind), [
-    'update', 'sections', 'stages', 'deleteQuestion', 'addQuestion', 'updateQuestion', 'orderQuestions', 'progress',
+    'update', 'sections', 'stages', 'deleteQuestion', 'addQuestion', 'updateQuestion', 'orderQuestions',
   ]);
   assert.deepEqual(plan.find(item => item.kind === 'orderQuestions').ids, [{row: 0}, 41]);
 
@@ -135,7 +220,6 @@ test('문항을 추가하면서 순서를 바꾸면 추가 응답의 id로 순�
     ['POST', '/api/applications/12/questions', 7],
     ['PUT', '/api/applications/12/questions/41', 8],
     ['PUT', '/api/applications/12/questions/order', 9],
-    ['PUT', '/api/applications/12/progress', 6],
   ]);
   assert.deepEqual(calls[6].body, {ids: [70, 41]});
 });
@@ -159,6 +243,20 @@ test('지원 건 저장이 겹치면 앞 응답의 버전을 다음 요청에 �
     {body: '첫 번째', version: 5}, {body: '두 번째', version: 6},
   ]);
   assert.deepEqual(versions, [2, 5]);
+  assert.equal(chain.version(), 6);
+});
+
+test('화면에 이동된 지원 건의 새 버전이 보이면 기존 저장 순서에서도 그 버전으로 변경한다', async () => {
+  const chain = createVersionChain(2);
+  const versions = [];
+  const save = async version => {
+    versions.push(version);
+    return {version: version + 1};
+  };
+
+  await Promise.all([chain.run(save, 4), chain.run(save, 4)]);
+
+  assert.deepEqual(versions, [4, 5]);
   assert.equal(chain.version(), 6);
 });
 

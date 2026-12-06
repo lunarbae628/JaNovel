@@ -1,20 +1,21 @@
 import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
-import {leaveInterview, interviewApi, interviewListOptions, interviewList} from '../interview-query.js';
-import React, {useEffect, useMemo, useState} from 'react';
-import {ArrowLeft, ArrowRight, CalendarDays, Mic, Plus, Trash2} from 'lucide-react';
-import {Field, Modal, Notice} from '../components/UI.jsx';
+import {leaveInterview, interviewApi, interviewListOptions, interviewList, plannedInterviews} from '../interview-query.js';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {ArrowLeft, ArrowRight, ChevronRight, Mic, Pencil, Plus, Trash2} from 'lucide-react';
+import {BackLink, IconButton, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
-import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, materialsBesideEditor, practiceModeLabels, timecode} from '../interview.js';
+import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
 import {routeId} from '../applications-query.js';
-import {applicationSubmissionsPath, writingPath, answerLabel} from '../model.js';
+import {applicationSubmissionsPath, writingPath, answerLabel, postingSections, safeUrl} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
 import {todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
+import './interview-layout.css';
 
 const timeLabel = (day, time) => new Intl.DateTimeFormat('ko-KR', {
   month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC',
@@ -22,16 +23,8 @@ const timeLabel = (day, time) => new Intl.DateTimeFormat('ko-KR', {
 const recordDate = value => new Date(value).toLocaleDateString('ko-KR', {month: '2-digit', day: '2-digit'});
 
 
-function plannedInterviews(application) {
-  const today = todayKey();
-  const events = application.events.filter(event => event.type === '면접');
-  const dated = events.filter(event => event.date).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const active = [...dated.filter(event => (event.endDate || event.date) >= today), ...events.filter(event => !event.date)];
-  return active.length ? active : dated.slice(-1);
-}
-
 export function interviewTitle(application) {
-  return application.company + ' · ' + (plannedInterviews(application)[0]?.title || '면접 준비');
+  return application.company + ' · ' + (plannedInterviews(application, todayKey())[0]?.title || '면접 준비');
 }
 
 function InterviewRecords({records, onOpen}) {
@@ -54,6 +47,20 @@ function AddInterview({applications, onSave, onClose}) {
   </Modal>;
 }
 
+function NextInterview({application, event}) {
+  const date = new Date(event.date + 'T12:00:00');
+  return <article className="interview-next">
+    <time dateTime={event.date} className="interview-date-tile">
+      <small>{date.getMonth() + 1}월</small><b>{date.getDate()}</b>
+      <span>{date.toLocaleDateString('ko-KR', {weekday: 'long'})}</span>
+    </time>
+    <div className="interview-next-copy"><p>다가오는 면접</p><h2>{application.company} · {event.title}</h2>
+      <span>{[application.role, event.time].filter(Boolean).join(' · ')}</span>
+    </div>
+    <a className="career-button primary" href={'#/interviews/' + application.id}>면접 준비하기<ArrowRight size={15}/></a>
+  </article>;
+}
+
 export function Interviews({view, navigate, query, onInterviewChange, schedules}) {
   const [adding, setAdding] = useState(false);
   const {applications} = view;
@@ -62,9 +69,7 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
   const summaries=interviewList(applications,listQuery.data || []);
   const records=summaries.flatMap(({application,records})=>records.map(record=>({application,record})))
     .sort((a,b)=>b.record.createdAt.localeCompare(a.record.createdAt));
-  const planned=summaries.map(summary=>({...summary,events:plannedInterviews(summary.application)}))
-    .filter(({application,events,questionCount})=>events.length || questionCount ||
-      ['서류 전형','작성 중','최종 면접','기술 면접'].includes(application.status));
+  const {companies, upcoming} = interviewDirectory(summaries, todayKey());
   const tab = query.get('tab') === 'records' ? 'records' : 'planned';
   const recordsPath = '/interviews?tab=records';
   const opened = tab === 'records' && records.find(({application, record}) =>
@@ -74,37 +79,29 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
   if(listQuery.isPending || listQuery.isError)return <ServerState query={listQuery} onRetry={listQuery.refetch}/>;
   return <>
     <div className="career-content interview-list">
-      <h1 className="visually-hidden">면접 준비</h1>
-      <div className="interview-list-toolbar">
-        <nav className="career-tabs" aria-label="면접 준비 보기">
-          <a href="#/interviews" aria-current={tab === 'planned' ? 'page' : undefined}>준비 목록 <span>{planned.length}</span></a>
-          <a href={'#' + recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>연습 기록</a>
-        </nav>
-        <button className="career-button primary near-action" onClick={() => applications.length ? setAdding(true) : navigate('/posting')}>
-          <Plus size={15} aria-hidden="true"/>{applications.length ? '면접 추가' : '공고 등록'}
+      <header className="interview-page-title"><h1>면접 준비</h1>
+        <button className="career-button primary" onClick={() => applications.length ? setAdding(true) : navigate('/posting')}>
+          <Plus size={16} aria-hidden="true"/>{applications.length ? '면접 추가' : '공고 등록'}
         </button>
-      </div>
+      </header>
+      <nav className="career-tabs" aria-label="면접 준비 보기">
+        <a href="#/interviews" aria-current={tab === 'planned' ? 'page' : undefined}>준비 목록</a>
+        <a href={'#' + recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>연습 기록</a>
+      </nav>
       {tab === 'planned' ? <>
-        <section className="interview-cards" aria-label="준비할 면접">
-          {planned.map(({application, events, questionCount}) => {
-            const count = questionCount;
-            return <article className="interview-card" key={application.id}>
-              <div className="interview-card-identity">
-                <h2>{application.company}</h2><p>{application.role}</p>
-                {count > 0 && <small>예상 질문 {count}개</small>}
-              </div>
-              <div className="interview-card-schedule">
-                <CalendarDays size={17} strokeWidth={1.65} aria-hidden="true"/>
-                <ul>{events.length ? events.map(event => <li key={event.id}>
-                  <strong>{event.title}</strong>
-                  <span>{event.date ? timeLabel(event.date, event.time) : '날짜 미정'}</span>
-                </li>) : <li><strong>{application.status}</strong><span>일정 미정</span></li>}</ul>
-              </div>
-              <a className="career-button interview-open" href={'#/interviews/' + application.id}
-                aria-label={application.company + ' 면접 준비하기'}>준비하기<ArrowRight size={14}/></a>
-            </article>;
-          })}
-          {!planned.length && <p className="career-empty-copy">예정된 면접이 없어요.</p>}
+        {upcoming && <NextInterview application={upcoming.application} event={upcoming.next}/>}
+        <section className="interview-directory" aria-label="준비 중인 회사">
+          <h2>준비 중인 회사 <small>{companies.length}</small></h2>
+          {companies.length ? <ul>{companies.map(({application, events, questionCount}) => <li key={application.id}>
+            <a href={'#/interviews/' + application.id} aria-label={application.company + ' · ' + application.role + ' 면접 준비하기'}>
+              <span className="interview-initial" aria-hidden="true">{Array.from(application.company)[0]}</span>
+              <span className="interview-company"><strong>{application.company}</strong><small>{application.role}</small></span>
+              <span className="interview-dates">{events.length ? events.map(event => <span key={event.id}>
+                {event.title}<small>{event.date ? timeLabel(event.date, event.time) : '날짜 미정'}</small>
+              </span>) : '일정 미정'}</span>
+              <span className="interview-count">예상 질문 {questionCount}개</span><ChevronRight className="interview-chevron" size={16}/>
+            </a>
+          </li>)}</ul> : <p className="career-empty-copy">예정된 면접이 없어요.</p>}
         </section>
         {records.length > 0 && <section className="interview-recent"><h2>최근 연습</h2>
           <InterviewRecords records={records.slice(0, 3)} onOpen={open}/>
@@ -120,6 +117,49 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
   </>;
 }
 
+function QuestionReference({question, onChange}) {
+  const [open, setOpen] = useState(false);
+  if (!question.basis && !open) return null;
+  return <details className="interview-question-reference" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>이 질문의 참고 내용</summary>
+    <textarea aria-label="이 질문의 참고 내용" maxLength={200} value={question.basis}
+      onChange={event => onChange({basis: event.target.value})}/>
+  </details>;
+}
+
+function SourceChoices({source, onSelect, className}) {
+  return [['essay', '자소서'], ['company', '회사정보']].map(([value, label]) =>
+    <button type="button" key={value} className={className} aria-pressed={source === value}
+      onClick={() => onSelect(value)}>{label}</button>);
+}
+
+function InterviewMaterials({application, submissions, designated, panelRef, question, onQuestionChange, source, onSelect}) {
+  const sections = postingSections(application).filter(section => section.body.trim());
+  const url = safeUrl(application.url);
+  return <aside ref={panelRef} className="interview-source" aria-label="자소서 및 회사정보" tabIndex={-1}>
+    <div className="interview-source-types" role="group" aria-label="자료 종류">
+      <SourceChoices source={source} onSelect={onSelect}/>
+    </div>
+    <div className="interview-source-body" key={source}>
+      {source === 'company' ? <>
+        <section><h3>{application.company} · {application.role}</h3>
+          <a href={'#/application/' + application.id}>공고 상세 보기</a>
+          {url && <a href={url} target="_blank" rel="noopener noreferrer">원본 공고 열기</a>}
+        </section>
+        {sections.map(section => <section key={section.id}><h3>{section.title}</h3><p>{section.body}</p></section>)}
+        {application.sourceText && <section><h3>공고 원문</h3><p>{application.sourceText}</p></section>}
+      </> : submissions.isPending ? <Notice>제출본을 불러오는 중이에요.</Notice> :
+        submissions.isError ? <Notice type="error">제출본을 불러오지 못했어요.{' '}
+          <button className="text-button" onClick={() => void submissions.refetch()}>다시 불러오기</button>
+        </Notice> : designated.length ? designated.map(answer => <section key={answer.questionId}>
+          <h3>문항 {answer.number} · {answer.title || answerLabel(answer.label)}</h3><p>{answer.text}</p>
+        </section>) : <section><p>설정한 제출본이 없어요.</p>
+          <a href={'#' + applicationSubmissionsPath(application.id)}>제출본 설정하러 가기</a></section>}
+    </div>
+    {question && <QuestionReference key={question.id} question={question} onChange={onQuestionChange}/>}
+  </aside>;
+}
+
 export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, sync, preparation}) {
   const interview = interviewFor(application);
   const root = '/interviews/' + application.id;
@@ -131,20 +171,25 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const recordsPath = root + '?tab=records';
   const [dialog, setDialog] = useState('');
   const [error, setError] = useState('');
-  const [addingQuestion,setAddingQuestion]=useState(false);
-  const [draft,setDraft]=useState({prompt:'',basis:'',answer:''});
-  const [promptInputs,setPromptInputs]=useState({});
-  const [materialsOpen,setMaterialsOpen]=useState(materialsBesideEditor);
-  const showEditor=()=>{if(!materialsBesideEditor())setMaterialsOpen(false);};
-  useEffect(()=>{setPromptInputs({});setAddingQuestion(false);},[preparation.reloadCount]);
+  const [editing, setEditing] = useState(null);
+  const answerPanel = useRef(null);
+  const sourcePanel = useRef(null);
+  const [source, setSource] = useState('essay');
+  const editButton = useRef(null);
+  const promptInput = useRef(null);
+  const settledEdit = useRef(null);
+  const addButton = useRef(null);
+  const addingQuestion = editing?.adding === true;
+  useEffect(() => { setEditing(null); }, [preparation.reloadCount, query.get('question'), tab]);
+  const event = plannedInterviews(application, todayKey())[0];
   // 서버에 저장한 질문의 녹음만 다룬다.
   const loggedIn = Boolean(sync);
   const send = useMemo(() => loggedIn ? serverRequest() : null, [loggedIn]);
   const serverId = loggedIn ? application.id : undefined;
-  const submissionApi=useMemo(()=>send&&writingApi(send),[send]);
+  const writing=useMemo(()=>send&&writingApi(send),[send]);
   const submissions=useQuery({
     queryKey: submissionsKey(serverId),
-    queryFn: () => submissionApi.submissions(serverId),
+    queryFn: () => writing.submissions(serverId),
     enabled: serverId!=null,
   });
   const loadingSubmissions=serverId!=null&&submissions.isPending;
@@ -158,7 +203,37 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   } : null;
 
   function go(path) {leaveInterview(preparation.flush,navigate,path);}
-  function select(id) {setAddingQuestion(false); showEditor(); go(root + '?question=' + encodeURIComponent(id));}
+  function select(id) {setEditing(null); go(root + '?question=' + encodeURIComponent(id));}
+  function finishPrompt(selectNew = true) {
+    if (!editing || settledEdit.current === editing) return;
+    const prompt = settlePrompt(editing.prompt, addingQuestion ? '' : question.prompt);
+    if (addingQuestion && !prompt) return;
+    settledEdit.current = editing;
+    if (addingQuestion) {
+      const next = addQuestionFromDraft(interview, {prompt, answer: editing.answer});
+      onChange(() => next);
+      if (selectNew) select(next.questions.at(-1).id);
+      else setEditing(null);
+    } else {
+      if (prompt !== question.prompt) updateQuestion({prompt});
+      setEditing(null);
+    }
+  }
+  useEffect(() => {
+    if (!editing) return;
+    // 브라우저의 뒤로·앞으로 가기는 제목 입력 칸에서 blur가 발생하기 전에 주소를 바꾼다.
+    function saveBeforeHistoryChange() {
+      if (document.activeElement !== promptInput.current) return;
+      finishPrompt(false);
+      preparation.flush().catch(() => {});
+    }
+    window.addEventListener('popstate', saveBeforeHistoryChange);
+    return () => window.removeEventListener('popstate', saveBeforeHistoryChange);
+  });
+  function jumpTo(ref) {
+    ref.current?.focus({preventScroll: true});
+    ref.current?.scrollIntoView({block: 'start'});
+  }
   function updateQuestion(patch) {
     onChange(current => patchInterviewQuestion(current, question.id, patch));
   }
@@ -179,15 +254,15 @@ export function InterviewDetail({application, record, query, navigate, onChange,
 
   return <>
     <div className="career-content interview-content" onClickCapture={event => {
-      const link=event.target.closest('a[href^="#/interviews/"]');
-      if(!link)return;
+      const link=event.target.closest('a[href^="#/"]');
+      if(!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
       event.preventDefault();
-      setAddingQuestion(false); go(link.getAttribute('href').slice(1));
+      setEditing(null); go(link.getAttribute('href').slice(1));
     }}>
-      <div className="interview-context">
-        <h1>{application.company}</h1>
-        <p>{[application.role, plannedInterviews(application)[0]?.title].filter(Boolean).join(' · ')}</p>
-      </div>
+      <BackLink to="/interviews" className="interview-back">면접 준비 목록</BackLink>
+      <header className="interview-page-title"><div><h1>{application.company}</h1>
+        <p>{[application.role, event?.title, event?.date && timeLabel(event.date, event.time)].filter(Boolean).join(' · ')}</p>
+      </div></header>
       <div className="interview-list-toolbar">
         <nav className="career-tabs" aria-label="면접 준비">
           <a href={'#' + questionsPath} aria-current={tab === 'questions' ? 'page' : undefined}>예상 질문</a>
@@ -196,10 +271,9 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           </a>
           <a href={'#' + recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>기록</a>
         </nav>
-        {tab !== 'practice' && <button className="career-button near-action" aria-expanded={materialsOpen} onClick={() => setMaterialsOpen(value=>!value)}>자료</button>}
       </div>
       {error && <Notice type="error">{error}</Notice>}
-      {submissions.isError && <Notice type="error">서버 제출본을 불러오지 못했어요.{' '}
+      {tab === 'practice' && submissions.isError && <Notice type="error">서버 제출본을 불러오지 못했어요.{' '}
         <button type="button" className="text-button" onClick={()=>void submissions.refetch()}>다시 불러오기</button>
       </Notice>}
       {record ? <InterviewRecord key={record.id} record={record} application={application} backPath={recordsPath} onChange={onChange}/> :
@@ -208,50 +282,68 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         <Notice>서버 제출본을 불러오는 중이에요.</Notice> : tab === 'practice' ?
         <InterviewSetup key={practiceMode} application={application} designated={designated} questions={interview.questions}
           initialMode={practiceMode === 'materials' ? 'materials' : 'expected'} expired={query.has('expired')}
-          questionsPath={questionsPath} onStart={onPracticeStart}/> :
-        <div className={'interview-workspace' + (materialsOpen ? ' with-materials' : '')}>
-          <aside className="interview-questions">
-            <div className="interview-question-header"><h2>질문 <span>{interview.questions.length}</span></h2>
-              <button className="career-button" onClick={()=>{preparation.flush().catch(()=>{});setDraft({prompt:'',basis:'',answer:''});setAddingQuestion(true);showEditor();}}><Plus size={13}/>질문</button>
-            </div>
-            <ol>{interview.questions.map((item,index)=><li key={item.id}>
-              <button aria-current={!addingQuestion && item.id===question?.id ? 'true' : undefined} onClick={()=>select(item.id)}>
-                <span>{String(index+1).padStart(2,'0')}</span>{item.prompt}
-              </button></li>)}</ol>
-          </aside>
-          {question || addingQuestion ? <section className="interview-answer" aria-label="질문 편집">
-            <Field label="질문"><textarea aria-label="질문" className="interview-prompt" autoFocus={addingQuestion} rows={2} maxLength={1000}
-              value={addingQuestion ? draft.prompt : promptInputs[question.id] ?? question.prompt}
-              onChange={event=>{
-                const prompt=event.target.value;
-                if(addingQuestion){
-                  setDraft(current=>({...current,prompt}));
-                  const next=addQuestionFromDraft(interview,{...draft,prompt});
-                  if(next){onChange(()=>next);setAddingQuestion(false);go(root+'?question='+encodeURIComponent(next.questions.at(-1).id));}
-                }else{
-                  setPromptInputs(current=>({...current,[question.id]:prompt}));
-                  if(prompt.trim())updateQuestion({prompt});
-                }
-              }}/></Field>
-            <Field label="참고 내용"><input maxLength={200} value={addingQuestion ? draft.basis : question.basis}
-              onChange={event=>addingQuestion ? setDraft(current=>({...current,basis:event.target.value})) : updateQuestion({basis:event.target.value})}/></Field>
-            {!addingQuestion && question.basis && <button className="interview-basis" onClick={()=>setMaterialsOpen(true)}>자소서 보기</button>}
-            <div className="interview-answer-heading"><label htmlFor="interview-answer">답변</label>
-              <span role="status">{preparation.error ? '저장 실패' : preparation.saving ? '저장 중' : ''}</span>
-              <button className="career-button" disabled={addingQuestion || !recordingServer} onClick={()=>setDialog('audio')}><Mic size={16}/>녹음</button>
-            </div>
-            <textarea id="interview-answer" maxLength={12000} value={addingQuestion ? draft.answer : question.answer}
-              onChange={event=>addingQuestion ? setDraft(current=>({...current,answer:event.target.value})) : updateQuestion({answer:event.target.value})}/>
-            {!addingQuestion && <button className="career-button interview-delete" onClick={()=>setDialog('delete')}><Trash2 size={14}/>질문 삭제</button>}
-          </section> : <section className="interview-answer interview-answer-empty"><p>예상 질문을 추가해 주세요.</p></section>}
-          {materialsOpen && <aside className="interview-material-panel" aria-label="제출본 자소서">
-            <div className="interview-material-heading"><h2>자소서</h2><button className="career-button" onClick={()=>setMaterialsOpen(false)}>닫기</button></div>
-            <a href={'#/application/'+application.id}>채용 공고 · {application.company}</a>
-            {loadingSubmissions ? <Notice>제출본을 불러오는 중이에요.</Notice> : designated.length ? designated.map(answer=><section key={answer.questionId}>
-              <h3>문항 {answer.number} · {answer.title || answerLabel(answer.label)}</h3><p>{answer.text}</p>
-            </section>) : <Notice>참고할 제출본이 설정되지 않았어요.<br/><a href={'#'+applicationSubmissionsPath(application.id)}>제출본 설정하러 가기</a></Notice>}
-          </aside>}
-        </div>}
+          questionsPath={questionsPath} readHistory={writing?.history} onStart={onPracticeStart}/> :
+        <>
+          <nav className="interview-jump" aria-label="작업 위치">
+            <button className="career-button" onClick={() => jumpTo(answerPanel)}><Pencil size={14}/>답변 작성</button>
+            <SourceChoices className="career-button" source={source} onSelect={value => {
+              setSource(value);
+              jumpTo(sourcePanel);
+            }}/>
+          </nav>
+          <div className="interview-desk">
+            <aside className="interview-questions">
+              <div className="interview-question-header"><h2>예상 질문 <span>{interview.questions.length}</span></h2>
+                <button type="button" className="icon-button" ref={addButton} title="질문 추가" aria-label="질문 추가"
+                  onClick={() => setEditing({adding: true, prompt: '', answer: ''})}><Plus size={17}/></button>
+              </div>
+              <ol>{interview.questions.map((item, index) => <li key={item.id}>
+                <button aria-current={!addingQuestion && item.id === question?.id ? 'true' : undefined} onClick={() => select(item.id)}>
+                  <span>{String(index + 1).padStart(2, '0')}</span>{item.prompt}
+                </button></li>)}</ol>
+              <select className="interview-picker" aria-label="예상 질문 선택" value={addingQuestion ? '' : question?.id || ''}
+                disabled={!interview.questions.length} onChange={event => select(event.target.value)}>
+                {(addingQuestion || !question) && <option value="" disabled>{addingQuestion ? '새 질문' : '등록한 질문이 없어요'}</option>}
+                {interview.questions.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {item.prompt}</option>)}
+              </select>
+            </aside>
+            <section ref={answerPanel} tabIndex={-1} className="interview-answer" aria-label="답변 작성">
+              {question || addingQuestion ? <>
+                <div className="interview-answer-head">
+                  {editing ? <textarea ref={promptInput} aria-label="예상 질문" className="interview-prompt" placeholder="질문을 입력하세요"
+                    autoFocus rows={2} maxLength={1000} value={editing.prompt} onBlur={() => finishPrompt()}
+                    onChange={event => setEditing({...editing, prompt: event.target.value})}
+                    onKeyDown={event => {
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        setEditing(null);
+                        requestAnimationFrame(() => (addingQuestion ? addButton : editButton).current?.focus());
+                      } else if (event.key === 'Enter' && !event.shiftKey) {
+                        event.preventDefault();
+                        finishPrompt();
+                        if (editing.prompt.trim() || !addingQuestion) requestAnimationFrame(() => editButton.current?.focus());
+                      }
+                    }}/> : <h2>{question.prompt}</h2>}
+                  <div className="interview-answer-tools"><span>{(addingQuestion ? editing.answer : question.answer).length}자</span>
+                    <span role="status">{preparation.error ? '저장 실패' : preparation.saving ? '저장 중' : ''}</span>
+                    <div><IconButton label="녹음" disabled={addingQuestion || !recordingServer} onClick={() => setDialog('audio')}><Mic size={16}/></IconButton>
+                      <button type="button" ref={editButton} className="icon-button" aria-label="질문 수정" title="질문 수정" disabled={Boolean(editing)}
+                        onClick={() => setEditing({prompt: question.prompt})}><Pencil size={16}/></button>
+                      <IconButton label="질문 삭제" disabled={addingQuestion} onClick={() => setDialog('delete')}><Trash2 size={16}/></IconButton>
+                    </div>
+                  </div>
+                </div>
+                <textarea id="interview-answer" aria-label="답변" placeholder="답변을 입력하세요" maxLength={12000}
+                  value={addingQuestion ? editing.answer : question.answer} onChange={event => addingQuestion
+                    ? setEditing({...editing, answer: event.target.value}) : updateQuestion({answer: event.target.value})}/>
+              </> : <p className="career-empty-copy">예상 질문을 추가해 주세요.</p>}
+            </section>
+            <InterviewMaterials application={application} submissions={submissions} designated={designated} panelRef={sourcePanel} source={source} onSelect={setSource}
+              question={addingQuestion ? null : question} onQuestionChange={updateQuestion}/>
+          </div>
+        </>}
+
     </div>
     {dialog==='delete' && <Modal title="질문 삭제" onClose={()=>setDialog('')}><p>이 질문과 녹음을 삭제할까요?</p>
       <div className="form-actions"><button className="button" onClick={()=>setDialog('')}>취소</button><button className="button danger" onClick={removeQuestion}>삭제</button></div></Modal>}

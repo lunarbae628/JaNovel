@@ -259,7 +259,7 @@ function SharedQuestionReport({version, scopeKey, questions, onReported}) {
   </div>;
 }
 
-export default function Posting({navigate, existing, profile, register, savePosting, reloadPosting}) {
+export default function Posting({navigate, existing, profile, register, savePosting, reloadPosting, returnPath}) {
   const [type, setType] = useState('link');
   const editingBase = useRef(existing);
   const [conflict, setConflict] = useState(false);
@@ -560,7 +560,7 @@ export default function Posting({navigate, existing, profile, register, savePost
   function closeReview() {
     if (saving) return;
     cancelImport();
-    if (existing) navigate('/application/' + existing.id);
+    if (existing) navigate(returnPath ?? '/application/' + existing.id);
     else {
       setError('');
       setReview(false);
@@ -611,7 +611,7 @@ export default function Posting({navigate, existing, profile, register, savePost
             setData(current => ({...current, questions: [...questions]}));
           },
         });
-        nextPath = '/application/' + existing.id;
+        nextPath = returnPath ?? '/application/' + existing.id;
       } else {
         const {created, imageFailed} = await register(registrationBody(values), type === 'image' ? file : null);
         nextPath = imageFailed ? '/application/' + created.id + '?image=failed'

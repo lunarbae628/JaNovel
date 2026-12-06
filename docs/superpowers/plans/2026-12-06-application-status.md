@@ -59,7 +59,7 @@
 
 ## Task 1. 서버 상태 테이블과 API
 
-**파일** — `backend/src/main/resources/db/migration/V1__initial_schema.sql`, `docs/planning/posting-reference-proposal.dbml`, `application/entity/Application.java`, `application/model/ApplicationStatus.java`(지운다), `application/dto/{ApplicationProgress,ApplicationSummary,ApplicationDetail,ApplicationRegistration}.java`, `application/app/ApplicationService.java`, `application/app/OutcomeOptions.java`(→ `ApplicationStatuses.java`), `application/api/ApplicationOutcomeController.java`(→ `ApplicationStatusController.java`), `application/dto/ApplicationOutcome.java`(→ `ApplicationStatusView.java`), 새 `application/dto/{ApplicationStatusInput,ApplicationStatusOrder,ApplicationStatusChange}.java`, `application/api/ApplicationController.java`, `application/exception/ApplicationErrorCode.java`, `global/devseed/DevSeed.java`, `backend/src/main/resources/dev-seed/sample-workspace.json`. 테스트는 `InitialSchemaTests`, `application/api/{ApplicationControllerTests,ApplicationVersionControllerTests,ApplicationOutcomeControllerTests(→ApplicationStatusControllerTests)}`, 개발 예시 통합 테스트.
+**파일** — `backend/src/main/resources/db/migration/V1__initial_schema.sql`, `docs/planning/posting-reference-proposal.dbml`, `application/entity/Application.java`, `application/entity/ApplicationOutcomeOption.java`·`application/model/ApplicationStatus.java`·`application/dto/ApplicationProgress.java`(지운다), `application/dto/{ApplicationSummary,ApplicationDetail,ApplicationRegistration}.java`, `application/app/ApplicationService.java`, `application/app/OutcomeOptions.java`(→ `ApplicationStatuses.java`), `application/api/ApplicationOutcomeController.java`(→ `ApplicationStatusController.java`), `application/dto/ApplicationOutcome.java`(→ `ApplicationStatusView.java`), 새 `application/dto/{ApplicationStatusInput,ApplicationStatusOrder,ApplicationStatusChange}.java`, `application/api/ApplicationController.java`, `application/exception/ApplicationErrorCode.java`, `global/devseed/DevSeed.java`, `backend/src/main/resources/dev-seed/sample-workspace.json`. 테스트는 `InitialSchemaTests`, `AdditionalEntityMappingsTests`, `application/api/{ApplicationControllerTests,ApplicationEditControllerTests,ApplicationVersionControllerTests,ApplicationOutcomeControllerTests(→ApplicationStatusControllerTests)}`, `application/integration/{ApplicationEntityTests,ApplicationServiceTests,ApplicationDetailServiceTests}`, 개발 예시 통합 테스트. 기존 결과 선택지와 `/progress` 테스트는 새 상태 계약에 맞춰 바꾸고 사라지는 동작만 검증하던 테스트는 지운다.
 
 **스키마**
 - 새 `application_statuses(id, user_id, name text NOT NULL, color varchar(10) NOT NULL CHECK (색 목록), "group" varchar(12) NOT NULL CHECK (not_started|in_progress|done), position int NOT NULL)`, 유니크 `(user_id, id)`, 유니크 `(user_id, position)` `DEFERRABLE INITIALLY IMMEDIATE`(순서 변경용), 외래 키 `user_id → users ON DELETE CASCADE`. 이름 중복은 서비스에서 막는다.
@@ -80,45 +80,47 @@
 - 목록·상세 응답은 `statusId`만 준다. `status`·`currentStageId`·`outcomeOptionId`·`outcomeStageName`은 없앤다.
 - 전형 수정(`PUT /stages`)은 상태와 무관하다.
 
-**개발 예시** — `sample-workspace.json`의 `status`를 기본 목록 이름으로 바꾼다. 모노랩 "서류 제출", 솔빛테크 "서류 합격", 브릭스 "서류 합격", 루트페이 "관심". DevSeed는 이름으로 상태 id를 찾는다.
+**개발 예시** — `sample-workspace.json`의 `status`를 기본 목록 이름으로 바꾼다. 모노랩 "서류 제출", 솔빛테크 "서류 합격", 브릭스 "서류 합격", 루트페이 "관심". DevSeed는 계정의 목록에서 이름으로 상태 id를 찾는다. 이름을 바꾸거나 지워 필요한 상태를 찾을 수 없으면 예시를 넣기 전에 상태 이름을 포함한 예외를 던지고 로컬 백엔드 시작을 멈춘다.
 
-- [ ] 테스트를 먼저 고치고 더해 실패를 확인한다: 첫 조회의 기본 목록(이름·색·묶음·순서), 동시 첫 조회·동시 등록에도 한 번만 생김, 추가·고치기·순서·각 오류 코드, 쓰는 상태 삭제(옮길 상태 필요·옮긴 지원 건 버전 증가)와 쓰지 않는 상태 삭제, 마지막 상태 삭제 거절, 남의 상태 404, 지원 건 상태 변경과 남의 상태 거절, 새 지원 건의 기본 상태, 개발 예시 4건의 상태, 스키마의 외래 키·`CHECK`.
-- [ ] 구현한다. Swagger UI에서 경로·오류 응답·설명을 확인한다.
-- [ ] `cd backend && ./gradlew test` 통과 후 커밋한다.
+- [x] 테스트를 먼저 고치고 더해 실패를 확인한다: 첫 조회의 기본 목록(이름·색·묶음·순서), 동시 첫 조회·동시 등록에도 한 번만 생김, 추가·고치기·순서·각 오류 코드, 쓰는 상태 삭제(옮길 상태 필요·옮긴 지원 건 버전 증가)와 쓰지 않는 상태 삭제, 마지막 상태 삭제 거절, 남의 상태 404, 지원 건 상태 변경과 남의 상태 거절, 새 지원 건의 기본 상태, 개발 예시 4건의 상태와 예시 상태 이름이 없는 계정의 실행 중단, 스키마의 외래 키·`CHECK`.
+- [x] 구현한다. Swagger UI에서 경로·오류 응답·설명을 확인한다.
+- [x] `cd backend && ./gradlew test` 통과 후 커밋한다.
 
 ## Task 2. 프론트 상태 데이터
 
 **파일** — `frontend/src/applications-query.js`, `frontend/test/applications-query.test.js`.
 
-- 키: `statusesKey = ['application-statuses']`(지금의 `outcomesKey` 대신). `applicationsApi`의 `outcomes()`·`progress()`를 `statuses()`·`setStatus(id, statusId, version)`로 바꾸고 `addStatus(input)`, `updateStatus(id, input)`, `orderStatuses(ids)`, `deleteStatus(id, moveTo)`를 더한다.
-- `applicationView(data, statuses)`는 `statusId`, `status`(이름), `statusColor`, `statusGroup`을 둔다. 지운 상태 id처럼 목록에 없으면 이름 "상태 없음", 색 `gray`, 묶음 `not_started`로 보인다.
+- `statusesKey = ['application-statuses']`와 새 함수만 추가한다. `applicationsApi`에 `statuses()`, `setStatus(id, statusId, version)`, `addStatus(input)`, `updateStatus(id, input)`, `orderStatuses(ids)`, `deleteStatus(id, moveTo)`를 더한다. 기존 export와 API 메서드는 화면을 바꾸는 Task 3에서 제거한다.
+- `applicationStatusView(data, statuses)`는 `statusId`, `status`(이름), `statusColor`, `statusGroup`을 제공한다. 지운 상태 id처럼 목록에 없으면 이름 "상태 없음", 색 `gray`, 묶음 `not_started`로 보인다. Task 3에서 `applicationView`가 이 함수를 사용한다.
 - `statusMenu(statuses)` → Dropdown 옵션: 묶음(시작 전·진행 중·종료)별 그룹에 상태를 순서대로 두고, 끝에 `{value: 'edit-statuses', label: '상태 편집'}`. 값은 상태 id 문자열이다.
-- `stageLabel`·`progressFor`·`stageRemovalResets`·`stageOptions`와 `postingRequests`의 진행 상태 요청을 없앤다.
 - 상태 편집 뒤 다시 받을 쿼리를 정하는 순수 함수 `statusRefetchKeys(change)`: 추가·이름·색·묶음·순서 변경은 `statusesKey`와 `applicationsKey`, 옮기며 지우기는 여기에 열린 상세 쿼리(`['application']` 접두사)까지.
 
-- [ ] 테스트를 고치고 더해 실패를 확인한다: `applicationView`의 이름·색·묶음과 목록에 없는 상태, `statusMenu`의 묶음 순서와 끝 항목, 공고 수정이 진행 상태 요청을 만들지 않음, `statusRefetchKeys`.
-- [ ] 구현한다. `npm --prefix frontend test` 통과 후 커밋한다.
+- [x] 새 테스트의 실패를 확인한다. 새 상태 API 요청, `applicationStatusView`의 이름·색·묶음과 목록에 없는 상태, `statusMenu`의 묶음 순서와 끝 항목, `statusRefetchKeys`를 검증한다.
+- [x] 구현한다. `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 3. 화면: 상태 칩, 묶음, 상태 편집 창
 
-**파일** — `frontend/src/pages/Applications.jsx`(`StagePicker` → `StatusPicker`, 목록 묶음·필터, 상세), `frontend/src/use-applications.js`, `frontend/src/main.jsx`, 새 `frontend/src/components/{StatusChip,StatusEditor}.jsx`, 칩 색은 `career.css`의 변수로 둔다.
+**파일** — `frontend/src/applications-query.js`, `frontend/test/applications-query.test.js`, `frontend/src/pages/Applications.jsx`(`StagePicker` → `StatusPicker`, 목록 묶음·필터, 상세), `frontend/src/use-applications.js`, `frontend/src/main.jsx`, `frontend/src/components/Dropdown.jsx`(칩 표시), `frontend/src/pages/Interviews.jsx`와 `frontend/src/interview-query.js` 및 면접 목록 테스트, 새 `frontend/src/components/{StatusChip,StatusEditor}.jsx`, 칩 색은 `career.css`의 변수로 둔다.
 
+- 화면을 새 상태 함수로 연결한다. `applicationView(data, statuses)`에 새 상태 필드를 넣고 `stageLabel`·`progressFor`·`stageRemovalResets`·`stageOptions`·`outcomesKey`, 옛 `outcomes()`·`progress()`와 `postingRequests`의 진행 상태 요청을 지운다.
 - 화면 문구: "지원 단계 수정" → "상태 수정", "현재 단계" → "상태", "지원 단계 필터" → "상태 필터", "전체 단계" → "전체 상태". 채용 절차 편집(**절차 수정**, 전형)은 그대로다. 상세의 채용 절차를 저장할 때 상태를 바꾸지 않는다.
 - 상태는 목록·상세·메뉴 어디서나 색 칩(`StatusChip`)으로 보인다.
 - 지원 현황 상단 묶음은 **전체 / 시작 전 / 진행 중 / 종료**로 센다. 상태 필터는 상태 id로 거른다.
 - `StatusPicker`는 `statusMenu`를 쓴다. **상태 편집**을 고르면 요청을 보내지 않고 편집 창을 연다. 저장이 실패하면 서버 값으로 되돌리는 동작은 그대로다.
-- 편집 창(제목 "상태"): 묶음별로 상태를 보인다. 행마다 색 칩(누르면 색 목록), 이름 입력(Enter 또는 칸을 벗어나면 저장), 묶음 선택, 위로·아래로, 삭제 아이콘. 묶음마다 아래에 **추가**를 둔다. 비운 채로 벗어나면 만들지 않는다. 쓰는 지원 건이 있는 상태를 지우면 "지원 건 N개를 옮길 상태"를 고르는 작은 창을 띄운다. 동작마다 바로 API를 부르고 `statusRefetchKeys`대로 다시 받는다. 오류는 창 안에 보이고 입력한 이름은 남긴다.
+- 편집 창(제목 "상태"): 묶음별로 상태를 보인다. 행마다 색 칩(누르면 색 목록), 이름 입력(Enter 또는 칸을 벗어나면 저장), 묶음 선택, 위로·아래로, 삭제 아이콘. 묶음마다 아래에 **추가**를 둔다. 비운 채로 벗어나면 만들지 않는다. 쓰는 지원 건이 있는 상태를 지우면 "지원 건 N개를 옮길 상태"를 고르는 작은 창을 띄운다. 동작마다 바로 API를 부르고 `statusRefetchKeys`대로 다시 받는다. 쓰는 상태를 옮기며 삭제한 탭은, 상세 재조회에서 이동으로 오른 버전을 확인하면 해당 지원 건의 저장 순서에도 반영한다. 오류는 창 안에 보이고 입력한 이름은 남긴다.
+- 면접 준비 목록에는 면접 일정이나 예상 질문이 있는 지원 건만 자동으로 표시한다. **면접 추가**로 일정을 직접 넣을 수 있다.
 
-- [ ] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
+- [x] 면접 준비 목록의 노출 조건, `applicationView`의 새 상태 필드, 공고 수정에서 진행 상태 요청이 빠지는 동작에 대한 테스트를 먼저 바꿔 실패를 확인한다.
+- [x] `npm --prefix frontend test`와 `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 4. 개발 DB 초기화와 브라우저 확인
 
 **시작 전에 사용자에게 개발 DB 초기화 동의를 받는다.**
 
-- [ ] 동의를 받아 개발 PostgreSQL을 초기화하고 기본 상태 목록과 개발 예시 4건의 상태를 확인한다.
-- [ ] 개발 계정 브라우저에서 위 "리뷰에서 확인할 조건"을 차례로 확인한다. 상태 칩 색이 목록·상세·메뉴에서 같다. 키보드만으로 상태 고르기와 편집 창의 이름 고치기·삭제가 된다.
+- [x] 동의를 받아 개발 PostgreSQL을 초기화하고 기본 상태 목록과 개발 예시 4건의 상태를 확인한다.
+- [x] 개발 계정 브라우저에서 위 "리뷰에서 확인할 조건"을 차례로 확인한다. 상태 칩 색이 목록·상세·메뉴에서 같다. 키보드만으로 상태 고르기와 편집 창의 이름 고치기·삭제가 된다.
 
 ## Task 5. 문서
 
-- [ ] [제품 기획](../../planning/01-product-plan.md)의 현재 구현과 공유용 [index.html](../../planning/index.html), [프론트 가이드](../../../frontend/README.md)·[백엔드 가이드](../../../backend/README.md)의 지원 결과 설명, [설계 원문](../../planning/15-server-source-frontend.md#서버에-없는-데이터)의 결과 선택지 줄, [DBML](../../planning/posting-reference-proposal.dbml)을 고친다. "지원 단계", "현재 단계", "현재 전형", "결과 선택지", "outcome", "progress", "최종 합격"으로 검색해 남은 설명을 고친다.
-- [ ] 검증 결과를 의사결정 로그에 남기고 커밋한다.
+- [x] [제품 기획](../../planning/01-product-plan.md)의 현재 구현과 공유용 [index.html](../../planning/index.html), [프론트 가이드](../../../frontend/README.md)·[백엔드 가이드](../../../backend/README.md)의 지원 결과 설명, [설계 원문](../../planning/15-server-source-frontend.md#서버에-없는-데이터)의 결과 선택지 줄, [DBML](../../planning/posting-reference-proposal.dbml)을 고친다. "지원 단계", "현재 단계", "현재 전형", "결과 선택지", "outcome", "progress", "최종 합격"으로 검색해 남은 설명을 고친다.
+- [x] 검증 결과를 의사결정 로그에 남기고 커밋한다.

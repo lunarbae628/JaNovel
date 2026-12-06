@@ -1,11 +1,11 @@
 package com.janovel.global.devseed;
 
 import com.janovel.domain.application.app.ApplicationService;
-import com.janovel.domain.application.dto.ApplicationDetail;
-import com.janovel.domain.application.dto.ApplicationProgress;
+import com.janovel.domain.application.app.ApplicationStatuses;
 import com.janovel.domain.application.dto.ApplicationRegistration;
+import com.janovel.domain.application.dto.ApplicationStatusChange;
+import com.janovel.domain.application.dto.ApplicationStatusView;
 import com.janovel.domain.application.dto.Deadline;
-import com.janovel.domain.application.model.ApplicationStatus;
 import com.janovel.domain.auth.app.DevAccount;
 import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite;
@@ -51,6 +51,7 @@ public class DevSeed implements ApplicationRunner {
 
     private final DevAccount devAccount;
     private final ApplicationService applications;
+    private final ApplicationStatuses statuses;
     private final WritingHistory writing;
     private final ScheduleItems schedule;
     private final InterviewPreparations interviews;
@@ -58,11 +59,12 @@ public class DevSeed implements ApplicationRunner {
     private final JsonMapper json;
     private final TransactionTemplate transaction;
 
-    public DevSeed(DevAccount devAccount, ApplicationService applications, WritingHistory writing,
-                   ScheduleItems schedule, InterviewPreparations interviews, Validator validator, JsonMapper json,
+    public DevSeed(DevAccount devAccount, ApplicationService applications, ApplicationStatuses statuses,
+                   WritingHistory writing, ScheduleItems schedule, InterviewPreparations interviews, Validator validator, JsonMapper json,
                    TransactionTemplate transaction) {
         this.devAccount = devAccount;
         this.applications = applications;
+        this.statuses = statuses;
         this.writing = writing;
         this.schedule = schedule;
         this.interviews = interviews;
@@ -79,8 +81,15 @@ public class DevSeed implements ApplicationRunner {
                 return;
             }
             var sample = read();
+            var statusIds = statuses.list(userId).stream()
+                    .collect(Collectors.toMap(ApplicationStatusView::name, ApplicationStatusView::id));
+            for (var application : sample.applications()) {
+                if (!statusIds.containsKey(application.status())) {
+                    throw new IllegalStateException("예시 지원 상태를 찾을 수 없습니다: " + application.status());
+                }
+            }
             // 목록은 최근 등록한 지원 건이 먼저라, 거꾸로 넣어야 JSON(브라우저 예시) 순서대로 보인다.
-            sample.applications().reversed().forEach(application -> seed(userId, application));
+            sample.applications().reversed().forEach(application -> seed(userId, application, statusIds.get(application.status())));
             log.info("개발 계정에 예시 지원 건 {}개를 넣었습니다.", sample.applications().size());
         });
     }
@@ -93,13 +102,14 @@ public class DevSeed implements ApplicationRunner {
         }
     }
 
-    private void seed(long userId, SampleApplication sample) {
+    private void seed(long userId, SampleApplication sample, long statusId) {
         var detail = applications.register(userId, valid(new ApplicationRegistration(sample.company(), sample.role(),
                 sample.deadline(), null, null, sample.sections(), sample.stages(),
                 sample.questions().stream().map(question ->
                         new ApplicationRegistration.Question(question.prompt(), question.limit(), null)).toList())));
-        applications.changeProgress(userId, detail.id(), detail.version(),
-                valid(progressOf(sample.status(), detail.stages())));
+        if (statusId != detail.statusId()) {
+            applications.changeStatus(userId, detail.id(), detail.version(), new ApplicationStatusChange(statusId));
+        }
         for (int index = 0; index < sample.questions().size(); index++) {
             var history = sample.questions().get(index).writing();
             if (history != null) {
@@ -159,17 +169,6 @@ public class DevSeed implements ApplicationRunner {
         if (openId != activeId) {
             writing.openVersion(userId, questionId, openId);
         }
-    }
-
-    /** 브라우저의 지원 단계 이름을 서버 상태로 바꾼다. 전형 이름이면 그 전형에서 진행 중이다. */
-    private static ApplicationProgress progressOf(String status, List<ApplicationDetail.Stage> stages) {
-        return switch (status) {
-            case "관심" -> new ApplicationProgress(ApplicationStatus.INTERESTED, null, null);
-            case "작성 중" -> new ApplicationProgress(ApplicationStatus.WRITING, null, null);
-            default -> new ApplicationProgress(ApplicationStatus.IN_PROGRESS, stages.stream()
-                    .filter(stage -> stage.name().equals(status)).findFirst().map(ApplicationDetail.Stage::id)
-                    .orElseThrow(() -> new IllegalStateException("예시 지원 단계를 알 수 없습니다: " + status)), null);
-        };
     }
 
     private <T> T valid(T request) {
