@@ -14,7 +14,7 @@ OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시�
 
 ## 공고 링크 가져오기
 
-공개 공고 링크는 표준 `JobPosting` 데이터와 상세 텍스트를 먼저 읽는다. 본문이 부족하면 Chromium으로 렌더링해 접힌 내용과 상세 iframe도 읽는다. Java가 수집한 본문을 OpenAI Responses API로 전달한다. 긴 이미지 공고는 글자 해상도를 유지하도록 세로로 나누어 한 요청으로 보내며, 사용자 첨부 이미지도 모델의 이미지 입력으로 보낸다. 화면에서 등록한 지원 건은 먼저 브라우저에 저장되고 백엔드와 동기화된다. [API 명세와 실행 예제](#api-문서)
+공개 공고 링크는 표준 `JobPosting` 데이터와 상세 텍스트를 먼저 읽는다. 본문이 부족하면 Chromium으로 렌더링해 접힌 내용과 상세 iframe도 읽는다. Java가 수집한 본문을 OpenAI Responses API로 전달한다. 긴 이미지 공고는 글자 해상도를 유지하도록 세로로 나누어 한 요청으로 보내며, 사용자 첨부 이미지도 모델의 이미지 입력으로 보낸다. 화면에서 등록한 지원 건은 백엔드 API로 저장한다. [API 명세와 실행 예제](#api-문서)
 
 같은 링크 공고의 추출 결과는 `postings`에 공고 키별로 저장한다. 6시간(공고나 모집 직무의 마감이 24시간 안이면 1시간) 동안은 원문을 읽지 않고 저장한 결과를 돌려주며 응답 헤더 `X-Posting-Reused: true`를 붙인다. 그 뒤에는 원문을 다시 읽어 모델에 보낼 입력(본문과 이미지 조각)이 같으면 모델 없이 저장본을 쓴다. 요청에 `"refresh": true`를 보내면 저장본을 건너뛰고 새로 추출한다. 같은 공고의 동시 요청은 한 인스턴스 안에서 하나의 추출을 함께 기다린다. 추출 규칙을 바꾸면 `PostingImports.RULES_VERSION`을 올려 저장본을 다시 추출하게 한다. 실패한 추출, 본문 이미지를 하나라도 받지 못한 추출, 이미지 공고, 루트 주소처럼 같은 공고를 식별할 수 없는 주소는 저장하지 않는다. 진행 중인 확인이 저장본을 재사용하면 다시 가져오기는 그 뒤 한 번 더 추출한다.
 
@@ -68,10 +68,12 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 이상 새로 올라오지 않으므로 홈서버에 배포하기 전에 태그를 고정하거나 다른 이미지로 바꾼다.
 
-## 지원 결과와 공고 이미지
+## 지원 상태와 공고 이미지
 
-- **지원 건 목록.** `GET /api/applications` 항목에 전형(`stages`), 현재 전형(`currentStageId`), 결과(`outcomeOptionId`), 문항 수(`questionCount`)를 담는다. 전형과 문항 수는 사용자 단위 쿼리로 읽어 지원 건 수와 상관없이 쿼리 수가 같다.
-- **지원 결과.** `GET /api/application-outcomes`는 계정의 결과 선택지를 순서대로 준다. 선택지가 없으면 처음 조회할 때 `최종 합격`·`불합격`·`지원 취소`를 만든다. `PUT /api/applications/{id}/progress`는 `status`가 `closed`일 때만 `outcomeOptionId`를 받고(`null`이면 결과 미지정), 남의 선택지·보관한 선택지·종료가 아닌 상태의 선택지는 `400 OUTCOME_MISMATCH`다. 선택지 추가·이름 변경·보관 API는 아직 없다.
+- **지원 건 목록.** `GET /api/applications` 항목에 전형(`stages`), 상태 번호(`statusId`), 문항 수(`questionCount`)를 담는다. 전형과 문항 수는 사용자 단위 쿼리로 읽어 지원 건 수와 상관없이 쿼리 수가 같다.
+- **지원 상태 목록.** `GET /api/application-statuses`는 계정의 상태와 각 상태를 쓰는 지원 건 수를 순서대로 준다. 목록이 비었으면 기본 상태 9개를 만든다. `POST /api/application-statuses`로 추가하고 `PATCH /api/application-statuses/{id}`로 이름·색·묶음을 고친다. `PUT /api/application-statuses/order`에는 전체 상태 번호를 새 순서로 보낸다. 상태 목록에는 `If-Match`가 없다. 한 상태의 이름·색·묶음을 함께 바꾸므로 두 탭에서 같은 상태를 고치면 마지막 요청의 값이 적용된다.
+- **지원 상태 삭제.** `DELETE /api/application-statuses/{id}`로 지운다. 쓰는 지원 건이 있으면 `moveTo`에 옮길 상태 번호를 보낸다. 옮겨진 지원 건은 각 버전이 오른다. 마지막 상태는 `400 STATUS_LAST_ONE`, 옮길 상태가 빠지면 `400 STATUS_MOVE_REQUIRED`다.
+- **지원 건 상태 변경.** `PUT /api/applications/{id}/status`에 `statusId`와 지원 건의 `If-Match`를 보낸다. 없거나 다른 계정의 상태는 `400 STATUS_NOT_FOUND`다. 새 지원 건은 시작 전의 첫 상태를 쓰며, 시작 전 상태가 없으면 전체 목록의 첫 상태를 사용한다. 채용 전형은 별도 API로 고친다.
 - **공고 이미지.** `PUT·GET·DELETE /api/applications/{id}/image`. 올리기는 multipart 파트 `image`로 PNG·JPEG·WebP를 받고(`400 IMAGE_TYPE_UNSUPPORTED`), 10MB를 넘으면 `413 POSTING_IMAGE_TOO_LARGE`, 저장소 실패는 `503 IMAGE_STORAGE_UNAVAILABLE`이다. 조회는 5분짜리 서명 주소를 주며 이미지가 없으면 `404 IMAGE_NOT_FOUND`다. 상세의 `hasImage`로 이미지가 있는지 알 수 있다. 이미지는 `If-Match` 대상이 아니고 지원 건 버전을 올리지 않는다.
 
 ## 내 공통 자소서와 제출본
@@ -88,7 +90,7 @@ Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migratio
 
 첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. V1이 바뀌면 기존 개발 DB는 Flyway 체크섬 검증에 실패한다. 백엔드를 멈춘 뒤 필요한 데이터를 백업하고 개발 PostgreSQL 데이터베이스만 삭제·재생성한 다음 다시 실행한다. 초기화하면 개발 계정과 지원 건·작성 이력·일정·면접 등의 DB 데이터가 지워진다. 개발 객체 저장소 볼륨은 유지한다. 배포한 뒤에는 이미 적용한 스키마를 바꿀 때 새 마이그레이션을 추가한다.
 
-엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형·결과 옵션](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 일정(`domain/schedule`)과 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
+엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 계정별 지원 상태, 일정(`domain/schedule`), 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 
 ## API 문서
 
@@ -134,4 +136,4 @@ cd backend
 ./gradlew test
 ```
 
-테스트는 Testcontainers로 별도 PostgreSQL과 MinIO를 시작해 마이그레이션, 전형 순서·삭제, 결과 옵션 보관, 자소서 이력의 키 매핑, 녹음 업로드·서명 주소·삭제 정리를 확인한다. [스키마 테스트](src/test/java/com/janovel/InitialSchemaTests.java) · [자소서 이력 매핑 테스트](src/test/java/com/janovel/AdditionalEntityMappingsTests.java) · [컨테이너 설정](src/test/java/com/janovel/TestcontainersConfiguration.java)
+테스트는 Testcontainers로 별도 PostgreSQL과 MinIO를 시작해 마이그레이션, 전형 순서·삭제, 계정별 상태와 지원 건 이동, 자소서 이력의 키 매핑, 녹음 업로드·서명 주소·삭제 정리를 확인한다. [스키마 테스트](src/test/java/com/janovel/InitialSchemaTests.java) · [자소서 이력 매핑 테스트](src/test/java/com/janovel/AdditionalEntityMappingsTests.java) · [컨테이너 설정](src/test/java/com/janovel/TestcontainersConfiguration.java)

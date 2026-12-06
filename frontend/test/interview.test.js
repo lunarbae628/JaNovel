@@ -82,6 +82,13 @@ test('회사 목록은 진행 중이거나 다가올 면접을 먼저 두고 지
   assert.equal(interviewDirectory([rows[0], rows[1]], '2026-12-06').upcoming, undefined);
 });
 
+test('준비 회사 목록은 일정이나 질문이 있어야 표시하고 연습 기록만 있는 회사는 제외한다', async () => {
+  const {interviewDirectory} = await import('../src/interview.js');
+  const row = (id, questionCount) => ({application: {id, status: '작성 중', events: []}, records: [{}], questionCount});
+  const {companies} = interviewDirectory([row(1, 0), row(2, 1)], '2026-12-06');
+  assert.deepEqual(companies.map(item => item.application.id), [2]);
+});
+
 test('모의면접 자료 추가는 문항 요약에서 각 문항의 활성 작성 본문만 조회한다', async () => {
   const {practiceWritingText} = await import('../src/interview.js');
   const questions = [{id: 11, prompt: '첫 문항'}, {id: 22, prompt: '둘째 문항'}];

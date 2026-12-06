@@ -1,6 +1,12 @@
 export const applicationsKey = ['applications'];
 export const applicationKey = id => ['application', id];
-export const outcomesKey = ['application-outcomes'];
+export const statusesKey = ['application-statuses'];
+
+export const statusGroups = [
+  {value: 'not_started', label: '시작 전'},
+  {value: 'in_progress', label: '진행 중'},
+  {value: 'done', label: '종료'},
+];
 
 export function routeId(text) {
   if (typeof text !== 'string' || !/^[1-9]\d*$/.test(text)) return null;
@@ -11,15 +17,22 @@ export function routeId(text) {
 export function applicationsApi(send) {
   const base = '/api/applications';
   const path = id => base + '/' + id;
+  const statuses = '/api/application-statuses';
+  const statusPath = id => statuses + '/' + id;
   const questions = id => path(id) + '/questions';
   const body = async (...args) => (await send(...args)).body;
   return {
     list: () => body('GET', base),
     detail: (id, {signal} = {}) => body('GET', path(id), undefined, undefined, {signal}),
-    outcomes: () => body('GET', '/api/application-outcomes'),
+    statuses: () => body('GET', statuses),
+    addStatus: input => body('POST', statuses, input),
+    updateStatus: (id, input) => body('PATCH', statusPath(id), input),
+    orderStatuses: ids => body('PUT', statuses + '/order', {ids}),
+    deleteStatus: (id, moveTo) => body('DELETE', statusPath(id) +
+      (moveTo == null ? '' : '?' + new URLSearchParams({moveTo}))),
+    setStatus: (id, statusId, version) => send('PUT', path(id) + '/status', {statusId}, version),
     register: input => body('POST', base, input),
     update: (id, input, version) => send('PUT', path(id), input, version),
-    progress: (id, input, version) => send('PUT', path(id) + '/progress', input, version),
     sections: (id, sections, version) => send('PUT', path(id) + '/sections', {sections}, version),
     stages: (id, stages, version) => send('PUT', path(id) + '/stages', {stages}, version),
     remove: (id, version) => send('DELETE', path(id), undefined, version),
@@ -37,45 +50,41 @@ export function applicationsApi(send) {
   };
 }
 
-export function stageLabel(app, outcomes) {
-  switch (app.status) {
-    case 'interested': return '관심';
-    case 'closed': return outcomes.find(option => option.id === app.outcomeOptionId)?.name ?? '결과 미지정';
-    case 'in_progress': return app.stages.find(stage => stage.id === app.currentStageId)?.name ?? '작성 중';
-    default: return '작성 중';
-  }
-}
-
-export function progressFor(label, app, outcomes) {
-  const option = outcomes.find(outcome => outcome.name === label);
-  if (option || label === '결과 미지정') {
-    return {status: 'closed', currentStageId: app.currentStageId ?? null, outcomeOptionId: option?.id ?? null};
-  }
-  if (label === '작성 중') return {status: 'writing', currentStageId: null, outcomeOptionId: null};
-  const currentIndex = app.stageIds.indexOf(app.currentStageId);
-  const stageIndex = app.stages[currentIndex] === label ? currentIndex : app.stages.indexOf(label);
+export function applicationStatusView({statusId}, statuses) {
+  const selected = statuses.find(item => item.id === statusId);
   return {
-    status: label === '관심' || stageIndex < 0 ? 'interested' : 'in_progress',
-    currentStageId: label === '관심' ? null : app.stageIds[stageIndex] ?? null,
-    outcomeOptionId: null,
+    statusId,
+    status: selected?.name ?? '상태 없음',
+    statusColor: selected?.color ?? 'gray',
+    statusGroup: selected?.group ?? 'not_started',
   };
 }
 
-// 지운 전형이 지금 진행 중인 전형이었을 때만 관심으로 되돌린다. 끝난 지원 건은 서버가 상태와 결과를 그대로 둔다.
-export function stageRemovalResets({status, currentStageId}, stages) {
-  return status === 'in_progress' && currentStageId != null && !stages.some(stage => stage.id === currentStageId);
+export function statusMenu(statuses) {
+  const groups = statusGroups.map(({value, label}) => ({
+    label,
+    options: statuses.filter(item => item.group === value)
+      .map(({id, name, color}) => ({value: String(id), label: name, color})),
+  })).filter(group => group.options.length);
+  return [...groups, {value: 'edit-statuses', label: '상태 편집'}];
 }
 
-export function applicationView(data, outcomes) {
-  const {id, company, role, currentStageId, lastQuestionId, version, questionSetVersion} = data;
+export function statusRefetchKeys({moveTo} = {}) {
+  const keys = [statusesKey, applicationsKey];
+  if (moveTo != null) keys.push(['application']);
+  return keys;
+}
+
+export function applicationView(data, statuses) {
+  const {id, company, role, lastQuestionId, version, questionSetVersion} = data;
   const serverDeadline = data.deadline ?? null;
   const fixed = serverDeadline?.kind === 'fixed' ? serverDeadline : null;
   const {title = null, note = null, color = null} = fixed ?? {};
   const deadlineDetails = title !== null || note !== null || color !== null
     ? {title: title?.trim() ? title : '지원 마감', note: note ?? '', color: color ?? 'default'} : undefined;
   return {
-    id, company, role, status: stageLabel(data, outcomes), serverStatus: data.status,
-    stages: data.stages.map(stage => stage.name), stageIds: data.stages.map(stage => stage.id), currentStageId,
+    id, company, role, ...applicationStatusView(data, statuses),
+    stages: data.stages.map(stage => stage.name), stageIds: data.stages.map(stage => stage.id),
     deadline: fixed?.date ?? '', deadlineTime: fixed?.time?.slice(0, 5) ?? '', serverDeadline,
     ...(deadlineDetails && {deadlineDetails}),
     url: data.sourceUrl ?? '', sourceText: data.sourceText ?? '',
@@ -143,9 +152,6 @@ export function postingRequests(detail, values) {
   requests.push(...edits);
   if (!same(naturalOrder, order)) requests.push({kind: 'orderQuestions', ids: order});
 
-  if (stageRemovalResets({status: detail.serverStatus, currentStageId: detail.currentStageId}, stages)) {
-    requests.push({kind: 'progress', body: progressFor('관심', detail, [])});
-  }
   return requests;
 }
 
@@ -154,7 +160,6 @@ export async function savePostingRequests(api, id, requests, {application, quest
   for (const request of requests) {
     switch (request.kind) {
       case 'update':
-      case 'progress':
         await application.run(version => api[request.kind](id, request.body, version));
         break;
       case 'sections':
@@ -191,13 +196,14 @@ export function createVersionChain(version) {
   let conflict;
   let generation = 0;
 
-  function run(request) {
+  function run(request, displayedVersion) {
     const epoch = generation;
     const pending = tail.then(async () => {
       if (epoch !== generation) throw new DOMException('저장 기준이 바뀌었어요.', 'AbortError');
       if (conflict) throw conflict;
       try {
-        const result = await request(version);
+        const requestVersion = displayedVersion == null ? version : Math.max(version, displayedVersion);
+        const result = await request(requestVersion);
         if (epoch === generation) version = result.version;
         return result;
       } catch (error) {

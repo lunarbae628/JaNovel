@@ -4,8 +4,8 @@ import com.janovel.domain.application.app.ApplicationService;
 import com.janovel.domain.application.app.ApplicationVersion;
 import com.janovel.domain.application.app.Versioned;
 import com.janovel.domain.application.dto.ApplicationDetail;
-import com.janovel.domain.application.dto.ApplicationProgress;
 import com.janovel.domain.application.dto.ApplicationRegistration;
+import com.janovel.domain.application.dto.ApplicationStatusChange;
 import com.janovel.domain.application.dto.ApplicationSummary;
 import com.janovel.domain.application.dto.ApplicationUpdate;
 import com.janovel.domain.application.dto.SectionsReplacement;
@@ -46,7 +46,7 @@ public class ApplicationController {
     }
 
     @Operation(summary = "지원 건 등록",
-            description = "마감, 원문, 공고 항목, 전형, 자소서 문항을 한 번에 등록한다. 항목·전형·문항은 보낸 순서대로 저장하고 새 지원 건의 상태는 `interested`다.")
+            description = "마감, 원문, 공고 항목, 전형, 자소서 문항을 한 번에 등록한다. 항목·전형·문항은 보낸 순서대로 저장하고 새 지원 건은 시작 전 묶음의 첫 상태를 쓰고, 시작 전 상태가 없으면 전체 첫 상태를 쓴다.")
     @ApiResponse(responseCode = "201", description = "등록했다. `Location`에 상세 주소가 있다.")
     @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 필수값 누락, 길이·형식·마감 조합 오류")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
@@ -96,20 +96,20 @@ public class ApplicationController {
         return versioned(applications.update(userId, id, ApplicationVersion.parse(ifMatch), request));
     }
 
-    @Operation(summary = "지원 상태와 현재 전형 변경",
-            description = "상태와 현재 전형을 함께 바꾼다. 전형 순서로 상태를 추측하지 않는다. `closed`로 바꾸면 그때의 현재 전형 이름을 `outcomeStageName`에 남기고, 다른 상태로 바꾸면 지운다. 결과 선택지는 `closed`에서만 지정할 수 있다.")
+    @Operation(summary = "지원 건의 상태 변경",
+            description = "이 계정의 상태 목록에서 항목 하나를 지정한다. 변경한 지원 건의 버전이 오른다.")
     @ApiResponse(responseCode = "200", description = "변경한 지원 건 상세")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 상태 누락·오류. `STAGE_MISMATCH`: 이 지원 건의 전형이 아니다. `OUTCOME_MISMATCH`: 상태·소유자·보관 여부가 결과 선택과 맞지 않는다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 상태 번호가 빠졌거나 정수가 아니다. `STATUS_NOT_FOUND`: 없거나 다른 계정의 상태다. `INVALID_VERSION`: `If-Match`가 버전 번호가 아니다")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
     @ApiResponse(responseCode = "409", description = "`APPLICATION_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
-    @PutMapping("/{id}/progress")
-    public ResponseEntity<ApplicationDetail> changeProgress(
+    @PutMapping("/{id}/status")
+    public ResponseEntity<ApplicationDetail> changeStatus(
             @LoginUser long userId,
             @Parameter(description = "상세 조회 때 받은 지원 건 버전. 지금 버전과 다르면 409로 거절한다. 생략하면 확인하지 않는다.")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
-            @PathVariable long id, @Valid @RequestBody ApplicationProgress request) {
-        return versioned(applications.changeProgress(userId, id, ApplicationVersion.parse(ifMatch),
+            @PathVariable long id, @Valid @RequestBody ApplicationStatusChange request) {
+        return versioned(applications.changeStatus(userId, id, ApplicationVersion.parse(ifMatch),
                 request));
     }
 

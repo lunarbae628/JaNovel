@@ -1,5 +1,7 @@
 # 서버를 원본으로 바꾸기 4단계 구현 계획
 
+> 서버 원본 전환 4단계의 실행 기록이다. 결과 선택지와 진행 상태 경로는 당시 계약이며, 현재 규칙과 API는 [지원 상태 개편 계획](2026-12-06-application-status.md)을 따른다.
+
 > 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다.
 
 **목표** — 지원 건·문항·공고 확인 화면이 서버를 바로 읽고 쓴다. 브라우저 작업공간(`store`, localStorage)과 동기화 모듈을 없앤다. 다른 브라우저에서 같은 계정으로 열면 지원 건, 지원 결과, 공고 이미지가 같게 보인다.

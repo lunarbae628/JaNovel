@@ -100,7 +100,7 @@ function App({user}) {
   const detailRoute = !templateRoute && (Boolean(interviewRoute) ||
     (Boolean(aid) && ['application', 'posting', 'write', 'merge'].includes(kind)));
   const id = detailRoute ? routeId(interviewRoute || aid) : null;
-  const detail = useApplication(id, listing.outcomes);
+  const detail = useApplication(id, listing.statuses);
   const openedVersion = useRef(Promise.resolve());
   const rememberVersion = useCallback((questionId, versionId) => {
     const send = serverRequest();
@@ -155,10 +155,8 @@ function App({user}) {
     setTemplateReturnPath(location.hash.slice(1));
     navigate('/essay-template');
   };
-  const changeApplication = (id, change, options) => {
-    const save = detail.saveFor(id);
-    return change.status ? save.progress(change.status) : save.basics(change, options);
-  };
+  const changeApplication = (id, change, options) => detail.saveFor(id).basics(change, options);
+  const changeStatus = (applicationId, statusId, version) => detail.saveFor(applicationId).status(statusId, version);
   const reloadTemplate = async () => {
     const result = await templateQuery.refetch({throwOnError: true});
     return result.data;
@@ -183,7 +181,8 @@ function App({user}) {
   } else if (careerPage) {
     const section = '/' + (kind || 'applications');
     content = <>
-      {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules} outcomes={listing.outcomes} reloadApplication={detail.reload}/> : section === '/schedule' ?
+      {section === '/applications' ? <Applications view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+        statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : section === '/schedule' ?
         <Schedule key={search} view={scheduleView} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : section === '/community' ?
         <Community query={query} writing={aid === 'write'} navigate={navigate}/> :
@@ -217,7 +216,7 @@ function App({user}) {
   } else if (application) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
       content = <Detail schedules={schedules} key={id} application={application} query={query} navigate={navigate}
-        outcomes={listing.outcomes} save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
+        statuses={listing.statuses} statusEditor={listing.statusEditor} save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
         saveProblem={detail.problem?.id === id ? detail.problem : null}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
@@ -257,6 +256,8 @@ function App({user}) {
     </CareerLayout>;
   }
   const problem = detail.problem;
+  const statusUnavailable = problem?.error.code === 'STATUS_NOT_FOUND';
+  const shouldReload = problem?.error.status === 409 || statusUnavailable;
   return <>
     {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
       <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
@@ -266,9 +267,11 @@ function App({user}) {
     {problem && <div className="storage-banner" role="alert">
       {problem.error.status === 409 ? '다른 곳에서 바뀌었어요' : serverErrorMessage(problem.error)}
       <button onClick={() => {
-        if (problem.error.status === 409) void detail.reload(problem.id);
-        else void problem.attempt().catch(() => {});
-      }}>{problem.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button>
+        if (shouldReload) {
+          void detail.reload(problem.id);
+          if (statusUnavailable) void listing.reload();
+        } else void problem.attempt().catch(() => {});
+      }}>{shouldReload ? '다시 불러오기' : '다시 시도'}</button>
     </div>}
     <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>

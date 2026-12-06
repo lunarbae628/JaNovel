@@ -7,7 +7,6 @@ import com.janovel.domain.application.app.ApplicationService;
 import com.janovel.domain.application.dto.ApplicationDetail;
 import com.janovel.domain.application.dto.ApplicationRegistration;
 import com.janovel.domain.application.dto.ApplicationSummary;
-import com.janovel.domain.application.model.ApplicationStatus;
 import com.janovel.domain.auth.app.DevAccount;
 import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.schedule.app.ScheduleItems;
@@ -15,6 +14,7 @@ import com.janovel.domain.schedule.dto.ScheduleItemView;
 import com.janovel.domain.writing.app.WritingHistory;
 import com.janovel.domain.writing.dto.WritingHistoryDetail;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -89,16 +89,39 @@ class DevSeedTests {
                     .findFirst().orElseThrow().name()).isEqualTo(writingSample.get("open").stringValue());
 
             var solbit = detailOf(userId, seeded, "솔빛테크");
-            assertThat(solbit.status()).isEqualTo(ApplicationStatus.IN_PROGRESS);
-            assertThat(solbit.stages().stream().filter(stage -> stage.id() == solbit.currentStageId())
-                    .findFirst().orElseThrow().name()).isEqualTo("기술 면접");
             assertThat(interviews.get(userId, solbit.id()).questions())
                     .hasSize(sampleOf(sample, "솔빛테크").get("interview").get("questions").size());
-            assertThat(detailOf(userId, seeded, "루트페이").status()).isEqualTo(ApplicationStatus.INTERESTED);
+            var expectedStatuses = Map.of("모노랩", "서류 제출", "솔빛테크", "서류 합격",
+                    "브릭스", "서류 합격", "루트페이", "관심");
+            for (var application : seeded) {
+                assertThat(jdbc.sql("SELECT name FROM application_statuses WHERE id = ?")
+                        .param(application.statusId()).query(String.class).single())
+                        .isEqualTo(expectedStatuses.get(application.company()));
+            }
 
             Set<Long> seededIds = seeded.stream().map(ApplicationSummary::id).collect(Collectors.toSet());
             assertThat(schedule.list(userId).stream().map(ScheduleItemView::applicationId).filter(seededIds::contains))
                     .hasSize(2);
+        }
+
+        @Test
+        @DisplayName("예시에 쓰는 상태 이름을 바꾼 개발 계정은 해당 예시를 등록 기본 상태로 다시 받는다")
+        void keepsRegistrationStatusWhenSampleNameIsMissing() {
+            long userId = emptyDevAccount();
+            jdbc.sql("UPDATE application_statuses SET name = '서류 통과' WHERE user_id = ? AND name = '서류 합격'")
+                    .param(userId).update();
+
+            devSeed.run(new DefaultApplicationArguments());
+
+            var seeded = applications.findAllByUser(userId);
+            assertThat(seeded).extracting(ApplicationSummary::company)
+                    .containsExactly("모노랩", "솔빛테크", "브릭스", "루트페이");
+            long interested = jdbc.sql("SELECT id FROM application_statuses WHERE user_id = ? AND name = '관심'")
+                    .param(userId).query(Long.class).single();
+            assertThat(detailOf(userId, seeded, "솔빛테크").statusId()).isEqualTo(interested);
+            assertThat(detailOf(userId, seeded, "브릭스").statusId()).isEqualTo(interested);
+            assertThat(jdbc.sql("SELECT name FROM application_statuses WHERE user_id = ?")
+                    .param(userId).query(String.class).list()).contains("서류 통과").doesNotContain("서류 합격");
         }
 
         @Test

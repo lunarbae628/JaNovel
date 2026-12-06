@@ -11,7 +11,6 @@ import com.janovel.domain.application.dto.ApplicationRegistration.Question;
 import com.janovel.domain.application.dto.ApplicationRegistration.Section;
 import com.janovel.domain.application.dto.Deadline;
 import com.janovel.domain.application.exception.ApplicationErrorCode;
-import com.janovel.domain.application.model.ApplicationStatus;
 import com.janovel.domain.application.model.DeadlineKind;
 import com.janovel.domain.user.entity.User;
 import com.janovel.global.exception.CustomException;
@@ -59,7 +58,7 @@ class ApplicationDetailServiceTests {
         entityManager.clear();
         var found = applicationService.find(userId, saved.id());
 
-        assertEquals(ApplicationStatus.INTERESTED, found.status());
+        assertEquals(saved.statusId(), found.statusId());
         assertEquals(registration.deadline(), found.deadline());
         assertEquals("https://careers.example.com/jobs/1", found.sourceUrl());
         assertEquals(List.of("업무", "우대 사항"), found.sections().stream().map(section -> section.title()).toList());

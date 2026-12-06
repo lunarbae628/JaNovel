@@ -1,15 +1,18 @@
 import {serverErrorMessage} from '../server-errors.js';
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {QuestionSubmissions} from './Editor.jsx';
-import {Plus,ChevronRight,Search,ArrowUp,ArrowDown,Trash2,CalendarDays,FileText,Pencil,List,Columns3} from 'lucide-react';
+import {Plus,ChevronRight,Search,ArrowUp,ArrowDown,Trash2,FileText,Pencil,List,Columns3} from 'lucide-react';
 import {BackLink,IconButton,Modal,Field,Notice,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
-import {applicationGroup, dashboardGroups, dashboardRows, dashboardStages} from '../application-dashboard.js';
+import StatusEditor from '../components/StatusEditor.jsx';
+import StatusPicker from '../components/StatusPicker.jsx';
+import {statusOptionLabel} from '../components/StatusChip.jsx';
+import {statusGroups, statusMenu} from '../applications-query.js';
+import ApplicationBoard from '../components/ApplicationBoard.jsx';
+import {dashboardRows, dashboardStages} from '../application-dashboard.js';
 import './applications-dashboard.css';
 import {applicationSubmissionsPath,postingSections,safeUrl,submissionsOpen,uid,writingPath} from '../model.js';
 import {applicationEventTypes, saveApplicationEvent, todayKey, validateScheduleItem} from '../schedule.js';
-const stageOptions = (application, outcomes) => [...new Set(['관심', '작성 중', ...application.stages, application.status,
-  ...outcomes.map(outcome => outcome.name)])];
 export function allEvents(application) {
   const {id, company, deadline, deadlineTime, deadlineDetails, events} = application;
   const due = {id: 'deadline-' + id, title: '지원 마감', note: '', ...deadlineDetails,
@@ -22,11 +25,12 @@ function upcomingEvents(applications, today) {
     .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 }
 
-function EditableField({label, value, maxLength, onSave, href}) {
+function EditableField({label, value, version, maxLength, onSave, href}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const [isSaving, setIsSaving] = useState(false);
   const saving = useRef(false);
+  const startingVersion = useRef(version);
   const button = useRef(null);
   const restoreFocus = useRef(false);
 
@@ -45,7 +49,7 @@ function EditableField({label, value, maxLength, onSave, href}) {
       saving.current = true;
       setIsSaving(true);
       try {
-        await onSave(next);
+        await onSave(next, startingVersion.current);
       } catch {
         return;
       } finally {
@@ -66,19 +70,8 @@ function EditableField({label, value, maxLength, onSave, href}) {
     }}/> : <div className="application-edit-field">
       {href && <a href={href} className="application-name" title={value}>{value}</a>}
       <button className={href ? 'application-edit-icon' : 'application-role'} title={href ? label : value} ref={button} aria-label={label + ': ' + value}
-    onClick={() => {setDraft(value); setEditing(true);}}>{!href && value}<Pencil size={12} aria-hidden="true"/></button>
+    onClick={() => {startingVersion.current = version; setDraft(value); setEditing(true);}}>{!href && value}<Pencil size={12} aria-hidden="true"/></button>
     </div>;
-}
-
-function StagePicker({application, outcomes, onSave, ...props}) {
-  const [draft, setDraft] = useState(null);
-  return <Dropdown {...props} value={draft ?? application.status} options={stageOptions(application, outcomes)}
-    onChange={value => {
-      setDraft(value);
-      // 고른 단계를 바로 보이고, 저장이 끝나거나 실패하면 서버 값으로 돌아간다. 실패 안내는 저장 안내 칸이 맡는다.
-      const settle = () => setDraft(current => current === value ? null : current);
-      void onSave(value).then(settle, settle);
-    }}/>;
 }
 
 function ApplicationSchedule({application, onSave, onClose, onReload, reloadApplication}) {
@@ -112,7 +105,7 @@ function UpcomingApplications({events}) {
   </section>;
 }
 
-function ApplicationRow({application, today, outcomes, onChange, openSchedule}) {
+function ApplicationRow({application, today, statusOptions, onStatusChange, onEdit, onChange, openSchedule}) {
   const schedules = [...application.events].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const future = schedules.filter(event => event.date >= today);
   const next = future[0] || schedules.find(event => !event.date) || schedules.at(-1);
@@ -120,12 +113,12 @@ function ApplicationRow({application, today, outcomes, onChange, openSchedule}) 
   const otherInterview = interview && interview.id !== next?.id;
   const remaining = schedules.length - (otherInterview ? 2 : 1);
   const writingLabel = application.questionCount ? '자소서 열기' : '문항 추가';
-  const setField = (field, value) => onChange(application.id, {[field]: value});
+  const setField = (field, value, expectedVersion) => onChange(application.id, {[field]: value}, {expectedVersion});
   return <tr>
     <td className="application-company">
-      <EditableField label="회사명 수정" value={application.company} maxLength={100} href={'#/application/' + application.id}
-        onSave={value => setField('company', value)}/>
-      <EditableField label="직무 수정" value={application.role} maxLength={150} onSave={value => setField('role', value)}/>
+      <EditableField label="회사명 수정" value={application.company} version={application.version} maxLength={100} href={'#/application/' + application.id}
+        onSave={(value, version) => setField('company', value, version)}/>
+      <EditableField label="직무 수정" value={application.role} version={application.version} maxLength={150} onSave={(value, version) => setField('role', value, version)}/>
     </td>
     <td className="application-schedule">
       <span className="application-mobile-label">일정</span>
@@ -142,40 +135,24 @@ function ApplicationRow({application, today, outcomes, onChange, openSchedule}) 
       {application.deadline ? <time dateTime={application.deadline}>{dateLabel(application.deadline, application.deadlineTime)}</time> : '마감 미정'}
     </td>
     <td className="application-stage">
-      <StagePicker className="dashboard-stage-field" application={application} outcomes={outcomes}
-        triggerClassName={'application-status tone-' + applicationGroup(application)}
-        label={application.company + ' 지원 단계 수정'} onSave={value => setField('status', value)}/>
+      <StatusPicker className="dashboard-status-field" application={application} options={statusOptions}
+        label={application.company + ' 상태 수정'} onEdit={onEdit}
+        onSave={(statusId, version) => onStatusChange(application.id, statusId, version)}/>
     </td>
     <td className="application-writing"><a href={'#' + (application.questionCount ? '/write/' : '/posting/') + application.id}
       aria-label={application.company + ' ' + writingLabel}>{writingLabel}<ChevronRight size={14}/></a></td>
   </tr>;
 }
 
-function ApplicationBoard({rows, stages, stageGroups}) {
-  return <div className="application-board" role="region" aria-label="상태별 지원 보드" tabIndex={0}>
-    {stages.map(stage => {
-      const items = rows.filter(application => application.status === stage);
-      const group = items.length ? applicationGroup(items[0]) : Object.keys(stageGroups).find(key => stageGroups[key].includes(stage));
-      return <section className="application-lane" key={stage}>
-        <header><h2 className={'application-status tone-' + group}>{stage}</h2>
-          <span aria-label={items.length + '건'}>{items.length}</span></header>
-        {items.length ? items.map(application => <a key={application.id} className="application-board-card" href={'#/application/' + application.id}>
-          <strong>{application.company}</strong><span>{application.role}</span>
-          <small><CalendarDays aria-hidden="true" size={14}/>{application.deadline ? '마감 ' + dateLabel(application.deadline) : '마감 미정'}</small>
-        </a>) : <p>지원 건 없음</p>}
-      </section>;
-    })}
-  </div>;
-}
-
 const sortOptions = [
   {value: 'deadline', label: '마감 임박순'}, {value: 'newest', label: '최근 등록순'}, {value: 'company', label: '회사명순'},
 ];
 
-export function Applications({view, navigate, onApplicationChange, schedules, outcomes, reloadApplication}) {
+export function Applications({view, navigate, onApplicationChange, schedules, statuses, statusEditor, onStatusChange, reloadApplication}) {
   const [layout, setLayout] = useState('list');
   const [group, setGroup] = useState('');
-  const [filter, setFilter] = useState('');
+  const [selectedStatus, setFilter] = useState('');
+  const [editingStatuses, setEditingStatuses] = useState(false);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('deadline');
   const [scheduleId, setScheduleId] = useState('');
@@ -183,20 +160,24 @@ export function Applications({view, navigate, onApplicationChange, schedules, ou
   const {applications} = view;
   const today = todayKey();
   const events = upcomingEvents(applications, today);
-  const stageGroups = dashboardStages(applications, outcomes);
-  const stages = [...new Set(Object.values(stageGroups).flat())];
-  const shownStages = filter ? [filter] : group ? stageGroups[group] : stages;
+  const filter = statuses.some(item => String(item.id) === selectedStatus && (!group || item.group === group)) ? selectedStatus : '';
+  const statusOptions = statusMenu(statuses);
+  const shownStages = dashboardStages(statuses, group, filter);
   const filtered = dashboardRows(applications, {today, group, status: filter, search, sort});
   const hasFilters = group || filter || search.trim();
   const scheduleApplication = applications.find(application => application.id === scheduleId);
 
   function selectGroup(next) {
     setGroup(next);
-    if (next && filter && !stageGroups[next].includes(filter)) setFilter('');
+    if (next && filter && !statuses.some(item => String(item.id) === filter && item.group === next)) setFilter('');
   }
   function selectStage(next) {
+    if (next === 'edit-statuses') {
+      setEditingStatuses(true);
+      return;
+    }
     setFilter(next);
-    if (group && next && !stageGroups[group].includes(next)) setGroup('');
+    if (group && next && !statuses.some(item => String(item.id) === next && item.group === group)) setGroup('');
   }
 
   return <>
@@ -210,8 +191,8 @@ export function Applications({view, navigate, onApplicationChange, schedules, ou
       <div className="application-tools">
         <div className="application-view-row">
           <div className="application-groups" role="group" aria-label="상태 묶음">
-            {dashboardGroups.map(({id, label}) => <button key={id} type="button" aria-pressed={group === id} onClick={() => selectGroup(id)}>
-              {label}<span>{id ? applications.filter(application => applicationGroup(application) === id).length : applications.length}</span>
+            {[{value: '', label: '전체'}, ...statusGroups].map(({value: id, label}) => <button key={id} type="button" aria-pressed={group === id} onClick={() => selectGroup(id)}>
+              {label}<span>{id ? applications.filter(application => application.statusGroup === id).length : applications.length}</span>
             </button>)}
           </div>
           <div className="application-view-switch" role="group" aria-label="지원 현황 보기">
@@ -223,22 +204,24 @@ export function Applications({view, navigate, onApplicationChange, schedules, ou
           <label className="dashboard-search"><Search size={16} aria-hidden="true"/>
             <input type="search" aria-label="회사·직무 검색" placeholder="회사·직무 검색" value={search} onChange={event => setSearch(event.target.value)}/>
           </label>
-          <Dropdown label="지원 단계 필터" value={filter} options={[{value: '', label: '전체 상태'}, ...stages]} onChange={selectStage}/>
+          <Dropdown label="상태 필터" renderLabel={statusOptionLabel} value={filter} options={[{value: '', label: '전체 상태'}, ...statusOptions]} onChange={selectStage}/>
           <Dropdown label="정렬" value={sort} options={sortOptions} onChange={setSort}/>
         </div>
       </div>
       <span className="visually-hidden" role="status">지원 {filtered.length}건</span>
-      {filtered.length || (layout === 'board' && applications.length > 0 && !search.trim() && !filter && shownStages.length > 0)
-        ? layout === 'board' ? <ApplicationBoard rows={filtered} stages={shownStages} stageGroups={stageGroups}/>
+      {filtered.length || (layout === 'board' && applications.length > 0 && !search.trim() && shownStages.length > 0)
+        ? layout === 'board' ? <ApplicationBoard rows={filtered} statuses={shownStages} statusOptions={statusOptions}
+            onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange}/>
           : <div className="career-sheet application-list-sheet"><table className="application-table">
             <caption className="visually-hidden">지원 목록</caption>
             <thead><tr>{['회사·직무', '일정', '마감', '상태', '자소서'].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
             <tbody>{filtered.map(application => <ApplicationRow key={application.id} application={application} today={today}
-              outcomes={outcomes} onChange={onApplicationChange} openSchedule={setScheduleId}/>)}</tbody>
+              statusOptions={statusOptions} onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange} onChange={onApplicationChange} openSchedule={setScheduleId}/>)}</tbody>
           </table></div>
         : <div className="career-sheet"><Empty title={hasFilters ? '조건에 맞는 지원이 없어요' : '등록한 지원이 없어요'}
           action={hasFilters && <button className="career-button" onClick={() => {setGroup(''); setFilter(''); setSearch('');}}>필터 초기화</button>}/></div>}
     </div>
+    {editingStatuses && <StatusEditor statuses={statuses} actions={statusEditor} onClose={() => setEditingStatuses(false)}/>}
     {scheduleApplication && <ApplicationSchedule onReload={schedules.reload} reloadApplication={reloadApplication} application={scheduleApplication} onClose={() => setScheduleId('')}
       onSave={event => event.deadline ? onApplicationChange(scheduleId, current => saveApplicationEvent(current, event), {deadlineChanged: true}) : schedules.save(event, scheduleApplication)}/>}
   </>;
@@ -413,7 +396,8 @@ function PostingImage({applicationId, imageLink}) {
   </details>;
 }
 
-export function Detail({application:a,query,navigate,save,schedules,outcomes,reloadApplication,saveProblem,imageLink}) {
+export function Detail({application:a,query,navigate,save,schedules,statuses,statusEditor,reloadApplication,saveProblem,imageLink}) {
+ const[editingStatuses,setEditingStatuses]=useState(false);
  const[event,setEvent]=useState(null),[procedure,setProcedure]=useState(false),[stages,setStages]=useState([]);
  const[remove,setRemove]=useState(false);
  const sectionDraft=useSectionDraft(postingSections(a),save.sections);
@@ -458,7 +442,7 @@ export function Detail({application:a,query,navigate,save,schedules,outcomes,rel
   <aside className="application-side" aria-label="지원 정보">
    <section className="detail-card detail-facts">
     <h2>지원 정보</h2>
-    <StagePicker field label="현재 단계" application={a} outcomes={outcomes} onSave={save.progress}/>
+    <StatusPicker field label="상태" application={a} options={statusMenu(statuses)} onEdit={() => setEditingStatuses(true)} onSave={save.status}/>
     <dl><dt>지원 마감</dt><dd>{dateLabel(a.deadline, a.deadlineTime)}{a.deadline && !a.deadlineTime ? ' · 시간 미정' : ''}</dd></dl>
     <div className="section-heading"><h3>채용 절차</h3><button className="text-button" onClick={() => {
      setStages(a.stages.map((name, index) => ({id: a.stageIds[index], name}))); setProcedure(true);
@@ -474,6 +458,7 @@ export function Detail({application:a,query,navigate,save,schedules,outcomes,rel
    </section>
   </aside>
  </main>
+ {editingStatuses && <StatusEditor statuses={statuses} actions={statusEditor} onClose={() => setEditingStatuses(false)}/>}
  {submissionsOpen(query)&&<QuestionSubmissions application={a} currentQuestion={a.questions[0]} onClose={()=>navigate('/application/'+a.id)}/>}
  {event && <Modal title={event.deadline ? '지원 마감 수정' : event.id ? '일정 수정' : '일정 추가'} onClose={() => setEvent(null)}>
    <EventForm onReload={event.deadline ? () => reloadApplication(a.id) : schedules.reload}

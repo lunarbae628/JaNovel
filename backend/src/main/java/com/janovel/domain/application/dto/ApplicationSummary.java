@@ -2,15 +2,13 @@ package com.janovel.domain.application.dto;
 
 import com.janovel.domain.application.entity.Application;
 import com.janovel.domain.application.entity.ApplicationStage;
-import com.janovel.domain.application.model.ApplicationStatus;
 import com.janovel.domain.writing.entity.QuestionSet;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 @Schema(description = "지원 건 목록 항목")
-public record ApplicationSummary(long id, String company, String role, ApplicationStatus status,
-                                 @Schema(description = "현재 전형 번호", nullable = true) Long currentStageId,
-                                 @Schema(description = "종료 결과 선택지 번호", nullable = true) Long outcomeOptionId,
+public record ApplicationSummary(long id, String company, String role,
+                                 @Schema(description = "이 계정의 지원 상태 번호") long statusId,
                                  @Schema(description = "채용 전형. 등록한 순서") List<ApplicationDetail.Stage> stages,
                                  @Schema(description = "등록한 자소서 문항 수") int questionCount,
                                  @Schema(description = "마감. 모르면 `null`") Deadline deadline,
@@ -24,9 +22,7 @@ public record ApplicationSummary(long id, String company, String role, Applicati
                 application.getId(),
                 application.getCompany(),
                 application.getRole(),
-                application.getStatus(),
-                application.getCurrentStageId(),
-                application.getOutcomeOptionId(),
+                application.getStatusId(),
                 stages.stream().map(stage -> new ApplicationDetail.Stage(stage.getId(), stage.getName())).toList(),
                 questionCount,
                 deadlineOf(application),

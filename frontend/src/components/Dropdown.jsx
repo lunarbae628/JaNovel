@@ -15,7 +15,7 @@ function focusOption(menu, option) {
 }
 
 export default function Dropdown({label, value, options, onChange, field = false, placeholder = '선택',
-  disabled = false, className = '', triggerClassName = ''}) {
+  disabled = false, className = '', triggerClassName = '', renderLabel = (_option, text) => text}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const root = useRef(null);
@@ -100,7 +100,7 @@ export default function Dropdown({label, value, options, onChange, field = false
     const key = optionValue(option);
     return <button key={key} type="button" role="menuitemradio" aria-checked={key === value} tabIndex={-1}
       onClick={() => {close(); onChange(key);}}>
-      {key === value && <Check size={15} aria-hidden="true"/>}<span>{optionText(option)}</span>
+      {key === value && <Check size={15} aria-hidden="true"/>}<span>{renderLabel(option, optionText(option))}</span>
     </button>;
   }
 
@@ -110,7 +110,7 @@ export default function Dropdown({label, value, options, onChange, field = false
     <button className={['dropdown-trigger', triggerClassName].filter(Boolean).join(' ')} ref={trigger} type="button"
       disabled={disabled || !options.length} aria-haspopup="menu" aria-expanded={open} aria-label={label + ' · ' + text}
       aria-controls={open ? id : undefined} onClick={() => setOpen(current => !current)}>
-      <span>{text}</span><ChevronDown size={15} aria-hidden="true"/>
+      <span>{renderLabel(selected, text)}</span><ChevronDown size={15} aria-hidden="true"/>
     </button>
     {open && <div className="dropdown-menu" id={id} ref={menu} role="menu" aria-label={label}>
       {options.map(option => option.options ?

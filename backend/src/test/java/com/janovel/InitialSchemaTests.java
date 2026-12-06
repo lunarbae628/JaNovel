@@ -10,6 +10,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -32,7 +34,11 @@ class InitialSchemaTests {
     @BeforeEach
     void createApplication() {
         jdbc.update("INSERT INTO users (id, email, name) VALUES (1, 'owner@example.com', '지원자')");
-        jdbc.update("INSERT INTO applications (id, user_id, company, role) VALUES (10, 1, '회사', '백엔드')");
+        jdbc.update("""
+                INSERT INTO application_statuses (id, user_id, name, color, "group", position)
+                VALUES (31, 1, '관심', 'gray', 'not_started', 1)
+                """);
+        jdbc.update("INSERT INTO applications (id, user_id, company, role, status_id) VALUES (10, 1, '회사', '백엔드', 31)");
     }
 
     @Test
@@ -86,37 +92,36 @@ class InitialSchemaTests {
     }
 
     @Test
-    @DisplayName("현재 전형을 삭제하면 지원 건과 진행 상태를 유지하고 현재 전형만 비운다")
-    void clearsCurrentStageOnDeletion() {
-        jdbc.update("INSERT INTO application_stages (id, application_id, name, position) VALUES (21, 10, '서류', 1)");
-        jdbc.update("UPDATE applications SET current_stage_id = 21, status = 'in_progress' WHERE id = 10");
+    @DisplayName("지원 건에는 같은 계정의 상태만 연결할 수 있다")
+    void rejectsForeignStatus() {
+        jdbc.update("INSERT INTO users (id, email, name) VALUES (2, 'other@example.com', '다른 사용자')");
+        jdbc.update("""
+                INSERT INTO application_statuses (id, user_id, name, color, "group", position)
+                VALUES (32, 2, '과제 제출', 'blue', 'in_progress', 1)
+                """);
 
-        jdbc.update("DELETE FROM application_stages WHERE id = 21");
-
-        var application = jdbc.queryForMap("SELECT current_stage_id, status::text FROM applications WHERE id = 10");
-        assertNull(application.get("current_stage_id"));
-        assertEquals("in_progress", application.get("status"));
+        var failure = assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update("UPDATE applications SET status_id = 32 WHERE id = 10"));
+        assertEquals("23503", ((SQLException) failure.getMostSpecificCause()).getSQLState());
     }
 
     @Test
-    @DisplayName("종료 결과 옵션을 보관 처리해도 지원 건에서 결과를 읽을 수 있다")
-    void archivesOutcomeOption() {
-        jdbc.update("""
-                INSERT INTO application_outcome_options (id, user_id, name, position)
-                VALUES (31, 1, '최종 합격', 1)
-                """);
-        jdbc.update("UPDATE applications SET status = 'closed', outcome_option_id = 31 WHERE id = 10");
+    @DisplayName("지원 건이 아직 쓰는 상태를 삭제할 수 없다")
+    void protectsReferencedStatus() {
+        var failure = assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update("DELETE FROM application_statuses WHERE id = 31"));
+        assertEquals("23503", ((SQLException) failure.getMostSpecificCause()).getSQLState());
+    }
 
-        jdbc.update("UPDATE application_outcome_options SET archived_at = now() WHERE id = 31");
-
-        String outcome = jdbc.queryForObject("""
-                SELECT o.name FROM applications a
-                JOIN application_outcome_options o ON (a.user_id, a.outcome_option_id) = (o.user_id, o.id)
-                WHERE a.id = 10 AND o.archived_at IS NOT NULL
-                """, String.class);
-        assertEquals("최종 합격", outcome);
-        assertThrows(DataIntegrityViolationException.class, () ->
-                jdbc.update("DELETE FROM application_outcome_options WHERE id = 31"));
+    @ParameterizedTest
+    @CsvSource({"black,done", "blue,closed"})
+    @DisplayName("허용 목록에 없는 상태 색이나 묶음을 데이터베이스에 저장할 수 없다")
+    void rejectsInvalidStatusColorOrGroup(String color, String group) {
+        var failure = assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO application_statuses (user_id, name, color, "group", position)
+                VALUES (1, '과제 제출', ?, ?, 2)
+                """, color, group));
+        assertEquals("23514", ((SQLException) failure.getMostSpecificCause()).getSQLState());
     }
 
     @Test
@@ -276,7 +281,7 @@ class InitialSchemaTests {
     @Test
     @DisplayName("문항 묶음의 마지막 문항은 그 묶음의 문항만 가리키고 문항을 지우면 비워진다")
     void keepsLastQuestionInsideSet() {
-        jdbc.update("INSERT INTO applications (id, user_id, company, role) VALUES (11, 1, '다른 회사', '백엔드')");
+        jdbc.update("INSERT INTO applications (id, user_id, company, role, status_id) VALUES (11, 1, '다른 회사', '백엔드', 31)");
         jdbc.update("""
                 INSERT INTO question_sets (id, user_id, kind, application_id)
                 VALUES (30, 1, 'application', 10), (31, 1, 'application', 11)

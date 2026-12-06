@@ -1,6 +1,5 @@
 package com.janovel.domain.application.entity;
 
-import com.janovel.domain.application.model.ApplicationStatus;
 import com.janovel.domain.application.model.DeadlineKind;
 import com.janovel.domain.user.entity.User;
 import jakarta.persistence.Column;
@@ -71,31 +70,21 @@ public class Application {
     @Column(name = "source_image_file_id")
     private UUID sourceImageFileId;
 
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(nullable = false, columnDefinition = "application_status")
-    private ApplicationStatus status = ApplicationStatus.INTERESTED;
+    @Column(name = "status_id", nullable = false)
+    private long statusId;
 
-    @Column(name = "current_stage_id")
-    private Long currentStageId;
-
-    @Column(name = "outcome_option_id")
-    private Long outcomeOptionId;
-
-    @Column(name = "outcome_stage_name", columnDefinition = "text")
-    private String outcomeStageName;
-
-    /** 지원 건 정보와 항목·전형을 고칠 때 확인하는 버전. */
+    /** 지원 건 정보와 상태·항목·전형을 고칠 때 확인하는 버전. */
     @Column(nullable = false)
     private long version;
 
     protected Application() {
     }
 
-    public Application(User user, String company, String role) {
+    public Application(User user, String company, String role, long statusId) {
         this.user = Objects.requireNonNull(user, "user");
         this.company = Objects.requireNonNull(company, "company");
         this.role = Objects.requireNonNull(role, "role");
+        this.statusId = statusId;
     }
 
     public Long getId() {
@@ -202,36 +191,12 @@ public class Application {
         return sourceImageFileId;
     }
 
-    public ApplicationStatus getStatus() {
-        return status;
+    public long getStatusId() {
+        return statusId;
     }
 
-    public void setStatus(ApplicationStatus status) {
-        this.status = Objects.requireNonNull(status, "status");
-    }
-
-    public Long getCurrentStageId() {
-        return currentStageId;
-    }
-
-    public void setCurrentStageId(Long currentStageId) {
-        this.currentStageId = currentStageId;
-    }
-
-    public Long getOutcomeOptionId() {
-        return outcomeOptionId;
-    }
-
-    public void setOutcomeOptionId(Long outcomeOptionId) {
-        this.outcomeOptionId = outcomeOptionId;
-    }
-
-    public String getOutcomeStageName() {
-        return outcomeStageName;
-    }
-
-    public void setOutcomeStageName(String outcomeStageName) {
-        this.outcomeStageName = outcomeStageName;
+    public void setStatusId(long statusId) {
+        this.statusId = statusId;
     }
 
     public long getVersion() {

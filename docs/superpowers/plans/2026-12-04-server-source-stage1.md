@@ -1,5 +1,7 @@
 # 서버를 원본으로 바꾸기 1단계 Implementation Plan
 
+> 서버 원본 전환 1단계의 실행 기록이다. 예시 데이터에 상태를 넣는 현재 규칙은 [지원 상태 개편 계획](2026-12-06-application-status.md#task-1-서버-상태-테이블과-api)을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 서버 기준 화면으로 옮기기 위한 기반을 깐다. 개발 계정의 예시 데이터를 서버가 넣고, 둘러보기를 없애 로그인해야만 쓰게 하고, TanStack Query와 공통 오류·저장 처리를 준비한다.

@@ -1,3 +1,5 @@
+import {interviewPreparationList} from './interview-query.js';
+
 export const emptyInterview = () => ({questions: [], records: [], source: ''});
 
 export function interviewFor(application) {
@@ -67,21 +69,12 @@ export function materialAnswers(rows) {
 
 export const settlePrompt = (input, previous) => input.trim() || previous;
 
-export function plannedInterviews(application, today) {
-  const events = application.events.filter(event => event.type === '면접');
-  const dated = events.filter(event => event.date).sort((a, b) =>
-    (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-  const active = [...dated.filter(event => (event.endDate || event.date) >= today), ...events.filter(event => !event.date)];
-  return active.length ? active : dated.slice(-1);
-}
-
 export function interviewDirectory(summaries, today) {
-  const companies = summaries.map(summary => {
-    const events = plannedInterviews(summary.application, today);
+  const companies = interviewPreparationList(summaries, today).map(summary => {
+    const {events} = summary;
     const next = events.find(event => event.date && (event.endDate || event.date) >= today);
     return {...summary, events, next};
-  }).filter(({events, questionCount, records, application}) =>
-    events.length || questionCount || records?.length || ['서류 전형', '작성 중', '최종 면접', '기술 면접'].includes(application.status));
+  });
   const dateKey = ({next}) => next ? next.date + (next.time || '') : '9999';
   companies.sort((a, b) => dateKey(a).localeCompare(dateKey(b)));
   return {companies, upcoming: companies.find(company => company.next)};

@@ -1,14 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: '통합 Flyway V1 기반 ERD. 전형 삭제 시 current_stage_id만 비우는 동작과 기존 지연 제약은 V1 SQL이 기준이다.'
-}
-
-Enum "application_status" {
-  "interested"
-  "writing"
-  "submitted"
-  "in_progress"
-  "closed"
+  Note: '통합 Flyway V1 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -70,11 +62,8 @@ Table "applications" {
   "source_url" text
   "source_text" text
   "source_image_file_id" uuid
-  "status" application_status [not null, default: 'interested']
-  "current_stage_id" bigint
-  "outcome_option_id" bigint
-  "outcome_stage_name" text
-  "version" bigint [not null, default: 0, note: '지원 건 정보·항목·전형을 고칠 때 확인하는 버전']
+  "status_id" bigint [not null]
+  "version" bigint [not null, default: 0, note: '지원 건 정보·상태·항목·전형을 고칠 때 확인하는 버전']
 
   Indexes {
     user_id
@@ -106,17 +95,17 @@ Table "application_stages" {
   }
 }
 
-Table "application_outcome_options" {
+Table "application_statuses" {
   "id" BIGINT [pk, increment]
   "user_id" bigint [not null]
-  "name" varchar [not null]
-  "color" varchar
+  "name" text [not null]
+  "color" varchar(10) [not null, note: 'gray, blue, purple, green, ochre, pink, red']
+  "group" varchar(12) [not null, note: 'not_started, in_progress, done']
   "position" integer [not null]
-  "archived_at" timestamptz
 
   Indexes {
     (user_id, id) [unique]
-    (user_id, position)
+    (user_id, position) [unique, name: "application_statuses_user_id_position_key"]
   }
 }
 
@@ -327,7 +316,7 @@ Ref: "users"."id" < "oauth_accounts"."user_id" [delete: cascade]
 
 Ref: "users"."id" < "applications"."user_id" [delete: cascade]
 
-Ref: "users"."id" < "application_outcome_options"."user_id" [delete: cascade]
+Ref: "users"."id" < "application_statuses"."user_id" [delete: cascade]
 
 Ref: "applications"."id" < "application_sections"."application_id" [delete: cascade]
 
@@ -339,11 +328,9 @@ Ref: "applications".("id", "user_id") - "question_sets".("application_id", "user
 
 Ref: "question_sets"."id" < "essay_questions"."set_id" [delete: cascade]
 
-Ref: "application_stages".("application_id", "id") < "applications".("id", "current_stage_id") [delete: no action]
-
 Ref: "essay_questions".("set_id", "id") < "question_sets".("id", "last_question_id") [delete: set null]
 
-Ref: "application_outcome_options".("user_id", "id") < "applications".("user_id", "outcome_option_id") [delete: no action]
+Ref: "application_statuses".("user_id", "id") < "applications".("user_id", "status_id") [delete: no action]
 
 Ref: "essay_questions"."id" < "writing_versions"."question_id" [delete: cascade]
 
