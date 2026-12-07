@@ -127,23 +127,13 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
   </>;
 }
 
-function QuestionReference({question, onChange}) {
-  const [open, setOpen] = useState(false);
-  if (!question.basis && !open) return null;
-  return <details className="interview-question-reference" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>이 질문의 참고 내용</summary>
-    <textarea aria-label="이 질문의 참고 내용" maxLength={200} value={question.basis}
-      onChange={event => onChange({basis: event.target.value})}/>
-  </details>;
-}
-
 function SourceChoices({source, onSelect}) {
   return [['essay', '자소서'], ['company', '회사정보']].map(([value, label]) =>
     <button type="button" key={value} aria-pressed={source === value}
       onClick={() => onSelect(value)}>{value === 'essay' ? <FileText size={14} aria-hidden="true"/> : <Building2 size={14} aria-hidden="true"/>}{label}</button>);
 }
 
-function InterviewMaterials({application, submissions, designated, question, onQuestionChange, source, onSelect}) {
+function InterviewMaterials({application, submissions, designated, source, onSelect}) {
   const [open, setOpen] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
   const label = open ? '참고 자료 접기' : '참고 자료 펼치기';
   const sections = postingSections(application).filter(section => section.body.trim());
@@ -173,7 +163,6 @@ function InterviewMaterials({application, submissions, designated, question, onQ
           </section>) : <section><p>설정한 제출본이 없어요.</p>
             <a href={'#' + applicationSubmissionsPath(application.id)}>제출본 설정하러 가기</a></section>}
       </div>
-      {question && <QuestionReference key={question.id} question={question} onChange={onQuestionChange}/>}
     </div>
   </aside>;
 }
@@ -364,8 +353,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
               <Plus size={16} aria-hidden="true"/>질문 추가
             </button>}
           </div>
-          <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}
-            question={addingQuestion ? null : question} onQuestionChange={updateQuestion}/>
+          <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}/>
           <ol className="interview-question-sheet" aria-label="예상 질문 목록">
             {interview.questions.map((item, index) => <li key={item.id}>
               {!summary && !addingQuestion && item.id === question.id ? renderAnswer(index + 1) :

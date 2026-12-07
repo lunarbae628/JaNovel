@@ -76,12 +76,12 @@
 - 프론트 `isInterview`, `addQuestionFromDraft`, 면접 준비 변환(`interview-query.js`)에서 `basis`를 뺀다.
 - 개발 예시 JSON의 `basis`를 지운다.
 
-- [ ] 테스트를 먼저 고쳐 실패를 확인한다: 면접 준비 응답에 `basis`가 없다. 저장한 질문을 다시 읽으면 질문·답변만 남는다. 프론트 변환 결과와 `isInterview`가 `basis` 없이 통과한다.
-- [ ] 구현한다. `rg -n "basis" backend/src frontend/src`에는 작성 이력 비교 화면의 `basisKey`처럼 면접과 무관한 이름만 남아야 한다.
-- [ ] 동의를 받아 개발 DB를 초기화하고 개발 예시가 다시 들어가는지 확인한다.
-- [ ] `./gradlew test`, `npm --prefix frontend test`, `npm --prefix frontend run build` 통과 후 커밋한다.
+- [x] 테스트를 먼저 고쳐 실패를 확인한다: 면접 준비 응답에 `basis`가 없다. 저장한 질문을 다시 읽으면 질문·답변만 남는다. 프론트 변환 결과와 `isInterview`가 `basis` 없이 통과한다.
+- [x] 구현한다. `rg -n "basis" backend/src frontend/src`에는 작성 이력 비교 화면의 `basisKey`처럼 면접과 무관한 이름만 남아야 한다.
+- [x] 동의를 받아 개발 DB를 초기화하고 개발 예시가 다시 들어가는지 확인한다.
+- [x] `./gradlew test`, `npm --prefix frontend test`, `npm --prefix frontend run build` 통과 후 커밋한다.
 
 ## Task 4. 문서
 
-- [ ] [제품 기획](../../planning/01-product-plan.md)의 면접 준비 설명("질문·참고 내용·답변")과 공유용 [index.html](../../planning/index.html), [설계 원문](../../planning/15-server-source-frontend.md#2-일정면접-준비녹음)의 면접 준비 화면 설명(가운데 칸, **자료** 버튼, "질문의 참고 내용을 누르면 이 칸이 열린다"), [일정·면접 준비·녹음 설계](../../planning/14-schedule-interview-sync.md)의 `interview_questions` 열 목록을 고친다. "참고 내용", "basis", "자료 버튼", "자소서 보기"로 검색해 남은 설명을 고친다.
+- [x] [제품 기획](../../planning/01-product-plan.md)의 면접 준비 설명("질문·참고 내용·답변")과 공유용 [index.html](../../planning/index.html), [설계 원문](../../planning/15-server-source-frontend.md#2-일정면접-준비녹음)의 면접 준비 화면 설명(가운데 칸, **자료** 버튼, "질문의 참고 내용을 누르면 이 칸이 열린다"), [일정·면접 준비·녹음 설계](../../planning/14-schedule-interview-sync.md)의 `interview_questions` 열 목록을 고친다. "참고 내용", "basis", "자료 버튼", "자소서 보기"로 검색해 남은 설명을 고친다.
 - [ ] 브라우저 확인 결과를 의사결정 로그에 남기고 커밋한다.

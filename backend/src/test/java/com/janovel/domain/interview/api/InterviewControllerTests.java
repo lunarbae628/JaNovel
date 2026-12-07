@@ -115,7 +115,7 @@ class InterviewControllerTests {
     }
 
     @Test
-    @DisplayName("질문·답변·연습 기록을 저장하고 다시 받는다")
+    @DisplayName("질문·답변·연습 기록을 저장하고 다시 받으며, 예전 참고 내용(basis)은 무시하고 돌려주지 않는다")
     void savesAndLoads() throws Exception {
         var key = testUsers.bearer();
         var applicationId = register(key);
@@ -129,6 +129,7 @@ class InterviewControllerTests {
                 .andExpect(jsonPath("$.questions[0].id").value("q-1"))
                 .andExpect(jsonPath("$.questions[0].answer").value("안녕하세요."))
                 .andExpect(jsonPath("$.questions[0].hasRecording").value(false))
+                .andExpect(jsonPath("$.questions[0].basis").doesNotExist())
                 .andExpect(jsonPath("$.questions[1].id").value("q-2"))
                 .andExpect(jsonPath("$.records[0].id").value("r-1"))
                 .andExpect(jsonPath("$.records[0].createdAt").value("2026-12-03T01:02:03Z"))

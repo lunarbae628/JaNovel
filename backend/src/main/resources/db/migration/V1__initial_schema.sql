@@ -305,7 +305,6 @@ CREATE TABLE interview_questions (
   client_id varchar(100) NOT NULL,
   position int NOT NULL,
   prompt text NOT NULL,
-  basis text NOT NULL DEFAULT '',
   answer text NOT NULL DEFAULT '',
   recording_file_id uuid REFERENCES stored_files (id) ON DELETE SET NULL,
   PRIMARY KEY (application_id, client_id)

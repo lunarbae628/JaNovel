@@ -42,11 +42,9 @@ public record InterviewPreparationWrite(
     public record Question(
             @Schema(description = "화면이 정한 질문 식별자. 영문·숫자·`_`·`-` 1~100자") @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String id,
             @Schema(description = "질문. 1~1,000자") @NotBlank @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String prompt,
-            @Schema(description = "질문 근거. 최대 200자") @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String basis,
             @Schema(description = "내 답변. 최대 12,000자") @Size(max = 12000) @Pattern(regexp = "[^\\x00]*") String answer) {
 
         public Question {
-            basis = basis == null ? "" : basis;
             answer = answer == null ? "" : answer;
         }
     }

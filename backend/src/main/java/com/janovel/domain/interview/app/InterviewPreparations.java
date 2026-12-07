@@ -101,12 +101,12 @@ public class InterviewPreparations {
         int position = 0;
         for (var question : write.questions()) {
             jdbc.sql("""
-                    INSERT INTO interview_questions (application_id, client_id, position, prompt, basis, answer)
-                    VALUES (:id, :clientId, :position, :prompt, :basis, :answer)
+                    INSERT INTO interview_questions (application_id, client_id, position, prompt, answer)
+                    VALUES (:id, :clientId, :position, :prompt, :answer)
                     ON CONFLICT (application_id, client_id) DO UPDATE SET position = EXCLUDED.position,
-                        prompt = EXCLUDED.prompt, basis = EXCLUDED.basis, answer = EXCLUDED.answer
+                        prompt = EXCLUDED.prompt, answer = EXCLUDED.answer
                     """).param("id", applicationId).param("clientId", question.id()).param("position", position++)
-                    .param("prompt", question.prompt()).param("basis", question.basis())
+                    .param("prompt", question.prompt())
                     .param("answer", question.answer()).update();
         }
         jdbc.sql("DELETE FROM interview_practice_records WHERE application_id = :id")
@@ -146,11 +146,11 @@ public class InterviewPreparations {
             return new InterviewPreparationView("", List.of(), List.of(), 0);
         }
         var questions = jdbc.sql("""
-                SELECT client_id, prompt, basis, answer, recording_file_id IS NOT NULL AS has_recording
+                SELECT client_id, prompt, answer, recording_file_id IS NOT NULL AS has_recording
                 FROM interview_questions WHERE application_id = :id ORDER BY position
                 """).param("id", applicationId)
                 .query((row, index) -> new QuestionView(row.getString("client_id"), row.getString("prompt"),
-                        row.getString("basis"), row.getString("answer"), row.getBoolean("has_recording"))).list();
+                        row.getString("answer"), row.getBoolean("has_recording"))).list();
         var records = jdbc.sql("""
                 SELECT client_id, created_at, duration_seconds, mode, note, questions
                 FROM interview_practice_records WHERE application_id = :id ORDER BY position

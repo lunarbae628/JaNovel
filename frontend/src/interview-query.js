@@ -3,7 +3,7 @@ import {todayKey} from './schedule.js';
 
 export const interviewKey = id => ['interview',id];
 export function interviewBody(view) {
-  return {source:view.source, questions:view.questions.map(({id,prompt,basis,answer}) => ({id,prompt,basis,answer})),
+  return {source:view.source, questions:view.questions.map(({id,prompt,answer}) => ({id,prompt,answer})),
     records:view.records.map(({id,createdAt,duration,mode,note,questions}) => ({id,createdAt,duration,mode,note,
       questions:questions.map(({id,prompt}) => ({id,prompt}))}))};
 }

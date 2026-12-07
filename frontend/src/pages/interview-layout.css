@@ -112,9 +112,6 @@
 .interview-source-body h3 { color: var(--career-brand); font-size: 15px; line-height: 1.6; }
 .interview-source-body p { max-width: 76ch; margin-top: 7px; color: var(--career-ink); font-size: 15px; line-height: 1.85; white-space: pre-wrap; }
 .interview-source-body a { display: block; width: fit-content; margin-top: 7px; color: var(--primary); font-size: 13px; }
-.interview-question-reference { margin-top: 12px; border-top: 1px solid var(--career-border); padding-top: 10px; font-size: 13px; }
-.interview-question-reference summary { cursor: pointer; color: var(--career-muted); }
-.interview-question-reference textarea { width: 100%; min-height: 70px; margin-top: 8px; padding: 8px; border: 1px solid var(--career-border); border-radius: 6px; background: white; resize: vertical; }
 
 .interview-records .interview-record-symbol { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--career-surface); color: var(--primary); }
 .interview-records article > button { margin-left: auto; flex: none; }

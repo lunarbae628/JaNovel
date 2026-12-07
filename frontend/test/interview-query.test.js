@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {interviewApi, createInterviewEditor, appendPracticeRecord} from '../src/interview-query.js';
-const view = (version=4, answer='원문') => ({version, source:'그대로', questions:[{id:'q1',prompt:'질문',basis:'',answer,hasRecording:true}],records:[]});
+import {interviewApi, interviewBody, createInterviewEditor, appendPracticeRecord} from '../src/interview-query.js';
+const view = (version=4, answer='원문') => ({version, source:'그대로', questions:[{id:'q1',prompt:'질문',answer,hasRecording:true}],records:[]});
 test('답변 A 저장 중 B·C 입력은 A와 C만 버전 4·5로 저장하고 재조회로 덮지 않는다', async () => {
   const gate = Promise.withResolvers(), started = Promise.withResolvers(), calls = [];
   const api = interviewApi(async (method,path,body,version) => {
@@ -80,4 +80,8 @@ test('녹음 갱신은 답변과 저장 기준 버전을 유지하고 녹음 여
   editor.change(v=>({...v,source:'편집 중'}));editor.recordingChanged('q1',false);
   assert.equal(editor.value().source,'편집 중');assert.equal(editor.value().questions[0].hasRecording,false);
   assert.equal(editor.saved().version,4);
+});
+test('면접 준비 저장 요청에는 질문의 참고 내용(basis)을 보내지 않는다', () => {
+  const body = interviewBody({source:'', questions:[{id:'q1',prompt:'질문',basis:'예전 값',answer:'답',hasRecording:false}], records:[]});
+  assert.deepEqual(body.questions, [{id:'q1',prompt:'질문',answer:'답'}]);
 });

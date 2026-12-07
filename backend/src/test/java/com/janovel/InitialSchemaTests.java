@@ -313,6 +313,12 @@ class InitialSchemaTests {
                   AND column_name IN ('deadline_title', 'deadline_note', 'deadline_color')
                 """, String.class);
         assertEquals(3, columns.size());
+        assertEquals(List.of("client_id", "prompt", "answer"), jdbc.queryForList("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = current_schema() AND table_name = 'interview_questions'
+                  AND column_name IN ('client_id', 'prompt', 'basis', 'answer')
+                ORDER BY ordinal_position
+                """, String.class));
 
         rejects("""
                 INSERT INTO schedule_items (user_id, client_id, kind, title)

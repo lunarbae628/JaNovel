@@ -46,7 +46,7 @@ export function isInterview(value) {
   const isPrompt = item => item && text(item.id) && item.id && text(item.prompt) && item.prompt.trim();
   const unique = items => new Set(items.map(item => item.id)).size === items.length;
   return Boolean(value && text(value.source) && Array.isArray(value.questions) &&
-    value.questions.every(item => isPrompt(item) && text(item.basis) && text(item.answer)) && unique(value.questions) &&
+    value.questions.every(item => isPrompt(item) && text(item.answer)) && unique(value.questions) &&
     Array.isArray(value.records) && value.records.every(record =>
       record && text(record.id) && record.id && text(record.createdAt) && Number.isFinite(Date.parse(record.createdAt)) &&
       (record.mode === undefined || Object.hasOwn(practiceModeLabels, record.mode)) &&
@@ -60,7 +60,7 @@ export function timecode(seconds) {
 
 export function addQuestionFromDraft(interview, draft) {
   if (!draft.prompt.trim()) return null;
-  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,basis:draft.basis || '',answer:draft.answer || ''}]};
+  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,answer:draft.answer || ''}]};
 }
 export function materialAnswers(rows) {
   return rows.map(({questionId, position, prompt, label, body}) =>

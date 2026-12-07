@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {emptyInterview, isInterview, materialQuestions, patchInterviewQuestion, startPracticeRecord} from '../src/interview.js';
 
-const a = {id: 'a', prompt: '첫 질문', basis: 'Q1', answer: ''};
-const b = {id: 'b', prompt: '둘째 질문', basis: '', answer: '다른 답변'};
+const a = {id: 'a', prompt: '첫 질문', answer: ''};
+const b = {id: 'b', prompt: '둘째 질문', answer: '다른 답변'};
 const interview = {...emptyInterview(), questions: [a, b]};
 
 test('editing one question leaves the other answer and practice history intact', () => {
@@ -41,9 +41,10 @@ test('control characters from PDF text do not leak into questions', () => {
 
 test('빈 새 질문은 보내지 않고 입력한 질문만 목록 끝에 추가한다', async () => {
   const {addQuestionFromDraft}=await import('../src/interview.js');
-  assert.equal(addQuestionFromDraft(interview,{prompt:'  ',basis:''}),null);
-  const next=addQuestionFromDraft(interview,{prompt:'새 질문',basis:'문항 1'});
+  assert.equal(addQuestionFromDraft(interview,{prompt:'  '}),null);
+  const next=addQuestionFromDraft(interview,{prompt:'새 질문'});
   assert.equal(next.questions.at(-1).prompt,'새 질문'); assert.equal(next.questions.at(-1).answer,'');
+  assert.equal(Object.hasOwn(next.questions.at(-1),'basis'),false);
   assert.equal(next.questions.length,3); assert.ok(next.questions.at(-1).id);
 });
 test('서버 제출본의 문항 번호와 제목, 전체 본문을 자료에 보여 준다', async () => {
@@ -61,7 +62,7 @@ test('서버 제출본의 문항 번호와 제목, 전체 본문을 자료에 �
 
 test('새 질문의 문구보다 먼저 적은 답변도 보존한다',async()=>{
   const {addQuestionFromDraft}=await import('../src/interview.js');
-  assert.equal(addQuestionFromDraft(interview,{prompt:'새 질문',basis:'',answer:'먼저 쓴 답변'}).questions.at(-1).answer,'먼저 쓴 답변');
+  assert.equal(addQuestionFromDraft(interview,{prompt:'새 질문',answer:'먼저 쓴 답변'}).questions.at(-1).answer,'먼저 쓴 답변');
 });
 
 test('질문 수정은 앞뒤 공백을 지우며 빈 제목이면 기존 질문을 보존한다', async () => {

@@ -1,6 +1,6 @@
 # 일정·면접 준비·녹음 서버 연결
 
-2026-12-03 설계 · 2026-12-05 수정 · 구현 뒤 정한 것과 최종 리뷰 반영. 현재 동작은 [제품 기획](01-product-plan.md#현재-구현)을 본다.
+2026-12-03 설계 · 2026-12-08 수정 · 구현 뒤 정한 것과 최종 리뷰 반영. 현재 동작은 [제품 기획](01-product-plan.md#현재-구현)을 본다.
 
 > 이 문서는 브라우저 사본 동기화를 도입한 당시 설계 기록이다. 서버 직접 조회·저장 전환은 [서버를 원본으로 바꾸기](15-server-source-frontend.md)를 따른다.
 
@@ -71,7 +71,7 @@
 면접 준비는 답변을 자주 고친다. 지원 건 버전을 같이 쓰면 다른 탭에서 지원 건 정보를 고칠 때마다 충돌이 나므로 따로 버전을 둔다.
 
 - 테이블 `interview_preparations`: `application_id`(기본 키), `source`, `version`, `updated_at`
-- 테이블 `interview_questions`: `application_id`, `client_id`, `position`, `prompt`, `basis`, `answer`, `recording_file_id`. 유일 키는 `(application_id, client_id)`다.
+- 테이블 `interview_questions`: `application_id`, `client_id`, `position`, `prompt`, `answer`, `recording_file_id`. 유일 키는 `(application_id, client_id)`다.
 - 테이블 `interview_practice_records`: `application_id`, `client_id`, `position`, `created_at`, `duration_seconds`, `mode`, `note`, `questions jsonb`. 질문 목록은 그 시점의 사본이라 JSON으로 둔다.
   - `position`은 보낸 순서다. 화면은 기록을 최신순으로 두는데, `created_at`으로 정렬하면 시각이 같은 기록의 순서가 바뀔 수 있어 받은 순서 그대로 돌려준다.
 - API

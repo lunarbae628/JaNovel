@@ -1,6 +1,12 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-08] 면접 예상 질문의 참고 내용(basis) 데이터 제거
+- **배경 및 문제점 (Problem):** 12-06에 예상 질문의 참고 내용 칸을 화면과 데이터에서 없애기로 했다. 면접 화면 개편 뒤에도 서버는 `interview_questions.basis`를 저장하고 응답에 돌려줬다. 프론트에도 `isInterview`의 `basis` 문자열 검사, 저장 요청의 `basis` 전송, 값이 있을 때만 보이는 "이 질문의 참고 내용" 접기 칸이 남아 있었다. 서버에서만 열을 지우면 응답에 `basis`가 없어 `isInterview`가 면접 준비를 잘못된 값으로 판정한다.
+- **해결 및 변경 사항 (Solution):** V1과 DBML에서 `interview_questions.basis`를 지웠다. 면접 준비 요청·응답 DTO와 저장·조회 SQL, 개발 예시 JSON에서 뺐다. 요청에 `basis`가 와도 Jackson 기본 설정대로 무시한다. 프론트는 `isInterview`, `addQuestionFromDraft`, `interviewBody`에서 `basis`를 빼고 `QuestionReference` 컴포넌트와 CSS를 지웠다. 회귀 테스트: `InterviewControllerTests.savesAndLoads`(basis를 보내도 응답에 없음), `InitialSchemaTests`(열 목록), `interview-query.test.js`(저장 요청에 basis 없음), `interview.test.js`(basis 없는 질문 통과, 새 질문에 basis 없음). 모두 구현 전 기대한 이유로 실패하는 것을 확인했다.
+- **결과 및 트레이드오프 (Result & Trade-off):** 사용자 동의를 받아 개발 DB를 초기화했다. 개발 예시(지원 건 4건, 예상 질문 6개, 상태 9개)가 다시 들어갔다. 개발 계정으로 면접 준비 화면을 열어 참고 내용 칸이 없음을 확인했다. 답변 수정이 저장돼 버전이 1에서 2로 오르는 것도 확인했다. 백엔드 테스트 53개 클래스, 프론트 테스트 285개, 빌드가 통과했다. 기존에 적어 둔 참고 내용은 복구할 수 없다. 검색한 키워드: `basis`, 참고 내용, 자소서 보기, 질문 근거. [면접 준비 화면 정리 계획](superpowers/plans/2026-12-06-interview-prep-layout.md)
+
+---
 ### [2026-12-08] AI 제안 조정 · 예상 질문 답변의 이중 테두리 제거
 
 - 답변을 클릭하자 선택된 카드의 둥근 테두리 안에 공통 입력 스타일의 2px 사각선이 더 생겼다. 사용자는 이 선택 표시를 없애거나 다듬어 달라고 했다.

@@ -12,7 +12,7 @@ public record InterviewPreparationView(
         @Schema(description = "면접 준비 버전. 저장할 때마다 1씩 오른다.") long version) {
 
     @Schema(description = "질문과 녹음 여부")
-    public record QuestionView(String id, String prompt, String basis, String answer,
+    public record QuestionView(String id, String prompt, String answer,
                                @Schema(description = "서버에 올린 녹음이 있는지") boolean hasRecording) {
     }
 }
