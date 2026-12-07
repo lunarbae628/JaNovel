@@ -114,7 +114,7 @@ CREATE TABLE context_items (
 - 필드: `text`는 `content`로 옮긴다. `facts`의 "결과"는 `result`로, "측정 조건"은 `content` 끝에 붙인다.
 - DevSeed는 지원 건을 넣는 같은 트랜잭션에서 `clientId`를 예시 id(`c1` …)로 써서 넣는다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.** `ContextItemControllerTests`:
+- [x] **실패하는 테스트를 먼저 쓴다.** `ContextItemControllerTests`:
   - `If-Match: 0`으로 만들면 200, `ETag "1"`이고, 목록에 같은 값이 나온다.
   - 읽은 버전으로 고치면 `ETag "2"`다. 옛 버전으로 고치면 409 `CONTEXT_CONFLICT`다.
   - `If-Match` 없이 PUT·DELETE하면 400 `INVALID_VERSION`이다.
@@ -122,11 +122,11 @@ CREATE TABLE context_items (
   - 빈 제목, 모르는 분류, 201자 제목은 400이다.
   - 500개가 있을 때 하나 더 만들면 400 `CONTEXT_LIMIT_EXCEEDED`다(테스트는 JdbcClient로 500행을 넣는다).
   - 수정 요청의 `source`가 달라도 처음 값이 남는다.
-- [ ] **스키마·개발 예시 테스트를 더한다.** `InitialSchemaTests`에 `context_items`의 분류 CHECK와 `(user_id, client_id)` 유일성을 넣는다. `DevSeedTests`에서는 개발 계정에 맥락 32건이 들어가는지 본다.
-- [ ] 실행해 실패를 확인한다: `cd backend && ./gradlew test --tests '*ContextItemControllerTests' --tests '*InitialSchemaTests' --tests '*DevSeedTests'`.
-- [ ] 구현하고 같은 명령으로 통과를 확인한다. 이어서 `./gradlew test` 전체를 돌린다.
-- [ ] 사용자 동의를 받아 개발 DB를 초기화하고 백엔드를 다시 켠다. Swagger UI(`/swagger-ui.html`)에서 경로, 오류 응답과 설명을 확인한다.
-- [ ] 커밋: `feat: 내 맥락 항목 저장 API`
+- [x] **스키마·개발 예시 테스트를 더한다.** `InitialSchemaTests`에 `context_items`의 분류 CHECK와 `(user_id, client_id)` 유일성을 넣는다. `DevSeedTests`에서는 개발 계정에 맥락 32건이 들어가는지 본다.
+- [x] 실행해 실패를 확인한다: `cd backend && ./gradlew test --tests '*ContextItemControllerTests' --tests '*InitialSchemaTests' --tests '*DevSeedTests'`.
+- [x] 구현하고 같은 명령으로 통과를 확인한다. 이어서 `./gradlew test` 전체를 돌린다.
+- [x] 사용자 동의를 받아 개발 DB를 초기화하고 백엔드를 다시 켠다. Swagger UI(`/swagger-ui.html`)에서 경로, 오류 응답과 설명을 확인한다.
+- [x] 커밋: `feat: 내 맥락 항목 저장 API`
 
 ## Task 2. 가져온 항목을 한 번에 저장하는 API
 

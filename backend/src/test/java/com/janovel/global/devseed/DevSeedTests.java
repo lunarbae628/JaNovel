@@ -62,13 +62,16 @@ class DevSeedTests {
         private JsonMapper json;
 
         @Test
-        @DisplayName("개발 계정에 예시 지원 건 4개와 각 문항 묶음·작성 이력·일정·면접 준비를 넣는다")
+        @DisplayName("개발 계정에 맥락 32개와 예시 지원 건 4개, 각 문항 묶음·작성 이력·일정·면접 준비를 넣는다")
         void seedsSampleWorkspace() throws Exception {
             long userId = emptyDevAccount();
+            jdbc.sql("DELETE FROM context_items WHERE user_id = ?").param(userId).update();
             var sample = json.readTree(new ClassPathResource("dev-seed/sample-workspace.json").getInputStream());
 
             devSeed.run(new DefaultApplicationArguments());
 
+            assertThat(jdbc.sql("SELECT count(*) FROM context_items WHERE user_id = ?")
+                    .param(userId).query(Integer.class).single()).isEqualTo(32);
             var seeded = applications.findAllByUser(userId);
             assertThat(seeded).hasSize(4);
             assertThat(jdbc.sql("SELECT application_id FROM question_sets WHERE user_id = ? AND kind = 'application'")

@@ -1,0 +1,117 @@
+package com.janovel.domain.context.api;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.ETAG;
+import static org.springframework.http.HttpHeaders.IF_MATCH;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.janovel.TestUsers;
+import com.janovel.TestcontainersConfiguration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+
+@Import({TestcontainersConfiguration.class, TestUsers.class})
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class ContextItemControllerTests {
+
+    private static final String PATH = "/api/context-items";
+    private static final String ITEM = """
+            {"category":"project","title":"기록 서비스","content":"개발","source":"claude"}
+            """;
+
+    @Autowired private MockMvc mvc;
+    @Autowired private TestUsers users;
+    @Autowired private JdbcClient jdbc;
+
+    private ResultActions save(String token, String body, String version) throws Exception {
+        var request = put(PATH + "/c1").header(AUTHORIZATION, token).contentType(MediaType.APPLICATION_JSON).content(body);
+        if (version != null) request.header(IF_MATCH, version);
+        return mvc.perform(request);
+    }
+
+    private ResultActions list(String token) throws Exception {
+        return mvc.perform(get(PATH).header(AUTHORIZATION, token));
+    }
+
+    @Test
+    @DisplayName("맥락을 만들고 목록에서 읽으며 읽은 버전으로만 수정·삭제한다")
+    void savesWithVersion() throws Exception {
+        var token = users.bearer();
+        save(token, ITEM, "0").andExpect(status().isOk()).andExpect(header().string(ETAG, "\"1\""));
+        list(token).andExpect(jsonPath("$[0].title").value("기록 서비스")).andExpect(jsonPath("$[0].clientId").value("c1"));
+        save(token, ITEM.replace("claude", "direct").replace("개발", "운영"), "\"1\"")
+                .andExpect(header().string(ETAG, "\"2\"")).andExpect(jsonPath("$.source").value("claude"))
+                .andExpect(jsonPath("$.content").value("운영"));
+        save(token, ITEM, "1").andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("CONTEXT_CONFLICT"));
+        mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token).header(IF_MATCH, "1"))
+                .andExpect(status().isConflict());
+        mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token).header(IF_MATCH, "2"))
+                .andExpect(status().isNoContent());
+        list(token).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("저장·삭제에는 버전이 필요하다")
+    void requiresVersion() throws Exception {
+        var token = users.bearer();
+        save(token, ITEM, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+    }
+
+    @Test
+    @DisplayName("다른 계정의 맥락은 목록에 없고 수정과 삭제는 없는 항목으로 응답한다")
+    void scopesItemsToAccount() throws Exception {
+        var alice = users.bearer();
+        var bob = users.bearer();
+        save(alice, ITEM, "0").andExpect(status().isOk());
+        list(bob).andExpect(jsonPath("$", hasSize(0)));
+        save(bob, ITEM, "1").andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("CONTEXT_NOT_FOUND"));
+        mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, bob).header(IF_MATCH, "1"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("CONTEXT_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("빈 제목·긴 제목·알 수 없는 분류·널 문자를 거절한다")
+    void rejectsInvalidValues() throws Exception {
+        var token = users.bearer();
+        for (var invalid : java.util.List.of(ITEM.replace("기록 서비스", " "), ITEM.replace("기록 서비스", "가".repeat(201)),
+                ITEM.replace("project", "hobby"), ITEM.replace("개발", "\\u0000"))) {
+            save(token, invalid, "0").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        }
+    }
+
+    private void fill(long userId, int size) {
+        jdbc.sql("""
+                INSERT INTO context_items (user_id, client_id, category, title, version)
+                SELECT ?, 'old-' || i, 'skill', '기술', 1 FROM generate_series(1, ?) i
+                """).param(userId).param(size).update();
+    }
+
+    @Test
+    @DisplayName("맥락 500개를 저장한 계정은 하나 더 만들 수 없다")
+    void limitsItemsPerAccount() throws Exception {
+        long id = users.create();
+        fill(id, 500);
+        save(users.bearerFor(id), ITEM, "0").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("CONTEXT_LIMIT_EXCEEDED"));
+    }
+}

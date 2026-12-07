@@ -7,6 +7,8 @@ import com.janovel.domain.application.dto.ApplicationStatusChange;
 import com.janovel.domain.application.dto.ApplicationStatusView;
 import com.janovel.domain.application.dto.Deadline;
 import com.janovel.domain.auth.app.DevAccount;
+import com.janovel.domain.context.app.ContextItems;
+import com.janovel.domain.context.dto.ContextItemWrite;
 import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite;
 import com.janovel.domain.schedule.app.ScheduleItems;
@@ -53,6 +55,7 @@ public class DevSeed implements ApplicationRunner {
     private final ApplicationService applications;
     private final ApplicationStatuses statuses;
     private final WritingHistory writing;
+    private final ContextItems contexts;
     private final ScheduleItems schedule;
     private final InterviewPreparations interviews;
     private final Validator validator;
@@ -60,12 +63,14 @@ public class DevSeed implements ApplicationRunner {
     private final TransactionTemplate transaction;
 
     public DevSeed(DevAccount devAccount, ApplicationService applications, ApplicationStatuses statuses,
-                   WritingHistory writing, ScheduleItems schedule, InterviewPreparations interviews, Validator validator, JsonMapper json,
+                   WritingHistory writing, ScheduleItems schedule, InterviewPreparations interviews, ContextItems contexts,
+                   Validator validator, JsonMapper json,
                    TransactionTemplate transaction) {
         this.devAccount = devAccount;
         this.applications = applications;
         this.statuses = statuses;
         this.writing = writing;
+        this.contexts = contexts;
         this.schedule = schedule;
         this.interviews = interviews;
         this.validator = validator;
@@ -90,6 +95,12 @@ public class DevSeed implements ApplicationRunner {
             }
             // 목록은 최근 등록한 지원 건이 먼저라, 거꾸로 넣어야 JSON(브라우저 예시) 순서대로 보인다.
             sample.applications().reversed().forEach(application -> seed(userId, application, statusIds.get(application.status())));
+            if (contexts.list(userId).isEmpty()) {
+                for (var item : sample.contextItems()) {
+                    contexts.save(userId, item.clientId(), 0, valid(new ContextItemWrite(item.category(), item.title(),
+                            null, null, null, item.content(), item.result(), "direct")));
+                }
+            }
             log.info("개발 계정에 예시 지원 건 {}개를 넣었습니다.", sample.applications().size());
         });
     }
@@ -181,7 +192,10 @@ public class DevSeed implements ApplicationRunner {
         return request;
     }
 
-    record Sample(List<SampleApplication> applications) {
+    record SampleContext(String clientId, String category, String title, String content, String result) {
+    }
+
+    record Sample(List<SampleApplication> applications, List<SampleContext> contextItems) {
     }
 
     record SampleApplication(String company, String role, Deadline deadline,
