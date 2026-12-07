@@ -196,12 +196,6 @@ strong { font-weight: 680; }
 .original { padding: 0 18px 16px; }
 .original summary, .material summary { color: var(--primary); font-weight: 650; }
 .original p { padding-top: 8px; }
-.work-grid { display: grid; grid-template-columns: minmax(175px,.75fr) minmax(0,2fr); gap: 14px; align-items: start; }
-.question-list ol button { display: flex; gap: 8px; width: 100%; min-height: 47px; align-items: flex-start; padding: 9px; border-radius: 7px; text-align: left; }
-.question-list ol button:hover, .question-list ol button[aria-current=true] { background: var(--active); }
-.question-list ol button[aria-current=true] { color: var(--primary); font-weight: 680; }
-.question-list ol { padding: 7px; }
-.question-list small { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
 .answer-head { padding: 15px 16px 11px; border-bottom: 1px solid var(--line); }
 .answer-head h2 { font-size: 19px; overflow-wrap: anywhere; }
 .answer-tools { margin-top: 9px; display: flex; align-items: center; justify-content: space-between; }
@@ -313,7 +307,6 @@ strong { font-weight: 680; }
   .lane { min-height: 0; }
   .lane.empty-lane .lane-empty { padding-block: 6px; }
   .board-card { min-height: 66px; }
-  .question-list ol { max-height: 176px; overflow-y: auto; }
   .answer textarea { min-height: 212px; }
   .calendar-controls { gap: 3px; padding: 6px 8px; }
   .calendar-controls .actions { gap: 2px; }
@@ -377,16 +370,19 @@ strong { font-weight: 680; }
 .dir-count progress::-webkit-progress-bar { background:var(--line); }
 .dir-count progress::-webkit-progress-value { background:var(--primary); }
 .dir-count progress::-moz-progress-bar { background:var(--primary); }
-.work-grid { grid-template-columns:minmax(180px,.8fr) minmax(300px,1.62fr) minmax(250px,1fr); align-items:start; gap:clamp(12px,1.5vw,26px); }
-.question-list { border:0; background:transparent; }
-.question-list .panel-head { padding-inline:0; }
-.question-list ol { padding:9px 0; }
-.question-list ol button { line-height:1.5; padding:11px; }
-.answer-head { padding:clamp(18px,2vw,32px); padding-bottom:12px; }
-.answer-head h2 { font-size:clamp(21px,1.65vw,28px); line-height:1.5; letter-spacing:-.035em; }
-.answer-tools .btn { background:transparent; border-color:transparent; }
-.answer-tools .btn:hover { background:var(--soft); }
-.answer textarea { padding:clamp(18px,2vw,32px); min-height:340px; font-size:15px; line-height:1.95; }
+.work-grid { display:grid; grid-template-columns:minmax(0,1fr) var(--source-width,minmax(240px,.42fr)); grid-template-areas:"tools source" "cards source"; align-items:start; gap:12px 20px; }
+.question-toolbar { grid-area:tools; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.question-toolbar h2 { margin-right:auto; font-size:17px; }
+.question-toolbar [aria-pressed=true] { background:var(--active); color:var(--primary); }
+.question-cards { grid-area:cards; display:grid; gap:10px; min-width:0; }
+.question-cards .answer { border-color:var(--primary); }
+.question-cards #answer:focus { outline:none; }
+.question-cards .answer:has(#answer:focus) { outline:2px solid #637aa5; outline-offset:-2px; }
+.question-preview { display:grid; gap:8px; width:100%; text-align:left; padding:12px 16px; overflow-wrap:anywhere; }
+.question-preview small { border-top:1px solid var(--line); padding-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted); }
+.question-cards .answer #answer { height:126px; min-height:0; resize:none; overflow-y:auto; }
+.question-cards .answer-head h2 { cursor:default; caret-color:transparent; }
+.work-grid .source-shelf { grid-area:source; }
 .source-shelf { background:#f0f3f9; border-color:transparent; padding:20px; scroll-margin-top:62px; }
 .source-types { display:flex; border-bottom:1px solid #cfd8e8; gap:14px; }
 .source-types button { color:var(--muted); padding:7px 0; border-bottom:2px solid transparent; }
@@ -397,19 +393,16 @@ strong { font-weight: 680; }
 .source-body p { max-width:var(--read); line-height:1.85; margin:8px 0 0; white-space:pre-line; overflow-wrap:anywhere; }
 .source-body h3 { color:#1b264f; overflow-wrap:anywhere; }
 .source-body { max-height:max(480px,64vh); overflow:auto; }
-.question-picker, .jump-nav { display:none; }
+.work-grid:has(.source-toggle[aria-expanded=false]) { --source-width:44px; }
+.source-shelf { padding:0; }
+.source-toggle { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:44px; padding:0 12px; }
+.source-toggle[aria-expanded=false] span { display:none; }
+#source-materials { padding:0 14px 14px; }
 .upcoming { border-radius:18px; background:white; border:1px solid var(--line); border-top:3px solid #c7d5ed; }
 .upcoming li + li { border-color:var(--line); }
 .upcoming time { background:var(--canvas); border-radius:6px; }
 .upcoming time b { font:normal 32px/1 Georgia,serif; }
 .upcoming li:first-child time { background:var(--primary); color:white; }
-@media (max-width:1180px) {
-  .work-grid { grid-template-columns:minmax(0,1.4fr) minmax(220px,1fr); }
-  .question-list { grid-column:1/-1; display:flex; align-items:center; gap:16px; }
-  .question-list .panel-head { gap:8px; border:0; flex:none; }
-  .question-list ol { display:none; }
-  .question-picker { display:block; width:min(100%,540px); min-width:0; border-color:var(--line); background:white; }
-}
 @media (max-width:760px) {
   .back-index { min-height:32px; }
   .next-interview { gap:13px 17px; display:grid; grid-template-columns:64px minmax(0,1fr); padding:20px; }
@@ -424,16 +417,8 @@ strong { font-weight: 680; }
   .dir-event small { display:inline; margin-left:5px; }
   .dir-count { grid-column:3; grid-row:1/3; }
   .directory li .icon { display:none; }
-  .work-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
-  .question-list { display:grid; gap:0; }
-  .question-list .panel-head { min-height:40px; padding:0; }
-  .question-picker { width:100%; text-overflow:ellipsis; }
-  .jump-nav { display:flex; position:sticky; top:0; z-index:2; background:var(--canvas); padding:5px 0; border-bottom:1px solid var(--line); gap:8px; }
-  .jump-nav button { background:white; }
-  .jump-nav .icon { width:14px; }
-  .answer textarea { min-height:240px; }
-  .source-shelf { padding:16px; }
-  .source-types { display:none; }
+  .work-grid { grid-template-columns:minmax(0,1fr); grid-template-areas:"tools" "source" "cards"; }
+  .source-toggle[aria-expanded=false] span { display:inline; }
   .source-body { max-height:none; overflow:visible; }
 }
 /* 기존 게시판·친구 화면의 읽는 순서와 탐색 영역을 따른다. */
@@ -673,8 +658,10 @@ let sortMode = "deadline";
 let selectedDate = today;
 let monthDate = today.slice(0,7) + "-01";
 let weekAnchor = today;
+let sourceOpen = !matchMedia("(max-width:760px)").matches;
 let selectedQuestion = 0;
 let questionEditing = "";
+let questionSummary = false;
 
 let mobileOpen = false;
 let collapsed = false;
@@ -870,13 +857,11 @@ function detail(record) {
 function interview() {
   const record = currentRecord();
   const selected = questions[selectedQuestion];
-  const questionActions = control("질문 추가",{action:"add-question",symbol:"plus",iconOnly:true,compact:true});
-  const questionList = '<section class="panel question-list">' + sectionHeader("예상 질문",questionActions) +
-    '<select class="select question-picker" aria-label="예상 질문 선택">' + questions.map((q,i) =>
-      '<option value="' + i + '"' + (i === selectedQuestion ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(q.title) + '</option>').join("") + '</select><ol>' + questions.map((item,index) => '<li><button type="button" data-act="question" data-value="' + index + '"' +
-      (index === selectedQuestion ? ' aria-current="true"' : "") + '><small>' + String(index + 1).padStart(2,"0") + '</small><span>' + esc(item.title) + '</span></button></li>').join("") + '</ol></section>';
+  const toolbar = '<div class="question-toolbar"><h2>질문 목록 ' + questions.length + '</h2>' +
+    ["전체","요약"].map((label,i) => '<button class="btn compact" data-act="question-view" data-value="' + i + '" aria-pressed="' + (Boolean(i) === questionSummary) + '">' + label + '</button>').join("") +
+    control("질문 추가",{action:"add-question",symbol:"plus",compact:true}) + '</div>';
   const title = questionEditing ? '<textarea class="question-input" aria-label="예상 질문" id="question-title" maxlength="1000" placeholder="질문을 입력하세요">' +
-    (questionEditing === "edit" ? esc(selected.title) : "") + '</textarea>' : '<h2>' + esc(selected?.title) + '</h2>';
+    (questionEditing === "edit" ? esc(selected.title) : "") + '</textarea>' : '<h2>' + (selectedQuestion + 1) + '. ' + esc(selected?.title) + '</h2>';
   const main = (selected || questionEditing) ? '<section class="panel answer"><header class="answer-head">' + title + '<div class="answer-tools">' +
     '<span id="answer-length" class="muted small">' + (selected?.answer.length ?? 0) + '자</span><div class="actions">' + (questionEditing ? '' : (
     control("녹음",{action:"record",symbol:"mic",iconOnly:true,compact:true}) +
@@ -884,12 +869,17 @@ function interview() {
     control("질문 삭제",{action:"delete-question",symbol:"trash",iconOnly:true,compact:true}))) + '</div></div></header>' +
     '<textarea id="answer" aria-label="답변" placeholder="답변을 입력하세요">' + esc(questionEditing === "add" ? "" : selected?.answer) + '</textarea></section>' :
     '<section class="panel answer empty">아직 작성한 질문이 없어요. </section>';
-  const event = interviewEvent(record.id);
+  const cards = questions.map((item,index) => {
+    if (index === selectedQuestion && !questionSummary && questionEditing !== "add") return main;
+    return '<button type="button" class="panel question-preview" data-act="question" data-value="' + index + '"><b>' +
+      (index + 1) + '. ' + esc(item.title) + '</b>' + (questionSummary ? "" : '<small>' + esc(item.answer || "답변을 작성해 보세요.") + '</small>') + '</button>';
+  }).join("") + (questionEditing === "add" || !questions.length ? main : "");
+  const label = sourceOpen ? "참고 자료 접기" : "참고 자료 펼치기";
   return '<a class="back-index" href="#/interviews">' + icon("left") + '면접 준비 목록</a>' +
-    pageHeader(record.company, "", esc(record.role) + (event ? " · " + esc(event.title) + " · " + dateLabel(event.date) + " " + esc(event.time) : "")) +
-    '<nav class="jump-nav" aria-label="작업 위치">' + control("답변 작성",{action:"jump-answer",symbol:"pencil"}) +
-    control("자소서",{action:"jump-source",value:"essay"}) + control("회사정보",{action:"jump-source",value:"company"}) + '</nav><div class="work-grid">' +
-    questionList + main + '<aside class="panel source-shelf" tabindex="-1" aria-label="자소서 및 회사정보">' + sourceShelf() + '</aside></div>';
+    pageHeader(record.company, "", esc(record.role)) + '<div class="work-grid">' + toolbar + '<div class="question-cards">' + cards + '</div>' +
+    '<aside class="panel source-shelf" aria-label="자소서 및 회사정보"><button class="source-toggle" type="button" data-act="toggle-source" aria-label="' +
+    label + '" title="' + label + '" aria-expanded="' + sourceOpen + '" aria-controls="source-materials"><span>참고 자료</span>' +
+    icon(sourceOpen ? "right" : "left") + '</button><div id="source-materials"' + (sourceOpen ? "" : " hidden") + '>' + sourceShelf() + '</div></aside></div>';
 }
 function interviewEvent(id) {
   return events.filter(e => e.record === id && (e.type === "면접" || e.title.includes("면접")) && e.date >= today)
@@ -945,7 +935,7 @@ function newInterview() {
   },"추가");
 }
 function refreshSource() {
-  $(".source-shelf").innerHTML = sourceShelf();
+  $("#source-materials").innerHTML = sourceShelf();
   $('.source-types [aria-pressed="true"]').focus({preventScroll:true});
 }
 function addNote() {
@@ -1235,6 +1225,7 @@ function savePostingFields(form, record) {
 }
 function editQuestion(mode) {
   questionEditing = mode;
+  questionSummary = false;
   $("#content").innerHTML = interview();
   $("#question-title").focus();
 }
@@ -1349,9 +1340,22 @@ const actions = {
   "choose-submission":() => modal("제출본 설정",'<label>제출본<select name="version"><option>지원서 제출본 · 예시</option></select></label>',() => {
     preparations.get(currentRecord().id).essay = true; refreshSource();
   },"선택"),
-  "jump-answer":() => { const target = $("#answer") ?? $('[data-act="add-question"]'); target.focus(); target.scrollIntoView({block:"center"}); },
-  "jump-source":value => { sourceType = preparations.get(currentRecord().id).source = value; const shelf = $(".source-shelf"); shelf.innerHTML = sourceShelf(); shelf.focus(); shelf.scrollIntoView({block:"start"}); },
-  "question":value => { selectedQuestion = preparations.get(currentRecord().id).selected = Number(value); refreshButton("question",value); },
+  "toggle-source":() => {
+    sourceOpen = !sourceOpen;
+    const button = $(".source-toggle");
+    button.setAttribute("aria-expanded", String(sourceOpen));
+    button.title = sourceOpen ? "참고 자료 접기" : "참고 자료 펼치기";
+    button.setAttribute("aria-label",button.title);
+    button.innerHTML = '<span>참고 자료</span>' + icon(sourceOpen ? "right" : "left");
+    $("#source-materials").hidden = !sourceOpen;
+  },
+  "question-view":value => { questionSummary = Boolean(Number(value)); refreshButton("question-view",value); },
+  "question":value => {
+    questionSummary = false;
+    selectedQuestion = preparations.get(currentRecord().id).selected = Number(value);
+    $("#content").innerHTML = interview();
+    $("#answer").focus();
+  },
   "add-question":() => editQuestion("add"),
   "edit-question":() => editQuestion("edit"),
   "delete-question":() => modal("질문 삭제",'<p>' + esc(questions[selectedQuestion].title) + '</p>', () => {
@@ -1409,10 +1413,6 @@ document.addEventListener("change",event => {
       $("#groups").innerHTML = groupButtons();
     }
     renderResults();
-  }
-  if (event.target.matches(".question-picker")) {
-    selectedQuestion = preparations.get(currentRecord().id).selected = Number(event.target.value);
-    $("#content").innerHTML = interview(); $(".question-picker").focus();
   }
   if (event.target.id === "sort") { sortMode = event.target.value; renderResults(); }
 });

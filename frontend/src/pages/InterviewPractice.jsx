@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Pause, Play, Volume2} from 'lucide-react';
+import {ArrowRight, AudioLines, Clock3, Pause, Play, Volume2} from 'lucide-react';
 import InterviewOrb from '../components/InterviewOrb.jsx';
 import {Modal, Notice} from '../components/UI.jsx';
 import {interviewFor, practiceModeLabels, startPracticeRecord, timecode} from '../interview.js';
@@ -128,15 +128,19 @@ export function InterviewPractice({application, session, navigate, onChange, onO
   return <main className="practice-page" aria-label="AI 모의면접">
     <div className="practice-layout">
       {question ? <>
+        <header className="practice-room-header">
+          <div><AudioLines size={22} aria-hidden="true"/><div><h2>AI 모의면접</h2>
+            <p className="practice-session-name">{application.company} · {practiceModeLabels[mode]}</p></div></div>
+          <span className="practice-clock"><Clock3 size={16} aria-hidden="true"/>진행 시간 <b>{timecode(elapsed)}</b></span>
+        </header>
         <section className="practice-question" aria-label="현재 질문">
           <div className="practice-visual">
             <InterviewOrb speaking={speech === 'reading'}/>
             <p role="status">{status}</p>
           </div>
           <div className="practice-current">
-            <p className="practice-session-name">{application.company} · {practiceModeLabels[mode]}</p>
             <div className="practice-progress"><span>질문 {index + 1} / {questions.length}</span>
-              <span>진행 시간 {timecode(elapsed)}</span></div>
+              <progress aria-label="질문 진행" value={index + 1} max={questions.length}/></div>
             <div className="practice-prompt" aria-live="polite"><h1>{question.prompt}</h1></div>
             {error && <Notice type="error">{error}</Notice>}
             <div className="practice-controls">
@@ -149,7 +153,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
                 setPaused(!paused);
               }}>{paused ? <Play size={16}/> : <Pause size={16}/>} {paused ? '재개' : '일시정지'}</button>
               <button className="career-button primary" disabled={paused && !lastQuestion} onClick={nextQuestion}>
-                {lastQuestion ? '연습 마치기' : '다음 질문'}
+                {lastQuestion ? '연습 마치기' : '다음 질문'}<ArrowRight size={16} aria-hidden="true"/>
               </button>
               {!lastQuestion && <button className="career-button practice-exit" onClick={requestEnd}>종료</button>}
             </div>
