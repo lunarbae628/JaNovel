@@ -24,7 +24,7 @@
 
 - **항목 모양.** 분류, 제목(필수), 기관, 기간(자유 형식 글, 예: `2025.03–2025.08`), 역할, 내용, 결과. A1 도구의 입력 항목에서 AI 출처·확신은 빼고, 기술 목록은 내용에 함께 쓴다.
 - **겹치는 항목.** 가져올 때 같은 분류에 제목이 같은(공백·대소문자 무시) 항목이 이미 있으면 "이미 있음"으로 표시하고 처음부터 선택을 해제한다. 두 항목을 합치거나 수치를 골라 합치는 기능은 이번 범위에서 뺀다. 사용자가 둘 중 하나를 지우거나 고친다.
-- **가입 직후 안내를 띄우는 조건.** 서버에 가입 여부 표시를 따로 두지 않는다. 로그인 뒤 작업 화면에 들어왔을 때 두 조건을 본다: 내 맥락이 0개이고, 이 브라우저에서 이 계정의 **7일간 보지 않기** 기한(`preferences.js`의 계정별 설정 `contextIntroHiddenUntil`, ISO 시각)이 없거나 지났다. 둘 다 맞으면 띄운다. 새 계정은 맥락이 0개라 가입하자마자 보게 된다. 맥락을 하나라도 저장하면 더는 뜨지 않는다. 기능을 내보낸 뒤 맥락이 없는 기존 계정도 본다. 7일간 보지 않기는 이 브라우저에만 적용된다.
+- **가입 직후 안내를 띄우는 조건.** 서버에 가입 여부 표시를 따로 두지 않는다. 로그인 뒤 작업 화면에 들어왔을 때 두 조건을 본다: 내 맥락이 0개이고, 이 브라우저에서 이 계정이 안내를 닫은 적이 없다(`preferences.js`의 계정별 설정 `contextIntroClosed`). 둘 다 맞으면 띄운다. 새 계정은 맥락이 0개라 가입하자마자 보게 된다. 맥락을 하나라도 저장하면 더는 뜨지 않는다. 기능을 내보낸 뒤 맥락이 없는 기존 계정도 한 번 본다. 다른 브라우저에서는 맥락이 여전히 0개일 때 한 번 더 볼 수 있다.
 - **맥락이 비었을 때의 다른 입구.** 내 맥락 화면과 작성 화면의 경험 고르기에서도 **가져오기**를 먼저 보여 준다.
 - **AI 채팅 쪽은 다음 계획.** 채팅 API를 `local` 밖으로 여는 일, 문체 선호·희망 직무를 요청에 넣는 일, 채팅에서 나온 새 경험을 확인 대기로 두는 일은 다음 계획(②·③)에서 한다. 이번에는 경험 고르기의 데이터만 바꾼다. 작성 화면의 경험 고르기는 지금처럼 개발 서버에서만 보인다.
 - **MCP 가져오기**(임시 공간, 자동 삭제)는 배포·OAuth 뒤의 일이라 이번 범위가 아니다.
@@ -245,14 +245,11 @@ CREATE TABLE context_items (
 - **배치:** 작업 화면 위의 모달이다.
   - 제목: "쓰던 AI가 아는 내 경험을 가져와요"
   - 그 아래 `ImportGuide`
-  - 버튼: **가져오기 시작**(주 버튼, 가져오기 모달 1단계로 바로 이어진다), **7일간 보지 않기**, 닫기 아이콘(X)
-  - **7일간 보지 않기**는 `contextIntroHiddenUntil`에 지금부터 7일 뒤 시각을 저장하고 닫는다.
-  - 닫기 아이콘·Esc·**가져오기 시작**은 저장하지 않고 이번 화면에서만 닫는다. 앱을 새로 열거나 다시 로그인하면 맥락이 여전히 0개일 때 다시 뜬다.
+  - 버튼: **가져오기 시작**(주 버튼, 가져오기 모달 1단계로 바로 이어진다)과 **나중에**
+  - 닫기 아이콘·Esc·**나중에**·**가져오기 시작** 모두 `contextIntroClosed: true`를 저장하고 닫는다. 다시 가져오려면 내 맥락 화면의 **가져오기**를 쓴다.
 - **첫 공고 등록 카드와의 순서:** 지원 현황의 첫 공고 등록 카드는 그대로 두고, 이 모달이 먼저 뜬다.
-- `context-import.js`에 둔다:
-  - `shouldShowContextIntro({items, isPending, isError}, preferences, now) → boolean`
-  - `hideContextIntroFor7Days(now) → {contextIntroHiddenUntil: string}`(7일 = 7×24시간)
-- **파일:** `frontend/src/components/ContextIntro.jsx`, `frontend/src/preferences.js`(`contextIntroHiddenUntil` 읽기·쓰기, 시각이 아닌 값은 버린다), `frontend/src/main.jsx`(작업 화면에서 띄움).
+- `context-import.js`에 `shouldShowContextIntro({items, isPending, isError}, preferences) → boolean`을 둔다.
+- **파일:** `frontend/src/components/ContextIntro.jsx`, `frontend/src/preferences.js`(`contextIntroClosed` 읽기·쓰기), `frontend/src/main.jsx`(작업 화면에서 띄움).
 
 **`context-import.js`가 내보내는 것**
 - `importPrompt: string`은 고정 문구이고, 아래 내용을 담는다.
@@ -282,9 +279,8 @@ CREATE TABLE context_items (
   - `needsCheck`는 "p95 820ms → 140ms"에서 참, 숫자 없는 내용과 빈 기간에서 거짓이다.
   - `isDuplicate`는 "재고 중복 배정 해결"과 " 재고 중복  배정 해결 "을 같은 분류에서만 같다고 본다.
   - `importGuideSteps`는 위 네 문장을 순서대로 담는다.
-  - `shouldShowContextIntro`는 맥락 0개이고 기한이 없거나 지났을 때만 참이다. 기한이 6일 23시간 남았으면 거짓이고, 7일 1분 지났으면 참이다. 맥락이 1개 이상이거나, 불러오는 중이거나, 불러오지 못했으면 거짓이다.
-  - `hideContextIntroFor7Days(2026-12-08T00:00:00Z)`는 `2026-12-15T00:00:00.000Z`를 돌려준다.
-  - `readPreferences`·`writePreferences`가 `contextIntroHiddenUntil`을 계정별로 저장하고 읽는다. 다른 계정에는 번지지 않는다. 시각이 아닌 값은 없는 것으로 읽는다.
+  - `shouldShowContextIntro`는 맥락 0개이고 닫은 적이 없을 때만 참이다. 맥락이 1개 이상이거나, 닫은 적이 있거나, 불러오는 중이거나, 불러오지 못했으면 거짓이다.
+  - `readPreferences`·`writePreferences`가 `contextIntroClosed`를 계정별로 저장하고 읽는다. 다른 계정에는 번지지 않는다.
   - `parseImport`를 두 번 호출하면 `clientId`가 서로 다르다. 미리보기 상태에서 저장을 다시 시도하면 처음 id를 쓴다. 이 부분은 컴포넌트 상태에서 지키고 브라우저에서 확인한다.
 - [ ] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
 - [ ] 브라우저에서 확인한다.
@@ -293,7 +289,7 @@ CREATE TABLE context_items (
   - 이미 있는 항목의 선택 해제를 본다.
   - 저장 뒤 목록에 반영되는지 본다.
   - 390px에서 3단계를 오간다.
-  - 새로 만든 계정(맥락 0개)으로 처음 들어오면 첫 진입 안내가 뜬다. 닫기 아이콘으로 닫은 뒤 새로고침하면 다시 뜬다. **7일간 보지 않기** 뒤 새로고침하면 뜨지 않는다. 저장된 기한을 DevTools에서 과거로 바꾸면 다시 뜬다. **가져오기 시작**은 모달 1단계로 이어진다. 첫 공고 등록 카드는 안내를 닫은 뒤 그대로 보인다.
+  - 새로 만든 계정(맥락 0개)으로 처음 들어오면 첫 진입 안내가 뜬다. **나중에** 뒤 새로고침하면 다시 뜨지 않는다. 다른 개발 계정 설정에는 영향이 없다. **가져오기 시작**은 모달 1단계로 이어진다. 첫 공고 등록 카드는 안내를 닫은 뒤 그대로 보인다.
   - 안내 그림이 반복되고 일시정지·재생이 된다. Playwright `emulateMedia({reducedMotion: 'reduce'})`에서는 네 장면이 멈춘 채 나란히 보인다. 내 맥락 빈 화면과 모달 1단계에 모두 나온다.
 - [ ] 커밋: `feat: 붙여넣기로 내 맥락 가져오기`
 
