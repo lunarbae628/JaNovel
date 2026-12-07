@@ -1,6 +1,7 @@
 package com.janovel.domain.context.api;
 
 import com.janovel.domain.context.app.ContextItems;
+import com.janovel.domain.context.dto.ContextImportWrite;
 import com.janovel.domain.context.dto.ContextItemView;
 import com.janovel.domain.context.dto.ContextItemWrite;
 import com.janovel.domain.context.exception.ContextErrorCode;
@@ -22,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -65,6 +67,15 @@ public class ContextItemController {
         var saved = items.save(userId, clientId, requiredVersion(ifMatch), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(EntityVersion.tag(saved.version()))
                 .body(saved);
+    }
+
+    @Operation(summary = "맥락 가져오기", description = "선택한 항목을 함께 저장한다. 이미 저장한 식별자는 건너뛴다.")
+    @ApiResponse(responseCode = "200", description = "저장·건너뛴 수와 요청한 항목의 현재 값")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 잘못된 값, 중복 식별자 또는 1~100개 범위 밖. `CONTEXT_LIMIT_EXCEEDED`: 계정당 500개 초과")
+    @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
+    @PostMapping("/import")
+    public ResponseEntity<ContextImportWrite.Result> importItems(@LoginUser long userId, @Valid @RequestBody ContextImportWrite request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(items.importItems(userId, request));
     }
 
     @Operation(summary = "맥락 삭제", description = "`If-Match`가 있으면 읽은 버전만 삭제하고 버전이 바뀌었으면 409다. 헤더를 생략하면 400이다.")

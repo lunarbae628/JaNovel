@@ -8,6 +8,7 @@ import com.janovel.domain.application.dto.ApplicationStatusView;
 import com.janovel.domain.application.dto.Deadline;
 import com.janovel.domain.auth.app.DevAccount;
 import com.janovel.domain.context.app.ContextItems;
+import com.janovel.domain.context.dto.ContextItemFields;
 import com.janovel.domain.context.dto.ContextItemWrite;
 import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite;
@@ -97,8 +98,8 @@ public class DevSeed implements ApplicationRunner {
             sample.applications().reversed().forEach(application -> seed(userId, application, statusIds.get(application.status())));
             if (contexts.list(userId).isEmpty()) {
                 for (var item : sample.contextItems()) {
-                    contexts.save(userId, item.clientId(), 0, valid(new ContextItemWrite(item.category(), item.title(),
-                            null, null, null, item.content(), item.result(), "direct")));
+                    contexts.save(userId, item.clientId(), 0, valid(new ContextItemWrite(new ContextItemFields(
+                            item.category(), item.title(), null, null, null, item.content(), item.result()), "direct")));
                 }
             }
             log.info("개발 계정에 예시 지원 건 {}개를 넣었습니다.", sample.applications().size());

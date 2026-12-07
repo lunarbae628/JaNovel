@@ -139,15 +139,15 @@ CREATE TABLE context_items (
 - 새로 넣을 개수까지 더해 500개를 넘으면 아무것도 넣지 않고 400 `CONTEXT_LIMIT_EXCEEDED`다.
 - 응답 200: `{"created": n, "skipped": m, "items": ContextItemView[]}`. `items`는 요청한 `clientId`의 현재 값이다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - 3건을 가져오면 `created 3`이고, 목록의 `source`가 `chatgpt`다.
   - 같은 본문을 다시 보내면 `created 0, skipped 3`이고 목록은 3건 그대로다.
   - 기존 495건에 6건을 보내면 400이고 495건 그대로다.
   - 한 요청 안에 중복 `clientId`가 있으면 400이다.
   - 다른 계정이 같은 `clientId`로 가져오면 각자 3건씩 있다.
   - 101건이면 400이다.
-- [ ] 실패를 확인하고 구현한 뒤 통과를 확인한다. `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
-- [ ] 커밋: `feat: 내 맥락 가져오기 API`
+- [x] 실패를 확인하고 구현한 뒤 통과를 확인한다. `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
+- [x] 커밋: `feat: 내 맥락 가져오기 API`
 
 ## Task 3. 레퍼런스 조사와 보고 (사용자 확인 필요)
 
