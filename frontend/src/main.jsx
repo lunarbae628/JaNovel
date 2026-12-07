@@ -15,6 +15,8 @@ import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
 import {appendPracticeRecord} from './interview-query.js';
+import {useContextItems} from './use-context-items.js';
+import {shouldShowContextIntro} from './context-import.js';
 import {useSchedule} from './use-schedule.js';
 import {scheduleStore} from './schedule-query.js';
 import {applicationKey, routeId} from './applications-query.js';
@@ -33,6 +35,7 @@ import './styles.css';
 import './career.css';
 import './workspace.css';
 
+const ContextIntro = lazy(() => import('./components/ContextIntro.jsx'));
 const Context = lazy(() => import('./pages/Context.jsx'));
 const Interviews = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.Interviews})));
 const InterviewDetail = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.InterviewDetail})));
@@ -73,6 +76,7 @@ function App({user}) {
   }, [preferencesStorage, user.accountId, preferences]);
   const [applicationChains] = useState(() => new Map());
   const listing = useApplications(applicationChains);
+  const contexts = useContextItems();
   const schedules = useSchedule(listing.applications);
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
@@ -92,6 +96,11 @@ function App({user}) {
   const [path, search] = pageRoute.split('?');
   const [, kind, aid, qid] = path.split('/');
   const query = new URLSearchParams(search);
+  const importing = kind === 'context' && query.get('import') === '1';
+  const showContextIntro = !importing && shouldShowContextIntro({
+    items:contexts.query.data, isPending:contexts.query.isPending, isError:contexts.query.isError,
+  }, preferences);
+  const closeIntro = () => setPreferences(previous => ({...previous,contextIntroClosed:true}));
   const templateRoute = kind === 'essay-template' || (aid === ESSAY_TEMPLATE_ID && ['write', 'merge'].includes(kind));
   const queryClient = useQueryClient();
   const templateApi = useMemo(() => essayTemplateApi(serverRequest()), [user.id]);
@@ -187,7 +196,7 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     content = <>
-      {careerSection === '/context' ? <Context/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+      {careerSection === '/context' ? <Context contexts={contexts} importing={importing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?
@@ -278,6 +287,8 @@ function App({user}) {
     </div>}
     <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
+    {showContextIntro && <Suspense fallback={null}><ContextIntro onClose={closeIntro}
+      onStart={() => {closeIntro(); navigate('/context?import=1');}}/></Suspense>}
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}

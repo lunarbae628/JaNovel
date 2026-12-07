@@ -23,3 +23,49 @@
   .context-form fieldset {grid-template-columns:minmax(0,1fr);}
   .context-page {padding:24px 16px;}
 }
+.context-page {--career-content-max:960px;}
+.context-empty {max-width:570px; margin:0 auto;}
+.context-empty .context-actions {justify-content:center;}
+.modal.context-dialog {width:610px; max-width:100%; overflow:auto; overscroll-behavior:contain;}
+.context-dialog :is(input,textarea,select) {max-width:100%;}
+.context-dialog .field textarea {resize:vertical; min-height:80px; line-height:1.6;}
+.import-steps {display:flex; list-style:none; gap:10px; padding:0; margin:0 0 16px;}
+.import-steps li {font-size:13px; color:#59667a; padding-bottom:6px;}
+.import-steps [aria-current] {color:#234484; font-weight:700; border-bottom:2px solid;}
+.import-guide {position:relative; margin:16px 0; border:1px solid #dce4f0; border-radius:12px; background:#f1f5fb; overflow:hidden;}
+.import-guide ol {display:grid; list-style:none; margin:0; padding:0;}
+.import-guide li {grid-area:1/1; opacity:0; padding:18px 22px 14px; animation:context-scene 10s linear infinite; animation-delay:calc((var(--scene) - 4) * 2.5s);}
+.guide-art {display:grid; place-items:center; min-height:112px;}
+.guide-window {width:min(100%,280px); padding:11px 14px; border:1px solid #dce3ee; border-radius:9px; background:white; box-shadow:0 5px 14px #263c6720; color:#293752;}
+.guide-window-bar,.guide-fragment,.guide-window small {display:flex; align-items:center; gap:5px;}
+.guide-window-bar i {width:5px;height:5px;border-radius:50%;background:#cdd5e1;}
+.guide-window-bar b {margin-left:auto;font-size:11px;}
+.guide-fragment {justify-content:space-between; padding:12px 10px; margin-top:9px; background:#eaf0fc; border-radius:6px; font-weight:600;}
+.guide-window small {margin-top:5px;}
+.guide-caption {display:block; margin:10px 32px 0; font-size:13px; text-align:center;}
+.guide-caption b {color:#506697; margin-right:8px; font-variant-numeric:tabular-nums;}
+.guide-control {position:absolute; right:6px; bottom:5px;}
+.import-guide.paused li {animation-play-state:paused;}
+@keyframes context-scene {0%,22% {opacity:1;transform:translateY(0);} 24.99%,100% {opacity:0;transform:translateY(-3px);} 25%,98% {opacity:0;transform:translateY(4px);}}
+.import-count {color:#526076;font-size:13px;}
+.import-row {display:flex; align-items:flex-start; gap:12px; padding:14px 0; border-top:1px solid #dce3ed; cursor:pointer;}
+.import-row input {margin-top:4px; width:16px;height:16px;accent-color:#375a99;}
+.import-entry {display:grid; gap:5px; min-width:0; overflow-wrap:anywhere;}
+.import-entry>small,.import-detail b {font-size:12px; color:#556277;}
+.import-detail {display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;white-space:pre-wrap;}
+.import-detail mark {background:#fff0bd;color:inherit;}
+.import-flags {display:flex;flex-wrap:wrap;gap:8px;color:#705516;}
+.import-footer {position:sticky; bottom:0; background:white; padding:12px 0 2px; margin-top:12px;border-top:1px solid #e2e6ef;}
+@media (prefers-reduced-motion:reduce) {
+  .import-guide ol {grid-template-columns:repeat(4,minmax(0,1fr));}
+  .import-guide li {grid-area:auto; animation:none;opacity:1;padding:8px;}
+  .guide-art {min-height:0;}
+  .guide-window {padding:7px;}
+  .guide-fragment {font-size:11px;padding:7px;}
+  .guide-caption {margin:7px 0 0;font-size:12px;}
+  .guide-control {display:none;}
+}
+@media (prefers-reduced-motion:reduce) and (max-width:600px) {
+  .import-guide ol {grid-template-columns:1fr;}
+  .import-guide li {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 1fr;gap:10px;}
+}

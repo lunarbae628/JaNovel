@@ -270,7 +270,7 @@ CREATE TABLE context_items (
 - `needsCheck(item) → boolean`: `period`가 비어 있지 않거나, `content`·`result`에 숫자가 있으면 참이다.
 - `isDuplicate(item, existing) → boolean`: 같은 분류에서 제목을 공백 제거·소문자로 비교한다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.** `context-import.test.js`(가상 지원자 데이터만 쓴다).
+- [x] **실패하는 테스트를 먼저 쓴다.** `context-import.test.js`(가상 지원자 데이터만 쓴다).
   - **ChatGPT 모양:** 앞뒤 설명 + ` ```json {items:[…]}``` ` 답에서 항목 N개를 읽는다.
   - **Claude 모양:** 코드 블록 없는 배열만 있는 답을 읽는다.
   - `"프로젝트"`와 `"project"`가 같은 분류로 읽힌다. `"취미"` 항목은 `skipped 1`이다.
@@ -282,8 +282,8 @@ CREATE TABLE context_items (
   - `shouldShowContextIntro`는 맥락 0개이고 닫은 적이 없을 때만 참이다. 맥락이 1개 이상이거나, 닫은 적이 있거나, 불러오는 중이거나, 불러오지 못했으면 거짓이다.
   - `readPreferences`·`writePreferences`가 `contextIntroClosed`를 계정별로 저장하고 읽는다. 다른 계정에는 번지지 않는다.
   - `parseImport`를 두 번 호출하면 `clientId`가 서로 다르다. 미리보기 상태에서 저장을 다시 시도하면 처음 id를 쓴다. 이 부분은 컴포넌트 상태에서 지키고 브라우저에서 확인한다.
-- [ ] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
-- [ ] 브라우저에서 확인한다.
+- [x] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
+- [x] 브라우저에서 확인한다.
   - 위 테스트의 두 모양을 붙여 넣는다.
   - DevTools 오프라인으로 저장에 실패시킨 뒤 다시 저장해서 중복이 생기지 않는지 본다.
   - 이미 있는 항목의 선택 해제를 본다.
@@ -291,7 +291,7 @@ CREATE TABLE context_items (
   - 390px에서 3단계를 오간다.
   - 새로 만든 계정(맥락 0개)으로 처음 들어오면 첫 진입 안내가 뜬다. **나중에** 뒤 새로고침하면 다시 뜨지 않는다. 다른 개발 계정 설정에는 영향이 없다. **가져오기 시작**은 모달 1단계로 이어진다. 첫 공고 등록 카드는 안내를 닫은 뒤 그대로 보인다.
   - 안내 그림이 반복되고 일시정지·재생이 된다. Playwright `emulateMedia({reducedMotion: 'reduce'})`에서는 네 장면이 멈춘 채 나란히 보인다. 내 맥락 빈 화면과 모달 1단계에 모두 나온다.
-- [ ] 커밋: `feat: 붙여넣기로 내 맥락 가져오기`
+- [x] 커밋: `feat: 붙여넣기로 내 맥락 가져오기`
 
 ## Task 6. 작성 화면 경험 고르기를 내 맥락으로 바꾸기
 
