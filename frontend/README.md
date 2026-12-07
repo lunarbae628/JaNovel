@@ -35,6 +35,12 @@ npm --prefix frontend run dev
 
 자소서 작성 화면의 AI 채팅과 초안 만들기는 기본으로 서버에 요청하지 않고 예시 응답으로 흐름만 보여 준다. 실제 AI를 쓰려면 `VITE_WRITING_AI=live npm --prefix frontend run dev`로 실행하고 백엔드에 `OPENAI_API_KEY`를 설정한다.
 
+## 내 맥락
+
+왼쪽 메뉴의 **내 맥락**에서 로그인한 계정의 경력과 문체·목표를 관리한다. 맥락이 없는 계정으로 처음 들어가면 가져오기 안내가 뜬다. **나중에**를 누르면 이 브라우저에서 같은 계정에 안내를 다시 띄우지 않는다. 언제든 [가져오기 창](http://localhost:5173/#/context?import=1)을 열어 프롬프트 복사 → AI 답 붙여넣기 → 남길 항목 선택 순서로 진행할 수 있다. 기간·수치는 저장 전에 확인한다. 이미 있는 항목은 기본으로 선택이 풀린다.
+
+개발 서버의 작성 화면은 내 맥락에서 문체·목표를 뺀 항목을 경험으로 추천한다. 경험이 없으면 그 자리에서 직접 쓰거나 가져오기 창으로 이동한다. 로컬 개발 예시를 처음 채울 때는 맥락 32건이 함께 들어간다. [개발 예시 조건](../backend/README.md#내-맥락)
+
 ## 브라우저 데이터
 
 - 로그인한 계정의 데이터는 서버를 원본으로 쓴다. localStorage에는 화면 설정(`janovel.preferences.<계정 UUID>`: 작성 화면 양쪽 패널 너비, 최근 연 지원 건 두 개)과 작성 중인 글 복구용 사본(`janovel.writing-draft.`)만 둔다. 로그인할 때 예전 작업공간 키(`janovel.frontend.v1*`)와 IndexedDB `janovel-attachments`를 지우며 그 데이터는 옮기지 않는다. 계정마다 메모리의 TanStack Query 캐시를 따로 만든다. AI 채팅 대화는 계정별 화면 메모리에만 두고 새로고침하면 사라진다. [영역별 전환 계획](../docs/planning/15-server-source-frontend.md)
