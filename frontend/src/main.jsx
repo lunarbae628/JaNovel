@@ -33,6 +33,7 @@ import './styles.css';
 import './career.css';
 import './workspace.css';
 
+const Context = lazy(() => import('./pages/Context.jsx'));
 const Interviews = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.Interviews})));
 const InterviewDetail = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.InterviewDetail})));
 const InterviewPractice = lazy(() => import('./pages/InterviewPractice.jsx').then(module => ({default: module.InterviewPractice})));
@@ -41,7 +42,7 @@ const Inbox = lazy(() => import('./pages/Inbox.jsx'));
 const Social = lazy(() => import('./pages/Social.jsx'));
 
 const pageTitles = {
-  applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
+  context: '내 맥락', applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
   posting: '공고 등록', write: '작성', merge: '병합', 'essay-template': '내 공통 자소서',
   application: '공고 정보',
 };
@@ -130,7 +131,7 @@ function App({user}) {
   const serverQuestionId = templateRoute ? selected?.serverId : selected?.id;
   const question = selected && {...selected, messages: chatMessages.get(serverQuestionId) ?? []};
   const postingEntry = kind === 'posting' && !aid;
-  const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'community', 'friends'].includes(kind);
+  const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'context', 'community', 'friends'].includes(kind);
   const careerSection = postingEntry ? '/applications' : '/' + (kind || 'applications');
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
@@ -186,7 +187,7 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     content = <>
-      {careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+      {careerSection === '/context' ? <Context/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?

@@ -1,0 +1,25 @@
+.context-page {max-width:960px; margin-inline:auto; padding:clamp(24px,4vw,60px) var(--workspace-gutter,24px);}
+.context-header,.context-actions {display:flex; align-items:center; gap:10px;}
+.context-header {margin-bottom:32px; flex-wrap:wrap;}
+.context-header h1 {margin:0 auto 0 0; font-size:clamp(26px,3vw,36px); letter-spacing:-.05em;}
+.context-group {margin:0 0 36px;}
+.context-group h2 {font-size:17px; margin:0; padding:0 0 12px; border-bottom:1px solid var(--career-border);}
+.context-entry {border-bottom:1px solid var(--career-border);}
+.context-row {display:grid; gap:5px; width:100%; border:0; background:transparent; padding:17px 10px; color:inherit; text-align:left; cursor:pointer;}
+.context-row:hover {background:var(--career-surface);}
+.context-row strong,.context-row small,.context-row span {overflow-wrap:anywhere;}
+.context-row strong {font-size:16px;}
+.context-row small {color:var(--career-muted);}
+.context-row span {font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.context-form {background:white; border:1px solid var(--career-border); border-radius:10px; padding:clamp(14px,2vw,24px); margin:8px 0;}
+.context-form fieldset {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; border:0; margin:0; padding:0; min-width:0;}
+.context-form .field {margin:0;}
+.context-form :is(.field:has(textarea),fieldset>div) {grid-column:1/-1;}
+.context-actions {justify-content:flex-end;}
+.context-actions .icon-button {margin-right:auto;}
+.context-empty {text-align:center; padding:32px 0;}
+.context-empty h2 {font-size:19px;}
+@media (max-width:600px) {
+  .context-form fieldset {grid-template-columns:minmax(0,1fr);}
+  .context-page {padding:24px 16px;}
+}

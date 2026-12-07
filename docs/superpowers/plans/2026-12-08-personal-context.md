@@ -194,15 +194,15 @@ CREATE TABLE context_items (
 - 삭제는 확인 창 뒤에 한다.
 - 새 항목의 `clientId`는 `'ctx-' + crypto.randomUUID()`다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - `groupContext`는 학력이 경험보다 먼저 와도 분류 표 순서대로 묶고 빈 분류를 뺀다.
   - `contextApi.save`는 새 항목에 `If-Match 0`을 보낸다. 409 응답의 오류는 `serverErrorKind`(`server-errors.js`)가 `'conflict'`로 본다.
-- [ ] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
-- [ ] 브라우저(개발 계정, 1440px·390px)에서 확인한다.
+- [x] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
+- [x] 브라우저(개발 계정, 1440px·390px)에서 확인한다.
   - 추가, 수정, 삭제를 해 본다.
   - 두 탭에서 같은 항목을 고쳐 409 안내와 입력 유지를 본다.
   - 키보드만으로 줄을 열고 저장할 수 있는지 본다.
-- [ ] 커밋: `feat: 내 맥락 화면`
+- [x] 커밋: `feat: 내 맥락 화면`
 
 ## Task 5. 붙여넣기로 가져오기와 사용법 안내
 
