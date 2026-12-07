@@ -30,3 +30,13 @@ export function groupContext(items) {
     items:items.filter(item => item.category === category),
   })).filter(group => group.items.length);
 }
+
+export function experienceItems(items) {
+  return items.filter(item => !['style','goal'].includes(item.category));
+}
+
+export function asExperience(item) {
+  const text = contextFields.slice(1).filter(([key]) => item[key])
+    .map(([key,label]) => label + ': ' + item[key]).join('\n');
+  return {id:item.clientId, title:item.title, text, result:item.result || ''};
+}

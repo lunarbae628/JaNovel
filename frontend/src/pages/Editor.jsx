@@ -222,7 +222,7 @@ export default function Editor({serverQuestionId, userId, sessions, onMessages, 
   onOpenVersion={onOpenVersion} submitAnswer={submitAnswer} draftSync={writing}/>;
 }
 
-function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTemplate,onPreferences,preferences,query,
+function EditorWorkspace({contextQuery,application:a,question:q,navigate,onSave,onOpenEssayTemplate,onPreferences,preferences,query,
  essayTemplate,onEditTemplateQuestions,templateReturnPath,draftSync,serverQuestionId,onOpenVersion,submitAnswer}){
  const valid=key=>{try{resolveRecord(q,key);return true}catch{return false}};
  const view=optionView(q,query),initialBranch=view.branchId,initialKey=view.comparing?view.target:view.key,initialRecord=resolveRecord(q,initialKey);
@@ -669,7 +669,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        {sideBySide?(editingDraft?<>
         <div className="compare-tabs"><div role="tablist" aria-label="참고본 보기">{[['all','전체'],['part','부분']].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={compareTab===key} onClick={()=>setCompareTab(key)}>{name}</button>)}</div><button type="button" className="text-button" disabled={!liveChanges.length} onClick={applyAll}>{allApplied?'일괄 취소':'일괄 반영'}</button></div>
         {compareTab==='all'?<div className="document-body version-text left">{source.text}</div>:<ChangeCards state={comparison} onToggle={toggleSentence}/>}
-       </>:<div className="document-body version-text left">{source.text}</div>):mode==='write'&&showStarter?<Suspense fallback={null}><DraftStarter application={a} question={q} busy={!!chat.pending}
+       </>:<div className="document-body version-text left">{source.text}</div>):mode==='write'&&showStarter?<Suspense fallback={null}><DraftStarter contextQuery={contextQuery} application={a} question={q} busy={!!chat.pending}
         error={chat.failure?.request.payload.kind==='draft'?chat.failure.message:''} onDraft={makeDraft} onWrite={()=>setManualWriting(true)}/></Suspense>:<>
         {mode==='write'&&insertedDraft?.id===activeId&&<div className="inserted-draft">
          {work.text===insertedDraft.text&&<p className="inserted-draft-note"><Sparkles size={14} aria-hidden="true"/>AI 초안을 넣었어요
@@ -701,7 +701,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    currentDrafts={new Map(q.branches.map(branch=>[versionIdOf(branch.id),branch.draft.text]))}
    initialKey={mode==='write'?'draft:'+activeId:comparing?basisKey:recordKey(record)}
    onClose={()=>setModal('')}/>}
-  {draftDialog&&<Suspense fallback={null}><ExperienceDraftDialog application={a} question={q}
+  {draftDialog&&<Suspense fallback={null}><ExperienceDraftDialog contextQuery={contextQuery} application={a} question={q}
    onDraft={experiences=>{setDraftDialog(false);makeDraft(experiences);}} onClose={()=>setDraftDialog(false)}/></Suspense>}
   {pendingLeave&&<Modal title="검토 중인 내용을 버릴까요?" onClose={()=>setPendingLeave(null)}>
    <p>반영하거나 그대로 두기로 고른 내용은 적용하지 않으면 사라져요.</p>

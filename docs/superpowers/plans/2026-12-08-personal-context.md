@@ -313,17 +313,17 @@ CREATE TABLE context_items (
 - 고를 경험이 없으면 본문 자리에 "AI가 참고할 경험이 없어요."를 보인다. 그 아래에 **가져오기**(`#/context?import=1`, 열리면 가져오기 모달)와 **직접 쓰기**를 둔다.
 - `requestDraft`가 보내는 경험 글은 `asExperience(item).title + '\n' + text`다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - `asExperience`는 빈 필드를 줄에서 빼고, 결과가 있으면 `result`에 담는다.
   - 경험 고르기 목록에 `style`·`goal` 항목이 없다.
   - `relatedExperiences(experiences.map(asExperience), …)`가 지금의 결제 공고 테스트와 같은 순서를 낸다.
-- [ ] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
-- [ ] 브라우저(개발 서버, 개발 계정)에서 확인한다.
+- [x] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
+- [x] 브라우저(개발 서버, 개발 계정)에서 확인한다.
   - 빈 문항에서 추천 경험이 개발 예시 맥락에서 나온다.
   - 내 맥락에서 항목을 고친 뒤 경험 고르기에 바뀐 값이 보인다.
   - 맥락을 모두 지운 계정에서 빈 안내와 **가져오기** 이동이 된다.
   - 예시 응답 모드에서 "경험 N개로 초안 만들기"가 동작한다.
-- [ ] 커밋: `feat: 작성 화면 경험 고르기에 내 맥락 사용`
+- [x] 커밋: `feat: 작성 화면 경험 고르기에 내 맥락 사용`
 
 ## Task 7. A2 실험과 문서
 

@@ -231,7 +231,7 @@ function App({user}) {
         save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
         savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
-      content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
+      content = <Editor contextQuery={contexts.query} key={application.id + '/' + question.id + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
         navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
