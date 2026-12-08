@@ -41,7 +41,15 @@ function readRows(text) {
 
 export function parseImport(text) {
   const block = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const rows = readRows(block ? block[1] : text);
+  const source = block ? block[1] : text;
+  let rows = readRows(source);
+  // 일부 Markdown 복사본은 줄바꿈과 들여쓰기를 텍스트로 넣는다. 정상 JSON을 먼저 읽어 원문을 보존한다.
+  if (!rows && /\\\r?\n[ \t]*&#x20;/i.test(source)) {
+    const restored = source.replace(/\\(?=\r?\n)/g, '')
+      .replace(/^(?:[ \t]|&#x20;)+/gim, ' ')
+      .replace(/(\\+)~/g, (_, slashes) => slashes.slice(0, slashes.length - slashes.length % 2) + '~');
+    rows = readRows(restored);
+  }
   if (!rows) return {items:[], skipped:0, error:'형식을 읽지 못했어요. AI 답을 그대로 붙여 넣어 주세요.'};
 
   const items = [];

@@ -73,3 +73,18 @@ test('옛 학력 항목의 역할과 결과도 내용 칸에서 다시 확인할
     content:'캡스톤', result:'우수상'}]));
   assert.equal(items[0].content, '캡스톤\n역할: 팀장\n결과: 우수상');
 });
+
+test('줄 끝 역슬래시와 공백 엔티티가 붙은 복사본도 원래 JSON과 같은 경험을 읽는다', () => {
+  const original = {items:[{category:'프로젝트', title:'검색', period:'봄 ~ 여름',
+    action:'C:\\temp\\logs에서 "지연"을 확인\n원문에 &#x20; 기호도 있었다.'}]};
+  const json = JSON.stringify(original, null, 2);
+  const copied = json.replace(/^ /gm, '&#x20;').replace(/~/g, '\\~').replace(/\n/g, '\\\r\n');
+  const result = parseImport(copied);
+  assert.equal(result.error, '');
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].action, original.items[0].action);
+  assert.equal(result.items[0].period, original.items[0].period);
+  assert.ok(parseImport(copied.slice(0,-1)).error);
+  const literal = {category:'기술', title:'경로', content:'폴더 \\~ 및 &#x20;'};
+  assert.equal(parseImport(JSON.stringify([literal])).items[0].content, literal.content);
+});

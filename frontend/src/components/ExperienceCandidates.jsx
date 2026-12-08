@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import {ChevronDown} from 'lucide-react';
 import {experienceCategories, experienceFields} from '../experiences.js';
 import {needsCheck, normalizedTitle} from '../experience-import.js';
 import {serverErrorMessage} from '../server-errors.js';
@@ -13,18 +14,34 @@ function highlight(text) {
 }
 
 export function ExperiencePreviewRow({item, checked, onChange, disabled, duplicate, compact = false}) {
-  const details = experienceFields(item.category).slice(1).map(([key,label]) => item[key] &&
-    <span className="import-detail" key={key}><b>{label}</b><span>{key === 'period' ? <mark>{item[key]}</mark> : highlight(item[key])}</span></span>);
+  const fields = experienceFields(item.category).slice(compact ? 1 : 3).filter(([key]) => item[key]);
+  const details = fields.map(([key,label]) =>
+    <span className="import-detail" key={key}><b>{label}</b><span>{compact
+      ? (key === 'period' ? <mark>{item[key]}</mark> : highlight(item[key])) : item[key]}</span></span>);
+  if (!compact) {
+    const meta = [item.organization, item.period].filter(Boolean).join(' · ');
+    const identity = <span className="import-identity"><strong>{item.title}</strong>
+      {meta && <small>{meta}</small>}
+      {(duplicate || item.truncated) && <small className="import-state">
+        {[duplicate && '이미 있음', item.truncated && '긴 내용 잘림'].filter(Boolean).join(' · ')}</small>}
+    </span>;
+    return <div className="import-choice">
+      <label className="import-check"><input type="checkbox" aria-label={item.title+' 저장 선택'}
+        checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)}/></label>
+      {details.length ? <details><summary>{identity}<ChevronDown size={16} aria-hidden="true"/></summary>
+        <div className="import-facts">{details}</div></details> : identity}
+    </div>;
+  }
   return <div className="experience-preview-row">
     <label className="import-row">
       <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} disabled={disabled}/>
       <span className="import-entry"><small>{categoryNames[item.category]}</small><strong>{item.title}</strong>
-        {compact ? item.result && <span className="experience-candidate-result">{item.result}</span> : details}
+        {item.result && <span className="experience-candidate-result">{item.result}</span>}
         <span className="import-flags">{needsCheck(item) && <small>기간·수치 확인</small>}
           {duplicate && <small>이미 있음</small>}{item.truncated && <small>긴 내용 잘림</small>}</span>
       </span>
     </label>
-    {compact && details.some(Boolean) && <details><summary>상세 보기</summary>{details}</details>}
+    {details.length > 0 && <details><summary>상세 보기</summary>{details}</details>}
   </div>;
 }
 

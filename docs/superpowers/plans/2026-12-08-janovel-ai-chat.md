@@ -429,9 +429,9 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
 
 ## Task 11. A3 실험 (사용자)
 
-- [ ] 사용자가 실제 ChatGPT·Claude에서 붙여넣기로 경험을 가져온다. 두 AI의 답이 형식 오류 없이 미리보기에 뜨면 A2 통과로 적는다.
-- [ ] 같은 문항에서 경험·설정을 넣은 초안·첨삭과 넣지 않은 결과를 비교한다([개인 맥락 효과](../../planning/02-critical-review.md#다른-사용자와-ai-평가) 기준).
+- [x] 사용자가 실제 ChatGPT·Claude에서 붙여넣기로 경험을 가져온다. 두 AI의 답이 형식 오류 없이 미리보기에 뜨면 A2 통과로 적는다.
+- **생략 (2026-12-09, 사용자 결정).** 실제 경력으로 진행하려던 다음 비교는 수행하지 않았다. 같은 문항에서 경험·설정을 넣은 초안·첨삭과 넣지 않은 결과를 비교하는 실험이다([개인 맥락 효과](../../planning/02-critical-review.md#다른-사용자와-ai-평가) 기준).
   - 넣은 쪽은 JaNovel 화면에서 받는다.
   - 넣지 않은 쪽은 `_workspace/`의 시험 코드로 같은 모델에 같은 지시로 보낸다.
   - 실제 경력이 들어가므로 결과 원문은 저장소에 넣지 않는다.
-- [ ] 결과를 [AI 실험 기록](../../planning/11-ai-experiments.md)에 A2·A3로 남긴다.
+- [x] [AI 실험 기록](../../planning/11-ai-experiments.md)에 A2 형식 통과와 실제 경력 A3 생략을 기록했다.

@@ -104,3 +104,14 @@ test('다른 카드에서 경험을 저장하면 남은 카드의 같은 제목�
   assert.deepEqual(selected([]), ['1', '2', '4']);
   assert.deepEqual(selected([{title:'검색개선'}, {title:'장애 복구'}]), ['2', '4']);
 });
+
+test('가져오기 행에서는 저장 선택과 상세 펼침이 독립적이고 자격 등급 숫자도 평문으로 표시된다', async () => {
+  const {ExperiencePreviewRow} = await vite.ssrLoadModule('/src/components/ExperienceCandidates.jsx');
+  const html = renderToStaticMarkup(React.createElement(ExperiencePreviewRow, {
+    item:{category:'certificate',title:'시험 2급',content:'시험 2급 취득'}, checked:false, duplicate:true, onChange:()=>{},
+  }));
+  assert.match(html, /<input[^>]*type="checkbox"[^>]*aria-label="시험 2급 저장 선택"/);
+  assert.match(html, /<details><summary[^>]*>.*시험 2급.*?<\/summary>.*시험 2급 취득/s);
+  assert.match(html, /이미 있음/);
+  assert.doesNotMatch(html, /<mark>|기간·수치 확인/);
+});

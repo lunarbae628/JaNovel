@@ -1,5 +1,5 @@
 .import-row {display:flex; align-items:flex-start; gap:12px; padding:14px 0; border-top:1px solid #dce3ed; cursor:pointer;}
-.import-row input {margin-top:4px; width:16px;height:16px;accent-color:#375a99;}
+.import-row input {flex:none; margin-top:4px; width:16px;height:16px;accent-color:#375a99;}
 .import-entry {display:grid; gap:5px; min-width:0; overflow-wrap:anywhere;}
 .import-entry>small,.import-detail b {font-size:12px; color:#556277;}
 .import-detail {display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;white-space:pre-wrap;}
