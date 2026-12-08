@@ -139,14 +139,14 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 - Consumes: Task 2의 `OAuth2AuthorizationService`, `McpScopes`
 - Produces: `McpCaller`, `McpToolGuard` — Task 4의 도구 메서드가 쓴다.
 
-- [ ] 실패하는 테스트를 쓴다(토큰은 Task 2 흐름을 돕는 테스트 헬퍼로 발급).
+- [x] 실패하는 테스트를 쓴다(토큰은 Task 2 흐름을 돕는 테스트 헬퍼로 발급).
   - `토큰 없이 부르면 401과 보호 리소스 메타데이터 주소를 준다`, `웹 JWT로는 401`, `MCP 토큰으로 /api/applications는 401`
   - `tools/list에 다섯 도구만 있다`(`list_applications`, `list_schedules`, `add_posting`, `add_schedule`, `import_experiences`; Task 4 전까지는 앞의 둘만 검사)
   - `list_applications는 내 지원 건만 준다`, `schedule.add만 허용한 토큰으로 list_applications는 되고 postings.add 전용 도구는 허용하지 않았다는 오류다`
   - `1분에 31번째 호출은 다시 할 시간을 알려 준다`
-- [ ] 구현하고 통과시킨다. `./gradlew test --tests '*McpEndpointTests'`
-- [ ] MCP Inspector(`npx @modelcontextprotocol/inspector`)로 로컬 `/mcp`에 OAuth로 붙어 도구 목록이 보이는지 확인한다.
-- [ ] 커밋: `feat: MCP 엔드포인트와 목록 읽기 도구`
+- [x] 구현하고 통과시킨다. `./gradlew test --tests '*McpEndpointTests'`
+- [x] MCP Inspector(`npx @modelcontextprotocol/inspector`)로 로컬 `/mcp`에 OAuth로 붙어 도구 목록이 보이는지 확인한다.
+- [x] 커밋: `feat: MCP 엔드포인트와 목록 읽기 도구`
 
 ## Task 4. 쓰기 도구: 공고 등록, 일정 추가, 경험 가져오기
 
