@@ -182,13 +182,13 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
   - 0이면 만든다. 맞는 버전이면 고친다. 다르면 `SETTINGS_CONFLICT` 409다.
   - 응답의 `ETag`에 새 버전을 싣는다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - 처음 읽으면 빈 값과 0이 온다. 저장하고 다시 읽으면 그 값이 온다.
   - 같은 버전으로 두 번 저장하면 두 번째는 409다.
   - 희망 직무가 1,000자를 넘으면 400이다.
   - 다른 계정의 설정은 보이지 않는다.
-- [ ] 실패를 확인하고 구현한 뒤 `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
-- [ ] 커밋: `feat: 희망 직무와 문체 선호 개인 설정 API`
+- [x] 실패를 확인하고 구현한 뒤 `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
+- [x] 커밋: `feat: 희망 직무와 문체 선호 개인 설정 API`
 
 ## Task 3. 대화 조회·삭제 API
 
