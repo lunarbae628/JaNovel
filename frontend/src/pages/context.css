@@ -74,7 +74,9 @@
   overflow: auto; overscroll-behavior: contain; border: 0; padding: 24px 26px; margin: 0;
 }
 .context-editor .field {margin: 0; min-width: 0;}
-.context-editor .field > span {font-weight: 600; font-size: 13px; color: #344157;}
+.context-editor .field > :is(span, label) {font-weight: 600; font-size: 13px; color: #344157;}
+.context-editor .field > small {color: #566276; font-size: 13px;}
+.context-row .context-missing {white-space: normal; font-size: 12px;}
 .context-editor :is(input, select, textarea) {min-width: 0; width: 100%; border-radius: 7px; padding: 10px 12px; font-size: 14px;}
 .context-editor textarea {resize: vertical; line-height: 1.65;}
 .context-editor ::placeholder {color: #778191;}

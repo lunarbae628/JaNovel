@@ -12,6 +12,17 @@ export function experienceFields(category) {
   return [...sharedFields, ...detailFields];
 }
 
+export function changeExperienceCategory(item, category, confirmLoss) {
+  const nextKeys = new Set(experienceFields(category).map(([key]) => key));
+  const removed = experienceFields(item.category).filter(([key]) => !nextKeys.has(key));
+  const filled = removed.filter(([key]) => item[key]?.trim()).map(([, label]) => label);
+  if (filled.length && !confirmLoss(filled.join(', ') + ' 입력이 지워져요. 분류를 바꿀까요?')) return item;
+
+  const next = {...item, category};
+  for (const [key] of removed) delete next[key];
+  return next;
+}
+
 export const experienceKey = ['experiences'];
 
 function experienceBody(item) {

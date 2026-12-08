@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Award, BadgeCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Trash2, Wrench, X} from 'lucide-react';
-import {experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
+import {changeExperienceCategory, experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
 import ImportGuide from '../components/ImportGuide.jsx';
 import ContextImport from '../components/ContextImport.jsx';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
@@ -11,6 +11,12 @@ import './context.css';
 const icons = {experience:BriefcaseBusiness, project:Folder, education:GraduationCap, skill:Wrench,
   certificate:BadgeCheck, award:Award};
 const previewCount = 3;
+const starHints = {
+  situation:'어떤 상황에서 시작했나요?',
+  task:'맡은 역할이나 해결해야 했던 과제를 적어 주세요.',
+  action:'과제를 해결하기 위해 직접 한 일을 적어 주세요.',
+  result:'무엇이 달라졌나요? 수치나 구체적인 변화로 적어 주세요.',
+};
 
 function ExperienceForm({item, change, busy, error, onReload, onSave, onCancel, onDelete}) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -23,7 +29,7 @@ function ExperienceForm({item, change, busy, error, onReload, onSave, onCancel, 
   const [showDetails, setShowDetails] = useState(() => Boolean(item.organization || item.period));
   const [titleField, organizationField, periodField, ...detailFields] = experienceFields(item.category);
   const text = ([key,,maxLength]) => ({
-    value:item[key] ?? '', maxLength, onChange:event => change({[key]:event.target.value}),
+    value:item[key] ?? '', maxLength, onChange:event => change({...item, [key]:event.target.value}),
   });
   const title = item.version ? '경험 수정' : '경험 추가';
   return <Modal title={title} className="context-editor" onClose={() => {if (!busy) onCancel();}} showClose={!busy}>
@@ -31,12 +37,16 @@ function ExperienceForm({item, change, busy, error, onReload, onSave, onCancel, 
       <fieldset disabled={busy}>
         <div className="context-identity">
           <Field label="제목"><input ref={titleInput} {...text(titleField)} required placeholder="어떤 경험을 기록할까요?"/></Field>
-          <Field label="분류"><select value={item.category} onChange={event => change({category:event.target.value})}>
+          <Field label="분류"><select value={item.category} onChange={event =>
+            change(changeExperienceCategory(item, event.target.value, message => window.confirm(message)))}>
             {experienceCategories.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
         </div>
-        {detailFields.map(field => <Field key={field[0]} label={field[1]}>
-          <textarea {...text(field)} rows={field[0] === 'content' || field[0] === 'action' ? 5 : 3}/>
-        </Field>)}
+        {detailFields.map(field => <div className="field" key={field[0]}>
+          <label htmlFor={'experience-'+field[0]}>{field[1]}</label>
+          {starHints[field[0]] && <small id={'hint-'+field[0]}>{starHints[field[0]]}</small>}
+          <textarea {...text(field)} id={'experience-'+field[0]} aria-describedby={starHints[field[0]] ? 'hint-'+field[0] : undefined}
+            rows={field[0] === 'content' || field[0] === 'action' ? 5 : 3}/>
+        </div>)}
         <div className="context-meta">
           <button type="button" className="context-meta-toggle" aria-expanded={showDetails} aria-controls="context-extra-fields"
             onClick={() => setShowDetails(!showDetails)}><span>기관 · 기간</span><small>선택 입력</small>
@@ -72,10 +82,12 @@ function ExperienceGroup({group, overview, onBrowse, onEdit, savedId}) {
     </header>
     <ul>{rows.map(item => {
       const meta = [item.organization, item.period].filter(Boolean).join(' · ');
+      const missing = experienceFields(item.category).slice(3).filter(([key]) => !item[key]?.trim());
       return <li key={item.clientId}><button className={'context-row'+(savedId === item.clientId ? ' saved' : '')}
         data-context-id={item.clientId} onClick={() => onEdit(item)}>
         <span><strong>{item.title}</strong>
           {(item.result || item.action || item.content) && <span className="context-summary">{item.result || item.action || item.content}</span>}
+          {missing.length > 0 && <small className="context-missing">{missing.map(([, label]) => label + ' 없음').join(' · ')}</small>}
           {!overview && meta && <small>{meta}</small>}</span><ChevronRight size={15} aria-hidden="true"/>
       </button></li>;
     })}</ul>
@@ -158,7 +170,7 @@ export default function Experiences({experiences, importing, navigate}) {
       </div>
       {!visible.length && <p className="context-no-results">조건에 맞는 경험이 없어요.</p>}
     </>}
-    {editing && <ExperienceForm item={editing} busy={busy} error={error} change={values => setEditing(current => ({...current,...values}))}
+    {editing && <ExperienceForm item={editing} busy={busy} error={error} change={setEditing}
       onReload={reload} onSave={() => submit(false)} onCancel={() => setEditing(null)} onDelete={() => submit(true)}/>}
     {importing && query.data && <ContextImport existing={items} importItems={importItems} onClose={closeImport}
       onSaved={({created,skipped}) => {setCategory(''); setSearch(''); setMessage(created+'개를 저장했어요'+(skipped ? ' (이미 있던 '+skipped+'개 제외)' : '')+'.'); closeImport();}}/>}

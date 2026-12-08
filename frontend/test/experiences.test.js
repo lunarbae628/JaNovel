@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {asExperience, experienceApi, filterExperiences, groupExperiences} from '../src/experiences.js';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {createServer} from 'vite';
+import {fileURLToPath} from 'node:url';
+import {asExperience, changeExperienceCategory, experienceApi, filterExperiences, groupExperiences} from '../src/experiences.js';
 import {serverRequest} from '../src/server-api.js';
 import {serverErrorKind} from '../src/server-errors.js';
 
@@ -55,4 +59,36 @@ test('내 경험 저장과 가져오기는 현재 분류의 칸만 보내고 출
     ['/api/experiences/import', {items:[{clientId:'two', category:'education', title:'교육',
       organization:'', period:'', content:'Java'}]}],
   ]);
+});
+
+test('경험을 학력으로 바꾸면 사라질 STAR 칸을 확인하고 취소하면 원래 입력을 유지한다', () => {
+  const original = {category:'experience', title:'인턴', organization:'학교', period:'봄',
+    situation:'검색 지연', task:'성능 담당', action:'색인 개선', result:'3초 단축'};
+  let warning;
+  const cancelled = changeExperienceCategory(original, 'education', message => {warning = message; return false;});
+  assert.deepEqual(cancelled, original);
+  for (const label of ['상황', '역할·과제', '행동', '결과']) assert.ok(warning.includes(label));
+  const changed = changeExperienceCategory(original, 'education', () => true);
+  assert.equal(changed.category, 'education');
+  assert.equal(changed.organization, '학교');
+  assert.equal(changed.period, '봄');
+  const back = changeExperienceCategory(changed, 'project', () => assert.fail('빈 칸은 확인 없이 바꿀 수 있다'));
+  for (const key of ['situation', 'task', 'action', 'result']) assert.ok(!back[key]);
+  const project = changeExperienceCategory(original, 'project', () => assert.fail('STAR를 유지한다'));
+  assert.deepEqual(project, {...original, category:'project'});
+});
+
+test('결과가 빈 경험의 목록 행에 행동 요약과 결과 없음이 함께 보인다', async () => {
+  const vite = await createServer({root:fileURLToPath(new URL('..', import.meta.url)), configFile:false,
+    server:{middlewareMode:true, hmr:false, watch:null}, appType:'custom'});
+  try {
+    const {default:Experiences} = await vite.ssrLoadModule('/src/pages/Experiences.jsx');
+    const item = {clientId:'one', category:'experience', title:'검색 개선', action:'캐시 추가', result:''};
+    const html = renderToStaticMarkup(createElement(Experiences, {experiences:{query:{data:[item]}}}));
+    assert.match(html, /캐시 추가/);
+    assert.match(html, /결과 없음/);
+    assert.doesNotMatch(html, /행동 없음/);
+  } finally {
+    await vite.close();
+  }
 });
