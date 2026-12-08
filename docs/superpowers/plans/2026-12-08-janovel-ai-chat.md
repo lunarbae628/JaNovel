@@ -202,13 +202,13 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
   - `ExperienceCandidate(String key, String category, String title, String organization, String period, String situation, String task, String action, String result, String content)`
 - 오류: `CHAT_NOT_FOUND` 404(없거나 내 것이 아닌 문항·메시지).
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - 대화가 없는 문항은 빈 목록을 준다.
   - 다른 계정의 문항 대화를 읽거나 지우면 404다.
   - 문항을 지우면 그 문항의 대화도 지워진다.
   - 계정을 지우면 내 경험 정리 대화도 지워진다(SQL로 확인).
-- [ ] 실패를 확인하고 구현한 뒤 `./gradlew test`를 실행한다.
-- [ ] 커밋: `feat: AI 채팅 대화 조회와 삭제 API`
+- [x] 실패를 확인하고 구현한 뒤 `./gradlew test`를 실행한다.
+- [x] 커밋: `feat: AI 채팅 대화 조회와 삭제 API`
 
 ## Task 4. 대화 보내기 API: 서버가 자료를 모으고 되묻기·후보를 받는다
 
