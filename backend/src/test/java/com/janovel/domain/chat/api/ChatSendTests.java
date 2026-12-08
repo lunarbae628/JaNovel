@@ -24,6 +24,7 @@ import com.jayway.jsonpath.JsonPath;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -249,6 +250,66 @@ class ChatSendTests {
                     .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
         }
         verifyNoInteractions(model);
+    }
+
+    @Test
+    @DisplayName("경험 정리에서 표시할 답변과 유효 후보가 모두 없으면 저장하지 않고 같은 키로 재시도할 수 있다")
+    void retriesAfterInvisibleExperienceReply() throws Exception {
+        long owner = createUser();
+        String token = users.bearerFor(owner);
+        when(model.responder()).thenReturn("janovel");
+        when(model.reply(any())).thenReturn(
+                new ModelReply(" ", "자소서", List.of(candidate("project", " ", "무효 후보"))),
+                new ModelReply("", "", List.of(candidate("project", "경험 후보", "행동"))));
+        send("/api/experience-chat", token, EXPERIENCE).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("WRITING_CHAT_FAILED"));
+        assertEquals(0, messageCount(owner));
+        send("/api/experience-chat", token, EXPERIENCE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.experienceCandidates[0].title").value("경험 후보"));
+        assertEquals(2, messageCount(owner));
+    }
+
+    @Test
+    @DisplayName("두 탭이 동시에 문항이나 경험 정리 대화에 보내도 질문 바로 뒤에 짝이 맞는 답이 저장된다")
+    void concurrentSendsKeepPairsTogether() throws Exception {
+        long owner = createUser();
+        String token = users.bearerFor(owner);
+        String question = questionEndpoint(token);
+        var bothCalled = new CyclicBarrier(2);
+        when(model.responder()).thenReturn("janovel");
+        when(model.reply(any())).thenAnswer(call -> {
+            bothCalled.await(10, TimeUnit.SECONDS);
+            return new ModelReply("답변", "", List.of());
+        });
+        // 사용자 행의 ID를 받은 뒤 답변 행을 쓰기까지 시간이 걸리는 저장을 재현한다.
+        jdbc.sql("""
+                CREATE FUNCTION chat_test_delay() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$
+                """).update();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            jdbc.sql("""
+                    CREATE TRIGGER chat_test_delay BEFORE INSERT ON chat_messages FOR EACH ROW
+                    WHEN (NEW.role = 'user' AND NEW.user_id = %d) EXECUTE FUNCTION chat_test_delay()
+                    """.formatted(owner)).update();
+            for (String endpoint : List.of(question, "/api/experience-chat")) {
+                boolean writing = endpoint.equals(question);
+                String body = writing ? QUESTION : EXPERIENCE;
+                String prefix = writing ? "question" : "experience";
+                var first = pool.submit(() -> send(endpoint, token, body.replace("message", prefix + "-a"))
+                        .andExpect(status().isOk()));
+                var second = pool.submit(() -> send(endpoint, token, body.replace("message", prefix + "-b"))
+                        .andExpect(status().isOk()));
+                first.get(15, TimeUnit.SECONDS);
+                second.get(15, TimeUnit.SECONDS);
+                var ids = jdbc.sql("SELECT client_id FROM chat_messages WHERE user_id = ? AND client_id LIKE ? ORDER BY id")
+                        .params(owner, prefix + "-%").query(String.class).list();
+                assertEquals(4, ids.size());
+                assertEquals(ids.get(0) + ":reply", ids.get(1));
+                assertEquals(ids.get(2) + ":reply", ids.get(3));
+            }
+        } finally {
+            jdbc.sql("DROP FUNCTION chat_test_delay() CASCADE").update();
+        }
     }
 
     private long createUser() {

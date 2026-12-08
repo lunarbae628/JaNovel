@@ -94,7 +94,7 @@ public class OpenAiChatModel implements ChatModel {
                     "reasoning", Map.of("effort", "low"), "max_output_tokens", 3_500,
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "writing_chat",
                             "strict", true, "schema", schema)));
-            return readReply(requestModel(json.writeValueAsString(body)), draft);
+            return readReply(requestModel(json.writeValueAsString(body)));
         } catch (JacksonException exception) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED, exception);
         } finally {
@@ -128,7 +128,7 @@ public class OpenAiChatModel implements ChatModel {
         }
     }
 
-    private ModelReply readReply(String body, boolean draft) {
+    private ModelReply readReply(String body) {
         JsonNode response = json.readTree(body);
         if (response != null && response.path("status").asString("").equals("completed")) {
             for (JsonNode item : response.path("output")) {
@@ -142,9 +142,7 @@ public class OpenAiChatModel implements ChatModel {
                     }
                     String reply = output.path("reply").asString("").strip();
                     String candidate = output.path("candidate").asString("").strip();
-                    if (!candidate.isEmpty() || !draft && !reply.isEmpty()) {
-                        return new ModelReply(reply, candidate, readCandidates(output.path("experienceCandidates")));
-                    }
+                    return new ModelReply(reply, candidate, readCandidates(output.path("experienceCandidates")));
                 }
             }
         }

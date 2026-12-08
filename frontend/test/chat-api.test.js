@@ -140,6 +140,26 @@ test('늦게 재시도한 응답이 최근 200개 밖이면 최신 대화 순서
   assert.deepEqual(client.getQueryData(chatKey(question)), recent);
 });
 
+test('다른 탭에서 삭제한 대화는 새 답변이 보인 뒤 서버 목록으로 동기화한다', async t => {
+  const client = new QueryClient({defaultOptions:{queries:{staleTime:Infinity, retry:false}}});
+  const key = chatKey(question);
+  const deleted = {id:1, clientId:'deleted'};
+  const latest = [{id:9, clientId:'other-tab'}, exchange.user, exchange.assistant];
+  const delayed = Promise.withResolvers();
+  const api = chatApi(serverRequest());
+  t.mock.method(auth, 'bindFetch', () => async (path, {method}) =>
+    method === 'POST' ? Response.json(exchange) : delayed.promise);
+  client.setQueryData(key, [deleted]);
+  const observer = new QueryObserver(client, {queryKey:key, queryFn:({signal}) => api.list(question, {signal})});
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {unsubscribe(); client.clear();});
+  await chat(client, question).send({clientId:'turn', kind:'chat', text:'질문'});
+  assert.deepEqual(client.getQueryData(key), [deleted, exchange.user, exchange.assistant]);
+  delayed.resolve(Response.json(latest));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(client.getQueryData(key), latest);
+});
+
 test('목록을 처음 읽는 중 보낸 메시지가 먼저 도착해도 기존 대화를 다시 불러온다', async t => {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   const original = {id:1, clientId:'old'};

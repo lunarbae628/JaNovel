@@ -59,10 +59,15 @@ public class ChatSender {
         }
 
         var prepared = materials.prepare(userId, questionId, send);
-        var reply = model.reply(prepared.prompt());
-        var candidates = sanitizeCandidates(reply.candidates());
+        var response = model.reply(prepared.prompt());
+        var reply = new ModelReply(withoutNul(response.reply()), questionId == null ? "" : withoutNul(response.candidate()),
+                sanitizeCandidates(response.candidates()));
+        boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();
+        if (!visible || ("draft".equals(send.kind()) && reply.candidate().isBlank())) {
+            throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
+        }
 
-        return transactions.execute(status -> saveExchange(userId, questionId, send, prepared, reply, candidates));
+        return transactions.execute(status -> saveExchange(userId, questionId, send, prepared, reply));
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {
@@ -112,9 +117,10 @@ public class ChatSender {
     }
 
     private ChatExchange saveExchange(long userId, Long questionId, ChatSend send, ChatMaterials.Prepared prepared,
-                                      ModelReply reply, List<ExperienceCandidate> candidates) {
-        // 계정 삭제의 연쇄 삭제와 같은 순서로 계정, 문항에 잠금을 잡는다.
-        jdbc.sql("SELECT id FROM users WHERE id = :userId FOR KEY SHARE")
+                                      ModelReply reply) {
+        // 모델 호출 뒤 같은 대화의 메시지 쌍을 저장하는 동안만 직렬화한다.
+        String userLock = questionId == null ? "FOR NO KEY UPDATE" : "FOR KEY SHARE";
+        jdbc.sql("SELECT id FROM users WHERE id = :userId " + userLock)
                 .param("userId", userId).query(Long.class).optional()
                 .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
         if (questionId != null) {
@@ -123,7 +129,7 @@ public class ChatSender {
                     SELECT q.id FROM essay_questions q
                     JOIN question_sets s ON s.id = q.set_id
                     WHERE q.id = :questionId AND s.user_id = :userId
-                    FOR KEY SHARE OF q
+                    FOR NO KEY UPDATE OF q
                     """).param("questionId", questionId).param("userId", userId).query(Long.class).optional()
                     .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
         }
@@ -150,11 +156,11 @@ public class ChatSender {
                 """).param("userId", userId).param("questionId", questionId, Types.BIGINT)
                 .param("clientId", send.clientId()).param("kind", send.kind()).param("text", send.text())
                 .param("baseText", send.baseText()).param("source", send.source()).param("replyId", send.clientId() + ":reply")
-                .param("responder", model.responder()).param("reply", withoutNul(reply.reply()))
-                .param("candidate", questionId == null ? "" : withoutNul(reply.candidate()))
+                .param("responder", model.responder()).param("reply", reply.reply())
+                .param("candidate", reply.candidate())
                 .param("usedExperiences", json.writeValueAsString(usedExperiences))
-                .param("candidates", json.writeValueAsString(candidates))
-                .param("candidatesStatus", candidates.isEmpty() ? "none" : "pending")
+                .param("candidates", json.writeValueAsString(reply.candidates()))
+                .param("candidatesStatus", reply.candidates().isEmpty() ? "none" : "pending")
                 .query(messages::map).list();
         if (inserted.isEmpty()) {
             // 충돌한 INSERT 다음 SELECT는 먼저 커밋한 요청의 메시지 쌍을 읽는다.

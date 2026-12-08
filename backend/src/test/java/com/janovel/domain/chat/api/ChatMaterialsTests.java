@@ -14,6 +14,7 @@ import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.chat.client.ChatModel;
 import com.janovel.domain.chat.client.ChatPrompt;
 import com.janovel.domain.chat.client.ModelReply;
+import com.janovel.domain.chat.dto.ExperienceCandidate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,26 @@ class ChatMaterialsTests {
         return mvc.perform(post("/api/questions/{id}/chat", questionId).header(AUTHORIZATION, token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                         "clientId", id, "kind", kind, "text", "도와줘", "experienceIds", ids, "baseText", "현재 본문"))));
+    }
+
+    @Test
+    @DisplayName("후속 요청의 대화 이력에 직전 답변의 후보 번호와 내용을 순서대로 담는다")
+    void remembersNumberedCandidates() throws Exception {
+        var cards = List.of(
+                new ExperienceCandidate("", "skill", "첫 번째", "", "", "", "", "", "", "기술 설명"),
+                new ExperienceCandidate("", "project", "두 번째", "", "5월", "", "", "", "검색 개선", ""));
+        when(model.reply(any())).thenAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            return new ModelReply("정리했어요", "", cards);
+        });
+        send(question, "first", "chat", List.of()).andExpect(status().isOk());
+        send(question, "follow-up", "chat", List.of()).andExpect(status().isOk());
+        var answer = prompts.getLast().history().getLast();
+        assertThat(answer.role()).isEqualTo("assistant");
+        assertThat(answer.text()).contains("정리했어요", "기술 설명", "5월", "검색 개선")
+                .containsPattern("(?s)첫 번째.*두 번째");
+        assertThat(answer.text()).containsPattern("\"key\"\\s*:\\s*\"1\"")
+                .containsPattern("\"key\"\\s*:\\s*\"2\"");
     }
 
     @Test

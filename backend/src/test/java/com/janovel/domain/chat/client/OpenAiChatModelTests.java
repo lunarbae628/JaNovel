@@ -95,6 +95,19 @@ class OpenAiChatModelTests {
         assertError(startModel(408, "{}"), ChatErrorCode.WRITING_CHAT_TIMEOUT);
     }
 
+    @Test
+    @DisplayName("경험 정리에서 답변 본문이 비어 있어도 후보 카드만 있으면 읽는다")
+    void readsExperienceCandidateWithoutText() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"","candidate":"","experienceCandidates":[
+                  {"key":"","category":"skill","title":"자바","organization":"","period":"",
+                   "situation":"","task":"","action":"","result":"","content":"개발"}]}
+                """));
+        var prompt = new ChatPrompt("experience", "{}", "정리", List.of());
+        assertThat(model.reply(prompt).candidates()).singleElement()
+                .satisfies(card -> assertThat(card.title()).isEqualTo("자바"));
+    }
+
     private String modelResponse(String answer) {
         return json.writeValueAsString(Map.of("status", "completed", "output", List.of(
                 Map.of("type", "message", "content", List.of(Map.of("type", "output_text", "text", answer))))));

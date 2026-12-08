@@ -57,7 +57,9 @@ public class ChatMaterials {
                     "content", e.content())).toList());
         }
         var history = jdbc.sql("""
-                SELECT role, concat_ws(E'\\n', nullif(text, ''), nullif(candidate, '')) AS text
+                SELECT role, concat_ws(E'\\n', nullif(text, ''), nullif(candidate, ''),
+                    CASE WHEN role = 'assistant' AND experience_candidates <> '[]'::jsonb
+                         THEN '경험 후보 (' || candidates_status || '): ' || experience_candidates::text END) AS text
                 FROM chat_messages WHERE user_id = :user AND question_id IS NOT DISTINCT FROM :question
                 ORDER BY id DESC LIMIT 8
                 """).param("user", userId).param("question", questionId, Types.BIGINT).query(Turn.class).list().reversed();

@@ -22,10 +22,9 @@ export function useChat(thread) {
 
   async function updateMessages(update) {
     const filter = {queryKey:key, exact:true};
-    const refresh = client.getQueryData(key) === undefined || client.isFetching(filter) > 0;
     await client.cancelQueries(filter);
     client.setQueryData(key, update);
-    if (refresh) void client.invalidateQueries(filter);
+    void client.invalidateQueries(filter);
   }
 
   async function send(input) {
