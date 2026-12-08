@@ -80,22 +80,30 @@ Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 
 
 내 공통 자소서(`/api/me/essay-template`)는 모든 프로필에서 로그인한 계정의 문항 묶음을 사용한다. 첫 문항을 추가할 때 `If-Match: 0`을 보내고 이후 문항 수정에는 응답의 `version`을 보낸다. 회사 문항과 같은 작성 이력 API로 버전과 스냅샷을 관리한다. 공통 문항의 제출본 지정·해제는 `400 SUBMISSION_NOT_ALLOWED`다. 회사 문항들의 현재 제출본은 `GET /api/applications/{id}/submissions`로 한 번에 받는다. [문항 묶음](../docs/planning/16-question-sets.md) · [API 문서](#api-문서)
 
-## 내 맥락
+## 내 경험과 개인 설정
 
-로그인한 사용자는 자기 계정의 맥락을 최대 500개까지 저장한다. 이 API는 모든 프로필에서 제공한다.
+로그인한 사용자는 계정당 경험을 500개까지 저장한다. 경험과 프로젝트는 STAR 칸을 쓰고, 학력·자격증·수상·기술은 내용 칸을 쓴다. 개발 계정을 처음 채울 때 경험 목록이 비어 있으면 예시 32건을 추가하고, 개인 설정이 없으면 희망 직무와 문체 선호를 넣는다. [경험 API](src/main/java/com/janovel/domain/experience/api/ExperienceController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
 
 | 메서드 | 경로 | 동작 |
 | --- | --- | --- |
-| GET | `/api/context-items` | 내 맥락 목록 |
-| PUT | `/api/context-items/{clientId}` | 추가 또는 수정. 추가 시 `If-Match: 0`, 수정 시 읽은 버전 필수 |
-| DELETE | `/api/context-items/{clientId}` | 삭제. 읽은 버전 필수 |
-| POST | `/api/context-items/import` | 선택한 1~100건 저장. 같은 식별자로 재시도하면 저장된 항목은 건너뜀 |
+| GET | `/api/experiences` | 내 경험 목록 |
+| PUT, DELETE | `/api/experiences/{clientId}` | 추가·수정 또는 삭제. 추가에는 버전 0, 수정·삭제에는 읽은 버전을 `If-Match`로 전달 |
+| POST | `/api/experiences/import` | 선택한 1~100건 저장. 같은 식별자는 건너뜀 |
+| GET, PUT | `/api/me/settings` | 희망 직무·문체 선호 조회 또는 저장. 최초 버전 0, 저장 시 `If-Match` 필요 |
 
-수정·삭제 시 읽은 버전과 서버 버전이 다르면 `409 CONTEXT_CONFLICT`를 반환한다. `local` 프로필에서 시작할 때 개발 계정에 지원 건이 없으면 예시 지원 건을 채우고, 그 계정의 맥락도 비어 있으면 예시 맥락 32건을 함께 넣는다. [컨트롤러](src/main/java/com/janovel/domain/context/api/ContextItemController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
+버전이 다르면 경험은 `409 EXPERIENCE_CONFLICT`, 개인 설정은 `409 SETTINGS_CONFLICT`를 반환한다.
 
-## 작성 화면 AI 채팅 미리보기
+## AI 채팅
 
-프론트를 기본 설정으로 실행하면 작성 화면에서 예시 응답을 보여 준다. `VITE_WRITING_AI=live`로 실행하면 초안 요청과 후속 메시지를 `POST /api/me/writing-chat`으로 받는다. 공고 가져오기와 같은 `OPENAI_API_KEY`가 필요하다. 작성 모델의 기본값은 `gpt-6.2-sol`이며, `OPENAI_WRITING_MODEL`로 지정할 수 있다. 채팅 API는 `local` 프로필에서만 열린다. 대화와 비교 후보는 프론트에서 문항별로 저장한다. [프론트 실행 가이드](../frontend/README.md#실행)
+인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 작성 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
+
+| 경로 | 동작 |
+| --- | --- |
+| `/api/questions/{questionId}/chat` | GET 최근 200개 메시지, POST 일반 대화 또는 선택한 경험으로 초안 요청, DELETE 문항 대화 지우기 |
+| `/api/experience-chat` | GET·POST·DELETE 경험 정리 대화 |
+| `/api/chat-messages/{messageId}/experience-candidates` | POST 저장할 후보의 키 배열. 빈 배열은 넣지 않기 |
+
+두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
 ## 스키마와 패키지
 

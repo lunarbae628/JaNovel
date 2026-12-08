@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {ArrowDownToLine, Check, Copy, Pause, Play, Send} from 'lucide-react';
-import {importGuideSteps} from '../context-import.js';
+import {importGuideSteps} from '../experience-import.js';
 import {IconButton} from './UI.jsx';
 import '../pages/context.css';
 
@@ -10,7 +10,7 @@ export default function ImportGuide() {
     ['JaNovel','조회 개선 경험을 정리해 줘',Copy],
     ['쓰던 AI','조회 개선 경험을 정리해 줘',Send],
     ['쓰던 AI','응답 시간 820ms → 140ms',Copy],
-    ['내 맥락','응답 시간 820ms → 140ms',Check],
+    ['내 경험','응답 시간 820ms → 140ms',Check],
   ];
   return <div className={'import-guide' + (paused ? ' paused' : '')}>
     <ol>{scenes.map(([name,text,Icon],index) => <li key={name + index} style={{'--scene':index}}>

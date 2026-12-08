@@ -1,0 +1,78 @@
+import {useMemo} from 'react';
+import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
+import {chatApi, chatKey} from './chat-api.js';
+import {experienceKey} from './experiences.js';
+import {serverRequest} from './server-api.js';
+
+function sendFailure(request, error) {
+  const message = error.name === 'TimeoutError' ? 'AI 응답이 지연됐어요. 다시 시도해 주세요.'
+    : error.body?.message || 'AI에 연결하지 못했어요. 다시 시도해 주세요.';
+  return {request, message, code:error.code};
+}
+
+export function useChat(thread) {
+  const client = useQueryClient();
+  const api = useMemo(() => chatApi(serverRequest()), [client]);
+  const key = chatKey(thread);
+  const stateKey = [...key, 'request'];
+  const query = useQuery({queryKey:key, queryFn:({signal}) => api.list(thread, {signal})});
+  // 계정별 QueryClient에 요청도 남겨 문항을 다시 열면 대기·재시도 표시를 이어간다.
+  const {data:state} = useQuery({queryKey:stateKey, queryFn:skipToken});
+  const currentState = () => client.getQueryData(stateKey);
+
+  async function updateMessages(update) {
+    const filter = {queryKey:key, exact:true};
+    await client.cancelQueries(filter);
+    client.setQueryData(key, update);
+    void client.invalidateQueries(filter);
+  }
+
+  async function send(input) {
+    if (currentState()?.pending || currentState()?.clearing) return null;
+    const failed = currentState()?.failure?.request;
+    const retryExperience = thread === 'experience' && failed?.text === input.text;
+    const request = {...input, clientId:input.clientId ?? (retryExperience ? failed.clientId : crypto.randomUUID())};
+    client.setQueryData(stateKey, {pending:request});
+    try {
+      const exchange = await api.send(thread, request);
+      await updateMessages((messages = []) => {
+        const incoming = [exchange.user, exchange.assistant].filter(
+          next => !messages.some(previous => previous.clientId === next.clientId));
+        return [...messages, ...incoming].sort((a, b) => a.id - b.id).slice(-200);
+      });
+      client.setQueryData(stateKey, null);
+      return exchange;
+    } catch (error) {
+      client.setQueryData(stateKey, {failure:sendFailure(request, error)});
+      return null;
+    }
+  }
+
+  async function clear() {
+    if (currentState()?.pending || currentState()?.clearing) throw new Error('대화 요청이 끝난 뒤 지울 수 있어요.');
+    const previous = currentState();
+    client.setQueryData(stateKey, {clearing:true});
+    try {
+      await api.clear(thread);
+      await client.cancelQueries({queryKey:key, exact:true});
+      client.setQueryData(key, []);
+      client.setQueryData(stateKey, null);
+    } catch (error) {
+      client.setQueryData(stateKey, previous ?? null);
+      throw error;
+    }
+  }
+
+  async function resolveCandidates(messageId, keys) {
+    const result = await api.resolveCandidates(messageId, keys);
+    await updateMessages(messages => messages?.map(message =>
+      message.id === messageId ? {...message, candidatesStatus:result.status} : message));
+    if (result.status === 'saved') await client.invalidateQueries({queryKey:experienceKey, exact:true});
+    return result;
+  }
+
+  return {
+    query, send, clear, resolveCandidates, pending:state?.pending ?? null, failure:state?.failure ?? null,
+    retry:() => currentState()?.failure ? send(currentState().failure.request) : Promise.resolve(null),
+  };
+}

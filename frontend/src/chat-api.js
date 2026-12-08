@@ -1,0 +1,18 @@
+export function chatKey(thread) {
+  return thread === 'experience' ? ['chat', 'experience'] : ['chat', 'question', thread.questionId];
+}
+
+const chatPath = thread => thread === 'experience' ? '/api/experience-chat' : '/api/questions/' + thread.questionId + '/chat';
+
+export function chatApi(request) {
+  return {
+    list: async (thread, options) => (await request('GET', chatPath(thread), undefined, undefined, options)).body,
+    async send(thread, {clientId, text, kind, baseText, source, experienceIds}) {
+      const body = thread === 'experience' ? {clientId, text} : {clientId, text, kind, baseText, source, experienceIds};
+      return (await request('POST', chatPath(thread), body, undefined, {timeoutMs:65_000})).body;
+    },
+    clear: thread => request('DELETE', chatPath(thread)),
+    resolveCandidates: async (messageId, keys) =>
+      (await request('POST', '/api/chat-messages/' + messageId + '/experience-candidates', {keys})).body,
+  };
+}

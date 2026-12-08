@@ -1,4 +1,4 @@
-import {filterContext, groupContext} from './context-items.js';
+import {filterExperiences, groupExperiences} from './experiences.js';
 
 import {postingSections} from './model.js';
 
@@ -44,11 +44,11 @@ function original(experience,term){
 }
 
 export function pickerSections(experiences, recommended, category, search) {
-  const matches = filterContext(experiences, category, search);
+  const matches = filterExperiences(experiences, category, search);
   const visibleIds = new Set(matches.map(item => item.id));
   const suggested = recommended.map(row => row.experience).filter(item => visibleIds.has(item.id));
   const suggestedIds = new Set(suggested.map(item => item.id));
-  const sections = groupContext(matches.filter(item => !suggestedIds.has(item.id))).map(group => [group.label, group.items]);
+  const sections = groupExperiences(matches.filter(item => !suggestedIds.has(item.id))).map(group => [group.label, group.items]);
   if (suggested.length) sections.unshift(['이 문항과 맞는 경험', suggested]);
   return sections;
 }

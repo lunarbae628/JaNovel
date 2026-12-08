@@ -1,4 +1,4 @@
-import React,{lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
+import React,{lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useQueries,useQueryClient} from '@tanstack/react-query';
 import {Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Sparkles,Undo2,Redo2,ChevronRight,Loader2} from 'lucide-react';
 import {BackLink,ApplyLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
@@ -10,9 +10,10 @@ import {optionView,comparisonSearch,comparisonReference} from '../option-route.j
 import {newVersionName,editOptionSnapshot,optionSources,sourceName} from '../writing-options.js';
 import AIChat from '../components/AIChat.jsx';
 import AIReview from '../components/AIReview.jsx';
-import {useContextItems} from '../use-context-items.js';
+import {useExperiences} from '../use-experiences.js';
 import useWritingChat from '../components/use-writing-chat.js';
-import {draftRequestBranch} from '../ai-review.js';
+import ClearChatButton from '../components/ClearChatButton.jsx';
+import {draftReplyAction,draftRequestBranch} from '../ai-review.js';
 import {ServerState} from '../components/ServerState.jsx';
 import {serverRequest} from '../server-api.js';
 import {submitWritingAnswer,useWriting,writingHistoryOptions} from '../use-writing.js';
@@ -27,10 +28,8 @@ import {canDeleteSnapshot,deleteSnapshot,deleteBranch} from '../history-actions.
 const EssayPdf = lazy(() => import('../components/EssayPdf.jsx'));
 const loadInlineDiffEditor=()=>import('../components/InlineDiffEditor.jsx');
 const InlineDiffEditor=lazy(loadInlineDiffEditor);
-// 추천 경험은 개발용 샘플이라 개발 서버에서만 빈 문항의 본문 자리에 보여 준다.
-const DraftStarter = import.meta.env.DEV ? lazy(() => import('../components/ExperienceSelectionPreview.jsx')) : null;
-const ExperienceDraftDialog = import.meta.env.DEV
- ? lazy(() => import('../components/ExperienceSelectionPreview.jsx').then(module => ({default: module.ExperienceDraftDialog}))) : null;
+const DraftStarter = lazy(() => import('../components/ExperienceSelectionPreview.jsx'));
+const ExperienceDraftDialog = lazy(() => import('../components/ExperienceSelectionPreview.jsx').then(module => ({default:module.ExperienceDraftDialog})));
 const compactViews = [
  ['writing', '본문', FileText, 'writing-panel'],
  ['history', '버전', History, 'history-panel'],
@@ -211,10 +210,10 @@ function recordSaveError(problem){
  return problem.body?.message||'서버에 저장하지 못했어요. 다시 시도해 주세요.';
 }
 
-export default function Editor({serverQuestionId, userId, sessions, onMessages, onOpenVersion, ...props}){
+export default function Editor({serverQuestionId, userId, sessions, onOpenVersion, ...props}){
  const client=useQueryClient();
  const api=useMemo(()=>writingApi(serverRequest()),[userId]);
- const writing=useWriting({questionId:serverQuestionId,question:props.question,userId,sessions,onMessages,onOpenVersion});
+ const writing=useWriting({questionId:serverQuestionId,question:props.question,userId,sessions,onOpenVersion});
  if(serverQuestionId==null)return <Empty title="서버에 연결되지 않은 문항이에요"><BackLink to="/applications">지원 현황</BackLink></Empty>;
  if(writing.phase==='loading')return <div className="page" role="status">작성 이력을 불러오는 중이에요.</div>;
  if(writing.phase==='load-error')return <div className="page"><ServerState query={writing.query} onRetry={writing.reload}/></div>;
@@ -242,7 +241,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[snapshotInput,setSnapshotInput]=useState(null);
  const snapshotRequest=useRef(null);
  const recordRequest=useRef(false),mounted=useRef(true);
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const closeForm=()=>{if(!recordRequest.current){setFormError('');setModal('');}};
  const[deletingBranch,setDeletingBranch]=useState(null),[renamingId,setRenamingId]=useState(null),[sourcePreview,setSourcePreview]=useState(null);
  const activeId=q.branches.some(b=>b.id===workingId)?workingId:view.branchId;
@@ -259,7 +258,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const basisKey=recordKey(right);
  const otherKey=comparing&&(!valid(referenceKey)||referenceKey===basisKey)?comparisonReference(q,basisKey):referenceKey;
  const source=otherKey&&valid(otherKey)?resolveRecord(q,otherKey):record;
- const chat=useWritingChat({question:q,application:a,record:mode==='read'?record:work,onSave});
+ const chat=useWritingChat(serverQuestionId,mode==='read'?record:work);
  // 비교 상태: 왼쪽에서 고른 구절과 오른쪽 본문 안 위치. 비교 대상이 바뀌거나 본문이 밖에서 바뀌면 새로 시작한다.
  const compareScope=otherKey+'|'+basisKey;
  const[compareSession,setCompareSession]=useState(null),[compareTab,setCompareTab]=useState('all');
@@ -438,7 +437,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  // AI 수정안은 작성 중 본문 위에서 검토한다. 비교나 스냅샷 보기 중이면 작성 중 본문으로 돌아온다.
  function reviewCandidate(message){
-  const id=draftRequestBranch(q.messages,message)??activeId;
+  const id=draftRequestBranch(chat.query.data??[],message)??activeId;
   if(!q.branches.some(branch=>branch.id===id)){setError('이 초안을 요청한 버전을 찾을 수 없어요.');return;}
   if(id!==activeId){setWorkingId(id);onSave(current=>activateBranch(current,id));}
   if(comparing||mode==='read'||id!==activeId){const key='draft:'+id;setSelected(key);setReferenceKey(key);setTarget(key);setMode('write');rememberWorkUrl(id,true);}
@@ -483,15 +482,22 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  const reviewing=useRef(aiReference);reviewing.current=aiReference;
  // 본문이 있으면 받은 초안을 바로 넣지 않고 수정안처럼 본문 위에서 검토한다.
- async function makeDraft(experiences){
-  const answer=await chat.requestDraft(experiences);
-  if(!answer||latestWork.current.id!==activeId)return;
-  if(latestWork.current.text.trim()){if(!reviewing.current)reviewCandidate(answer);return;}
-  const text=answer.candidate,id=activeId;
+ const openDraft=useRef(null);
+ openDraft.current=mode==='write'&&!aiReference?work:null;
+ async function receiveDraft(request){
+  const exchange=await request;
+  if(!exchange||!mounted.current)return;
+  setDraftDialog(false);
+  const answer=exchange.assistant,action=draftReplyAction(answer,openDraft.current);
+  if(action==='review'){reviewCandidate(answer);setCompactView('writing');return;}
+  if(action!=='insert')return;
+  const text=answer.candidate,id=openDraft.current.id;
   historyKind.current='apply';
   onSave(current=>{const b=current.branches.find(item=>item.id===id);return !b||b.draft.text.trim()?current:activateBranch(updateDraft(current,id,text),id);});
-  setInsertedDraft({id,text,titles:experiences.map(item=>item.title)});setUsedOpen(false);
+  setInsertedDraft({id,text,titles:answer.usedExperiences.map(item=>item.title)});setUsedOpen(false);
  }
+ const makeDraft=ids=>receiveDraft(chat.requestDraft(ids));
+ const retryDraft=()=>receiveDraft(chat.retry());
  function undoDraft(){historyKind.current='apply';writeDraft('');setInsertedDraft(null);}
  // 작성 중 본문의 되돌리기·다시 실행. 타이핑, AI 수정안 적용, 초안 넣기를 모두 기록하고 버전을 바꾸면 새로 시작한다.
  const[textHistory,setTextHistory]=useState(()=>({id:activeId,history:createHistory(work.text)}));
@@ -521,11 +527,13 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   document.addEventListener('keydown',listen);return()=>document.removeEventListener('keydown',listen);
  },[]);
  const mod=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
- const starterAvailable=!!DraftStarter&&!essayTemplate;
  const[draftDialog,setDraftDialog]=useState(false);
- const drafting=chat.pending?.payload.kind==='draft';
- const showStarter=starterAvailable&&!manualWriting&&!work.text.trim();
- const {query:contextQuery}=useContextItems({pickingExperience:(mode==='write'&&showStarter)||draftDialog});
+ const drafting=chat.pending?.kind==='draft';
+ const draftFailure=chat.failure?.request.kind==='draft'&&chat.failure.request.source==='draft:'+activeId?chat.failure:null;
+ const showStarter=!manualWriting&&!work.text.trim();
+ const chatBusy=!!chat.pending||chat.query.isPending||chat.query.isError;
+ const pendingCandidates=chat.query.data?.some(message=>message.candidatesStatus==='pending');
+ const {query:contextQuery}=useExperiences({pickingExperience:(mode==='write'&&showStarter)||draftDialog||pendingCandidates});
  async function copyBody(){try{await copyText(mode==='write'?work.text:comparing?source.text:record.text);setCopied(true);setTimeout(()=>setCopied(false),1500)}catch{setError('복사하지 못했어요. 브라우저 권한을 확인해 주세요.')}}
  const shown=mode==='write'?work:comparing?right:record;
  const comparisonInput={text:snapshotCompareText??right.text,label:right.kind==='snapshot'?'스냅샷 본문':'작성 중 본문',
@@ -562,11 +570,11 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   removeRecord(()=>draftSync.deleteVersion(id));
  }
  // 본문을 쓰기 시작한 뒤의 경험으로 초안 받기는 AI 채팅 입력 칸 옆에 둔다. 빈 문항은 본문 자리의 경험 고르기를 쓴다.
- const draftAction=starterAvailable&&mode==='write'&&!showStarter&&<button type="button" className="text-button chat-draft-action" disabled={drafting}
+ const draftAction=mode==='write'&&!showStarter&&<button type="button" className="text-button chat-draft-action" disabled={chatBusy}
   onClick={()=>{if(work.text.trim())setDraftDialog(true);else{setManualWriting(false);setCompactView('writing');}}}>
   {drafting?<><Loader2 size={13} className="draft-starter-spin" aria-hidden="true"/>초안을 쓰고 있어요</>:<><Sparkles size={13} aria-hidden="true"/>경험으로 초안 받기</>}</button>;
  const chatPanel=<AIChat key={q.id} question={q} chat={chat} draftId={activeId} draftText={work.text} reviewingId={aiReference?.id}
-  draftAction={draftAction} draftInChat={!showStarter}
+  draftAction={draftAction} draftInChat={mode!=='write'||!showStarter||!draftFailure} contextQuery={contextQuery} onRetryDraft={retryDraft}
   onReview={message=>guard(()=>{reviewCandidate(message);setCompactView('writing')})}/>;
  return <div className="editor-page">
   <nav className="editor-view-switch" aria-label="작성 화면 보기">
@@ -671,8 +679,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        {sideBySide?(editingDraft?<>
         <div className="compare-tabs"><div role="tablist" aria-label="참고본 보기">{[['all','전체'],['part','부분']].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={compareTab===key} onClick={()=>setCompareTab(key)}>{name}</button>)}</div><button type="button" className="text-button" disabled={!liveChanges.length} onClick={applyAll}>{allApplied?'일괄 취소':'일괄 반영'}</button></div>
         {compareTab==='all'?<div className="document-body version-text left">{source.text}</div>:<ChangeCards state={comparison} onToggle={toggleSentence}/>}
-       </>:<div className="document-body version-text left">{source.text}</div>):mode==='write'&&showStarter?<Suspense fallback={null}><DraftStarter contextQuery={contextQuery} application={a} question={q} busy={!!chat.pending}
-        error={chat.failure?.request.payload.kind==='draft'?chat.failure.message:''} onDraft={makeDraft} onWrite={()=>setManualWriting(true)}/></Suspense>:<>
+       </>:<div className="document-body version-text left">{source.text}</div>):mode==='write'&&showStarter?<Suspense fallback={null}><DraftStarter contextQuery={contextQuery} application={a} question={q} busy={chatBusy} drafting={drafting}
+        failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onWrite={()=>setManualWriting(true)}/></Suspense>:<>
         {mode==='write'&&insertedDraft?.id===activeId&&<div className="inserted-draft">
          {work.text===insertedDraft.text&&<p className="inserted-draft-note"><Sparkles size={14} aria-hidden="true"/>AI 초안을 넣었어요
           <button type="button" className="text-button" onClick={undoDraft}><Undo2 size={14} aria-hidden="true"/>되돌리기</button></p>}
@@ -694,7 +702,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    <aside className="chat-panel" id="chat-panel">
     <div className="panel-toolbar"><IconButton label={rightOpen?'AI 채팅 접기':'AI 채팅 펼치기'}
      onClick={()=>setRightOpen(!rightOpen)}><PanelGlyph kind={rightOpen?'right':'left'}/></IconButton>
-     {rightOpen&&<><strong>AI 채팅</strong><small>Q{qi+1}</small></>}
+     {rightOpen&&<><strong>AI 채팅</strong><small>Q{qi+1}</small><ClearChatButton clear={chat.clear} disabled={chatBusy||!chat.query.data?.length}/></>}
     </div>
     <div className="editor-chat-content" hidden={!rightOpen}>{chatPanel}</div>
    </aside>
@@ -704,7 +712,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    initialKey={mode==='write'?'draft:'+activeId:comparing?basisKey:recordKey(record)}
    onClose={()=>setModal('')}/>}
   {draftDialog&&<Suspense fallback={null}><ExperienceDraftDialog contextQuery={contextQuery} application={a} question={q}
-   onDraft={experiences=>{setDraftDialog(false);makeDraft(experiences);}} onClose={()=>setDraftDialog(false)}/></Suspense>}
+   busy={chatBusy} failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onClose={()=>setDraftDialog(false)}/></Suspense>}
   {pendingLeave&&<Modal title="검토 중인 내용을 버릴까요?" onClose={()=>setPendingLeave(null)}>
    <p>반영하거나 그대로 두기로 고른 내용은 적용하지 않으면 사라져요.</p>
    <div className="form-actions">

@@ -1,13 +1,14 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, NotebookText, Menu, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X} from 'lucide-react';
 import {auth} from '../auth.js';
+import SettingsDialog from './SettingsDialog.jsx';
 
 
 const links = [
   ['/applications', '지원 현황', BriefcaseBusiness],
   ['/schedule', '일정', CalendarDays],
   ['/interviews', '면접 준비', MessagesSquare],
-  ['/context', '내 맥락', NotebookText],
+  ['/experiences', '내 경험', NotebookText],
   ['/community', '커뮤니티', UsersRound],
   ['/friends', '친구', UserRound],
 ];
@@ -20,6 +21,7 @@ export function recentApplications({preferences, applications}) {
 
 export function CareerLayout({section, view, user, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, children}) {
   const recent = recentApplications(view);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
 
@@ -82,6 +84,7 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
           {user ? <details className="career-account-menu">
             <summary title={user.name || '계정'} aria-label={user.name || '계정'}><UserRound size={17}/><span>{user.name || '계정'}</span></summary>
             <div className="career-account-actions">
+              <button type="button" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>설정</button>
               <button type="button" disabled={signingOut} onClick={logout}>로그아웃</button>
               {logoutError && <p role="alert">{logoutError}</p>}
             </div>
@@ -90,5 +93,6 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
       </div>
     </aside>
     <Content className="career-main">{children}</Content>
+    {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)}/>}
   </div>;
 }

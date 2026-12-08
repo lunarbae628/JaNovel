@@ -1,6 +1,4 @@
 .context-page {
-  --career-content-max: 1192px;
-  padding: clamp(28px, 4vw, 56px) var(--workspace-gutter, 24px);
   color: var(--career-ink);
 }
 .context-header, .context-actions, .context-toolbar, .context-results {
@@ -58,7 +56,7 @@
 .context-results {margin-bottom: 12px; font-size: 14px;}
 .context-results button {color: var(--career-muted);}
 .context-no-results, .context-empty {text-align: center; padding: 38px 16px;}
-.context-empty {max-width: 570px; margin-inline: auto;}
+.context-empty {padding-inline: 0;}
 .context-empty .context-actions {justify-content: center;}
 .context-no-results {border: 1px dashed var(--career-border); border-radius: 12px; color: var(--career-muted);}
 .modal-backdrop:has(.context-editor) {align-items: stretch; justify-content: flex-end; padding: 0;}
@@ -74,7 +72,8 @@
   overflow: auto; overscroll-behavior: contain; border: 0; padding: 24px 26px; margin: 0;
 }
 .context-editor .field {margin: 0; min-width: 0;}
-.context-editor .field > span {font-weight: 600; font-size: 13px; color: #344157;}
+.context-editor .field > :is(span, label) {font-weight: 600; font-size: 13px; color: #344157;}
+.context-editor .field > small {color: #566276; font-size: 13px;}
 .context-editor :is(input, select, textarea) {min-width: 0; width: 100%; border-radius: 7px; padding: 10px 12px; font-size: 14px;}
 .context-editor textarea {resize: vertical; line-height: 1.65;}
 .context-editor ::placeholder {color: #778191;}
@@ -98,7 +97,6 @@
   .context-collections.overview {grid-template-columns: minmax(0,1fr);}
 }
 @media (max-width: 600px) {
-  .context-page {padding: 24px 16px;}
   .context-header {margin-bottom: 20px;}
   .context-header .button {padding-inline: 10px;}
   .context-search {flex: 1;}
@@ -111,9 +109,9 @@
 .modal.context-dialog {width:610px; max-width:100%; overflow:auto; overscroll-behavior:contain;}
 .context-dialog :is(input,textarea,select) {max-width:100%;}
 .context-dialog .field textarea {resize:vertical; min-height:80px; line-height:1.6;}
-.import-steps {display:flex; list-style:none; gap:10px; padding:0; margin:0 0 16px;}
-.import-steps li {font-size:13px; color:#59667a; padding-bottom:6px;}
-.import-steps [aria-current] {color:#234484; font-weight:700; border-bottom:2px solid;}
+.import-steps {display:flex; flex-wrap:wrap; list-style:none; gap:16px; padding:0; margin:0 0 16px;}
+.import-steps li {display:flex; align-items:center; gap:5px; font-size:13px; color:#59667a;}
+.import-steps [aria-current] {color:#234484; font-weight:700;}
 .import-guide {position:relative; margin:16px 0; border:1px solid #dce4f0; border-radius:12px; background:#f1f5fb; overflow:hidden;}
 .import-guide ol {display:grid; list-style:none; margin:0; padding:0;}
 .import-guide li {grid-area:1/1; opacity:0; padding:18px 22px 14px; animation:context-scene 10s linear infinite; animation-delay:calc((var(--scene) - 4) * 2.5s);}
@@ -130,13 +128,6 @@
 .import-guide.paused li {animation-play-state:paused;}
 @keyframes context-scene {0%,22% {opacity:1;transform:translateY(0);} 24.99%,100% {opacity:0;transform:translateY(-3px);} 25%,98% {opacity:0;transform:translateY(4px);}}
 .import-count {color:#526076;font-size:13px;}
-.import-row {display:flex; align-items:flex-start; gap:12px; padding:14px 0; border-top:1px solid #dce3ed; cursor:pointer;}
-.import-row input {margin-top:4px; width:16px;height:16px;accent-color:#375a99;}
-.import-entry {display:grid; gap:5px; min-width:0; overflow-wrap:anywhere;}
-.import-entry>small,.import-detail b {font-size:12px; color:#556277;}
-.import-detail {display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;white-space:pre-wrap;}
-.import-detail mark {background:#fff0bd;color:inherit;}
-.import-flags {display:flex;flex-wrap:wrap;gap:8px;color:#705516;}
 .import-footer {position:sticky; bottom:0; background:white; padding:12px 0 2px; margin-top:12px;border-top:1px solid #e2e6ef;}
 @media (prefers-reduced-motion:reduce) {
   .import-guide ol {grid-template-columns:repeat(4,minmax(0,1fr));}
@@ -150,4 +141,77 @@
 @media (prefers-reduced-motion:reduce) and (max-width:600px) {
   .import-guide ol {grid-template-columns:1fr;}
   .import-guide li {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 1fr;gap:10px;}
+}
+
+.experience-library {min-width:0;}
+.organizing .experience-workspace {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,0.8fr); gap:20px; align-items:start;
+}
+.organizing .context-collections.overview {grid-template-columns:1fr;}
+.experience-chat {
+  position:sticky; top:16px; display:flex; flex-direction:column; min-width:0;
+  height:min(760px,calc(100dvh - 110px)); border:1px solid var(--career-border);
+  border-radius:13px; background:white; overflow:hidden;
+}
+.experience-chat > header {
+  display:flex; align-items:center; gap:8px; padding:13px 16px; border-bottom:1px solid var(--career-border);
+}
+.experience-chat > header > svg {color:var(--primary);}
+.experience-chat h2 {margin-right:auto; font-size:16px;}
+.experience-chat .chat-messages {min-height:0; overscroll-behavior:contain;}
+.experience-chat .chat-compose {border-top:1px solid var(--career-border); padding:12px 16px;}
+.experience-chat .chat-submit {display:flex; justify-content:flex-end; margin-top:8px;}
+.context-actions {flex-wrap:wrap;}
+@media (max-width:800px) {
+  .organizing .experience-library, .organizing .context-header {display:none;}
+  .organizing.context-page {padding:0;}
+  .organizing .experience-workspace {display:block;}
+  .experience-chat {position:static; height:calc(100dvh - 60px); border:0; border-radius:0;}
+}
+
+.import-steps li > span {display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:#eef1f5; font-size:11px;}
+.import-steps [aria-current=step] > span {background:#29498b; color:white;}
+.modal.context-dialog.import-preview {
+  display:flex; flex-direction:column; width:680px; height:min(760px,calc(100dvh - 48px)); overflow:hidden;
+}
+.import-preview .import-steps {padding-bottom:16px; border-bottom:1px solid #e2e7ef; margin-bottom:18px;}
+.import-preview-head h3 {font-size:19px; font-weight:650; margin:0; letter-spacing:-.035em;}
+.import-preview-head p {margin:5px 0 14px; color:#596579; font-size:13px;}
+.import-selection {display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px;}
+.import-selection b {color:#274984;}
+.import-selection button {padding:7px 5px; font-size:12px; color:#344e80;}
+.import-selection button:disabled {color:#6b7483; opacity:.65;}
+.import-list {flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; border-block:1px solid #dce3ed;}
+.import-list h4 {
+  margin:0; padding:8px 12px; color:#45536b; background:#f1f4f8;
+  font-size:13px; font-weight:650;
+}
+.import-list h4 span {margin-left:4px; font-size:12px; font-weight:500;}
+.import-choice {display:grid; grid-template-columns:42px minmax(0,1fr); align-items:start; padding:0 10px 0 1px;}
+.import-choice + .import-choice {border-top:1px solid #e6eaf0;}
+.import-check {width:42px; min-height:48px; display:grid; place-items:center; cursor:pointer;}
+.import-check input[type=checkbox] {width:18px; height:18px; margin:0; padding:0; accent-color:#34568f; cursor:pointer;}
+.import-choice details {min-width:0;}
+.import-choice summary {
+  display:flex; justify-content:space-between; align-items:center; min-height:48px; gap:12px;
+  padding:10px 4px; list-style:none; cursor:pointer;
+}
+.import-choice summary::-webkit-details-marker {display:none;}
+.import-choice summary svg {flex:none; color:#68768d;}
+.import-choice details[open] summary svg {transform:rotate(180deg);}
+.import-choice details[open] {padding-bottom:12px;}
+.import-identity {display:grid; align-content:center; gap:3px; min-width:0; overflow-wrap:anywhere;}
+.import-choice > .import-identity {min-height:48px; padding:10px 4px;}
+.import-identity strong {font-size:14px; line-height:1.45; color:#263247;}
+.import-identity small {font-size:12px; color:#606d81;}
+.import-identity .import-state {color:#755623;}
+.import-facts {display:grid; gap:10px; padding:12px; background:#f6f8fb; border-radius:6px;}
+.import-facts .import-detail {grid-template-columns:4.2em minmax(0,1fr); font-size:13px; line-height:1.6; overflow-wrap:anywhere;}
+.import-preview .import-footer {position:static; border:0; margin:0; padding:14px 0 0;}
+.import-preview .import-footer > :first-child {margin-right:auto;}
+@media (max-width:600px) {
+  .modal.context-dialog.import-preview {height:min(760px,calc(100dvh - 24px));}
+  .context-dialog .import-steps {gap:8px;}
+  .import-steps li {font-size:12px;}
+  .import-facts .import-detail {grid-template-columns:1fr; gap:2px;}
 }

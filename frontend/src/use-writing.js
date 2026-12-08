@@ -65,7 +65,7 @@ function userDraftBackup(userId) {
   return draftBackup(storage, userId);
 }
 
-export function useWriting({questionId, question, userId, sessions, onMessages, onOpenVersion}) {
+export function useWriting({questionId, question, userId, sessions, onOpenVersion}) {
   const api = useMemo(() => writingApi(serverRequest()), [userId]);
   const backup = useMemo(() => userDraftBackup(userId), [userId]);
   const key = writingKey(questionId);
@@ -146,7 +146,6 @@ export function useWriting({questionId, question, userId, sessions, onMessages, 
     const changes = writingChanges(before, after);
     for (const {versionId, text} of changes.drafts) writerFor(history, versionId)?.change(text);
     if (changes.activeVersionId != null) openVersion(changes.activeVersionId);
-    if (changes.messages) onMessages?.(changes.messages);
   }
 
   function forBranch(branchId) {

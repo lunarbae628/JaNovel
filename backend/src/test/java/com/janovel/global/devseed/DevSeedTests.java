@@ -36,6 +36,30 @@ import tools.jackson.databind.json.JsonMapper;
 
 class DevSeedTests {
 
+    @Test
+    @DisplayName("예시 파일에 경험 32개와 개인 설정이 있고 분류별 칸을 사용한다")
+    void sampleContainsExperiencesAndSettings() throws Exception {
+        try (var input = new ClassPathResource("dev-seed/sample-workspace.json").getInputStream()) {
+            var sample = JsonMapper.builder().build().readTree(input);
+            var experiences = sample.path("experiences");
+            assertThat(experiences.size()).isEqualTo(32);
+            assertThat(experiences).allSatisfy(item -> {
+                var category = item.path("category").stringValue();
+                if (Set.of("project", "experience").contains(category)) {
+                    assertThat(item.path("content").asString()).isEmpty();
+                    assertThat(item.path("action").asString()).isNotBlank();
+                } else {
+                    assertThat(item.path("content").asString()).isNotBlank();
+                    for (var field : List.of("situation", "task", "action", "result")) {
+                        assertThat(item.path(field).asString()).isEmpty();
+                    }
+                }
+            });
+            assertThat(sample.path("settings").path("targetRole").asString()).isEqualTo("Java/Spring 백엔드");
+            assertThat(sample.path("settings").path("writingStyle").asString()).isEqualTo("짧은 문장, 수치를 앞에");
+        }
+    }
+
     @Nested
     @DisplayName("local 프로필")
     @SpringBootTest
@@ -62,16 +86,19 @@ class DevSeedTests {
         private JsonMapper json;
 
         @Test
-        @DisplayName("개발 계정에 맥락 32개와 예시 지원 건 4개, 각 문항 묶음·작성 이력·일정·면접 준비를 넣는다")
+        @DisplayName("개발 계정에 경험 32개, 개인 설정 한 행과 예시 지원 건 4개, 각 문항 묶음·작성 이력·일정·면접 준비를 넣는다")
         void seedsSampleWorkspace() throws Exception {
             long userId = emptyDevAccount();
-            jdbc.sql("DELETE FROM context_items WHERE user_id = ?").param(userId).update();
             var sample = json.readTree(new ClassPathResource("dev-seed/sample-workspace.json").getInputStream());
 
             devSeed.run(new DefaultApplicationArguments());
 
-            assertThat(jdbc.sql("SELECT count(*) FROM context_items WHERE user_id = ?")
+            assertThat(jdbc.sql("SELECT count(*) FROM experiences WHERE user_id = ?")
                     .param(userId).query(Integer.class).single()).isEqualTo(32);
+            assertThat(jdbc.sql("SELECT target_role, writing_style, version FROM user_settings WHERE user_id = ?")
+                    .param(userId).query().listOfRows())
+                    .containsExactly(Map.of("target_role", "Java/Spring 백엔드",
+                            "writing_style", "짧은 문장, 수치를 앞에", "version", 1L));
             var seeded = applications.findAllByUser(userId);
             assertThat(seeded).hasSize(4);
             assertThat(jdbc.sql("SELECT application_id FROM question_sets WHERE user_id = ? AND kind = 'application'")
@@ -146,10 +173,28 @@ class DevSeedTests {
                     .containsExactly("내 회사");
         }
 
+        @Test
+        @DisplayName("지원 건을 모두 지워도 기존 개인 설정과 경험을 보존한다")
+        void preservesExistingSettingsAndExperiences() {
+            long userId = emptyDevAccount();
+            jdbc.sql("INSERT INTO user_settings (user_id, target_role) VALUES (?, ?)").params(userId, "데이터 엔지니어").update();
+            jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, 'mine', 'skill', '내 기술')")
+                    .param(userId).update();
+
+            devSeed.run(new DefaultApplicationArguments());
+
+            assertThat(jdbc.sql("SELECT target_role FROM user_settings WHERE user_id = ?")
+                    .param(userId).query(String.class).single()).isEqualTo("데이터 엔지니어");
+            assertThat(jdbc.sql("SELECT client_id FROM experiences WHERE user_id = ?")
+                    .param(userId).query(String.class).list()).containsExactly("mine");
+        }
+
         /** 서버를 띄울 때 이미 넣은 예시를 이 테스트 트랜잭션 안에서 지워 빈 개발 계정에서 시작한다. */
         private long emptyDevAccount() {
             long userId = devAccount.findOrCreate();
             jdbc.sql("DELETE FROM applications WHERE user_id = :userId").param("userId", userId).update();
+            jdbc.sql("DELETE FROM experiences WHERE user_id = ?").param(userId).update();
+            jdbc.sql("DELETE FROM user_settings WHERE user_id = ?").param(userId).update();
             return userId;
         }
 

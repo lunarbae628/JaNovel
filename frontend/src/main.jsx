@@ -15,8 +15,8 @@ import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
 import {appendPracticeRecord} from './interview-query.js';
-import {useContextItems} from './use-context-items.js';
-import {shouldShowContextIntro} from './context-import.js';
+import {useExperiences} from './use-experiences.js';
+import {shouldShowExperienceIntro} from './experience-import.js';
 import {useSchedule} from './use-schedule.js';
 import {scheduleStore} from './schedule-query.js';
 import {applicationKey, routeId} from './applications-query.js';
@@ -36,7 +36,7 @@ import './career.css';
 import './workspace.css';
 
 const ContextIntro = lazy(() => import('./components/ContextIntro.jsx'));
-const Context = lazy(() => import('./pages/Context.jsx'));
+const Experiences = lazy(() => import('./pages/Experiences.jsx'));
 const Interviews = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.Interviews})));
 const InterviewDetail = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.InterviewDetail})));
 const InterviewPractice = lazy(() => import('./pages/InterviewPractice.jsx').then(module => ({default: module.InterviewPractice})));
@@ -45,7 +45,7 @@ const Inbox = lazy(() => import('./pages/Inbox.jsx'));
 const Social = lazy(() => import('./pages/Social.jsx'));
 
 const pageTitles = {
-  context: '내 맥락', applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
+  experiences: '내 경험', applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
   posting: '공고 등록', write: '작성', merge: '병합', 'essay-template': '내 공통 자소서',
   application: '공고 정보',
 };
@@ -80,25 +80,26 @@ function App({user}) {
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
-  const [chatMessages, setChatMessages] = useState(() => new Map());
   const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'deadline'});
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
   const [originalPath, originalSearch] = route.split('?');
+  const legacyExperienceRoute = originalPath === '/context';
   const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
   const legacyPosting = originalPath === '/applications' ? new URLSearchParams(originalSearch).get('posting') : null;
   const postingRoute = legacyPosting !== null ? '/application/' + encodeURIComponent(legacyPosting)
     : /^\/posting\/[^/]+$/.test(originalPath) ? originalPath.replace('/posting/', '/application/') + '?edit=basics' : null;
-  const pageRoute = postingRoute ?? (legacySocialRoute ? '/friends' +
-    (originalPath === '/chat' && originalSearch ? '?' + originalSearch : '') : route);
+  const pageRoute = postingRoute ?? (legacyExperienceRoute ? '/experiences' + (originalSearch ? '?' + originalSearch : '')
+    : legacySocialRoute ? '/friends' + (originalPath === '/chat' && originalSearch ? '?' + originalSearch : '') : route);
   const [path, search] = pageRoute.split('?');
   const [, kind, aid, qid] = path.split('/');
   const query = new URLSearchParams(search);
-  const contexts = useContextItems({section:kind, introClosed:Boolean(preferences.contextIntroClosed)});
-  const importing = kind === 'context' && query.get('import') === '1';
-  const showContextIntro = !importing && shouldShowContextIntro({
-    items:contexts.query.data, isPending:contexts.query.isPending, isError:contexts.query.isError,
+  const experiences = useExperiences({section:kind, introClosed:Boolean(preferences.contextIntroClosed)});
+  const importing = kind === 'experiences' && query.get('import') === '1';
+  const organizing = kind === 'experiences' && query.get('chat') === '1';
+  const showContextIntro = !importing && !organizing && shouldShowExperienceIntro({
+    items:experiences.query.data, isPending:experiences.query.isPending, isError:experiences.query.isError,
   }, preferences);
   const closeIntro = () => setPreferences(previous => ({...previous,contextIntroClosed:true}));
   const templateRoute = kind === 'essay-template' || (aid === ESSAY_TEMPLATE_ID && ['write', 'merge'].includes(kind));
@@ -130,17 +131,14 @@ function App({user}) {
     }).catch(() => {});
   }, [user.id, id, templateRoute, queryClient]);
   const template = templateRoute && templateView ? templateApplication(templateView) : null;
-  const baseApplication = templateRoute ? (template && {...template, questions: template.questions.map(question => ({
-    ...question, messages: chatMessages.get(question.serverId) ?? [],
-  }))}) : detail.application && scheduleStore({applications: [detail.application]}, schedules.query.data ?? []).applications[0];
+  const baseApplication = templateRoute ? template : detail.application && scheduleStore({applications: [detail.application]}, schedules.query.data ?? []).applications[0];
   const preparation = useInterview(baseApplication, Boolean(interviewRoute));
   const application = baseApplication && {...baseApplication, interview: preparation.value ?? emptyInterview()};
   const questionId = templateRoute ? qid : routeId(qid);
-  const selected = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
-  const serverQuestionId = templateRoute ? selected?.serverId : selected?.id;
-  const question = selected && {...selected, messages: chatMessages.get(serverQuestionId) ?? []};
+  const question = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
+  const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
-  const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'context', 'community', 'friends'].includes(kind);
+  const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
   const careerSection = postingEntry ? '/applications' : '/' + (kind || 'applications');
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
@@ -161,11 +159,11 @@ function App({user}) {
   }, [kind, id, Boolean(application), templateRoute]);
 
   useEffect(() => {
-    if (!legacySocialRoute && !postingRoute) return;
+    if (!legacySocialRoute && !postingRoute && !legacyExperienceRoute) return;
     if (originalPath === '/inbox') setInboxOpen(true);
     history.replaceState(history.state, '', '#' + pageRoute);
     navigate(pageRoute);
-  }, [legacySocialRoute, postingRoute, originalPath, pageRoute, navigate]);
+  }, [legacySocialRoute, legacyExperienceRoute, postingRoute, originalPath, pageRoute, navigate]);
 
   const openEssayTemplate = () => {
     setTemplateReturnPath(location.hash.slice(1));
@@ -177,10 +175,6 @@ function App({user}) {
     const result = await templateQuery.refetch({throwOnError: true});
     return result.data;
   };
-  const saveMessages = messages => {
-    setChatMessages(previous => new Map(previous).set(serverQuestionId, messages));
-  };
-
   const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
   const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
   const practice = kind === 'interviews' && qid === 'practice' && application && !preparation.query.isPending && !preparation.query.isError;
@@ -196,7 +190,7 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     content = <>
-      {careerSection === '/context' ? <Context contexts={contexts} importing={importing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+      {careerSection === '/experiences' ? <Experiences experiences={experiences} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?
@@ -233,7 +227,7 @@ function App({user}) {
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
-        navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
+        navigate={navigate} userId={user.id} sessions={writingSessions} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
         onPreferences={change => setPreferences(previous => ({...previous, ...change}))}/>;
     } else if (question && kind === 'merge') {
@@ -288,7 +282,7 @@ function App({user}) {
     <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
     {showContextIntro && <Suspense fallback={null}><ContextIntro onClose={closeIntro}
-      onStart={() => {closeIntro(); navigate('/context?import=1');}}/></Suspense>}
+      onStart={() => {closeIntro(); navigate('/experiences?import=1');}}/></Suspense>}
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}

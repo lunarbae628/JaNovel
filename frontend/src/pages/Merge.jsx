@@ -8,8 +8,8 @@ import {resolveRecord,errorMessage} from '../model.js';
 import {newVersionName} from '../writing-options.js';
 import {useWriting} from '../use-writing.js';
 
-export default function Merge({serverQuestionId, userId, sessions, onMessages, onOpenVersion, ...props}){
- const writing=useWriting({questionId:serverQuestionId,question:props.question,userId,sessions,onMessages,onOpenVersion});
+export default function Merge({serverQuestionId, userId, sessions, onOpenVersion, ...props}){
+ const writing=useWriting({questionId:serverQuestionId,question:props.question,userId,sessions,onOpenVersion});
  if(serverQuestionId==null)return <Empty title="서버에 연결되지 않은 문항이에요"><BackLink to="/applications">지원 현황</BackLink></Empty>;
  if(writing.phase==='loading')return <div className="page" role="status">작성 이력을 불러오는 중이에요.</div>;
  if(writing.phase==='load-error')return <div className="page"><ServerState query={writing.query} onRetry={writing.reload}/></div>;

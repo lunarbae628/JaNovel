@@ -69,7 +69,7 @@ export function writingQuestion(history, {question, drafts = new Map()}) {
     };
   });
 
-  const {id, prompt, limit, messages = []} = question;
+  const {id, prompt, limit} = question;
   const submission = history.submission;
   const submissionHistory = submission ? [{
     id: 'server-submission-' + id,
@@ -83,7 +83,7 @@ export function writingQuestion(history, {question, drafts = new Map()}) {
   }] : [];
 
   const active = branches.find(branch => branch.id === versionKey(history.activeVersionId)) ?? branches[0];
-  return {id, prompt, limit, messages, branches, snapshots, activeBranchId: active?.id ?? null, submissionHistory};
+  return {id, prompt, limit, branches, snapshots, activeBranchId: active?.id ?? null, submissionHistory};
 }
 
 function sameRecordIds(before, after) {
@@ -97,8 +97,7 @@ export function writingChanges(before, after) {
   const drafts = after.branches.flatMap((branch, index) => branch.draft.text === before.branches[index].draft.text
     ? [] : [{versionId: versionIdOf(branch.id), text: branch.draft.text}]);
   const activeVersionId = before.activeBranchId === after.activeBranchId ? null : versionIdOf(after.activeBranchId);
-  const messages = JSON.stringify(before.messages) === JSON.stringify(after.messages) ? null : after.messages;
-  return {drafts, activeVersionId, messages};
+  return {drafts, activeVersionId};
 }
 
 export function submissionChange(record, text) {

@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {QueryClient, QueryClientProvider, QueryObserver} from '@tanstack/react-query';
+import {auth} from '../src/auth.js';
+import {chatApi, chatKey} from '../src/chat-api.js';
+import {experienceKey} from '../src/experiences.js';
+import {serverRequest} from '../src/server-api.js';
+import {useChat} from '../src/use-chat.js';
+
+const question = {questionId:17};
+const exchange = {
+  user:{id:11, clientId:'turn', role:'user', text:'질문'},
+  assistant:{id:12, clientId:'turn:reply', role:'assistant', text:'답변', candidatesStatus:'pending'},
+};
+
+function chat(client, thread) {
+  let result;
+  function Consumer() {result = useChat(thread); return null;}
+  renderToStaticMarkup(createElement(QueryClientProvider, {client}, createElement(Consumer)));
+  return result;
+}
+
+test('문항과 내 경험 대화의 경로를 나누고 선택한 경험의 ID만 전송한다', async t => {
+  const requests = [];
+  const timeouts = [];
+  t.mock.method(AbortSignal, 'timeout', ms => {timeouts.push(ms); return new AbortController().signal;});
+  const api = chatApi(serverRequest(async (path, init) => {
+    requests.push([init.method, path, init.body ? JSON.parse(init.body) : null]);
+    return Response.json([]);
+  }));
+  const input = {clientId:'turn', kind:'draft', text:'요청', baseText:'글', source:'draft:2',
+    experienceIds:['exp-1'], experiences:[{title:'경험 내용'}], history:[{text:'이전 대화'}]};
+  await api.list(question);
+  await api.send(question, input);
+  await api.clear(question);
+  await api.list('experience');
+  await api.send('experience', input);
+  await api.clear('experience');
+  await api.resolveCandidates(12, ['2']);
+  assert.deepEqual(requests, [
+    ['GET','/api/questions/17/chat',null],
+    ['POST','/api/questions/17/chat',{clientId:'turn', kind:'draft', text:'요청', baseText:'글', source:'draft:2', experienceIds:['exp-1']}],
+    ['DELETE','/api/questions/17/chat',null],
+    ['GET','/api/experience-chat',null], ['POST','/api/experience-chat',{clientId:'turn', text:'요청'}],
+    ['DELETE','/api/experience-chat',null], ['POST','/api/chat-messages/12/experience-candidates',{keys:['2']}],
+  ]);
+  assert.ok(timeouts[1] > 55_000 && timeouts[4] > 55_000);
+  assert.equal(timeouts[0], 10_000);
+  assert.deepEqual(chatKey(question), ['chat','question',17]);
+  assert.deepEqual(chatKey('experience'), ['chat','experience']);
+});
+
+test('응답을 잃은 뒤 같은 요청 키로 재시도하고 이미 조회한 응답은 한 번만 표시한다', async t => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const requests = [];
+  let stored;
+  t.mock.method(auth, 'bindFetch', () => async (path, init) => {
+    requests.push(JSON.parse(init.body));
+    const id = requests[0].clientId;
+    if (!stored) {
+      stored = {user:{...exchange.user, clientId:id}, assistant:{...exchange.assistant, clientId:id + ':reply'}};
+      throw new TypeError('연결 끊김');
+    }
+    return Response.json(stored);
+  });
+  const request = {kind:'draft', text:'경험으로 쓰기', experienceIds:['exp-3']};
+  assert.equal(await chat(client, question).send(request), null);
+  const failed = chat(client, question);
+  assert.deepEqual(failed.failure.request, {...request, clientId:requests[0].clientId});
+  assert.ok(requests[0].clientId);
+  client.setQueryData(chatKey(question), [stored.user, stored.assistant]);
+  assert.deepEqual(await failed.retry(), stored);
+  assert.deepEqual(requests[1], requests[0]);
+  assert.deepEqual(chat(client, question).query.data, [stored.user, stored.assistant]);
+  assert.equal(chat(client, question).failure, null);
+});
+
+test('문항과 계정을 옮겨도 대기 표시와 늦게 도착한 응답은 보낸 대화에만 남는다', async t => {
+  const client = new QueryClient();
+  const otherAccount = new QueryClient();
+  t.after(() => {client.clear(); otherAccount.clear();});
+  const response = Promise.withResolvers();
+  let calls = 0;
+  t.mock.method(auth, 'bindFetch', () => async () => {calls++; return response.promise;});
+  const original = chat(client, question);
+  const sent = original.send({clientId:'turn', kind:'chat', text:'질문'});
+  assert.equal(chat(client, question).pending.text, '질문');
+  assert.equal(chat(client, {questionId:19}).pending, null);
+  assert.equal(chat(otherAccount, question).pending, null);
+  assert.equal(await original.send({kind:'chat', text:'중복 클릭'}), null);
+  assert.equal(calls, 1);
+  response.resolve(Response.json(exchange));
+  await sent;
+  assert.deepEqual(chat(client, question).query.data, [exchange.user, exchange.assistant]);
+  assert.equal(chat(client, {questionId:19}).query.data, undefined);
+  assert.equal(chat(otherAccount, question).query.data, undefined);
+});
+
+test('경험 길이 초과 응답은 선택한 ID와 서버 안내를 보존한다', async t => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const message = '고른 경험이 너무 길어 한 번에 보낼 수 없어요.';
+  t.mock.method(auth, 'bindFetch', () => async () => Response.json({error:'CHAT_EXPERIENCE_TOO_LONG', message}, {status:400}));
+  await chat(client, question).send({kind:'draft', text:'요청', experienceIds:['e-1']});
+  const {failure} = chat(client, question);
+  assert.deepEqual(failure.request.experienceIds, ['e-1']);
+  assert.equal(failure.message, message);
+  assert.equal(failure.code, 'CHAT_EXPERIENCE_TOO_LONG');
+});
+
+test('후보를 저장하면 경험을 다시 조회하고 대화를 지워도 경험은 캐시에 남는다', async t => {
+  const client = new QueryClient({defaultOptions:{queries:{staleTime:Infinity, retry:false}}});
+  client.setQueryData(chatKey('experience'), [exchange.user, exchange.assistant]);
+  client.setQueryData(experienceKey, []);
+  const saved = [{clientId:'chat-12-1', title:'저장된 경험'}];
+  const observer = new QueryObserver(client, {queryKey:experienceKey, queryFn:async () => saved});
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {unsubscribe(); client.clear();});
+  t.mock.method(auth, 'bindFetch', () => async (path, init) => init.method === 'DELETE'
+    ? new Response(null, {status:204}) : Response.json({status:'saved', created:0, skipped:0}));
+  const current = chat(client, 'experience');
+  await current.resolveCandidates(12, ['1']);
+  assert.equal(chat(client, 'experience').query.data[1].candidatesStatus, 'saved');
+  assert.deepEqual(client.getQueryData(experienceKey), saved);
+  await current.clear();
+  assert.deepEqual(chat(client, 'experience').query.data, []);
+  assert.deepEqual(client.getQueryData(experienceKey), saved);
+});
+
+test('늦게 재시도한 응답이 최근 200개 밖이면 최신 대화 순서를 유지한다', async t => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const recent = Array.from({length:200}, (_, index) => ({id:100 + index, clientId:'new-' + index}));
+  client.setQueryData(chatKey(question), recent);
+  t.mock.method(auth, 'bindFetch', () => async () => Response.json(exchange));
+  await chat(client, question).send({clientId:'turn', kind:'chat', text:'질문'});
+  assert.deepEqual(client.getQueryData(chatKey(question)), recent);
+});
+
+test('다른 탭에서 삭제한 대화는 새 답변이 보인 뒤 서버 목록으로 동기화한다', async t => {
+  const client = new QueryClient({defaultOptions:{queries:{staleTime:Infinity, retry:false}}});
+  const key = chatKey(question);
+  const deleted = {id:1, clientId:'deleted'};
+  const latest = [{id:9, clientId:'other-tab'}, exchange.user, exchange.assistant];
+  const delayed = Promise.withResolvers();
+  const api = chatApi(serverRequest());
+  t.mock.method(auth, 'bindFetch', () => async (path, {method}) =>
+    method === 'POST' ? Response.json(exchange) : delayed.promise);
+  client.setQueryData(key, [deleted]);
+  const observer = new QueryObserver(client, {queryKey:key, queryFn:({signal}) => api.list(question, {signal})});
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {unsubscribe(); client.clear();});
+  await chat(client, question).send({clientId:'turn', kind:'chat', text:'질문'});
+  assert.deepEqual(client.getQueryData(key), [deleted, exchange.user, exchange.assistant]);
+  delayed.resolve(Response.json(latest));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(client.getQueryData(key), latest);
+});
+
+test('목록을 처음 읽는 중 보낸 메시지가 먼저 도착해도 기존 대화를 다시 불러온다', async t => {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const original = {id:1, clientId:'old'};
+  const delayed = Promise.withResolvers();
+  let reads = 0;
+  t.mock.method(auth, 'bindFetch', () => async (path, {method}) => {
+    if (method === 'POST') return Response.json(exchange);
+    if (++reads === 1) return delayed.promise;
+    return Response.json([original, exchange.user, exchange.assistant]);
+  });
+  const api = chatApi(serverRequest());
+  const observer = new QueryObserver(client, {queryKey:chatKey(question), queryFn:({signal}) => api.list(question, {signal})});
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {unsubscribe(); client.clear();});
+  await chat(client, question).send({clientId:'turn', kind:'chat', text:'질문'});
+  delayed.resolve(Response.json([original]));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(client.getQueryData(chatKey(question)), [original, exchange.user, exchange.assistant]);
+});
+
+test('후보 저장과 겹친 목록 조회는 처리 상태와 다른 탭의 새 메시지를 함께 갱신한다', async t => {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const key = chatKey('experience');
+  const old = [exchange.user, exchange.assistant];
+  const latest = [exchange.user, {...exchange.assistant, candidatesStatus:'saved'}, {id:16, clientId:'other-tab'}];
+  client.setQueryData(key, old);
+  const delayed = Promise.withResolvers();
+  let reads = 0;
+  t.mock.method(auth, 'bindFetch', () => async (path, {method}) => {
+    if (method === 'POST') return Response.json({status:'saved', created:1, skipped:0});
+    return ++reads === 1 ? delayed.promise : Response.json(latest);
+  });
+  const api = chatApi(serverRequest());
+  const observer = new QueryObserver(client, {queryKey:key, queryFn:({signal}) => api.list('experience', {signal})});
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {unsubscribe(); client.clear();});
+  await chat(client, 'experience').resolveCandidates(12, ['1']);
+  delayed.resolve(Response.json(old));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(client.getQueryData(key), latest);
+});
+
+test('지우기보다 늦게 돌아온 목록이 지운 대화를 복구하지 않는다', async t => {
+  const client = new QueryClient();
+  const key = chatKey('experience');
+  const old = [exchange.user, exchange.assistant];
+  client.setQueryData(key, old);
+  const delayed = Promise.withResolvers();
+  t.mock.method(auth, 'bindFetch', () => async (path, {method}) =>
+    method === 'GET' ? delayed.promise : new Response(null, {status:204}));
+  const api = chatApi(serverRequest());
+  const observer = new QueryObserver(client, {queryKey:key, queryFn:({signal}) => api.list('experience', {signal})});
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {unsubscribe(); client.clear();});
+  await chat(client, 'experience').clear();
+  delayed.resolve(Response.json(old));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(client.getQueryData(key), []);
+});

@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {importGuideSteps, isDuplicate, needsCheck, parseImport, shouldShowExperienceIntro} from '../src/experience-import.js';
+import {readPreferences, writePreferences} from '../src/preferences.js';
+
+const record = {category:'프로젝트', title:' 재고 중복 배정 해결 ', role:' 서비스 운영 ', content:'기능 장애 분석'};
+
+test('앞뒤 설명이 붙은 JSON 코드 블록은 알려진 분류와 제목이 있는 항목만 읽는다', () => {
+  const input = '정리했어요\n```json\n' + JSON.stringify({items:[record, {...record, category:'취미'}, {...record,title:' '}]}) + '\n```\n끝';
+  const {items, skipped, error} = parseImport(input);
+  assert.equal(error, ''); assert.equal(skipped, 2); assert.equal(items.length, 1);
+  assert.equal(items[0].category, 'project'); assert.equal(items[0].title, '재고 중복 배정 해결');
+  assert.equal(items[0].task, '서비스 운영'); assert.equal(items[0].action, '기능 장애 분석');
+});
+
+test('설명 속 배열과 영어 분류를 읽고 긴 내용은 표시하며 새 미리보기에는 새로운 식별자를 쓴다', () => {
+  const input = '결과 ' + JSON.stringify([{...record, category:'project', action:'가'.repeat(3001)}]) + ' 입니다.';
+  const first = parseImport(input).items[0];
+  assert.equal(first.action.length, 3000); assert.equal(first.truncated, true);
+  assert.notEqual(parseImport(input).items[0].clientId, first.clientId);
+  assert.match(parseImport('그냥 글이에요').error, /형식을 읽지 못했어요/);
+});
+
+test('기간·수치와 같은 분류에 이미 있는 제목을 확인한다', () => {
+  assert.equal(needsCheck({...record, category:'project', result:'p95 820ms → 140ms'}), true);
+  assert.equal(needsCheck({...record, period:'올봄'}), true);
+  assert.equal(needsCheck(record), false);
+  const existing = [{category:'project', title:'  재고 중복 배정  해결'}];
+  assert.equal(isDuplicate({...record, category:'project'}, existing), true);
+  assert.equal(isDuplicate({...record, category:'experience'}, existing), false);
+});
+
+test('첫 안내는 빈 목록을 읽은 뒤 한 번 뜨며 닫기 설정은 계정마다 따로 남는다', () => {
+  const data = new Map();
+  const storage = {getItem:key => data.get(key), setItem:(key,val) => data.set(key,val)};
+  const empty = {items:[], isPending:false, isError:false};
+  writePreferences(storage, 'first', {contextIntroClosed:true});
+  assert.equal(shouldShowExperienceIntro(empty, readPreferences(storage, 'first')), false);
+  const other = readPreferences(storage, 'other');
+  assert.equal(shouldShowExperienceIntro(empty, other), true);
+  for (const state of [{items:[record]}, {isPending:true}, {isError:true}]) {
+    assert.equal(shouldShowExperienceIntro({...empty,...state}, other), false);
+  }
+  assert.deepEqual(importGuideSteps, ['프롬프트를 복사해요','쓰던 AI에 붙여 넣어요','AI의 답을 복사해요','붙여 넣고 남길 항목만 골라요']);
+});
+
+test('대괄호 머리말과 꼬리말 사이에서 실제 경험 객체와 배열을 읽는다', () => {
+  const item = {...record, content:'기호 ]와 "문장"을 [검토]했다'};
+  for (const payload of [{items:[item]}, [item]]) {
+    const input = '[경력 요약]\n' + JSON.stringify(payload) + '\n[끝]';
+    const {items, error} = parseImport(input);
+    assert.equal(error, '');
+    assert.deepEqual(items.map(row => row.action), [item.content]);
+  }
+});
+
+test('가져오기는 여섯 분류의 해당 칸만 읽고 옛 개인 설정 항목을 건너뛴다', () => {
+  const {items, skipped} = parseImport(JSON.stringify({items:[
+    {category:'경험', title:'개발', situation:'장애 1건', task:'담당', action:'수정', result:'복구', content:'무시'},
+    {category:'학력', title:'학교', content:'전공', task:'무시'},
+    {category:'문체 선호', title:'짧게'}, {category:'goal', title:'백엔드'},
+  ]}));
+  assert.equal(skipped, 2);
+  assert.deepEqual(items.map(({clientId, truncated, ...item}) => item), [
+    {category:'experience', title:'개발', organization:'', period:'', situation:'장애 1건', task:'담당', action:'수정', result:'복구'},
+    {category:'education', title:'학교', organization:'', period:'', content:'전공'},
+  ]);
+  assert.equal(needsCheck(items[0]), true);
+});
+
+test('옛 학력 항목의 역할과 결과도 내용 칸에서 다시 확인할 수 있다', () => {
+  const {items} = parseImport(JSON.stringify([{category:'학력', title:'수업', role:'팀장',
+    content:'캡스톤', result:'우수상'}]));
+  assert.equal(items[0].content, '캡스톤\n역할: 팀장\n결과: 우수상');
+});
+
+test('줄 끝 역슬래시와 공백 엔티티가 붙은 복사본도 원래 JSON과 같은 경험을 읽는다', () => {
+  const original = {items:[{category:'프로젝트', title:'검색', period:'봄 ~ 여름',
+    action:'C:\\temp\\logs에서 "지연"을 확인\n원문에 &#x20; 기호도 있었다.'}]};
+  const json = JSON.stringify(original, null, 2);
+  const copied = json.replace(/^ /gm, '&#x20;').replace(/~/g, '\\~').replace(/\n/g, '\\\r\n');
+  const result = parseImport(copied);
+  assert.equal(result.error, '');
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].action, original.items[0].action);
+  assert.equal(result.items[0].period, original.items[0].period);
+  assert.ok(parseImport(copied.slice(0,-1)).error);
+  const literal = {category:'기술', title:'경로', content:'폴더 \\~ 및 &#x20;'};
+  assert.equal(parseImport(JSON.stringify([literal])).items[0].content, literal.content);
+});
