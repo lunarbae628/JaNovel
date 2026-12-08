@@ -113,14 +113,14 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 **Interfaces**
 - Produces: `McpScopes`의 범위 이름, `OAuth2AuthorizationService` 빈(Task 3·5가 토큰 조회·삭제에 쓴다), 주체 이름 = 사용자 id 문자열.
 
-- [ ] 실패하는 MockMvc 흐름 테스트를 쓴다.
+- [x] 실패하는 MockMvc 흐름 테스트를 쓴다.
   - `허용한 주소로 등록하고 승인하면 PKCE 코드로 토큰과 리프레시 토큰을 받는다`: `/oauth2/register` 201 → 로그인 없이 `/oauth2/authorize` 302 `…#/connect?continue=` → 웹 JWT로 `/api/mcp/approvals`(범위 `experiences.import`) → 세션으로 `/oauth2/authorize` 302 `code=` → `/oauth2/token` 응답에 `access_token`, `refresh_token`, `scope == "experiences.import offline_access"`.
   - `리프레시 토큰은 한 번만 쓸 수 있다`
   - `허용 목록에 없는 redirect_uri는 등록을 거부한다`(400 `invalid_redirect_uri`)
   - `승인과 다른 앱·더 넓은 범위·두 번째 사용은 코드를 받지 못한다`
   - `웹 JWT 없이 승인을 만들 수 없다`(401), `메타데이터에 offline_access와 S256과 등록 주소가 있다`
-- [ ] 구현하고 통과시킨다. `./gradlew test --tests '*McpAuthorizationFlowTests'`, 기존 인증 테스트도 함께 돌린다.
-- [ ] 커밋: `feat: MCP 연결용 OAuth 인가 서버`
+- [x] 구현하고 통과시킨다. `./gradlew test --tests '*McpAuthorizationFlowTests'`, 기존 인증 테스트도 함께 돌린다.
+- [x] 커밋: `feat: MCP 연결용 OAuth 인가 서버`
 
 ## Task 3. MCP 엔드포인트와 읽기 도구
 

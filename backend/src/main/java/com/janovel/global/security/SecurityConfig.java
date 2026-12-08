@@ -29,7 +29,7 @@ class SecurityConfig {
     SecurityFilterChain oauthSecurity(HttpSecurity http, OAuthLoginHandlers handlers,
             OAuthAuthorizationRequests requests, ApiSecurityErrors errors) throws Exception {
         return http
-                .securityMatcher("/oauth2/**", "/login/oauth2/**")
+                .securityMatcher("/oauth2/authorization/**", "/login/oauth2/**")
                 .authorizeHttpRequests(rules -> rules.anyRequest().permitAll())
                 .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
