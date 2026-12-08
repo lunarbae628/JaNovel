@@ -1,5 +1,7 @@
 # 개인 맥락과 맥락 가져오기 구현 계획
 
+> **항목 구조는 바뀌었다 (2026-12-08).** 이름("내 경험"), STAR 칸, 출처 칸 제거, 문체 선호·희망 직무의 개인 설정 이동은 [내 경험 개편과 JaNovel AI 채팅 계획](2026-12-08-janovel-ai-chat.md)을 따른다.
+
 > 초기 화면 설계 기록이다. Task 4의 한 열 목록과 행 안 편집은 [분류별 개요와 입력 패널](../../design/2026-12-08-context-references.md)로 바뀌었다. A2 실험은 Task 7에서 이어간다.
 
 > 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다. **프론트(Task 4~6)는 Task 3의 레퍼런스 조사를 사용자에게 보고하고 확인받은 뒤에 시작한다.** 확인 전에는 프론트 코드를 쓰지 않는다. 백엔드(Task 1·2)는 먼저 진행해도 된다.
