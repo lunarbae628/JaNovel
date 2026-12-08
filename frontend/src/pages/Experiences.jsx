@@ -83,12 +83,10 @@ function ExperienceGroup({group, overview, onBrowse, onEdit, savedId}) {
     </header>
     <ul>{rows.map(item => {
       const meta = [item.organization, item.period].filter(Boolean).join(' · ');
-      const missing = experienceFields(item.category).slice(3).filter(([key]) => !item[key]?.trim());
       return <li key={item.clientId}><button className={'context-row'+(savedId === item.clientId ? ' saved' : '')}
         data-context-id={item.clientId} onClick={() => onEdit(item)}>
         <span><strong>{item.title}</strong>
           {(item.result || item.action || item.content) && <span className="context-summary">{item.result || item.action || item.content}</span>}
-          {missing.length > 0 && <small className="context-missing">{missing.map(([, label]) => label + ' 없음').join(' · ')}</small>}
           {!overview && meta && <small>{meta}</small>}</span><ChevronRight size={15} aria-hidden="true"/>
       </button></li>;
     })}</ul>

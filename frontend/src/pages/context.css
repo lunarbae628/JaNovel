@@ -1,6 +1,4 @@
 .context-page {
-  --career-content-max: 1192px;
-  padding: clamp(28px, 4vw, 56px) var(--workspace-gutter, 24px);
   color: var(--career-ink);
 }
 .context-header, .context-actions, .context-toolbar, .context-results {
@@ -58,7 +56,7 @@
 .context-results {margin-bottom: 12px; font-size: 14px;}
 .context-results button {color: var(--career-muted);}
 .context-no-results, .context-empty {text-align: center; padding: 38px 16px;}
-.context-empty {max-width: 570px; margin-inline: auto;}
+.context-empty {padding-inline: 0;}
 .context-empty .context-actions {justify-content: center;}
 .context-no-results {border: 1px dashed var(--career-border); border-radius: 12px; color: var(--career-muted);}
 .modal-backdrop:has(.context-editor) {align-items: stretch; justify-content: flex-end; padding: 0;}
@@ -76,7 +74,6 @@
 .context-editor .field {margin: 0; min-width: 0;}
 .context-editor .field > :is(span, label) {font-weight: 600; font-size: 13px; color: #344157;}
 .context-editor .field > small {color: #566276; font-size: 13px;}
-.context-row .context-missing {white-space: normal; font-size: 12px;}
 .context-editor :is(input, select, textarea) {min-width: 0; width: 100%; border-radius: 7px; padding: 10px 12px; font-size: 14px;}
 .context-editor textarea {resize: vertical; line-height: 1.65;}
 .context-editor ::placeholder {color: #778191;}
@@ -100,7 +97,6 @@
   .context-collections.overview {grid-template-columns: minmax(0,1fr);}
 }
 @media (max-width: 600px) {
-  .context-page {padding: 24px 16px;}
   .context-header {margin-bottom: 20px;}
   .context-header .button {padding-inline: 10px;}
   .context-search {flex: 1;}
