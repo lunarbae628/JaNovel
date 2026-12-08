@@ -98,3 +98,13 @@ test('수정안 요약은 작성 중 본문과 달라진 곳의 수와 글자 �
  assert.equal(summary.delta,candidate.length-draft.length);
  assert.deepEqual(changeSummary(draft,draft),{count:0,delta:0});
 });
+
+test('늦게 도착한 초안은 요청한 버전을 열고 있을 때만 반영하거나 검토한다', async () => {
+ const {draftReplyAction} = await import('../src/ai-review.js');
+ const answer = {role:'assistant',kind:'draft',source:'draft:a',candidate:'AI 초안'};
+ assert.equal(draftReplyAction(answer,{id:'a',text:''}),'insert');
+ assert.equal(draftReplyAction(answer,{id:'a',text:'먼저 작성한 본문'}),'review');
+ assert.equal(draftReplyAction(answer,{id:'b',text:''}),null);
+ assert.equal(draftReplyAction(answer,null),null);
+ assert.equal(draftReplyAction({...answer,candidate:''},{id:'a',text:''}),null);
+});

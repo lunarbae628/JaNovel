@@ -132,13 +132,6 @@
 .import-guide.paused li {animation-play-state:paused;}
 @keyframes context-scene {0%,22% {opacity:1;transform:translateY(0);} 24.99%,100% {opacity:0;transform:translateY(-3px);} 25%,98% {opacity:0;transform:translateY(4px);}}
 .import-count {color:#526076;font-size:13px;}
-.import-row {display:flex; align-items:flex-start; gap:12px; padding:14px 0; border-top:1px solid #dce3ed; cursor:pointer;}
-.import-row input {margin-top:4px; width:16px;height:16px;accent-color:#375a99;}
-.import-entry {display:grid; gap:5px; min-width:0; overflow-wrap:anywhere;}
-.import-entry>small,.import-detail b {font-size:12px; color:#556277;}
-.import-detail {display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;white-space:pre-wrap;}
-.import-detail mark {background:#fff0bd;color:inherit;}
-.import-flags {display:flex;flex-wrap:wrap;gap:8px;color:#705516;}
 .import-footer {position:sticky; bottom:0; background:white; padding:12px 0 2px; margin-top:12px;border-top:1px solid #e2e6ef;}
 @media (prefers-reduced-motion:reduce) {
   .import-guide ol {grid-template-columns:repeat(4,minmax(0,1fr));}

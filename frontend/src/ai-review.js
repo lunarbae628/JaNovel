@@ -3,8 +3,13 @@ import {createMergeState,choiceOf,chooseMergeRegion,chooseAllRegions,changeCards
 export function draftRequestBranch(messages,message){
  if(message.role!=='assistant'||message.kind!=='draft')return null;
  const request=messages[messages.findIndex(item=>item.id===message.id)-1];
- const source=request?.role==='user'&&request.kind==='draft'?request.source:null;
+ const source=message.source??(request?.role==='user'&&request.kind==='draft'?request.source:null);
  return typeof source==='string'&&source.startsWith('draft:')?source.slice(6):null;
+}
+
+export function draftReplyAction(answer, openDraft) {
+ if (!answer?.candidate || !openDraft || answer.source !== 'draft:' + openDraft.id) return null;
+ return openDraft.text.trim() ? 'review' : 'insert';
 }
 
 // AI 수정안을 작성 중 본문 위에서 한 곳씩 반영하거나 그대로 두는 검토 상태.

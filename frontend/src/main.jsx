@@ -80,7 +80,6 @@ function App({user}) {
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
-  const [chatMessages, setChatMessages] = useState(() => new Map());
   const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'deadline'});
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
@@ -131,15 +130,12 @@ function App({user}) {
     }).catch(() => {});
   }, [user.id, id, templateRoute, queryClient]);
   const template = templateRoute && templateView ? templateApplication(templateView) : null;
-  const baseApplication = templateRoute ? (template && {...template, questions: template.questions.map(question => ({
-    ...question, messages: chatMessages.get(question.serverId) ?? [],
-  }))}) : detail.application && scheduleStore({applications: [detail.application]}, schedules.query.data ?? []).applications[0];
+  const baseApplication = templateRoute ? template : detail.application && scheduleStore({applications: [detail.application]}, schedules.query.data ?? []).applications[0];
   const preparation = useInterview(baseApplication, Boolean(interviewRoute));
   const application = baseApplication && {...baseApplication, interview: preparation.value ?? emptyInterview()};
   const questionId = templateRoute ? qid : routeId(qid);
-  const selected = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
-  const serverQuestionId = templateRoute ? selected?.serverId : selected?.id;
-  const question = selected && {...selected, messages: chatMessages.get(serverQuestionId) ?? []};
+  const question = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
+  const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
   const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
   const careerSection = postingEntry ? '/applications' : '/' + (kind || 'applications');
@@ -178,10 +174,6 @@ function App({user}) {
     const result = await templateQuery.refetch({throwOnError: true});
     return result.data;
   };
-  const saveMessages = messages => {
-    setChatMessages(previous => new Map(previous).set(serverQuestionId, messages));
-  };
-
   const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
   const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
   const practice = kind === 'interviews' && qid === 'practice' && application && !preparation.query.isPending && !preparation.query.isError;
@@ -234,7 +226,7 @@ function App({user}) {
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
       content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
-        navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
+        navigate={navigate} userId={user.id} sessions={writingSessions} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
         onPreferences={change => setPreferences(previous => ({...previous, ...change}))}/>;
     } else if (question && kind === 'merge') {

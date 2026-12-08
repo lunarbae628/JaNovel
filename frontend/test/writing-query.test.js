@@ -60,7 +60,7 @@ test('쓰는 중인 글을 서버 본문보다 먼저 쓰고 연 버전이 없�
   assert.equal(history.versions[1].draft.body, '두 번째 글');
 });
 
-test('화면에서 바꾼 본문과 연 버전, 대화만 돌려주고 분기 추가는 거절한다', () => {
+test('작성 이력에는 본문과 연 버전만 저장하고 서버 대화는 포함하지 않는다', () => {
   const before = writingQuestion(history, {question});
   const after = structuredClone(before);
   after.branches[1].draft.text = '고친 답변';
@@ -68,9 +68,9 @@ test('화면에서 바꾼 본문과 연 버전, 대화만 돌려주고 분기 �
   after.messages = [{role: 'user', text: '질문'}];
 
   assert.deepEqual(writingChanges(before, after), {
-    drafts: [{versionId: 18, text: '고친 답변'}], activeVersionId: 13, messages: after.messages,
+    drafts: [{versionId: 18, text: '고친 답변'}], activeVersionId: 13,
   });
-  assert.deepEqual(writingChanges(before, structuredClone(before)), {drafts: [], activeVersionId: null, messages: null});
+  assert.deepEqual(writingChanges(before, structuredClone(before)), {drafts: [], activeVersionId: null});
 
   after.branches.push({id: 'browser-version'});
   assert.throws(() => writingChanges(before, after), {message: 'UNSUPPORTED_WRITING_CHANGE'});

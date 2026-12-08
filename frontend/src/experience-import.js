@@ -74,7 +74,7 @@ export function needsCheck(item) {
   return Boolean(item.period || experienceFields(item.category).slice(3).some(([key]) => /\d/.test(item[key] ?? '')));
 }
 
-const normalizedTitle = title => title.replace(/\s+/g, '').toLowerCase();
+export const normalizedTitle = title => title.replace(/\s+/g, '').toLowerCase();
 export function isDuplicate(item, existing) {
   return existing.some(row => row.category === item.category && normalizedTitle(row.title) === normalizedTitle(item.title));
 }
