@@ -30,7 +30,9 @@ export function useChat(thread) {
 
   async function send(input) {
     if (currentState()?.pending || currentState()?.clearing) return null;
-    const request = {...input, clientId:input.clientId ?? crypto.randomUUID()};
+    const failed = currentState()?.failure?.request;
+    const retryExperience = thread === 'experience' && failed?.text === input.text;
+    const request = {...input, clientId:input.clientId ?? (retryExperience ? failed.clientId : crypto.randomUUID())};
     client.setQueryData(stateKey, {pending:request});
     try {
       const exchange = await api.send(thread, request);

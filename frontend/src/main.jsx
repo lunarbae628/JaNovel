@@ -97,7 +97,8 @@ function App({user}) {
   const query = new URLSearchParams(search);
   const experiences = useExperiences({section:kind, introClosed:Boolean(preferences.contextIntroClosed)});
   const importing = kind === 'experiences' && query.get('import') === '1';
-  const showContextIntro = !importing && shouldShowExperienceIntro({
+  const organizing = kind === 'experiences' && query.get('chat') === '1';
+  const showContextIntro = !importing && !organizing && shouldShowExperienceIntro({
     items:experiences.query.data, isPending:experiences.query.isPending, isError:experiences.query.isError,
   }, preferences);
   const closeIntro = () => setPreferences(previous => ({...previous,contextIntroClosed:true}));
@@ -189,7 +190,7 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     content = <>
-      {careerSection === '/experiences' ? <Experiences experiences={experiences} importing={importing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+      {careerSection === '/experiences' ? <Experiences experiences={experiences} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?

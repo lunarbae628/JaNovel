@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Award, BadgeCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Trash2, Wrench, X} from 'lucide-react';
+import {Award, BadgeCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wrench, X} from 'lucide-react';
 import {changeExperienceCategory, experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
 import ImportGuide from '../components/ImportGuide.jsx';
+import ExperienceChat from '../components/ExperienceChat.jsx';
 import ContextImport from '../components/ContextImport.jsx';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {Field, IconButton, Modal, Notice} from '../components/UI.jsx';
@@ -94,7 +95,7 @@ function ExperienceGroup({group, overview, onBrowse, onEdit, savedId}) {
   </section>;
 }
 
-export default function Experiences({experiences, importing, navigate}) {
+export default function Experiences({experiences, importing, organizing, navigate}) {
   const {query, save, remove, importItems} = experiences;
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -104,6 +105,14 @@ export default function Experiences({experiences, importing, navigate}) {
   const [search, setSearch] = useState('');
   const [savedId, setSavedId] = useState(null);
   const library = useRef(null);
+  const chatEntry = useRef(null);
+  function closeChat() {
+    navigate('/experiences');
+    requestAnimationFrame(() => chatEntry.current?.focus());
+  }
+  const organizeButton = <button ref={chatEntry} type="button" className="button" aria-expanded={!!organizing}
+    aria-controls="experience-chat" onClick={() => organizing ? closeChat() : navigate('/experiences?chat=1')}>
+    <Sparkles size={16} aria-hidden="true"/>AI와 정리하기</button>;
   const items = query.data ?? [];
   const groups = groupExperiences(items);
   const overview = !category && !search.trim();
@@ -142,34 +151,39 @@ export default function Experiences({experiences, importing, navigate}) {
       else setError(Object.assign(new Error(), {status:404}));
     } catch (cause) {setError(cause);} finally {setBusy(false);}
   }
-  return <div className="career-content context-page" ref={library}>
+  return <div className={'career-content context-page'+(organizing ? ' organizing' : '')} ref={library}>
     <header className="context-header"><div><h1>내 경험</h1>
       {query.data && <p>총 <b>{items.length}</b>개 항목 <span>·</span> {groups.length}개 분류</p>}</div>
       {items.length > 0 && <div className="context-actions">
+        {organizeButton}
         <button className="button" onClick={openImport}><Download size={16}/>가져오기</button>
         <button className="button primary" onClick={add}><Plus size={16}/>경험 추가</button></div>}
     </header>
-    {message && <Notice>{message}</Notice>}
-    {!query.data && <ServerState query={query} onRetry={() => query.refetch()}/>}
-    {query.data && !items.length && <div className="context-empty"><h2>아직 저장한 경험이 없어요.</h2>
-      <ImportGuide/><div className="context-actions"><button className="button primary" onClick={openImport}>가져오기</button>
-      <button className="button" onClick={add}>직접 추가</button></div></div>}
-    {!!items.length && <>
-      <div className="context-toolbar">
-        <label className="context-search"><Search size={17}/><input type="search" aria-label="경험 검색" placeholder="제목, 내용, 기관 검색"
-          value={search} onChange={event => setSearch(event.target.value)}/></label>
-        <label className="context-filter"><SlidersHorizontal size={16}/><select aria-label="경험 분류" value={category} onChange={event => setCategory(event.target.value)}>
-          <option value="">전체 분류</option>
-          {groups.map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
-        </select><ChevronDown size={15}/></label>
-      </div>
-      {!overview && <div className="context-results"><span>{search.trim() ? '검색 결과' : experienceCategories.find(([key]) => key === category)?.[1]} <b>{visible.length}</b>개</span>
-        <button type="button" onClick={() => {setCategory(''); setSearch('');}}>전체 경험 보기<X size={13}/></button></div>}
-      <div className={'context-collections'+(overview ? ' overview' : '')}>
-        {visibleGroups.map(group => <ExperienceGroup key={group.category} group={group} overview={overview} onBrowse={setCategory} onEdit={edit} savedId={savedId}/>)}
-      </div>
-      {!visible.length && <p className="context-no-results">조건에 맞는 경험이 없어요.</p>}
-    </>}
+    <div className="experience-workspace"><div className="experience-library">
+      {message && <Notice>{message}</Notice>}
+      {!query.data && <ServerState query={query} onRetry={() => query.refetch()}/>}
+      {query.data && !items.length && <div className="context-empty"><h2>아직 저장한 경험이 없어요.</h2>
+        <ImportGuide/><div className="context-actions">{organizeButton}<button className="button primary" onClick={openImport}>가져오기</button>
+        <button className="button" onClick={add}>직접 추가</button></div></div>}
+      {!!items.length && <>
+        <div className="context-toolbar">
+          <label className="context-search"><Search size={17}/><input type="search" aria-label="경험 검색" placeholder="제목, 내용, 기관 검색"
+            value={search} onChange={event => setSearch(event.target.value)}/></label>
+          <label className="context-filter"><SlidersHorizontal size={16}/><select aria-label="경험 분류" value={category} onChange={event => setCategory(event.target.value)}>
+            <option value="">전체 분류</option>
+            {groups.map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
+          </select><ChevronDown size={15}/></label>
+        </div>
+        {!overview && <div className="context-results"><span>{search.trim() ? '검색 결과' : experienceCategories.find(([key]) => key === category)?.[1]} <b>{visible.length}</b>개</span>
+          <button type="button" onClick={() => {setCategory(''); setSearch('');}}>전체 경험 보기<X size={13}/></button></div>}
+        <div className={'context-collections'+(overview ? ' overview' : '')}>
+          {visibleGroups.map(group => <ExperienceGroup key={group.category} group={group} overview={overview} onBrowse={setCategory} onEdit={edit} savedId={savedId}/>)}
+        </div>
+        {!visible.length && <p className="context-no-results">조건에 맞는 경험이 없어요.</p>}
+      </>}
+    </div>
+    {organizing && <ExperienceChat experienceQuery={query} onClose={closeChat}/>}
+    </div>
     {editing && <ExperienceForm item={editing} busy={busy} error={error} change={setEditing}
       onReload={reload} onSave={() => submit(false)} onCancel={() => setEditing(null)} onDelete={() => submit(true)}/>}
     {importing && query.data && <ContextImport existing={items} importItems={importItems} onClose={closeImport}

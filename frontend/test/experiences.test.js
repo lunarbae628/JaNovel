@@ -79,8 +79,8 @@ test('경험을 학력으로 바꾸면 사라질 STAR 칸을 확인하고 취소
 });
 
 test('결과가 빈 경험의 목록 행에 행동 요약과 결과 없음이 함께 보인다', async () => {
-  const vite = await createServer({root:fileURLToPath(new URL('..', import.meta.url)), configFile:false,
-    server:{middlewareMode:true, hmr:false, watch:null}, appType:'custom'});
+  const vite = await createServer({root:fileURLToPath(new URL('..', import.meta.url)), configFile:false, optimizeDeps:{noDiscovery:true},
+    server:{middlewareMode:true, hmr:false, ws:false, watch:null}, appType:'custom'});
   try {
     const {default:Experiences} = await vite.ssrLoadModule('/src/pages/Experiences.jsx');
     const item = {clientId:'one', category:'experience', title:'검색 개선', action:'캐시 추가', result:''};
