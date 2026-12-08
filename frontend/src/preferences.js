@@ -14,6 +14,7 @@ function normalize(value) {
   return {
     ...(Object.keys(dayOrder).length > 0 && {scheduleDayOrder: dayOrder}),
     ...(order.length > 0 && {boardOrder: order, boardManual: value.boardManual === true}),
+    ...(value?.contextIntroClosed === true && {contextIntroClosed:true}),
     sidebarCollapsed: value?.sidebarCollapsed === true,
     leftWidth: Number.isFinite(left) && left >= 200 && left <= 620 ? left : 240,
     rightWidth: Number.isFinite(right) && right >= 260 && right <= 500 ? right : 320,

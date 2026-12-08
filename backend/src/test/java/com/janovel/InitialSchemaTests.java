@@ -41,6 +41,16 @@ class InitialSchemaTests {
         jdbc.update("INSERT INTO applications (id, user_id, company, role, status_id) VALUES (10, 1, '회사', '백엔드', 31)");
     }
 
+    @ParameterizedTest
+    @CsvSource({"project,23505", "hobby,23514"})
+    @DisplayName("같은 계정의 중복 맥락 식별자와 지원하지 않는 분류를 거절한다")
+    void rejectsInvalidContextItem(String category, String state) {
+        String insert = "INSERT INTO context_items (user_id, client_id, category, title) VALUES (1, ?, ?, '경험')";
+        jdbc.update(insert, "c1", "project");
+        var error = assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert, category.equals("project") ? "c1" : "c2", category));
+        assertEquals(state, ((SQLException) error.getMostSpecificCause()).getSQLState());
+    }
+
     @Test
     @DisplayName("이름이 없는 사용자 행을 저장할 수 없다")
     void rejectsUserWithoutName() {

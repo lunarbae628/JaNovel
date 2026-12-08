@@ -1,5 +1,7 @@
 # 개인 맥락과 맥락 가져오기 구현 계획
 
+> 초기 화면 설계 기록이다. Task 4의 한 열 목록과 행 안 편집은 [분류별 개요와 입력 패널](../../design/2026-12-08-context-references.md)로 바뀌었다. A2 실험은 Task 7에서 이어간다.
+
 > 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다. **프론트(Task 4~6)는 Task 3의 레퍼런스 조사를 사용자에게 보고하고 확인받은 뒤에 시작한다.** 확인 전에는 프론트 코드를 쓰지 않는다. 백엔드(Task 1·2)는 먼저 진행해도 된다.
 
 **목표** — JaNovel AI가 근거로 쓸 사용자의 경험·프로젝트·학력·기술·자격증·수상·문체 선호·희망 직무를 서버에 저장한다. **내 맥락** 화면에서 보고, 직접 쓰고, 고치고, 지운다. 쓰던 ChatGPT·Claude의 답을 붙여 넣으면 항목별 미리보기로 보여 주고, 사용자가 고른 항목만 저장한다. 작성 화면의 경험 고르기는 샘플 대신 내 맥락을 쓴다.
@@ -114,7 +116,7 @@ CREATE TABLE context_items (
 - 필드: `text`는 `content`로 옮긴다. `facts`의 "결과"는 `result`로, "측정 조건"은 `content` 끝에 붙인다.
 - DevSeed는 지원 건을 넣는 같은 트랜잭션에서 `clientId`를 예시 id(`c1` …)로 써서 넣는다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.** `ContextItemControllerTests`:
+- [x] **실패하는 테스트를 먼저 쓴다.** `ContextItemControllerTests`:
   - `If-Match: 0`으로 만들면 200, `ETag "1"`이고, 목록에 같은 값이 나온다.
   - 읽은 버전으로 고치면 `ETag "2"`다. 옛 버전으로 고치면 409 `CONTEXT_CONFLICT`다.
   - `If-Match` 없이 PUT·DELETE하면 400 `INVALID_VERSION`이다.
@@ -122,11 +124,11 @@ CREATE TABLE context_items (
   - 빈 제목, 모르는 분류, 201자 제목은 400이다.
   - 500개가 있을 때 하나 더 만들면 400 `CONTEXT_LIMIT_EXCEEDED`다(테스트는 JdbcClient로 500행을 넣는다).
   - 수정 요청의 `source`가 달라도 처음 값이 남는다.
-- [ ] **스키마·개발 예시 테스트를 더한다.** `InitialSchemaTests`에 `context_items`의 분류 CHECK와 `(user_id, client_id)` 유일성을 넣는다. `DevSeedTests`에서는 개발 계정에 맥락 32건이 들어가는지 본다.
-- [ ] 실행해 실패를 확인한다: `cd backend && ./gradlew test --tests '*ContextItemControllerTests' --tests '*InitialSchemaTests' --tests '*DevSeedTests'`.
-- [ ] 구현하고 같은 명령으로 통과를 확인한다. 이어서 `./gradlew test` 전체를 돌린다.
-- [ ] 사용자 동의를 받아 개발 DB를 초기화하고 백엔드를 다시 켠다. Swagger UI(`/swagger-ui.html`)에서 경로, 오류 응답과 설명을 확인한다.
-- [ ] 커밋: `feat: 내 맥락 항목 저장 API`
+- [x] **스키마·개발 예시 테스트를 더한다.** `InitialSchemaTests`에 `context_items`의 분류 CHECK와 `(user_id, client_id)` 유일성을 넣는다. `DevSeedTests`에서는 개발 계정에 맥락 32건이 들어가는지 본다.
+- [x] 실행해 실패를 확인한다: `cd backend && ./gradlew test --tests '*ContextItemControllerTests' --tests '*InitialSchemaTests' --tests '*DevSeedTests'`.
+- [x] 구현하고 같은 명령으로 통과를 확인한다. 이어서 `./gradlew test` 전체를 돌린다.
+- [x] 사용자 동의를 받아 개발 DB를 초기화하고 백엔드를 다시 켠다. Swagger UI(`/swagger-ui.html`)에서 경로, 오류 응답과 설명을 확인한다.
+- [x] 커밋: `feat: 내 맥락 항목 저장 API`
 
 ## Task 2. 가져온 항목을 한 번에 저장하는 API
 
@@ -139,33 +141,33 @@ CREATE TABLE context_items (
 - 새로 넣을 개수까지 더해 500개를 넘으면 아무것도 넣지 않고 400 `CONTEXT_LIMIT_EXCEEDED`다.
 - 응답 200: `{"created": n, "skipped": m, "items": ContextItemView[]}`. `items`는 요청한 `clientId`의 현재 값이다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - 3건을 가져오면 `created 3`이고, 목록의 `source`가 `chatgpt`다.
   - 같은 본문을 다시 보내면 `created 0, skipped 3`이고 목록은 3건 그대로다.
   - 기존 495건에 6건을 보내면 400이고 495건 그대로다.
   - 한 요청 안에 중복 `clientId`가 있으면 400이다.
   - 다른 계정이 같은 `clientId`로 가져오면 각자 3건씩 있다.
   - 101건이면 400이다.
-- [ ] 실패를 확인하고 구현한 뒤 통과를 확인한다. `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
-- [ ] 커밋: `feat: 내 맥락 가져오기 API`
+- [x] 실패를 확인하고 구현한 뒤 통과를 확인한다. `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
+- [x] 커밋: `feat: 내 맥락 가져오기 API`
 
 ## Task 3. 레퍼런스 조사와 보고 (사용자 확인 필요)
 
 **산출물** — `docs/design/2026-12-08-context-references.md`. 스크린샷은 저장소에 넣지 않고 `_workspace/design-references/context/`에 둔다. 문서에는 출처 주소와 파일 이름을 적는다. 형식은 [앱 레이아웃 레퍼런스](../../design/2026-12-06-app-layout-references.md)를 따른다.
 
-- [ ] 레퍼런스 8~12개를 찾는다. 아래 세 갈래를 고루 고른다.
+- [x] 레퍼런스 8~12개를 찾는다. 사용자가 요청한 최신 웹 디자인을 비교할 수 있도록 현재 공개 제품 화면과 날짜가 확인되는 최근 개편 자료를 우선한다. [화면 비교와 재선정안](../../design/2026-12-08-context-references.md)에서 아래 세 갈래를 다룬다.
   1. **첫 진입 안내와 움직이는 사용법.** 가입 직후의 온보딩 모달·체크리스트, 짧은 반복 애니메이션이나 단계 그림으로 사용법을 보여 주는 화면이다. 길이, 장면 수, 건너뛰기·일시정지 위치를 본다.
   2. **다른 서비스에서 가져오기.** 붙여넣기·파일·연결로 데이터를 가져온 뒤 항목별 미리보기에서 골라 저장하는 흐름이다. 선택 해제, 경고 표시, 실패 후 다시 시도를 본다.
   3. **경력·경험 목록 관리.** 이력서·프로필 서비스의 분류별 경험 목록, 그 자리에서 고치기, 빈 상태를 본다.
-- [ ] 레퍼런스마다 적는다:
+- [x] 레퍼런스마다 적는다:
   - 출처 주소와 확인 날짜
   - 스크린샷 파일 이름(움직이는 안내는 장면 2~4장)
   - 참고할 점 한두 줄
   - JaNovel에 맞지 않는 점
-- [ ] 현재 화면도 캡처한다. 작성 화면의 빈 문항 경험 고르기(1440·390px)와, 새 계정으로 처음 들어온 지원 현황(첫 공고 등록 카드)이다.
-- [ ] 세 가지 안을 적는다. 안내 그림(장면 구성, 길이, 그림 밀도), 내 맥락 화면 배치, 가져오기 미리보기 배치다. 안마다 대표 레퍼런스와 추천을 단다. 이 계획의 장면 4개·약 10초 안과 다르게 추천하면 이유를 적는다.
-- [ ] 특정 서비스를 베끼지 않는다. 레퍼런스는 흐름·배치·길이의 근거로만 쓴다. 로고, 이름, 일러스트, 색 조합, 문구는 가져오지 않는다. ChatGPT·Claude 화면을 안내 그림에 넣지 않는다.
-- [ ] **멈추고 사용자에게 문서를 보여 준다.**
+- [x] 현재 화면도 캡처한다. 작성 화면의 빈 문항 경험 고르기(1440·390px)와, 새 계정으로 처음 들어온 지원 현황(첫 공고 등록 카드)이다.
+- [x] 세 가지 안을 적는다. 안내 그림(장면 구성, 길이, 그림 밀도), 내 맥락 화면 배치, 가져오기 미리보기 배치다. 안마다 대표 레퍼런스와 추천을 단다. 이 계획의 장면 4개·약 10초 안과 다르게 추천하면 이유를 적는다.
+- [x] 특정 서비스를 베끼지 않는다. 레퍼런스는 흐름·배치·길이의 근거로만 쓴다. 로고, 이름, 일러스트, 색 조합, 문구는 가져오지 않는다. ChatGPT·Claude 화면을 안내 그림에 넣지 않는다.
+- [x] **멈추고 사용자에게 문서를 보여 준다.**
   - 사용자가 고르거나 뺀 레퍼런스와 안을 문서 맨 위 "확인" 절에 적는다.
   - 확인한 내용이 Task 4~6과 다르면 계획을 먼저 고친다.
   - 사용자가 추천과 다르게 정했으면 의사결정 로그에 "AI 제안 조정"으로 남긴다. 이유를 말하지 않았으면 "이유를 따로 밝히지 않음"이라고 적는다.
@@ -194,15 +196,15 @@ CREATE TABLE context_items (
 - 삭제는 확인 창 뒤에 한다.
 - 새 항목의 `clientId`는 `'ctx-' + crypto.randomUUID()`다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - `groupContext`는 학력이 경험보다 먼저 와도 분류 표 순서대로 묶고 빈 분류를 뺀다.
   - `contextApi.save`는 새 항목에 `If-Match 0`을 보낸다. 409 응답의 오류는 `serverErrorKind`(`server-errors.js`)가 `'conflict'`로 본다.
-- [ ] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
-- [ ] 브라우저(개발 계정, 1440px·390px)에서 확인한다.
+- [x] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
+- [x] 브라우저(개발 계정, 1440px·390px)에서 확인한다.
   - 추가, 수정, 삭제를 해 본다.
   - 두 탭에서 같은 항목을 고쳐 409 안내와 입력 유지를 본다.
   - 키보드만으로 줄을 열고 저장할 수 있는지 본다.
-- [ ] 커밋: `feat: 내 맥락 화면`
+- [x] 커밋: `feat: 내 맥락 화면`
 
 ## Task 5. 붙여넣기로 가져오기와 사용법 안내
 
@@ -227,7 +229,7 @@ CREATE TABLE context_items (
   - 가입 직후 첫 진입 안내
   - 내 맥락이 비어 있을 때의 빈 화면(Task 4)
   - 가져오기 모달 1단계의 프롬프트 위
-- 장면 구성과 길이는 Task 3에서 확인한 안을 따른다. 아래는 확인 전의 기본안이다.
+- 장면 구성과 길이는 Task 3에서 확인한 안을 따른다. 승인한 안에 따라 같은 예시 문장이 맥락 항목이 되는 과정을 보여 준다.
 - **장면:** 네 장면이 약 10초 동안 이어지고 반복된다. 장면마다 아래에 한 줄 설명이 바뀐다.
   1. JaNovel 창에서 **복사**가 눌린다 — "프롬프트를 복사해요"
   2. "쓰던 AI" 채팅 창에 프롬프트가 붙고 답이 생긴다 — "쓰던 AI에 붙여 넣어요"
@@ -270,7 +272,7 @@ CREATE TABLE context_items (
 - `needsCheck(item) → boolean`: `period`가 비어 있지 않거나, `content`·`result`에 숫자가 있으면 참이다.
 - `isDuplicate(item, existing) → boolean`: 같은 분류에서 제목을 공백 제거·소문자로 비교한다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.** `context-import.test.js`(가상 지원자 데이터만 쓴다).
+- [x] **실패하는 테스트를 먼저 쓴다.** `context-import.test.js`(가상 지원자 데이터만 쓴다).
   - **ChatGPT 모양:** 앞뒤 설명 + ` ```json {items:[…]}``` ` 답에서 항목 N개를 읽는다.
   - **Claude 모양:** 코드 블록 없는 배열만 있는 답을 읽는다.
   - `"프로젝트"`와 `"project"`가 같은 분류로 읽힌다. `"취미"` 항목은 `skipped 1`이다.
@@ -282,8 +284,8 @@ CREATE TABLE context_items (
   - `shouldShowContextIntro`는 맥락 0개이고 닫은 적이 없을 때만 참이다. 맥락이 1개 이상이거나, 닫은 적이 있거나, 불러오는 중이거나, 불러오지 못했으면 거짓이다.
   - `readPreferences`·`writePreferences`가 `contextIntroClosed`를 계정별로 저장하고 읽는다. 다른 계정에는 번지지 않는다.
   - `parseImport`를 두 번 호출하면 `clientId`가 서로 다르다. 미리보기 상태에서 저장을 다시 시도하면 처음 id를 쓴다. 이 부분은 컴포넌트 상태에서 지키고 브라우저에서 확인한다.
-- [ ] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
-- [ ] 브라우저에서 확인한다.
+- [x] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
+- [x] 브라우저에서 확인한다.
   - 위 테스트의 두 모양을 붙여 넣는다.
   - DevTools 오프라인으로 저장에 실패시킨 뒤 다시 저장해서 중복이 생기지 않는지 본다.
   - 이미 있는 항목의 선택 해제를 본다.
@@ -291,7 +293,7 @@ CREATE TABLE context_items (
   - 390px에서 3단계를 오간다.
   - 새로 만든 계정(맥락 0개)으로 처음 들어오면 첫 진입 안내가 뜬다. **나중에** 뒤 새로고침하면 다시 뜨지 않는다. 다른 개발 계정 설정에는 영향이 없다. **가져오기 시작**은 모달 1단계로 이어진다. 첫 공고 등록 카드는 안내를 닫은 뒤 그대로 보인다.
   - 안내 그림이 반복되고 일시정지·재생이 된다. Playwright `emulateMedia({reducedMotion: 'reduce'})`에서는 네 장면이 멈춘 채 나란히 보인다. 내 맥락 빈 화면과 모달 1단계에 모두 나온다.
-- [ ] 커밋: `feat: 붙여넣기로 내 맥락 가져오기`
+- [x] 커밋: `feat: 붙여넣기로 내 맥락 가져오기`
 
 ## Task 6. 작성 화면 경험 고르기를 내 맥락으로 바꾸기
 
@@ -313,17 +315,17 @@ CREATE TABLE context_items (
 - 고를 경험이 없으면 본문 자리에 "AI가 참고할 경험이 없어요."를 보인다. 그 아래에 **가져오기**(`#/context?import=1`, 열리면 가져오기 모달)와 **직접 쓰기**를 둔다.
 - `requestDraft`가 보내는 경험 글은 `asExperience(item).title + '\n' + text`다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - `asExperience`는 빈 필드를 줄에서 빼고, 결과가 있으면 `result`에 담는다.
   - 경험 고르기 목록에 `style`·`goal` 항목이 없다.
   - `relatedExperiences(experiences.map(asExperience), …)`가 지금의 결제 공고 테스트와 같은 순서를 낸다.
-- [ ] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
-- [ ] 브라우저(개발 서버, 개발 계정)에서 확인한다.
+- [x] 실패를 확인하고 구현한 뒤 `npm --prefix frontend test`와 `npm --prefix frontend run build`를 실행한다.
+- [x] 브라우저(개발 서버, 개발 계정)에서 확인한다.
   - 빈 문항에서 추천 경험이 개발 예시 맥락에서 나온다.
   - 내 맥락에서 항목을 고친 뒤 경험 고르기에 바뀐 값이 보인다.
   - 맥락을 모두 지운 계정에서 빈 안내와 **가져오기** 이동이 된다.
   - 예시 응답 모드에서 "경험 N개로 초안 만들기"가 동작한다.
-- [ ] 커밋: `feat: 작성 화면 경험 고르기에 내 맥락 사용`
+- [x] 커밋: `feat: 작성 화면 경험 고르기에 내 맥락 사용`
 
 ## Task 7. A2 실험과 문서
 
@@ -332,11 +334,11 @@ CREATE TABLE context_items (
   - 기록할 것: 읽은 항목 수, 읽지 못한 항목 수, 형식 오류 여부, 잘린 항목, 민감 정보 여부, 사용자가 판정한 맞음·틀림 수.
   - 실패하면 `importPrompt`나 `parseImport`를 고치고, 그 답의 **모양만** 가상 데이터로 바꿔 테스트에 넣은 뒤 다시 시도한다.
 - [ ] 결과를 [AI 실험 기록](../../planning/11-ai-experiments.md)에 A2로 남기고, [AI 방향과 연결](../../planning/05-local-agent-chat-review.md#실험-목록) 표의 상태를 바꾼다.
-- [ ] 현재 상태를 고친다. 맥락 내보내기를 빼는 결정은 2026-12-08에 기획 문서(제품 기획, AI 방향과 연결, 조사 근거, index.html)에 이미 반영했다.
+- [x] 현재 상태를 고친다. 맥락 내보내기를 빼는 결정은 2026-12-08에 기획 문서(제품 기획, AI 방향과 연결, 조사 근거, index.html)에 이미 반영했다.
   - [제품 기획](../../planning/01-product-plan.md): 현재 구현의 "AI 피드백·인증·저장", 개발 순서 3을 고친다.
   - [AI 방향과 연결](../../planning/05-local-agent-chat-review.md#현재-구현)의 현재 구현을 고친다.
   - [프론트 가이드](../../../frontend/README.md), [백엔드 가이드](../../../backend/README.md)(API 목록, 개발 예시 맥락 32건)를 고친다.
   - 공유용 [index.html](../../planning/index.html)을 고친다.
   - 머리말 수정일과 판 번호를 올린다.
   - "샘플 경험", "개발용 샘플", "개인 경험 저장", "설계 단계"로 검색해 남은 설명을 고친다.
-- [ ] 의사결정 로그에 남기고 커밋한다: `docs: 내 맥락과 가져오기 반영`
+- [x] 의사결정 로그에 남기고 커밋한다: `docs: 내 맥락과 가져오기 반영`

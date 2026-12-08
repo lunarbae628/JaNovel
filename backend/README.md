@@ -80,6 +80,19 @@ Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 
 
 내 공통 자소서(`/api/me/essay-template`)는 모든 프로필에서 로그인한 계정의 문항 묶음을 사용한다. 첫 문항을 추가할 때 `If-Match: 0`을 보내고 이후 문항 수정에는 응답의 `version`을 보낸다. 회사 문항과 같은 작성 이력 API로 버전과 스냅샷을 관리한다. 공통 문항의 제출본 지정·해제는 `400 SUBMISSION_NOT_ALLOWED`다. 회사 문항들의 현재 제출본은 `GET /api/applications/{id}/submissions`로 한 번에 받는다. [문항 묶음](../docs/planning/16-question-sets.md) · [API 문서](#api-문서)
 
+## 내 맥락
+
+로그인한 사용자는 자기 계정의 맥락을 최대 500개까지 저장한다. 이 API는 모든 프로필에서 제공한다.
+
+| 메서드 | 경로 | 동작 |
+| --- | --- | --- |
+| GET | `/api/context-items` | 내 맥락 목록 |
+| PUT | `/api/context-items/{clientId}` | 추가 또는 수정. 추가 시 `If-Match: 0`, 수정 시 읽은 버전 필수 |
+| DELETE | `/api/context-items/{clientId}` | 삭제. 읽은 버전 필수 |
+| POST | `/api/context-items/import` | 선택한 1~100건 저장. 같은 식별자로 재시도하면 저장된 항목은 건너뜀 |
+
+수정·삭제 시 읽은 버전과 서버 버전이 다르면 `409 CONTEXT_CONFLICT`를 반환한다. `local` 프로필에서 시작할 때 개발 계정에 지원 건이 없으면 예시 지원 건을 채우고, 그 계정의 맥락도 비어 있으면 예시 맥락 32건을 함께 넣는다. [컨트롤러](src/main/java/com/janovel/domain/context/api/ContextItemController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
+
 ## 작성 화면 AI 채팅 미리보기
 
 프론트를 기본 설정으로 실행하면 작성 화면에서 예시 응답을 보여 준다. `VITE_WRITING_AI=live`로 실행하면 초안 요청과 후속 메시지를 `POST /api/me/writing-chat`으로 받는다. 공고 가져오기와 같은 `OPENAI_API_KEY`가 필요하다. 작성 모델의 기본값은 `gpt-6.2-sol`이며, `OPENAI_WRITING_MODEL`로 지정할 수 있다. 채팅 API는 `local` 프로필에서만 열린다. 대화와 비교 후보는 프론트에서 문항별로 저장한다. [프론트 실행 가이드](../frontend/README.md#실행)

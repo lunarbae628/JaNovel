@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, Menu, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X} from 'lucide-react';
+import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, NotebookText, Menu, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X} from 'lucide-react';
 import {auth} from '../auth.js';
 
 
@@ -7,6 +7,7 @@ const links = [
   ['/applications', '지원 현황', BriefcaseBusiness],
   ['/schedule', '일정', CalendarDays],
   ['/interviews', '면접 준비', MessagesSquare],
+  ['/context', '내 맥락', NotebookText],
   ['/community', '커뮤니티', UsersRound],
   ['/friends', '친구', UserRound],
 ];

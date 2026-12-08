@@ -129,3 +129,10 @@
   .experience-picker-footer { padding: 7px 9px; }
   .experience-picker-footer :is(.button,.text-button) { padding-inline: 8px; }
 }
+.experience-picker-filter {padding: 4px 13px 8px;}
+.experience-picker-filter select {width: 100%; padding: 5px 9px; font-size: 13px; min-height: 36px;}
+.experience-picker-list-label span {margin-left: 4px; font-variant-numeric: tabular-nums;}
+@media (max-width: 620px) {
+  .experience-picker-layout {grid-template-rows: minmax(0, 1.3fr) minmax(0, .7fr);}
+  .experience-picker-filter {padding: 3px 9px 5px;}
+}

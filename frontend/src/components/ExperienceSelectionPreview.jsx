@@ -1,18 +1,34 @@
 import React, {useState} from 'react';
 import {Check, Loader2, Search, Sparkles, X} from 'lucide-react';
-import {relatedExperiences} from '../experience-recommend.js';
+import {pickerSections, relatedExperiences} from '../experience-recommend.js';
 import {Modal, Notice} from './UI.jsx';
-import data from './experience-selection-preview-data.json';
+import {asExperience, contextFields, experienceItems, groupContext} from '../context-items.js';
+import {serverErrorMessage} from '../server-errors.js';
 import './experience-selection-preview.css';
 
-const {experiences} = data;
-const experiencesById = new Map(experiences.map(item => [item.id, item]));
+function library(query) {
+  return experienceItems(query.data ?? []).map(item => ({...item, ...asExperience(item)}));
+}
+
+function LibraryState({query, onWrite}) {
+  const empty = !query.isPending && !query.isError;
+  return <div className="draft-starter">
+    {query.isPending && <Notice>맥락을 불러오는 중이에요.</Notice>}
+    {query.isError && <Notice type="error">{serverErrorMessage(query.error)}</Notice>}
+    {empty && <p>AI가 참고할 경험이 없어요.</p>}
+    <div className="context-actions">
+      {query.isError && <button className="button" onClick={() => query.refetch()}>다시 불러오기</button>}
+      {empty && <a className="button primary" href="#/context?import=1">가져오기</a>}
+      <button className="button" onClick={onWrite}>직접 쓰기</button>
+    </div>
+  </div>;
+}
 
 function toggleExperience(ids, id) {
   return ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
 }
 // 카드에 보이는 한 줄 요약. 정리된 결과가 있으면 결과를, 없으면 원문을 쓴다.
-const summaryOf = item => item.facts?.find(fact => fact.label === '결과')?.content ?? item.text;
+const summaryOf = item => item.result || item.content?.split('\n')[0] || '';
 const draftLabel = count => count ? '경험 ' + count + '개로 초안 만들기' : '초안 만들기';
 
 function Reasons({reasons}) {
@@ -21,18 +37,16 @@ function Reasons({reasons}) {
   </span> : null;
 }
 
-function ExperiencePicker({application, question, recommended, selectedIds, onDraft, onClose}) {
+function ExperiencePicker({experiences, application, question, recommended, selectedIds, onDraft, onClose}) {
   const [query, setQuery] = useState('');
   const [reviewedId, setReviewedId] = useState(selectedIds[0] ?? recommended[0]?.experience.id);
   const [pendingIds, setPendingIds] = useState(selectedIds);
-  const search = query.trim().toLowerCase();
-  const matches = item => (item.title + ' ' + item.text).toLowerCase().includes(search);
+  const [category, setCategory] = useState('');
   const reasonsById = new Map(recommended.map(({experience, reasons}) => [experience.id, reasons]));
-  const sections = [
-    ['이 문항과 맞는 경험', recommended.map(({experience}) => experience).filter(matches)],
-    ['다른 경험', experiences.filter(item => !reasonsById.has(item.id) && matches(item))],
-  ].filter(([, items]) => items.length);
-  const reviewed = experiencesById.get(reviewedId);
+  const sections = pickerSections(experiences, recommended, category, query);
+  const visible = sections.flatMap(([,items]) => items);
+  const reviewed = visible.find(item => item.id === reviewedId) ?? visible[0];
+  const availableIds = pendingIds.filter(id => experiences.some(item => item.id === id));
 
   return <Modal title="경험 고르기" className="experience-picker-modal" wide onClose={onClose}>
     <div className="experience-picker-context">
@@ -48,9 +62,13 @@ function ExperiencePicker({application, question, recommended, selectedIds, onDr
           <input type="search" aria-label="경험 검색" placeholder="경험 제목, 키워드 검색"
             value={query} onChange={event => setQuery(event.target.value)}/>
         </div>
+        <div className="experience-picker-filter"><select aria-label="경험 분류" value={category} onChange={event => setCategory(event.target.value)}>
+          <option value="">전체 분류 ({experiences.length})</option>
+          {groupContext(experiences).map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
+        </select></div>
         <div className="experience-picker-list">
           {sections.length ? sections.map(([label, items]) => <div key={label} className="experience-picker-section">
-            <p className="experience-picker-list-label">{label}</p>
+            <p className="experience-picker-list-label">{label} <span>{items.length}</span></p>
             {items.map(item => {
               const selected = pendingIds.includes(item.id);
               return <button key={item.id} type="button" data-experience={item.id} aria-pressed={selected}
@@ -69,37 +87,40 @@ function ExperiencePicker({application, question, recommended, selectedIds, onDr
       <section className="experience-picker-detail" aria-label="경험 상세" aria-live="polite">
         {reviewed ? <>
           <h3>{reviewed.title}</h3>
-          {reviewed.facts ? <>
-            <dl className="experience-facts">
-              {reviewed.facts.map(({label, content}) => <div key={label}><dt>{label}</dt><dd>{content}</dd></div>)}
-            </dl>
-            <details className="experience-original"><summary>경험 원문 보기</summary><p>{reviewed.text}</p></details>
-          </> : <p className="experience-unstructured">{reviewed.text}</p>}
-        </> : <p className="experience-picker-empty">경험을 누르면 내용을 볼 수 있어요.</p>}
+          <dl className="experience-facts">{contextFields.slice(1).filter(([key]) => reviewed[key]).map(([key,label]) =>
+            <div key={key}><dt>{label}</dt><dd>{reviewed[key]}</dd></div>)}</dl>
+        </> : <p className="experience-picker-empty">표시할 경험이 없어요.</p>}
       </section>
     </div>
     <footer className="experience-picker-footer">
-      <span aria-live="polite">선택 <strong>{pendingIds.length}</strong>개</span>
+      <span aria-live="polite">선택 <strong>{availableIds.length}</strong>개</span>
       <div>
         <button type="button" className="button" onClick={onClose}>취소</button>
-        <button type="button" className="button primary" disabled={!pendingIds.length}
-          onClick={() => onDraft(pendingIds)}><Sparkles size={14} aria-hidden="true"/>{draftLabel(pendingIds.length)}</button>
+        <button type="button" className="button primary" disabled={!availableIds.length}
+          onClick={() => onDraft(availableIds)}><Sparkles size={14} aria-hidden="true"/>{draftLabel(availableIds.length)}</button>
       </div>
     </footer>
   </Modal>;
 }
 
 // 본문을 쓰기 시작한 뒤 경험으로 다시 초안을 받을 때 여는 창.
-export function ExperienceDraftDialog({application, question, onDraft, onClose}) {
+export function ExperienceDraftDialog({contextQuery, application, question, onDraft, onClose}) {
+  const experiences = library(contextQuery);
+  if (!experiences.length || contextQuery.isError) return <Modal title="경험 고르기" onClose={onClose}>
+    <LibraryState query={contextQuery} onWrite={onClose}/></Modal>;
   const recommended = relatedExperiences(experiences, application, question);
-  return <ExperiencePicker application={application} question={question} recommended={recommended} selectedIds={[]}
-    onDraft={ids => onDraft(ids.map(id => experiencesById.get(id)))} onClose={onClose}/>;
+  return <ExperiencePicker experiences={experiences} application={application} question={question} recommended={recommended} selectedIds={[]}
+    onDraft={ids => onDraft(ids.map(id => experiences.find(item => item.id === id)))} onClose={onClose}/>;
 }
 
 // 본문이 빈 문항에서 본문 자리에 보여 준다. 공고·문항에 맞는 경험을 고르면 바로 초안을 요청한다.
-export default function DraftStarter({application, question, busy, error, onDraft, onWrite}) {
+export default function DraftStarter({contextQuery, application, question, busy, error, onDraft, onWrite}) {
   const [open, setOpen] = useState(false);
-  const [selectedIds, setSelectedIds] = useState([]);
+  const [selection, setSelectedIds] = useState([]);
+  const experiences = library(contextQuery);
+  const experiencesById = new Map(experiences.map(item => [item.id,item]));
+  const selectedIds = selection.filter(id => experiencesById.has(id));
+  if (!experiences.length || contextQuery.isError) return <LibraryState query={contextQuery} onWrite={onWrite}/>;
   const recommended = relatedExperiences(experiences, application, question);
   const recommendedIds = new Set(recommended.map(({experience}) => experience.id));
   const others = selectedIds.filter(id => !recommendedIds.has(id)).map(id => experiencesById.get(id));
@@ -108,7 +129,7 @@ export default function DraftStarter({application, question, busy, error, onDraf
 
   return <section className="draft-starter" aria-labelledby="draft-starter-title">
     <div className="draft-starter-heading">
-      <h2 id="draft-starter-title">어떤 경험으로 쓸까요?</h2><small>샘플 경험</small>
+      <h2 id="draft-starter-title">어떤 경험으로 쓸까요?</h2>
     </div>
     {recommended.length ? <div className="draft-starter-grid">{recommended.map(({experience: item, reasons}) => {
       const selected = selectedIds.includes(item.id);
@@ -135,7 +156,7 @@ export default function DraftStarter({application, question, busy, error, onDraf
           : <><Sparkles size={14} aria-hidden="true"/>{draftLabel(selectedIds.length)}</>}
       </button>
     </div>
-    {open && <ExperiencePicker application={application} question={question} recommended={recommended} selectedIds={selectedIds}
+    {open && <ExperiencePicker experiences={experiences} application={application} question={question} recommended={recommended} selectedIds={selectedIds}
       onDraft={ids => {setSelectedIds(ids); setOpen(false); draft(ids);}} onClose={() => setOpen(false)}/>}
   </section>;
 }
