@@ -49,7 +49,7 @@ class OpenAiChatModelTests {
         assertThat(sent.path("store").asBoolean()).isFalse();
         assertThat(sent.path("input").get(0).path("content").asString()).isEqualTo("이전 대화");
         assertThat(sent.path("input").get(1).path("content").asString()).contains("공고와 경험", "다듬어 줘");
-        assertThat(sent.path("instructions").asString()).contains("STAR", "되묻", "같은 제목", "연락처");
+        assertThat(sent.path("instructions").asString()).contains("STAR", "되묻", "하위 질문", "최대 두 가지", "같은 제목", "연락처");
         var format = sent.path("text").path("format");
         assertThat(format.path("strict").asBoolean()).isTrue();
         var item = format.path("schema").path("properties").path("experienceCandidates").path("items");

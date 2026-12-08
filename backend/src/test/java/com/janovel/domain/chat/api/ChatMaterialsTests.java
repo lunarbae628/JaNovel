@@ -30,6 +30,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
@@ -68,6 +69,20 @@ class ChatMaterialsTests {
         return mvc.perform(post("/api/questions/{id}/chat", questionId).header(AUTHORIZATION, token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                         "clientId", id, "kind", kind, "text", "도와줘", "experienceIds", ids, "baseText", "현재 본문"))));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("문항을 읽었지만 공고 자료가 사라졌으면 모델 호출 전에 404를 반환한다")
+    void rejectsMissingPostingBeforeModelCall() throws Exception {
+        // 문항과 공고를 차례로 읽는 중 삭제된 경우와 같은 조회 결과를 만든다.
+        jdbc.sql("SET CONSTRAINTS ALL DEFERRED").update();
+        jdbc.sql("UPDATE question_sets SET application_id = -1 WHERE user_id = ? AND kind = 'application'")
+                .param(user).update();
+
+        send(question, "deleted-posting", "chat", List.of()).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("CHAT_NOT_FOUND"));
+        verifyNoInteractions(model);
     }
 
     @Test

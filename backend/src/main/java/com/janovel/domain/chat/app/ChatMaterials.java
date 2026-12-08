@@ -81,7 +81,8 @@ public class ChatMaterials {
                         SELECT string_agg(concat_ws(E'\\n', s.title, s.body), E'\\n' ORDER BY s.position)
                         FROM application_sections s WHERE s.application_id = a.id
                     )), 20000) FROM applications a WHERE a.id = ? AND a.user_id = ?
-                    """).params(question.applicationId(), userId).query(String.class).single();
+                    """).params(question.applicationId(), userId).query(String.class).optional()
+                    .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
             materials.put("posting", posting);
         }
     }
