@@ -41,6 +41,45 @@ class InitialSchemaTests {
         jdbc.update("INSERT INTO applications (id, user_id, company, role, status_id) VALUES (10, 1, '회사', '백엔드', 31)");
     }
 
+    @Test
+    @DisplayName("인가 서버의 JDBC 저장소 테이블을 만든다")
+    void createsAuthorizationTables() {
+        assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()
+                  AND table_name IN ('oauth2_registered_client', 'oauth2_authorization')
+                """, Integer.class));
+    }
+
+    @Test
+    @DisplayName("받은 경험은 분류별 칸을 검증하고 사용자를 지우면 함께 지운다")
+    void checksInboxFieldsAndDeletesWithOwner() {
+        jdbc.update("""
+                INSERT INTO experience_inbox (user_id, category, title)
+                VALUES (1, 'experience', 'a'), (1, 'project', 'b'), (1, 'education', 'c')
+                """);
+        for (String category : List.of("experience", "project")) {
+            assertEquals("23514", rejects("UPDATE experience_inbox SET content = 'x' WHERE category = '" + category + "'"));
+        }
+        assertEquals("23514", rejects("UPDATE experience_inbox SET action = 'x' WHERE category = 'education'"));
+
+        jdbc.update("DELETE FROM users WHERE id = 1");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM experience_inbox", Integer.class));
+    }
+
+    @Test
+    @DisplayName("MCP 공고 요청 키는 같은 사용자의 지원 건 사이에서만 고유하다")
+    void scopesPostingRequestKeyToOwner() {
+        jdbc.update("UPDATE applications SET mcp_request_key = 'k' WHERE id = 10");
+        jdbc.update("INSERT INTO users (id, email, name) VALUES (2, 'other@example.com', 'b')");
+        jdbc.update("""
+                INSERT INTO application_statuses (id, user_id, name, color, "group", position)
+                VALUES (32, 2, 'a', 'gray', 'not_started', 1)
+                """);
+        String insert = "INSERT INTO applications (user_id, company, role, status_id, mcp_request_key) VALUES ";
+        jdbc.update(insert + "(2, 'a', 'b', 32, 'k')");
+        assertEquals("23505", rejects(insert + "(1, 'a', 'b', 31, 'k')"));
+    }
+
     @ParameterizedTest
     @CsvSource({"project,23505", "hobby,23514"})
     @DisplayName("같은 계정의 중복 경험 식별자와 지원하지 않는 분류를 거절한다")

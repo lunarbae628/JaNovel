@@ -91,10 +91,10 @@ CREATE INDEX experience_inbox_user_idx ON experience_inbox (user_id, id);
 mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 ```
 
-- [ ] `InitialSchemaTests`에 테스트를 더한다: `experience_inbox`가 경험·프로젝트의 `content`와 학력의 STAR 칸을 거부한다. 같은 사용자의 같은 `mcp_request_key`로 지원 건 두 개를 넣으면 실패하고, 다른 사용자는 성공한다. 사용자를 지우면 받은 경험이 함께 지워진다.
-- [ ] 실패를 확인하고 V1·DBML을 고친 뒤 통과시킨다. `./gradlew test --tests '*InitialSchemaTests'`
-- [ ] 로컬 개발 PostgreSQL을 초기화하고 백엔드를 띄워 Flyway와 JPA validate가 통과하는지 본다.
-- [ ] 커밋: `feat: MCP 인가와 받은 경험 스키마`
+- [x] `InitialSchemaTests`에 테스트를 더한다: `experience_inbox`가 경험·프로젝트의 `content`와 학력의 STAR 칸을 거부한다. 같은 사용자의 같은 `mcp_request_key`로 지원 건 두 개를 넣으면 실패하고, 다른 사용자는 성공한다. 사용자를 지우면 받은 경험이 함께 지워진다.
+- [x] 실패를 확인하고 V1·DBML을 고친 뒤 통과시킨다. `./gradlew test --tests '*InitialSchemaTests'`
+- [x] 로컬 개발 PostgreSQL을 초기화하고 백엔드를 띄워 Flyway와 JPA validate가 통과하는지 본다.
+- [x] 커밋: `feat: MCP 인가와 받은 경험 스키마`
 
 ## Task 2. 인가 서버와 연결 승인
 
