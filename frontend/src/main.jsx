@@ -76,7 +76,6 @@ function App({user}) {
   }, [preferencesStorage, user.accountId, preferences]);
   const [applicationChains] = useState(() => new Map());
   const listing = useApplications(applicationChains);
-  const contexts = useContextItems();
   const schedules = useSchedule(listing.applications);
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
@@ -96,6 +95,7 @@ function App({user}) {
   const [path, search] = pageRoute.split('?');
   const [, kind, aid, qid] = path.split('/');
   const query = new URLSearchParams(search);
+  const contexts = useContextItems({section:kind, introClosed:Boolean(preferences.contextIntroClosed)});
   const importing = kind === 'context' && query.get('import') === '1';
   const showContextIntro = !importing && shouldShowContextIntro({
     items:contexts.query.data, isPending:contexts.query.isPending, isError:contexts.query.isError,
@@ -231,7 +231,7 @@ function App({user}) {
         save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
         savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
-      content = <Editor contextQuery={contexts.query} key={application.id + '/' + question.id + search} application={application} question={question} query={query}
+      content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
         navigate={navigate} userId={user.id} sessions={writingSessions} onMessages={saveMessages} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
         essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}

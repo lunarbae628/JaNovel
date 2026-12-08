@@ -3,7 +3,7 @@ const fact=(experience,label)=>experience.facts?.find(item=>item.label===label)?
 
 function experienceParagraph(experience){
  const parts=[fact(experience,'상황'),fact(experience,'내가 한 일'),fact(experience,'결과')].filter(Boolean);
- return parts.length?experience.title+' 경험입니다. '+parts.join(' '):experience.text;
+ return parts.length?experience.title+' 경험입니다. '+parts.join(' '):experience.text || experience.title;
 }
 
 // 흔한 표현을 다짐형·간결한 표현으로 바꾼다. 바꿀 표현이 없으면 마지막에 문장을 하나 더한다.

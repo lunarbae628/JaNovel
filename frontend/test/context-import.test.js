@@ -43,3 +43,13 @@ test('첫 안내는 빈 목록을 읽은 뒤 한 번 뜨며 닫기 설정은 계
   }
   assert.deepEqual(importGuideSteps, ['프롬프트를 복사해요','쓰던 AI에 붙여 넣어요','AI의 답을 복사해요','붙여 넣고 남길 항목만 골라요']);
 });
+
+test('대괄호 머리말과 꼬리말 사이에서 실제 맥락 객체와 배열을 읽는다', () => {
+  const item = {...record, content:'기호 ]와 "문장"을 [검토]했다'};
+  for (const payload of [{items:[item]}, [item]]) {
+    const input = '[경력 요약]\n' + JSON.stringify(payload) + '\n[끝]';
+    const {items, error} = parseImport(input);
+    assert.equal(error, '');
+    assert.deepEqual(items.map(row => row.content), [item.content]);
+  }
+});

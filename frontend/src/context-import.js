@@ -14,17 +14,33 @@ category는 분류, title은 짧은 제목, organization은 기관, period는 �
 {"items":[{"category":"프로젝트","title":"팀 문서 검색 개선","organization":"","period":"","role":"백엔드 개발","content":"문서 검색을 구현했다.","result":""}]}`;
 
 const categories = new Map(contextCategories.flatMap(([key,label]) => [[key,key],[label,key]]));
+function readRows(text) {
+  let start = 0, depth = 0, inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inString) {
+      if (char === '\\') i++;
+      else if (char === '"') inString = false;
+    } else if (char === '[' || char === '{') {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (depth && char === '"') {
+      inString = true;
+    } else if (depth && (char === ']' || char === '}')) {
+      if (--depth > 0) continue;
+      try {
+        const value = JSON.parse(text.slice(start, i+1));
+        const rows = Array.isArray(value) ? value : value.items;
+        if (Array.isArray(rows)) return rows;
+      } catch { /* [경력 요약] 같은 머리말 뒤의 JSON을 계속 찾는다. */ }
+    }
+  }
+}
+
 export function parseImport(text) {
   const block = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const segment = block ? block[1] : text;
-  const start = segment.search(/[[{]/);
-  const end = segment.lastIndexOf(segment[start] === '[' ? ']' : '}');
-  let rows;
-  try {
-    const parsed = JSON.parse(segment.slice(start,end+1));
-    rows = Array.isArray(parsed) ? parsed : parsed?.items;
-  } catch { /* 입력은 그대로 두고 다시 붙여넣을 수 있다. */ }
-  if (!Array.isArray(rows)) return {items:[], skipped:0, error:'형식을 읽지 못했어요. AI 답을 그대로 붙여 넣어 주세요.'};
+  const rows = readRows(block ? block[1] : text);
+  if (!rows) return {items:[], skipped:0, error:'형식을 읽지 못했어요. AI 답을 그대로 붙여 넣어 주세요.'};
 
   const items = [];
   for (const row of rows) {

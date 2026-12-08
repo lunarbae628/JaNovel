@@ -11,12 +11,17 @@ function library(query) {
 }
 
 function LibraryState({query, onWrite}) {
-  if (query.isPending) return <Notice>맥락을 불러오는 중이에요.</Notice>;
-  if (query.isError) return <div><Notice type="error">{serverErrorMessage(query.error)}</Notice>
-    <button className="button" onClick={() => query.refetch()}>다시 불러오기</button></div>;
-  return <div className="draft-starter"><p>AI가 참고할 경험이 없어요.</p>
-    <div className="context-actions"><a className="button primary" href="#/context?import=1">가져오기</a>
-      <button className="button" onClick={onWrite}>직접 쓰기</button></div></div>;
+  const empty = !query.isPending && !query.isError;
+  return <div className="draft-starter">
+    {query.isPending && <Notice>맥락을 불러오는 중이에요.</Notice>}
+    {query.isError && <Notice type="error">{serverErrorMessage(query.error)}</Notice>}
+    {empty && <p>AI가 참고할 경험이 없어요.</p>}
+    <div className="context-actions">
+      {query.isError && <button className="button" onClick={() => query.refetch()}>다시 불러오기</button>}
+      {empty && <a className="button primary" href="#/context?import=1">가져오기</a>}
+      <button className="button" onClick={onWrite}>직접 쓰기</button>
+    </div>
+  </div>;
 }
 
 function toggleExperience(ids, id) {
