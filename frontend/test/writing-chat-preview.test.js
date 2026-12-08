@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {asExperience} from '../src/context-items.js';
+import {asExperience} from '../src/experiences.js';
 import {previewAnswer} from '../src/writing-chat-preview.js';
 
 test('예시 초안은 고른 경험의 상황·한 일·결과로 문단을 만든다',()=>{

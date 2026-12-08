@@ -7,9 +7,9 @@ import com.janovel.domain.application.dto.ApplicationStatusChange;
 import com.janovel.domain.application.dto.ApplicationStatusView;
 import com.janovel.domain.application.dto.Deadline;
 import com.janovel.domain.auth.app.DevAccount;
-import com.janovel.domain.context.app.ContextItems;
-import com.janovel.domain.context.dto.ContextItemFields;
-import com.janovel.domain.context.dto.ContextItemWrite;
+import com.janovel.domain.experience.app.Experiences;
+import com.janovel.domain.experience.dto.ExperienceFields;
+import com.janovel.domain.experience.dto.ExperienceWrite;
 import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite;
 import com.janovel.domain.schedule.app.ScheduleItems;
@@ -35,6 +35,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -56,7 +57,8 @@ public class DevSeed implements ApplicationRunner {
     private final ApplicationService applications;
     private final ApplicationStatuses statuses;
     private final WritingHistory writing;
-    private final ContextItems contexts;
+    private final Experiences experiences;
+    private final JdbcClient jdbc;
     private final ScheduleItems schedule;
     private final InterviewPreparations interviews;
     private final Validator validator;
@@ -64,14 +66,15 @@ public class DevSeed implements ApplicationRunner {
     private final TransactionTemplate transaction;
 
     public DevSeed(DevAccount devAccount, ApplicationService applications, ApplicationStatuses statuses,
-                   WritingHistory writing, ScheduleItems schedule, InterviewPreparations interviews, ContextItems contexts,
-                   Validator validator, JsonMapper json,
+                   WritingHistory writing, ScheduleItems schedule, InterviewPreparations interviews, Experiences experiences,
+                   Validator validator, JsonMapper json, JdbcClient jdbc,
                    TransactionTemplate transaction) {
         this.devAccount = devAccount;
         this.applications = applications;
         this.statuses = statuses;
         this.writing = writing;
-        this.contexts = contexts;
+        this.experiences = experiences;
+        this.jdbc = jdbc;
         this.schedule = schedule;
         this.interviews = interviews;
         this.validator = validator;
@@ -96,12 +99,19 @@ public class DevSeed implements ApplicationRunner {
             }
             // 목록은 최근 등록한 지원 건이 먼저라, 거꾸로 넣어야 JSON(브라우저 예시) 순서대로 보인다.
             sample.applications().reversed().forEach(application -> seed(userId, application, statusIds.get(application.status())));
-            if (contexts.list(userId).isEmpty()) {
-                for (var item : sample.contextItems()) {
-                    contexts.save(userId, item.clientId(), 0, valid(new ContextItemWrite(new ContextItemFields(
-                            item.category(), item.title(), null, null, null, item.content(), item.result()), "direct")));
+            if (experiences.list(userId).isEmpty()) {
+                for (var item : sample.experiences()) {
+                    experiences.save(userId, item.clientId(), 0, valid(new ExperienceWrite(new ExperienceFields(
+                            item.category(), item.title(), item.organization(), item.period(), item.situation(),
+                            item.task(), item.action(), item.result(), item.content()))));
                 }
             }
+            jdbc.sql("""
+                    INSERT INTO user_settings (user_id, target_role, writing_style, version)
+                    VALUES (?, ?, ?, 1)
+                    ON CONFLICT (user_id) DO NOTHING
+                    """)
+                    .params(userId, sample.settings().targetRole(), sample.settings().writingStyle()).update();
             log.info("개발 계정에 예시 지원 건 {}개를 넣었습니다.", sample.applications().size());
         });
     }
@@ -193,10 +203,14 @@ public class DevSeed implements ApplicationRunner {
         return request;
     }
 
-    record SampleContext(String clientId, String category, String title, String content, String result) {
+    record SampleExperience(String clientId, String category, String title, String organization, String period,
+                            String situation, String task, String action, String result, String content) {
     }
 
-    record Sample(List<SampleApplication> applications, List<SampleContext> contextItems) {
+    record SampleSettings(String targetRole, String writingStyle) {
+    }
+
+    record Sample(List<SampleApplication> applications, List<SampleExperience> experiences, SampleSettings settings) {
     }
 
     record SampleApplication(String company, String role, Deadline deadline,

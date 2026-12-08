@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 import {fileURLToPath} from 'node:url';
 
-test('빈 문항에서 맥락을 불러오는 중이거나 조회에 실패해도 직접 쓰기를 제공한다', async () => {
+test('빈 문항에서 경험을 불러오는 중이거나 조회에 실패해도 직접 쓰기를 제공한다', async () => {
   const vite = await createServer({
     root:fileURLToPath(new URL('..', import.meta.url)), configFile:false,
     server:{middlewareMode:true, hmr:false, watch:null}, appType:'custom',

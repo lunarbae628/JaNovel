@@ -43,12 +43,41 @@ class InitialSchemaTests {
 
     @ParameterizedTest
     @CsvSource({"project,23505", "hobby,23514"})
-    @DisplayName("같은 계정의 중복 맥락 식별자와 지원하지 않는 분류를 거절한다")
-    void rejectsInvalidContextItem(String category, String state) {
-        String insert = "INSERT INTO context_items (user_id, client_id, category, title) VALUES (1, ?, ?, '경험')";
+    @DisplayName("같은 계정의 중복 경험 식별자와 지원하지 않는 분류를 거절한다")
+    void rejectsInvalidExperience(String category, String state) {
+        String insert = "INSERT INTO experiences (user_id, client_id, category, title) VALUES (1, ?, ?, '경험')";
         jdbc.update(insert, "c1", "project");
         var error = assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(insert, category.equals("project") ? "c1" : "c2", category));
         assertEquals(state, ((SQLException) error.getMostSpecificCause()).getSQLState());
+    }
+
+    @Test
+    @DisplayName("경험과 프로젝트에 STAR를 쓰고 나머지 네 분류에 내용을 쓴다")
+    void checksFieldsByExperienceCategory() {
+        for (String category : List.of("experience", "project", "education", "certificate", "award", "skill")) {
+            jdbc.update("INSERT INTO experiences (user_id, client_id, category, title) VALUES (1, ?, ?, '항목')",
+                    category, category);
+        }
+        assertEquals("23514", rejects("UPDATE experiences SET action = '행동' WHERE category = 'education'"));
+        assertEquals("23514", rejects("UPDATE experiences SET content = '내용' WHERE category = 'project'"));
+    }
+
+    @Test
+    @DisplayName("개인 설정은 계정당 한 행만 허용한다")
+    void allowsOneSettingsRow() {
+        String insert = "INSERT INTO user_settings (user_id) VALUES (1)";
+        jdbc.update(insert);
+        assertEquals("23505", rejects(insert));
+    }
+
+    @Test
+    @DisplayName("같은 계정의 메시지 식별자는 고유하고 AI 답에만 응답자가 필요하다")
+    void checksMessageIdentityAndResponder() {
+        String insert = "INSERT INTO chat_messages (user_id, client_id, role, kind, text, responder) VALUES ";
+        jdbc.update(insert + "(1, 'c', 'user', 'chat', '질문', NULL)");
+        assertEquals("23505", rejects(insert + "(1, 'c', 'assistant', 'chat', '답', 'preview')"));
+        assertEquals("23514", rejects(insert + "(1, 'd', 'user', 'chat', '질문', 'janovel')"));
+        assertEquals("23514", rejects(insert + "(1, 'd', 'assistant', 'chat', '답', NULL)"));
     }
 
     @Test

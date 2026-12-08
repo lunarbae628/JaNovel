@@ -34,9 +34,9 @@ test('추천 이유에는 어느 경험에나 나오는 기술명·직무명과 
  assert.deepEqual(reasons('fix'),['쿼리']);
 });
 
-test('서버 맥락으로도 결제 공고의 추천 순서를 유지한다', async () => {
- const {asExperience} = await import('../src/context-items.js');
- const items = experiences.map(item => ({clientId:item.id, title:item.title, content:item.text, category:'experience'}));
+test('서버 경험으로도 결제 공고의 추천 순서를 유지한다', async () => {
+ const {asExperience} = await import('../src/experiences.js');
+ const items = experiences.map(item => ({clientId:item.id, title:item.title, action:item.text, category:'experience'}));
  const ids = list => relatedExperiences(list, application, question).map(row => row.experience.id);
  assert.deepEqual(ids(items.map(asExperience)), ids(experiences));
 });

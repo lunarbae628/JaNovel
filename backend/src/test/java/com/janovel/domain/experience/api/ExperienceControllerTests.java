@@ -1,4 +1,4 @@
-package com.janovel.domain.context.api;
+package com.janovel.domain.experience.api;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
@@ -32,11 +32,11 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class ContextItemControllerTests {
+class ExperienceControllerTests {
 
-    private static final String PATH = "/api/context-items";
+    private static final String PATH = "/api/experiences";
     private static final String ITEM = """
-            {"category":"project","title":"기록 서비스","content":"개발","source":"claude"}
+            {"category":"project","title":"기록 서비스","situation":"기록 분산","task":"저장 설계","action":"개발","result":"통합","source":"claude"}
             """;
 
     @Autowired private MockMvc mvc;
@@ -54,15 +54,21 @@ class ContextItemControllerTests {
     }
 
     @Test
-    @DisplayName("맥락을 만들고 목록에서 읽으며 읽은 버전으로만 수정·삭제한다")
+    @DisplayName("경험을 만들고 목록에서 읽으며 읽은 버전으로만 수정·삭제한다")
     void savesWithVersion() throws Exception {
         var token = users.bearer();
         save(token, ITEM, "0").andExpect(status().isOk()).andExpect(header().string(ETAG, "\"1\""));
-        list(token).andExpect(jsonPath("$[0].title").value("기록 서비스")).andExpect(jsonPath("$[0].clientId").value("c1"));
+        list(token).andExpect(jsonPath("$[0].title").value("기록 서비스"))
+                .andExpect(jsonPath("$[0].clientId").value("c1"))
+                .andExpect(jsonPath("$[0].situation").value("기록 분산"))
+                .andExpect(jsonPath("$[0].task").value("저장 설계"))
+                .andExpect(jsonPath("$[0].action").value("개발"))
+                .andExpect(jsonPath("$[0].result").value("통합"))
+                .andExpect(jsonPath("$[0].source").doesNotHaveJsonPath());
         save(token, ITEM.replace("claude", "direct").replace("개발", "운영"), "\"1\"")
-                .andExpect(header().string(ETAG, "\"2\"")).andExpect(jsonPath("$.source").value("claude"))
-                .andExpect(jsonPath("$.content").value("운영"));
-        save(token, ITEM, "1").andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("CONTEXT_CONFLICT"));
+                .andExpect(header().string(ETAG, "\"2\"")).andExpect(jsonPath("$.source").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.action").value("운영"));
+        save(token, ITEM, "1").andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("EXPERIENCE_CONFLICT"));
         mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token).header(IF_MATCH, "1"))
                 .andExpect(status().isConflict());
         mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token).header(IF_MATCH, "2"))
@@ -80,15 +86,15 @@ class ContextItemControllerTests {
     }
 
     @Test
-    @DisplayName("다른 계정의 맥락은 목록에 없고 수정과 삭제는 없는 항목으로 응답한다")
+    @DisplayName("다른 계정의 경험은 목록에 없고 수정과 삭제는 없는 항목으로 응답한다")
     void scopesItemsToAccount() throws Exception {
         var alice = users.bearer();
         var bob = users.bearer();
         save(alice, ITEM, "0").andExpect(status().isOk());
         list(bob).andExpect(jsonPath("$", hasSize(0)));
-        save(bob, ITEM, "1").andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("CONTEXT_NOT_FOUND"));
+        save(bob, ITEM, "1").andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("EXPERIENCE_NOT_FOUND"));
         mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, bob).header(IF_MATCH, "1"))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("CONTEXT_NOT_FOUND"));
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("EXPERIENCE_NOT_FOUND"));
     }
 
     @Test
@@ -101,20 +107,33 @@ class ContextItemControllerTests {
         }
     }
 
+    @Test
+    @DisplayName("경험에 내용이나 학력에 행동을 넣으면 저장을 거절한다")
+    void rejectsFieldsForOtherCategory() throws Exception {
+        var token = users.bearer();
+        for (var invalid : java.util.List.of(
+                "{\"category\":\"experience\",\"title\":\"경험\",\"content\":\"내용\"}",
+                "{\"category\":\"education\",\"title\":\"학력\",\"action\":\"행동\"}")) {
+            save(token, invalid, "0").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        }
+        list(token).andExpect(jsonPath("$", hasSize(0)));
+    }
+
     private void fill(long userId, int size) {
         jdbc.sql("""
-                INSERT INTO context_items (user_id, client_id, category, title, version)
+                INSERT INTO experiences (user_id, client_id, category, title, version)
                 SELECT ?, 'old-' || i, 'skill', '기술', 1 FROM generate_series(1, ?) i
                 """).param(userId).param(size).update();
     }
 
     @Test
-    @DisplayName("맥락 500개를 저장한 계정은 하나 더 만들 수 없다")
+    @DisplayName("경험 500개를 저장한 계정은 하나 더 만들 수 없다")
     void limitsItemsPerAccount() throws Exception {
         long id = users.create();
         fill(id, 500);
         save(users.bearerFor(id), ITEM, "0").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("CONTEXT_LIMIT_EXCEEDED"));
+                .andExpect(jsonPath("$.error").value("EXPERIENCE_LIMIT_EXCEEDED"));
     }
 
     private static String batch(int size) {
@@ -130,13 +149,13 @@ class ContextItemControllerTests {
     }
 
     @Test
-    @DisplayName("가져온 맥락과 출처를 저장하고 다시 보내면 현재 값을 반환한다")
+    @DisplayName("가져온 경험을 다시 보내면 현재 값을 반환한다")
     void importsOncePerAccount() throws Exception {
         var alice = users.bearer();
         var bob = users.bearer();
         importItems(alice, batch(3)).andExpect(status().isOk()).andExpect(jsonPath("$.created").value(3))
                 .andExpect(jsonPath("$.skipped").value(0)).andExpect(jsonPath("$.items", hasSize(3)));
-        list(alice).andExpect(jsonPath("$[2].source").value("chatgpt"));
+        list(alice).andExpect(jsonPath("$[2].source").doesNotHaveJsonPath());
         importItems(alice, batch(3).replace("제목", "변경")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.created").value(0)).andExpect(jsonPath("$.skipped").value(3))
                 .andExpect(jsonPath("$.items[0].title").value("제목 0"));
@@ -146,24 +165,24 @@ class ContextItemControllerTests {
     }
 
     @Test
-    @DisplayName("가져올 새 맥락까지 500개를 넘으면 한 건도 저장하지 않는다")
+    @DisplayName("가져올 새 경험까지 500개를 넘으면 한 건도 저장하지 않는다")
     void rejectsWholeBatchAtLimit() throws Exception {
         long id = users.create();
         var token = users.bearerFor(id);
         fill(id, 495);
         importItems(token, batch(6)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("CONTEXT_LIMIT_EXCEEDED"));
+                .andExpect(jsonPath("$.error").value("EXPERIENCE_LIMIT_EXCEEDED"));
         list(token).andExpect(jsonPath("$", hasSize(495)));
         importItems(token, batch(5)).andExpect(status().isOk()).andExpect(jsonPath("$.created").value(5));
         importItems(token, batch(5)).andExpect(status().isOk()).andExpect(jsonPath("$.skipped").value(5));
     }
 
     @Test
-    @DisplayName("중복 식별자·잘못된 항목이나 출처·빈 목록·101개는 저장하지 않는다")
+    @DisplayName("중복 식별자·잘못된 항목·빈 목록·101개는 저장하지 않는다")
     void validatesBatchBeforeSaving() throws Exception {
         var token = users.bearer();
         for (var body : java.util.List.of(batch(2).replace("batch-1", "batch-0"), batch(2).replace("제목 1", " "),
-                batch(1).replace("chatgpt", "direct"), batch(0), batch(101))) {
+                batch(1).replace("\"category\":\"project\"", "\"category\":\"project\",\"content\":\"내용\""), batch(0), batch(101))) {
             importItems(token, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
         }
         list(token).andExpect(jsonPath("$", hasSize(0)));

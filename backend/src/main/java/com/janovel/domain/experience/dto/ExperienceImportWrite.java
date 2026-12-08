@@ -1,4 +1,4 @@
-package com.janovel.domain.context.dto;
+package com.janovel.domain.experience.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
@@ -11,9 +11,8 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Objects;
 
-@Schema(description = "미리보기에서 고른 항목과 그 출처")
-public record ContextImportWrite(
-        @NotNull @Pattern(regexp = "chatgpt|claude|other") String source,
+@Schema(description = "미리보기에서 고른 경험")
+public record ExperienceImportWrite(
         @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid Item> items) {
 
     @JsonIgnore
@@ -22,12 +21,12 @@ public record ContextImportWrite(
         return items == null || items.stream().filter(Objects::nonNull).map(Item::clientId).distinct().count() == items.size();
     }
 
-    @Schema(name = "ContextImportItem", description = "가져올 맥락 한 건")
+    @Schema(name = "ExperienceImportItem", description = "가져올 경험 한 건")
     public record Item(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId,
-                       @JsonUnwrapped @NotNull @Valid ContextItemFields fields) {
+                       @JsonUnwrapped @NotNull @Valid ExperienceFields fields) {
     }
 
-    @Schema(name = "ContextImportResult", description = "새로 저장한 수와 건너뛴 수, 요청한 항목의 현재 값")
-    public record Result(int created, int skipped, List<ContextItemView> items) {
+    @Schema(name = "ExperienceImportResult", description = "새로 저장한 수와 건너뛴 수, 요청한 항목의 현재 값")
+    public record Result(int created, int skipped, List<ExperienceView> items) {
     }
 }

@@ -10,7 +10,7 @@ import {optionView,comparisonSearch,comparisonReference} from '../option-route.j
 import {newVersionName,editOptionSnapshot,optionSources,sourceName} from '../writing-options.js';
 import AIChat from '../components/AIChat.jsx';
 import AIReview from '../components/AIReview.jsx';
-import {useContextItems} from '../use-context-items.js';
+import {useExperiences} from '../use-experiences.js';
 import useWritingChat from '../components/use-writing-chat.js';
 import {draftRequestBranch} from '../ai-review.js';
 import {ServerState} from '../components/ServerState.jsx';
@@ -525,7 +525,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[draftDialog,setDraftDialog]=useState(false);
  const drafting=chat.pending?.payload.kind==='draft';
  const showStarter=starterAvailable&&!manualWriting&&!work.text.trim();
- const {query:contextQuery}=useContextItems({pickingExperience:(mode==='write'&&showStarter)||draftDialog});
+ const {query:contextQuery}=useExperiences({pickingExperience:(mode==='write'&&showStarter)||draftDialog});
  async function copyBody(){try{await copyText(mode==='write'?work.text:comparing?source.text:record.text);setCopied(true);setTimeout(()=>setCopied(false),1500)}catch{setError('복사하지 못했어요. 브라우저 권한을 확인해 주세요.')}}
  const shown=mode==='write'?work:comparing?right:record;
  const comparisonInput={text:snapshotCompareText??right.text,label:right.kind==='snapshot'?'스냅샷 본문':'작성 중 본문',

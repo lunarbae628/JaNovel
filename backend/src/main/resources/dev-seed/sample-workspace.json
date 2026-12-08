@@ -303,230 +303,265 @@
       "events": []
     }
   ],
-  "contextItems": [
+  "experiences": [
     {
       "clientId": "c1",
       "category": "project",
       "title": "기부 매칭 서비스 백엔드",
-      "content": "온기: 지역 푸드뱅크와 기부처를 연결하는 기부 매칭 서비스. 2025.03-2025.08, 팀 4명 중 백엔드 2명 가운데 1명. Spring Boot, MySQL, Redis. 매칭 API와 재고 처리를 맡음.",
-      "result": ""
+      "organization": "온기",
+      "period": "2025.03-2025.08",
+      "situation": "지역 푸드뱅크와 기부처를 연결하는 기부 매칭 서비스.",
+      "task": "4인 팀의 백엔드 담당 2명 중 1명으로 매칭 API와 재고 처리를 맡음.",
+      "action": "Spring Boot, MySQL, Redis를 사용함."
     },
     {
       "clientId": "c2",
       "category": "experience",
       "title": "재고 중복 배정 해결",
-      "content": "온기의 기부 물품 중복 배정 문제. 동시에 신청이 들어오면 같은 물품이 두 기관에 배정됨. 원인은 재고 차감의 경쟁 조건. Redis 분산 락을 검토했지만 장애 지점이 늘어나 DB 조건부 UPDATE(남은 수량 확인 후 차감)로 결정. 200건 동시 요청 부하 시험에서 중복 배정이 7건에서 0건으로 줄어듦. 200건은 로컬 부하 시험이며 운영 트래픽 수치가 아니다.\n로컬 부하 시험의 동시 요청 200건. 운영 트래픽에서 측정한 수치는 아니에요.",
-      "result": "중복 배정 7건 → 0건"
+      "organization": "온기",
+      "situation": "동시에 신청이 들어오면 같은 기부 물품이 두 기관에 배정됨. 재고 차감의 경쟁 조건이 원인이었음.",
+      "task": "기부 물품 중복 배정 문제 해결.",
+      "action": "Redis 분산 락은 장애 지점이 늘어나는 점을 고려해, 남은 수량을 확인하고 차감하는 DB 조건부 UPDATE를 적용함.",
+      "result": "로컬 부하 시험의 동시 요청 200건에서 중복 배정 7건 → 0건. 운영 트래픽에서 측정한 수치는 아님."
     },
     {
       "clientId": "c3",
       "category": "experience",
       "title": "매칭 조회 API 성능 개선",
-      "content": "온기의 매칭 조회 응답 개선. 기관별 선호 품목을 조회할 때 N+1 쿼리가 발생. fetch join과 복합 인덱스를 적용해 p95 응답 시간을 820ms에서 140ms로 줄임. 같은 로컬 데이터셋으로 비교한 결과다.\n같은 로컬 데이터셋에서 개선 전후를 비교했어요.",
-      "result": "p95 응답 시간 820ms → 140ms"
+      "organization": "온기",
+      "situation": "기관별 선호 품목을 조회할 때 N+1 쿼리가 발생함.",
+      "task": "매칭 조회 API 응답 시간 개선.",
+      "action": "fetch join과 복합 인덱스를 적용함.",
+      "result": "같은 로컬 데이터셋에서 p95 응답 시간 820ms → 140ms."
     },
     {
       "clientId": "c4",
       "category": "project",
       "title": "학습 기록 서비스 운영",
-      "content": "스터디로그: 학습 기록을 공유하는 개인 프로젝트. 2025.10-2026.01, Kotlin과 Spring, PostgreSQL. 3개월 운영해 가입자 37명.",
-      "result": ""
+      "organization": "스터디로그",
+      "period": "2025.10-2026.01",
+      "situation": "학습 기록을 공유하는 개인 프로젝트.",
+      "action": "Kotlin과 Spring, PostgreSQL을 사용해 3개월 운영함.",
+      "result": "가입자 37명."
     },
     {
       "clientId": "c5",
       "category": "experience",
       "title": "메일 발송 장애 격리",
-      "content": "스터디로그의 알림 메일 장애. 외부 메일 API가 느려지면 요청 스레드가 막혀 글 저장까지 실패함. 메일 발송을 비동기 큐로 분리하고 최대 3회 지수 백오프 재시도를 둠. 이후 2개월간 발송 실패 문의 0건.",
-      "result": "변경 후 2개월 동안 메일 발송 실패 문의 0건"
+      "organization": "스터디로그",
+      "situation": "외부 메일 API가 느려지면 요청 스레드가 막혀 글 저장까지 실패함.",
+      "task": "메일 발송 장애를 글 저장에서 격리.",
+      "action": "메일 발송을 비동기 큐로 분리하고 최대 3회 지수 백오프 재시도를 둠.",
+      "result": "변경 후 2개월 동안 메일 발송 실패 문의 0건."
     },
     {
       "clientId": "c6",
       "category": "experience",
       "title": "API 명세 변경 공유 개선",
-      "content": "온기 협업 갈등. API 명세 변경이 프론트엔드와 공유되지 않아 통합 일정이 3일 늦어짐. 책임을 따지기보다 OpenAPI 문서 자동 생성과 PR 체크리스트에 '명세 변경' 항목 추가를 제안해 팀이 채택함. 이후 통합 문제가 줄었지만 수치로 측정하지는 않음.",
-      "result": "팀이 제안을 채택한 뒤 통합 문제가 줄었어요. 감소 폭은 측정하지 않았어요."
+      "organization": "온기",
+      "situation": "API 명세 변경이 프론트엔드와 공유되지 않아 통합 일정이 3일 늦어짐.",
+      "action": "책임을 따지기보다 OpenAPI 문서 자동 생성과 PR 체크리스트에 '명세 변경' 항목 추가를 제안함.",
+      "result": "팀이 제안을 채택한 뒤 통합 문제가 줄었으나 감소 폭은 측정하지 않음."
     },
     {
       "clientId": "c7",
       "category": "education",
       "title": "컴퓨터공학 전공",
-      "content": "한빛대학교 컴퓨터공학과 졸업(2026.02), 학점 3.71/4.5.",
-      "result": ""
+      "organization": "한빛대학교",
+      "period": "2026.02",
+      "content": "한빛대학교 컴퓨터공학과 졸업(2026.02), 학점 3.71/4.5."
     },
     {
       "clientId": "c8",
       "category": "education",
       "title": "백엔드 교육 과정 수료",
-      "content": "모두의 백엔드 캠프 6개월 과정 수료(2025). 최종 프로젝트가 온기.",
-      "result": ""
+      "organization": "모두의 백엔드 캠프",
+      "period": "2025",
+      "content": "모두의 백엔드 캠프 6개월 과정 수료(2025). 최종 프로젝트가 온기."
     },
     {
       "clientId": "c9",
       "category": "certificate",
       "title": "정보처리기사",
-      "content": "정보처리기사(2025.06).",
-      "result": ""
+      "period": "2025.06",
+      "content": "정보처리기사(2025.06)."
     },
     {
       "clientId": "c10",
       "category": "skill",
       "title": "사용해 본 기술",
-      "content": "Java, Spring Boot, JPA, MySQL, PostgreSQL, Redis, Docker, GitHub Actions. Kotlin은 기초.",
-      "result": ""
+      "content": "Java, Spring Boot, JPA, MySQL, PostgreSQL, Redis, Docker, GitHub Actions. Kotlin은 기초."
     },
     {
       "clientId": "c11",
       "category": "award",
       "title": "팀 프로젝트 우수상",
-      "content": "모두의 백엔드 캠프 최종 프로젝트 우수상(온기).",
-      "result": ""
+      "organization": "모두의 백엔드 캠프",
+      "content": "모두의 백엔드 캠프 최종 프로젝트 우수상(온기)."
     },
     {
       "clientId": "c12",
       "category": "experience",
       "title": "자료구조 질문 게시판 운영",
-      "content": "학과 자료구조 튜터 1학기. 수강생 12명, 질문 게시판을 운영하며 자주 나온 질문을 정리해 공유.",
-      "result": ""
+      "period": "1학기",
+      "situation": "수강생 12명.",
+      "task": "학과 자료구조 튜터.",
+      "action": "질문 게시판을 운영하며 자주 나온 질문을 정리해 공유함."
     },
     {
       "clientId": "d01",
       "category": "experience",
       "title": "결제 API 문서 리뷰",
-      "content": "온기 공고 기능 팀원의 결제 API 리서치 문서를 리뷰했다. 결제 상태 전이는 기술 아티클을 읽고 토의했으며 직접 결제 시스템을 개발하지 않았다.",
-      "result": ""
+      "organization": "온기",
+      "situation": "공고 기능 팀원이 결제 API를 조사함.",
+      "task": "결제 API 리서치 문서 리뷰.",
+      "action": "기술 아티클을 읽고 결제 상태 전이를 토의함. 직접 결제 시스템을 개발하지 않음."
     },
     {
       "clientId": "d02",
       "category": "experience",
       "title": "중복 제출 화면 버그 재현",
-      "content": "온기 QA에서 같은 기관이 신청 폼의 버튼을 두 번 누르는 화면 버그를 발견해 프론트 팀원에게 재현 방법을 전달했다. 재고를 차감하는 서버 로직은 이 QA 기록 범위에서 수정하지 않았다.",
-      "result": ""
+      "organization": "온기",
+      "situation": "QA에서 같은 기관이 신청 폼 버튼을 두 번 누르는 화면 버그를 발견함.",
+      "action": "프론트 팀원에게 재현 방법을 전달함. 재고를 차감하는 서버 로직은 이 QA에서 수정하지 않음."
     },
     {
       "clientId": "d03",
       "category": "experience",
       "title": "주간 리포트 페이지 크기 제한",
-      "content": "스터디로그 주간 리포트 목록에 페이지 크기 제한을 추가했다. 기기별 스크린샷으로 목록을 확인했고 SQL 조회 시간은 측정하지 않았다.",
-      "result": ""
+      "organization": "스터디로그",
+      "task": "주간 리포트 목록의 페이지 크기 제한.",
+      "action": "페이지 크기 제한을 추가하고 기기별 스크린샷으로 목록을 확인함. SQL 조회 시간은 측정하지 않음."
     },
     {
       "clientId": "d04",
       "category": "experience",
       "title": "안내 이미지 용량 줄이기",
-      "content": "학과 행사 안내 창을 대상으로 브라우저 이미지 파일 크기를 줄였다. 브라우저 렌더링 항목을 기록했고 서버 API는 변경하지 않았다.",
-      "result": ""
+      "situation": "학과 행사 안내 창.",
+      "action": "브라우저 이미지 파일 크기를 줄이고 브라우저 렌더링 항목을 기록함. 서버 API는 변경하지 않음."
     },
     {
       "clientId": "d05",
       "category": "experience",
       "title": "동료의 느린 SQL 보고서 리뷰",
-      "content": "온기 팀원이 작성한 느린 쿼리 분석 보고서를 읽고 EXPLAIN 결과에 대해 질문했다. 이 건에서는 다른 팀원이 인덱스를 설계했고 나는 SQL을 변경하지 않았다.",
-      "result": ""
+      "organization": "온기",
+      "situation": "팀원이 느린 쿼리 분석 보고서를 작성함.",
+      "action": "보고서를 읽고 EXPLAIN 결과에 대해 질문함. 인덱스는 다른 팀원이 설계했고 직접 SQL을 변경하지 않음."
     },
     {
       "clientId": "d06",
       "category": "experience",
       "title": "이메일 주소 검증 개선",
-      "content": "스터디로그 이메일 가입 화면에서 주소 형식 검사를 수정했다. 검증 오류를 표시하는 기능으로, 메일 제공자나 장애 복구 정책은 다루지 않았다.",
-      "result": ""
+      "organization": "스터디로그",
+      "situation": "이메일 가입 화면.",
+      "action": "검증 오류를 표시하는 주소 형식 검사를 수정함. 메일 제공자나 장애 복구 정책은 다루지 않음."
     },
     {
       "clientId": "d07",
       "category": "experience",
       "title": "HTTP 429 로컬 실습",
-      "content": "캠프 기초 실습에서 HTTP 429에 Retry-After 헤더를 사용하는 예제를 실행했다. 그대로 실행한 로컬 실습이며 서비스에 적용하지 않았다.",
-      "result": ""
+      "situation": "캠프 기초 실습.",
+      "action": "HTTP 429에 Retry-After 헤더를 사용하는 예제를 로컬에서 그대로 실행함. 서비스에 적용하지 않음."
     },
     {
       "clientId": "d08",
       "category": "experience",
       "title": "가입 안내 문구 검토",
-      "content": "스터디로그 회원 가입 문구를 프론트 개발자 친구와 검토했다. 가입 안내 문장을 다듬었고 서버 API 계약 변경은 없었다.",
-      "result": ""
+      "organization": "스터디로그",
+      "task": "회원 가입 문구 검토.",
+      "action": "프론트 개발자 친구와 검토한 뒤 가입 안내 문장을 다듬음. 서버 API 계약 변경은 없었음."
     },
     {
       "clientId": "d09",
       "category": "experience",
       "title": "OpenAPI 응답 예제 수정",
-      "content": "온기 OpenAPI 문서에서 응답 예제 오타를 발견해 수정했다. 문서 유지보수 한 건이며, 팀 협의 절차의 변화는 이 작업에 포함되지 않았다.",
-      "result": ""
+      "organization": "온기",
+      "situation": "OpenAPI 문서 응답 예제에 오타가 있었음.",
+      "action": "응답 예제의 오타를 수정함. 팀 협의 절차 변경은 이 작업에 포함되지 않음."
     },
     {
       "clientId": "d10",
       "category": "experience",
       "title": "Kafka 로컬 예제 실습",
-      "content": "캠프 중 Kafka의 토픽과 컨슈머 그룹을 강의로 배웠다. 도커 예제를 한 번 실행했으며 배포·모니터링·장애 대응에는 참여한 적이 없다.",
-      "result": ""
+      "situation": "캠프 강의에서 Kafka의 토픽과 컨슈머 그룹을 배움.",
+      "action": "도커 예제를 한 번 실행함. 배포·모니터링·장애 대응에는 참여한 적이 없음."
     },
     {
       "clientId": "d11",
       "category": "experience",
       "title": "메시지 상태를 DB에 기록",
-      "content": "캠프 토이 프로젝트에서 메시지 전달 상태를 DB에 기록하는 기능을 구현했다. 단일 JVM과 DB를 사용했고 Kafka는 도입하지 않았다.",
-      "result": ""
+      "situation": "캠프 토이 프로젝트.",
+      "action": "메시지 전달 상태를 DB에 기록하는 기능을 구현함. 단일 JVM과 DB를 사용했고 Kafka는 도입하지 않음."
     },
     {
       "clientId": "d12",
       "category": "experience",
       "title": "도서관 이용 안내 작성",
-      "content": "학과 도서관 행사에서 초보자용 이용 안내문을 작성하고 안내 데스크에서 질문을 받았다. 프로그래밍 교육 자료를 만든 활동은 아니다.",
-      "result": ""
+      "situation": "학과 도서관 행사.",
+      "action": "초보자용 이용 안내문을 작성하고 안내 데스크에서 질문을 받음. 프로그래밍 교육 자료를 만든 활동은 아님."
     },
     {
       "clientId": "d13",
       "category": "experience",
       "title": "Docker Compose 개발 환경 통일",
-      "content": "팀 프로젝트에서 공용 Docker Compose 설정으로 로컬 환경을 맞췄다. 운영 환경에는 접근하지 않았다.",
-      "result": ""
+      "situation": "팀 프로젝트.",
+      "task": "팀의 로컬 개발 환경 통일.",
+      "action": "공용 Docker Compose 설정으로 로컬 환경을 맞춤. 운영 환경에는 접근하지 않음."
     },
     {
       "clientId": "d14",
       "category": "experience",
       "title": "PR 테스트 자동 실행",
-      "content": "스터디로그 개인 저장소에서 GitHub Actions로 PR마다 테스트가 실행되게 했다. 배포는 사람이 시작했다.",
-      "result": ""
+      "organization": "스터디로그",
+      "situation": "개인 저장소.",
+      "action": "GitHub Actions로 PR마다 테스트가 실행되게 설정함. 배포는 사람이 시작함."
     },
     {
       "clientId": "d15",
       "category": "experience",
       "title": "로컬 DB 백업과 복원",
-      "content": "온기 개발 DB 백업 절차를 README에 기록하고 내 로컬에서 복원했다. 장애 중 운영 DB를 복구한 작업은 아니다.",
-      "result": ""
+      "organization": "온기",
+      "action": "개발 DB 백업 절차를 README에 기록하고 로컬에서 복원함. 장애 중 운영 DB를 복구한 작업은 아님."
     },
     {
       "clientId": "d16",
       "category": "experience",
       "title": "테스트용 기관 데이터 생성",
-      "content": "온기 테스트 픽스처에서 기관 100개를 자동 생성하게 변경했다. 성능 시험 결과나 운영 데이터는 이 작업에서 측정하지 않았다.",
-      "result": ""
+      "organization": "온기",
+      "action": "테스트 픽스처에서 기관 100개를 자동 생성하게 변경함. 성능 시험 결과나 운영 데이터는 측정하지 않음."
     },
     {
       "clientId": "d17",
       "category": "experience",
       "title": "로그인 유지 기간 테스트",
-      "content": "스터디로그에서 로그인 유효 기간을 설정값으로 분리했고 만료 처리 단위 테스트를 작성했다. 모바일 클라이언트에는 적용하지 않았다.",
-      "result": ""
+      "organization": "스터디로그",
+      "action": "로그인 유효 기간을 설정값으로 분리하고 만료 처리 단위 테스트를 작성함. 모바일 클라이언트에는 적용하지 않음."
     },
     {
       "clientId": "d18",
       "category": "experience",
       "title": "SQL 스터디 자료 만들기",
-      "content": "교내 SQL 스터디에서 조인 문제를 만들고 동료 풀이를 검토했다. 실제 서비스 쿼리를 바꾼 경험은 아니다.",
-      "result": ""
+      "situation": "교내 SQL 스터디.",
+      "action": "조인 문제를 만들고 동료 풀이를 검토함. 실제 서비스 쿼리를 바꾸지 않음."
     },
     {
       "clientId": "d19",
       "category": "experience",
       "title": "프로젝트 ERD 정리",
-      "content": "온기 팀의 발표 준비 때 ERD를 업데이트하고 관리자 기능의 사용 흐름을 시연했다.",
-      "result": ""
+      "organization": "온기",
+      "situation": "팀 발표 준비.",
+      "action": "ERD를 업데이트하고 관리자 기능의 사용 흐름을 시연함."
     },
     {
       "clientId": "d20",
       "category": "experience",
       "title": "게시판 검색어 강조",
-      "content": "스터디로그 게시물 목록에 검색어 강조 표시를 추가했다. 키워드 탐색은 기존 기능을 사용했고 검색 속도는 측정하지 않았다.",
-      "result": ""
+      "organization": "스터디로그",
+      "action": "게시물 목록에 검색어 강조 표시를 추가함. 키워드 탐색은 기존 기능을 사용했고 검색 속도는 측정하지 않음."
     }
-  ]
+  ],
+  "settings": {
+    "targetRole": "Java/Spring 백엔드",
+    "writingStyle": "짧은 문장, 수치를 앞에"
+  }
 }

@@ -40,7 +40,7 @@
 - 버그는 수정 전에 재현하고, 수정 후 같은 조건에서 검증한다. 자동화할 수 있으면 회귀 테스트로 남긴다. 동작을 유지하는 리팩터링은 변경 전후 관련 테스트가 통과하는지 확인한다.
 - 새로 작성하거나 수정하는 백엔드 JUnit 테스트에는 의도를 한국어 `@DisplayName`으로 적는다. 프론트는 `node:test`의 테스트 이름에 의도를 드러낸다.
 - 프론트는 `npm --prefix frontend test`와 `npm --prefix frontend run build`로, 백엔드는 `backend/`에서 `./gradlew test`로 검증한다.
-- 이미 적용된 Flyway 마이그레이션의 변경은 새 마이그레이션으로 반영한다. 단, 첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. 이때 [DBML](docs/planning/posting-reference-proposal.dbml)도 맞추고, 완료 보고에 개발 DB를 초기화해야 한다는 점과 지워질 데이터를 알린다. 개발 DB 초기화는 사용자가 직접 하거나 동의한 뒤에 한다. 완료 보고에는 실행한 검증과 확인이 남은 항목을 적는다.
+- 이미 적용된 Flyway 마이그레이션의 변경은 새 마이그레이션으로 반영한다. 단, 첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. 이때 [DBML](docs/planning/posting-reference-proposal.dbml)도 맞추고, 완료 보고에 초기화한 개발 DB와 지워진 데이터 범위를 알린다. 스키마 변경에 필요한 JaNovel 로컬 개발 PostgreSQL 초기화는 별도 확인 없이 진행하고 MinIO 볼륨은 보존한다. 완료 보고에는 실행한 검증과 확인이 남은 항목을 적는다.
 
 ## 의사결정 기록
 

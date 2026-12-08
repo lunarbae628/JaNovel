@@ -2,23 +2,23 @@ import React, {useState} from 'react';
 import {Check, Loader2, Search, Sparkles, X} from 'lucide-react';
 import {pickerSections, relatedExperiences} from '../experience-recommend.js';
 import {Modal, Notice} from './UI.jsx';
-import {asExperience, contextFields, experienceItems, groupContext} from '../context-items.js';
+import {asExperience, experienceFields, groupExperiences} from '../experiences.js';
 import {serverErrorMessage} from '../server-errors.js';
 import './experience-selection-preview.css';
 
 function library(query) {
-  return experienceItems(query.data ?? []).map(item => ({...item, ...asExperience(item)}));
+  return (query.data ?? []).map(item => ({...item, ...asExperience(item)}));
 }
 
 function LibraryState({query, onWrite}) {
   const empty = !query.isPending && !query.isError;
   return <div className="draft-starter">
-    {query.isPending && <Notice>맥락을 불러오는 중이에요.</Notice>}
+    {query.isPending && <Notice>경험을 불러오는 중이에요.</Notice>}
     {query.isError && <Notice type="error">{serverErrorMessage(query.error)}</Notice>}
     {empty && <p>AI가 참고할 경험이 없어요.</p>}
     <div className="context-actions">
       {query.isError && <button className="button" onClick={() => query.refetch()}>다시 불러오기</button>}
-      {empty && <a className="button primary" href="#/context?import=1">가져오기</a>}
+      {empty && <a className="button primary" href="#/experiences?import=1">가져오기</a>}
       <button className="button" onClick={onWrite}>직접 쓰기</button>
     </div>
   </div>;
@@ -28,7 +28,7 @@ function toggleExperience(ids, id) {
   return ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id];
 }
 // 카드에 보이는 한 줄 요약. 정리된 결과가 있으면 결과를, 없으면 원문을 쓴다.
-const summaryOf = item => item.result || item.content?.split('\n')[0] || '';
+const summaryOf = item => item.result || (item.action || item.content)?.split('\n')[0] || '';
 const draftLabel = count => count ? '경험 ' + count + '개로 초안 만들기' : '초안 만들기';
 
 function Reasons({reasons}) {
@@ -64,7 +64,7 @@ function ExperiencePicker({experiences, application, question, recommended, sele
         </div>
         <div className="experience-picker-filter"><select aria-label="경험 분류" value={category} onChange={event => setCategory(event.target.value)}>
           <option value="">전체 분류 ({experiences.length})</option>
-          {groupContext(experiences).map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
+          {groupExperiences(experiences).map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
         </select></div>
         <div className="experience-picker-list">
           {sections.length ? sections.map(([label, items]) => <div key={label} className="experience-picker-section">
@@ -87,7 +87,7 @@ function ExperiencePicker({experiences, application, question, recommended, sele
       <section className="experience-picker-detail" aria-label="경험 상세" aria-live="polite">
         {reviewed ? <>
           <h3>{reviewed.title}</h3>
-          <dl className="experience-facts">{contextFields.slice(1).filter(([key]) => reviewed[key]).map(([key,label]) =>
+          <dl className="experience-facts">{experienceFields(reviewed.category).slice(1).filter(([key]) => reviewed[key]).map(([key,label]) =>
             <div key={key}><dt>{label}</dt><dd>{reviewed[key]}</dd></div>)}</dl>
         </> : <p className="experience-picker-empty">표시할 경험이 없어요.</p>}
       </section>

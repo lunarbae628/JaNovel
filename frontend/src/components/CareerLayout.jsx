@@ -7,7 +7,7 @@ const links = [
   ['/applications', '지원 현황', BriefcaseBusiness],
   ['/schedule', '일정', CalendarDays],
   ['/interviews', '면접 준비', MessagesSquare],
-  ['/context', '내 맥락', NotebookText],
+  ['/experiences', '내 경험', NotebookText],
   ['/community', '커뮤니티', UsersRound],
   ['/friends', '친구', UserRound],
 ];
