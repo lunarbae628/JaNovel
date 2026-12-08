@@ -40,3 +40,9 @@ export function asExperience(item) {
     .map(([key,label]) => label + ': ' + item[key]).join('\n');
   return {id:item.clientId, title:item.title, text, result:item.result || ''};
 }
+
+export function filterContext(items, category, search) {
+  const term = search.trim().toLowerCase();
+  return items.filter(item => (!category || item.category === category) &&
+    (!term || contextFields.some(([key]) => item[key]?.toLowerCase().includes(term))));
+}

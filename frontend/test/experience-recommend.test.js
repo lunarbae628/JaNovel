@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {relatedExperiences} from '../src/experience-recommend.js';
+import {pickerSections, relatedExperiences} from '../src/experience-recommend.js';
 
 const application={role:'결제 플랫폼 백엔드',sections:[{id:'s1',title:'주요 업무',body:'대규모 결제 트랜잭션의 정합성과 장애 대응'}]};
 const question={prompt:'결제 서비스의 안정성을 높이기 위해 해결한 문제를 작성해 주세요.'};
@@ -39,4 +39,16 @@ test('서버 맥락으로도 결제 공고의 추천 순서를 유지한다', as
  const items = experiences.map(item => ({clientId:item.id, title:item.title, content:item.text, category:'experience'}));
  const ids = list => relatedExperiences(list, application, question).map(row => row.experience.id);
  assert.deepEqual(ids(items.map(asExperience)), ids(experiences));
+});
+
+test('경험 고르기는 검색된 추천을 먼저 두고 나머지는 분류별로 한 번씩 보여 준다', () => {
+ const a = {id:'a',category:'experience',title:'조회 개선'};
+ const b = {id:'b',category:'project',title:'조회 도구'};
+ const c = {id:'c',category:'skill',title:'SQL',content:'조회'};
+ const items = [a,b,c];
+ const recommended = [{experience:b},{experience:a}];
+ assert.deepEqual(pickerSections(items,recommended,'','조회'), [
+  ['이 문항과 맞는 경험',[b,a]], ['기술',[c]],
+ ]);
+ assert.deepEqual(pickerSections(items,recommended,'project',''), [['이 문항과 맞는 경험',[b]]]);
 });

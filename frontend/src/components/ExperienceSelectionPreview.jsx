@@ -1,8 +1,8 @@
 import React, {useState} from 'react';
 import {Check, Loader2, Search, Sparkles, X} from 'lucide-react';
-import {relatedExperiences} from '../experience-recommend.js';
+import {pickerSections, relatedExperiences} from '../experience-recommend.js';
 import {Modal, Notice} from './UI.jsx';
-import {asExperience, contextFields, experienceItems} from '../context-items.js';
+import {asExperience, contextFields, experienceItems, groupContext} from '../context-items.js';
 import {serverErrorMessage} from '../server-errors.js';
 import './experience-selection-preview.css';
 
@@ -41,14 +41,11 @@ function ExperiencePicker({experiences, application, question, recommended, sele
   const [query, setQuery] = useState('');
   const [reviewedId, setReviewedId] = useState(selectedIds[0] ?? recommended[0]?.experience.id);
   const [pendingIds, setPendingIds] = useState(selectedIds);
-  const search = query.trim().toLowerCase();
-  const matches = item => (item.title + ' ' + item.text).toLowerCase().includes(search);
+  const [category, setCategory] = useState('');
   const reasonsById = new Map(recommended.map(({experience, reasons}) => [experience.id, reasons]));
-  const sections = [
-    ['이 문항과 맞는 경험', recommended.map(({experience}) => experience).filter(matches)],
-    ['다른 경험', experiences.filter(item => !reasonsById.has(item.id) && matches(item))],
-  ].filter(([, items]) => items.length);
-  const reviewed = experiences.find(item => item.id === reviewedId);
+  const sections = pickerSections(experiences, recommended, category, query);
+  const visible = sections.flatMap(([,items]) => items);
+  const reviewed = visible.find(item => item.id === reviewedId) ?? visible[0];
   const availableIds = pendingIds.filter(id => experiences.some(item => item.id === id));
 
   return <Modal title="경험 고르기" className="experience-picker-modal" wide onClose={onClose}>
@@ -65,9 +62,13 @@ function ExperiencePicker({experiences, application, question, recommended, sele
           <input type="search" aria-label="경험 검색" placeholder="경험 제목, 키워드 검색"
             value={query} onChange={event => setQuery(event.target.value)}/>
         </div>
+        <div className="experience-picker-filter"><select aria-label="경험 분류" value={category} onChange={event => setCategory(event.target.value)}>
+          <option value="">전체 분류 ({experiences.length})</option>
+          {groupContext(experiences).map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
+        </select></div>
         <div className="experience-picker-list">
           {sections.length ? sections.map(([label, items]) => <div key={label} className="experience-picker-section">
-            <p className="experience-picker-list-label">{label}</p>
+            <p className="experience-picker-list-label">{label} <span>{items.length}</span></p>
             {items.map(item => {
               const selected = pendingIds.includes(item.id);
               return <button key={item.id} type="button" data-experience={item.id} aria-pressed={selected}
@@ -88,7 +89,7 @@ function ExperiencePicker({experiences, application, question, recommended, sele
           <h3>{reviewed.title}</h3>
           <dl className="experience-facts">{contextFields.slice(1).filter(([key]) => reviewed[key]).map(([key,label]) =>
             <div key={key}><dt>{label}</dt><dd>{reviewed[key]}</dd></div>)}</dl>
-        </> : <p className="experience-picker-empty">경험을 누르면 내용을 볼 수 있어요.</p>}
+        </> : <p className="experience-picker-empty">표시할 경험이 없어요.</p>}
       </section>
     </div>
     <footer className="experience-picker-footer">

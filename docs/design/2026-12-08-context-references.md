@@ -14,7 +14,7 @@ Reactive Resume의 첫 화면을 스크롤하면 흩어진 경력 문구가 이�
 
 ### 2. 내 맥락에서는 경험 제목과 결과가 먼저 읽힌다
 
-문서처럼 읽는 한 열을 추천한다. **프로젝트** 아래에 ‘매칭 조회 API 개선’을 제목으로, ‘온기 · 2025.03–08’을 작은 글씨로, ‘p95 820ms → 140ms’를 본문 한 줄로 놓는다. 분류 사이에는 여백을 두고 항목 사이는 얇은 선으로 나눈다. 누른 행만 그 자리에서 폼으로 펼친다. 390px에서도 제목→기관·기간→결과 순서를 그대로 읽을 수 있다. 기존 흰색 앱 바탕과 파란 주 버튼을 쓰고, 선택한 항목과 편집 중인 필드에만 경계를 뚜렷하게 준다. [Reactive Resume 경험 근거](../../_workspace/design-references/context/modern/rx-memory.png) · [Attio 레코드 상세](../../_workspace/design-references/context/modern/attio.png) · [Linear 경계선 비교](../../_workspace/design-references/context/modern/linear.png)
+처음에는 한 열에 모든 항목을 나열하고 누른 행을 펼치는 안을 적용했다. 경험이 많을 때도 전체 구조가 보여야 한다는 후속 요청에 따라 전체 보기에는 분류별 건수와 처음 세 항목을 둔다. 분류를 골라 전체 목록을 보거나 결과·기관 등으로 검색할 수 있다. 추가와 수정은 별도 패널에서 진행하고 모바일에서는 패널이 화면을 채운다. [전체 보기](../../_workspace/design-references/context/library/overview-1440.png) · [맥락 추가](../../_workspace/design-references/context/library/form-1440.png) · [모바일 목록](../../_workspace/design-references/context/library/overview-390.png)
 
 ### 3. 가져오기에서는 확인할 숫자 바로 옆에서 고른다
 
