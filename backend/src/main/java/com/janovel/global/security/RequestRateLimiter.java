@@ -1,4 +1,4 @@
-package com.janovel.domain.application.app;
+package com.janovel.global.security;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -9,14 +9,14 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PostingImportRateLimiter {
+public class RequestRateLimiter {
 
     private static final int LIMIT = 10;
     private static final long WINDOW = Duration.ofMinutes(1).toNanos();
 
     private final Map<Key, ArrayDeque<Long>> requests = new HashMap<>();
 
-    public enum Target { LINK, IMAGE }
+    public enum Target { LINK, IMAGE, CHAT }
 
     /** 허용하면 0, 거절하면 다음 허용 시점까지 올림한 초를 돌려준다. */
     public synchronized long recordRequest(long userId, Target target) {

@@ -4,7 +4,12 @@ import com.janovel.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum ChatErrorCode implements ErrorCode {
-    CHAT_NOT_FOUND(HttpStatus.NOT_FOUND, "문항이나 대화 메시지를 찾을 수 없어요.");
+    CHAT_NOT_FOUND(HttpStatus.NOT_FOUND, "문항이나 대화 메시지를 찾을 수 없어요."),
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 내용을 확인해 주세요."),
+    CHAT_EXPERIENCE_TOO_LONG(HttpStatus.BAD_REQUEST, "고른 경험이 너무 길어 한 번에 보낼 수 없어요."),
+    WRITING_CHAT_FAILED(HttpStatus.BAD_GATEWAY, "AI 답변을 읽지 못했어요."),
+    WRITING_CHAT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 채팅에 연결할 수 없어요."),
+    WRITING_CHAT_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "AI 답변이 제시간에 도착하지 않았어요.");
 
     private final HttpStatus status;
     private final String message;

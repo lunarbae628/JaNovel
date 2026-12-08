@@ -1,6 +1,5 @@
 package com.janovel.global.security;
 
-import com.janovel.domain.application.app.PostingImportRateLimiter;
 import com.janovel.domain.auth.app.OAuthAuthorizationRequests;
 import com.janovel.domain.auth.app.OAuthLoginHandlers;
 import com.janovel.domain.auth.exception.AuthErrorCode;
@@ -58,7 +57,7 @@ class SecurityConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain apiSecurity(HttpSecurity http, ApiSecurityErrors authErrors, PostingImportRateLimiter postingLimits,
+    SecurityFilterChain apiSecurity(HttpSecurity http, ApiSecurityErrors authErrors, RequestRateLimiter requestLimits,
             JsonMapper json) throws Exception {
         return http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -72,7 +71,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout",
                                 "/api/auth/dev-login").permitAll()
                         .anyRequest().authenticated())
-                .addFilterAfter(new PostingImportRateLimitFilter(postingLimits, json), AuthorizationFilter.class)
+                .addFilterAfter(new RequestRateLimitFilter(requestLimits, json), AuthorizationFilter.class)
                 .oauth2ResourceServer(resource -> resource
                         .authenticationEntryPoint(authErrors)
                         .accessDeniedHandler(authErrors)

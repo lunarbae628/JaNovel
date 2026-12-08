@@ -1,0 +1,206 @@
+package com.janovel.domain.chat.app;
+
+import com.janovel.domain.chat.client.ChatModel;
+import com.janovel.domain.chat.client.ModelReply;
+import com.janovel.domain.chat.dto.ChatExchange;
+import com.janovel.domain.chat.dto.ChatMessageView;
+import com.janovel.domain.chat.dto.ChatSend;
+import com.janovel.domain.chat.dto.ExperienceCandidate;
+import com.janovel.domain.chat.exception.ChatErrorCode;
+import com.janovel.domain.writing.dao.EssayQuestionRepository;
+import com.janovel.global.exception.CustomException;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+public class ChatSender {
+
+    private static final Set<String> STAR_CATEGORIES = Set.of("experience", "project");
+    private static final Set<String> CONTENT_CATEGORIES = Set.of("education", "certificate", "award", "skill");
+    private static final int MAX_CANDIDATES = 20;
+
+    private final JdbcClient jdbc;
+    private final TransactionTemplate transactions;
+    private final JsonMapper json;
+    private final EssayQuestionRepository questions;
+    private final ChatMessages messages;
+    private final ChatMaterials materials;
+    private final ChatModel model;
+
+    public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
+                      EssayQuestionRepository questions, ChatMessages messages, ChatMaterials materials, ChatModel model) {
+        this.jdbc = jdbc;
+        this.transactions = new TransactionTemplate(transactionManager);
+        this.json = json;
+        this.questions = questions;
+        this.messages = messages;
+        this.materials = materials;
+        this.model = model;
+    }
+
+    public ChatExchange send(long userId, Long questionId, ChatSend request) {
+        ChatSend send = validateThreadFields(questionId, request);
+        if (questionId != null && questions.findSetIdByQuestionAndOwner(questionId, userId).isEmpty()) {
+            throw new CustomException(ChatErrorCode.CHAT_NOT_FOUND);
+        }
+        var previous = storedExchange(userId, questionId, send.clientId());
+        if (previous.isPresent()) {
+            return previous.get();
+        }
+
+        var prepared = materials.prepare(userId, questionId, send);
+        var reply = model.reply(prepared.prompt());
+        var candidates = sanitizeCandidates(reply.candidates());
+
+        return transactions.execute(status -> saveExchange(userId, questionId, send, prepared, reply, candidates));
+    }
+
+    private ChatSend validateThreadFields(Long questionId, ChatSend send) {
+        if (questionId == null) {
+            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of());
+        }
+
+        List<String> experienceIds = Objects.requireNonNullElse(send.experienceIds(), List.of());
+        boolean validSelection = switch (Objects.requireNonNullElse(send.kind(), "")) {
+            case "chat" -> experienceIds.isEmpty();
+            case "draft" -> !experienceIds.isEmpty()
+                    && experienceIds.stream().noneMatch(id -> id == null || id.isBlank() || id.indexOf(0) >= 0)
+                    && new HashSet<>(experienceIds).size() == experienceIds.size();
+            default -> false;
+        };
+        if (!validSelection || invalidText(send.baseText(), 100_000) || invalidText(send.source(), 100)) {
+            throw new CustomException(ChatErrorCode.INVALID_REQUEST);
+        }
+        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds);
+    }
+
+    private boolean invalidText(String value, int maxLength) {
+        return value != null && (value.length() > maxLength || value.indexOf(0) >= 0);
+    }
+
+    private Optional<ChatExchange> storedExchange(long userId, Long questionId, String clientId) {
+        var stored = jdbc.sql("""
+                SELECT *, question_id IS NOT DISTINCT FROM :questionId AS same_thread
+                FROM chat_messages
+                WHERE user_id = :userId AND client_id IN (:clientId, :replyId)
+                ORDER BY id
+                """).param("questionId", questionId, Types.BIGINT).param("userId", userId)
+                .param("clientId", clientId).param("replyId", clientId + ":reply")
+                .query((rs, rowNum) -> {
+                    if (!rs.getBoolean("same_thread")) {
+                        throw new CustomException(ChatErrorCode.CHAT_NOT_FOUND);
+                    }
+                    return messages.map(rs, rowNum);
+                }).list();
+        if (stored.isEmpty()) {
+            return Optional.empty();
+        }
+        if (stored.size() != 2 || !"user".equals(stored.getFirst().role()) || !"assistant".equals(stored.getLast().role())) {
+            throw new CustomException(ChatErrorCode.CHAT_NOT_FOUND);
+        }
+        return Optional.of(new ChatExchange(stored.getFirst(), stored.getLast()));
+    }
+
+    private ChatExchange saveExchange(long userId, Long questionId, ChatSend send, ChatMaterials.Prepared prepared,
+                                      ModelReply reply, List<ExperienceCandidate> candidates) {
+        // 계정 삭제의 연쇄 삭제와 같은 순서로 계정, 문항에 잠금을 잡는다.
+        jdbc.sql("SELECT id FROM users WHERE id = :userId FOR KEY SHARE")
+                .param("userId", userId).query(Long.class).optional()
+                .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
+        if (questionId != null) {
+            // 모델이 응답하는 동안 삭제된 문항에는 저장하지 않고, 저장 중에는 문항 삭제가 기다리게 한다.
+            jdbc.sql("""
+                    SELECT q.id FROM essay_questions q
+                    JOIN question_sets s ON s.id = q.set_id
+                    WHERE q.id = :questionId AND s.user_id = :userId
+                    FOR KEY SHARE OF q
+                    """).param("questionId", questionId).param("userId", userId).query(Long.class).optional()
+                    .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
+        }
+
+        var usedExperiences = "draft".equals(send.kind()) ? prepared.usedExperiences() : List.of();
+        List<ChatMessageView> inserted = jdbc.sql("""
+                WITH sent AS (
+                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, text, base_text, source)
+                    VALUES (:userId, :questionId, :clientId, 'user', :kind, :text, :baseText, :source)
+                    ON CONFLICT (user_id, client_id) DO NOTHING
+                    RETURNING *
+                ), answered AS (
+                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, responder, text, candidate,
+                                               base_text, source, used_experiences, experience_candidates, candidates_status)
+                    SELECT user_id, question_id, :replyId, 'assistant', kind, :responder, :reply, :candidate,
+                           base_text, source, CAST(:usedExperiences AS jsonb), CAST(:candidates AS jsonb), :candidatesStatus
+                    FROM sent
+                    RETURNING *
+                )
+                SELECT * FROM sent
+                UNION ALL
+                SELECT * FROM answered
+                ORDER BY id
+                """).param("userId", userId).param("questionId", questionId, Types.BIGINT)
+                .param("clientId", send.clientId()).param("kind", send.kind()).param("text", send.text())
+                .param("baseText", send.baseText()).param("source", send.source()).param("replyId", send.clientId() + ":reply")
+                .param("responder", model.responder()).param("reply", withoutNul(reply.reply()))
+                .param("candidate", questionId == null ? "" : withoutNul(reply.candidate()))
+                .param("usedExperiences", json.writeValueAsString(usedExperiences))
+                .param("candidates", json.writeValueAsString(candidates))
+                .param("candidatesStatus", candidates.isEmpty() ? "none" : "pending")
+                .query(messages::map).list();
+        if (inserted.isEmpty()) {
+            // 충돌한 INSERT 다음 SELECT는 먼저 커밋한 요청의 메시지 쌍을 읽는다.
+            return storedExchange(userId, questionId, send.clientId())
+                    .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
+        }
+        return new ChatExchange(inserted.getFirst(), inserted.getLast());
+    }
+
+    private List<ExperienceCandidate> sanitizeCandidates(List<ExperienceCandidate> candidates) {
+        var cleaned = new ArrayList<ExperienceCandidate>();
+        for (var candidate : candidates) {
+            if (candidate == null || candidate.category() == null) {
+                continue;
+            }
+            String category = candidate.category();
+            boolean star = STAR_CATEGORIES.contains(category);
+            String title = truncate(withoutNul(candidate.title()).strip(), 200);
+            if (title.isEmpty() || !(star || CONTENT_CATEGORIES.contains(category))) {
+                continue;
+            }
+            cleaned.add(new ExperienceCandidate(
+                    Integer.toString(cleaned.size() + 1), category, title,
+                    truncate(candidate.organization(), 200), truncate(candidate.period(), 100),
+                    star ? truncate(candidate.situation(), 1000) : "",
+                    star ? truncate(candidate.task(), 1000) : "",
+                    star ? truncate(candidate.action(), 3000) : "",
+                    star ? truncate(candidate.result(), 1000) : "",
+                    star ? "" : truncate(candidate.content(), 4000)));
+            if (cleaned.size() == MAX_CANDIDATES) {
+                break;
+            }
+        }
+        return cleaned;
+    }
+
+    private String truncate(String value, int maxLength) {
+        String text = withoutNul(value);
+        if (text.length() <= maxLength) {
+            return text;
+        }
+        int end = Character.isHighSurrogate(text.charAt(maxLength - 1)) ? maxLength - 1 : maxLength;
+        return text.substring(0, end);
+    }
+
+    private String withoutNul(String text) {
+        return Objects.requireNonNullElse(text, "").replace("\0", "");
+    }
+}

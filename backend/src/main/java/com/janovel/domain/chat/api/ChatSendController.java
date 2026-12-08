@@ -1,0 +1,62 @@
+package com.janovel.domain.chat.api;
+
+import com.janovel.domain.chat.app.ChatSender;
+import com.janovel.domain.chat.dto.ChatExchange;
+import com.janovel.domain.chat.dto.ChatSend;
+import com.janovel.global.openapi.OpenApiConfig;
+import com.janovel.global.security.LoginUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@Tag(name = "AI 채팅", description = "자소서 문항과 내 경험 정리 대화를 관리한다.")
+@SecurityRequirement(name = OpenApiConfig.BEARER_JWT)
+@RestController
+public class ChatSendController {
+
+    private final ChatSender sender;
+
+    public ChatSendController(ChatSender sender) {
+        this.sender = sender;
+    }
+
+    @Operation(summary = "문항 대화 메시지 보내기", description = "문항과 선택한 경험을 참고해 답하고 메시지와 AI 답변을 저장한다.")
+    @ApiResponse(responseCode = "200", description = "저장한 메시지와 AI 답변")
+    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST. 요청 형식 또는 경험 ID 오류. CHAT_EXPERIENCE_TOO_LONG. 선택한 경험의 길이 초과")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "404", description = "CHAT_NOT_FOUND. 없거나 내 것이 아닌 문항 또는 이 대화의 메시지 키가 아님")
+    @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 분당 요청 한도 초과",
+            headers = @Header(name = "Retry-After", description = "다시 요청할 수 있을 때까지 남은 초"))
+    @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 모델 응답 형식 오류")
+    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델을 사용할 수 없거나 처리 한도에 도달함")
+    @ApiResponse(responseCode = "504", description = "WRITING_CHAT_TIMEOUT. 모델 응답 제한 시간 초과")
+    @PostMapping("/api/questions/{questionId}/chat")
+    public ResponseEntity<ChatExchange> sendQuestionMessage(
+            @LoginUser long userId, @PathVariable long questionId, @Valid @RequestBody ChatSend request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sender.send(userId, questionId, request));
+    }
+
+    @Operation(summary = "내 경험 정리 대화 메시지 보내기", description = "메시지와 AI 답변을 저장한다. 대화에서 정리한 경험이 있으면 후보를 함께 반환한다.")
+    @ApiResponse(responseCode = "200", description = "저장한 메시지와 AI 답변")
+    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST. 요청 형식 오류")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "404", description = "CHAT_NOT_FOUND. 이 대화의 메시지 키가 아님")
+    @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 분당 요청 한도 초과",
+            headers = @Header(name = "Retry-After", description = "다시 요청할 수 있을 때까지 남은 초"))
+    @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 모델 응답 형식 오류")
+    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델을 사용할 수 없거나 처리 한도에 도달함")
+    @ApiResponse(responseCode = "504", description = "WRITING_CHAT_TIMEOUT. 모델 응답 제한 시간 초과")
+    @PostMapping("/api/experience-chat")
+    public ResponseEntity<ChatExchange> sendExperienceMessage(@LoginUser long userId, @Valid @RequestBody ChatSend request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sender.send(userId, null, request));
+    }
+}

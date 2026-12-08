@@ -265,7 +265,7 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
    - 초안이면 `used_experiences`에 고른 경험의 id와 제목을 남긴다.
    - 동시에 두 번 보내 `clientId`가 부딪히면, 먼저 저장된 쌍을 돌려준다.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.** 가짜 `ChatModel` 빈은 받은 `ChatPrompt`를 기록하고, 정해 둔 답을 돌려준다. `ChatSendTests`:
+- [x] **실패하는 테스트를 먼저 쓴다.** 가짜 `ChatModel` 빈은 받은 `ChatPrompt`를 기록하고, 정해 둔 답을 돌려준다. `ChatSendTests`:
   - 초안 요청: 고른 경험 두 개의 STAR 칸과 개인 설정이 자료에 들어가고, 고르지 않은 경험은 들어가지 않는다. 응답의 `usedExperiences`에 두 경험이 있다.
   - 일반 채팅: 이 문항의 최근 초안에 쓴 경험이 자료에 들어간다. 최근 메시지는 8개까지 간다.
   - 공통 자소서 문항은 공고 정보 없이 보낸다.
@@ -282,10 +282,10 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
   - 모델이 실패하면(502) 대화에 아무것도 저장되지 않는다.
   - 내 경험 정리 대화는 저장된 경험의 제목 목록을 자료에 넣는다. 모델이 `candidate`를 줘도 비워 저장한다.
   - 같은 사용자가 60초 안에 11번째로 보내면 429와 `Retry-After`를 받고, 모델은 불리지 않는다.
-- [ ] `OpenAiChatModelTests`: 요청 본문의 스키마에 `experienceCandidates`가 있고, 지시에 되묻기 규칙이 들어간다(HTTP는 가짜 서버).
-- [ ] `PreviewChatModelTests`: 정리 대화에서 숫자가 없는 말에는 후보 없이 결과를 되묻는다. `p95를 820ms에서 140ms로 줄였다`에는 그 문장을 결과로 한 후보 하나를 낸다.
-- [ ] 실패를 확인하고 구현한 뒤 `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
-- [ ] 커밋: `feat: 서버가 자료를 모으는 AI 채팅 보내기 API`
+- [x] `OpenAiChatModelTests`: 요청 본문의 스키마에 `experienceCandidates`가 있고, 지시에 되묻기 규칙이 들어간다(HTTP는 가짜 서버).
+- [x] `PreviewChatModelTests`: 정리 대화에서 숫자가 없는 말에는 후보 없이 결과를 되묻는다. `p95를 820ms에서 140ms로 줄였다`에는 그 문장을 결과로 한 후보 하나를 낸다.
+- [x] 실패를 확인하고 구현한 뒤 `./gradlew test` 전체를 돌리고 Swagger UI를 확인한다.
+- [x] 커밋: `feat: 서버가 자료를 모으는 AI 채팅 보내기 API`
 
 ## Task 5. 후보를 내 경험에 저장하는 API
 

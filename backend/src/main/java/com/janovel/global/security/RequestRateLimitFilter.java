@@ -1,8 +1,7 @@
 package com.janovel.global.security;
 
-import com.janovel.domain.application.app.PostingImportRateLimiter;
-import com.janovel.domain.application.app.PostingImportRateLimiter.Target;
-import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.global.security.RequestRateLimiter.Target;
+import com.janovel.global.exception.CommonErrorCode;
 import com.janovel.global.exception.ErrorResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,17 +16,22 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
-final class PostingImportRateLimitFilter extends OncePerRequestFilter {
+final class RequestRateLimitFilter extends OncePerRequestFilter {
 
     private static final PathPatternRequestMatcher LINK = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/postings/import");
     private static final PathPatternRequestMatcher IMAGE = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/postings/import-image");
 
-    private final PostingImportRateLimiter limiter;
+    private static final PathPatternRequestMatcher QUESTION_CHAT = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/questions/{id}/chat");
+    private static final PathPatternRequestMatcher EXPERIENCE_CHAT = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/experience-chat");
+
+    private final RequestRateLimiter limiter;
     private final JsonMapper json;
 
-    PostingImportRateLimitFilter(PostingImportRateLimiter limiter, JsonMapper json) {
+    RequestRateLimitFilter(RequestRateLimiter limiter, JsonMapper json) {
         this.limiter = limiter;
         this.json = json;
     }
@@ -36,10 +40,13 @@ final class PostingImportRateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Target target = LINK.matches(request) ? Target.LINK : IMAGE.matches(request) ? Target.IMAGE : null;
+        if (QUESTION_CHAT.matches(request) || EXPERIENCE_CHAT.matches(request)) {
+            target = Target.CHAT;
+        }
         if (target != null && request.getUserPrincipal() instanceof JwtAuthenticationToken principal) {
             long retryAfter = limiter.recordRequest(Long.parseLong(principal.getToken().getSubject()), target);
             if (retryAfter > 0) {
-                var error = ErrorResponse.from(PostingErrorCode.TOO_MANY_REQUESTS);
+                var error = ErrorResponse.from(CommonErrorCode.TOO_MANY_REQUESTS);
                 response.setStatus(error.status());
                 response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));
                 response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");

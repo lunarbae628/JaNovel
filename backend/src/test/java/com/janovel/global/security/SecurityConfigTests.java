@@ -36,9 +36,10 @@ class SecurityConfigTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/api/postings/import", "/api/me/writing-chat", "/api/postings/shared-questions/lookup"})
-    @DisplayName("공고 가져오기·작성 채팅·공유 문항 조회에도 로그인해야 한다")
-    void protectsPreviouslyPublicEndpoints(String path) throws Exception {
+    @ValueSource(strings = {"/api/postings/import", "/api/questions/1/chat", "/api/experience-chat",
+            "/api/postings/shared-questions/lookup"})
+    @DisplayName("공고 가져오기·문항 및 경험 대화·공유 문항 조회에도 로그인해야 한다")
+    void protectsApiEndpoints(String path) throws Exception {
         mvc.perform(post(path)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
     }

@@ -1,18 +1,18 @@
-package com.janovel.domain.application.app;
+package com.janovel.global.security;
 
-import static com.janovel.domain.application.app.PostingImportRateLimiter.Target.LINK;
+import static com.janovel.global.security.RequestRateLimiter.Target.LINK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-class PostingImportRateLimiterTests {
+class RequestRateLimiterTests {
 
     @Test
     @DisplayName("최근 60초 안에 허용한 요청만 세며 재시도 시간은 초 단위로 올림한다")
     void countsOnlyRequestsInRollingWindow() {
-        var limiter = new PostingImportRateLimiter();
+        var limiter = new RequestRateLimiter();
         assertEquals(0, limiter.recordRequest(1, LINK, 0));
         for (int attempt = 0; attempt < 9; attempt++) {
             assertEquals(0, limiter.recordRequest(1, LINK, Duration.ofSeconds(30).toNanos()));
