@@ -300,15 +300,15 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
 - 응답: `{status, created, skipped}`.
 - 오류: `CHAT_NOT_FOUND` 404, `INVALID_REQUEST` 400(없는 key), `EXPERIENCE_LIMIT_EXCEEDED` 400.
 
-- [ ] **실패하는 테스트를 먼저 쓴다.**
+- [x] **실패하는 테스트를 먼저 쓴다.**
   - 후보 3개 중 2개를 고르면 경험이 2개 생긴다. `clientId`는 `chat-{메시지 id}-{key}`이고 메시지 상태는 `saved`다.
   - 같은 요청을 다시 보내도 경험은 그대로 2개다.
   - 다른 계정의 메시지면 404다.
   - 빈 `keys`면 `dismissed`이고 경험은 생기지 않는다.
   - 경험이 499개인 계정에서 2개를 고르면 400이다. 아무것도 생기지 않고 상태는 `pending`으로 남는다.
   - 대화를 지워도 저장한 경험은 남는다.
-- [ ] 실패를 확인하고 구현한 뒤 `./gradlew test` 전체를 돌린다.
-- [ ] 커밋: `feat: 채팅에서 나온 경험 후보 저장`
+- [x] 실패를 확인하고 구현한 뒤 `./gradlew test` 전체를 돌린다.
+- [x] 커밋: `feat: 채팅에서 나온 경험 후보 저장`
 
 ## Task 6. 레퍼런스 조사와 보고 (사용자 확인 필요)
 
