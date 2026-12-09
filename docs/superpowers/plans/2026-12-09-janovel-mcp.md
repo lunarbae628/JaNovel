@@ -183,9 +183,9 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
   - `DELETE /api/mcp/connections/{clientId}` → 그 앱의 내 인가를 모두 지운다. 204
 - 테스트: `ExperienceInboxControllerTests`, `McpConnectionControllerTests`
 
-- [ ] 실패하는 테스트를 쓴다: 저장하면 내 경험이 생기고 받은 경험에서 빠진다, 다시 저장해도 한 번만 생긴다, 남의 id는 0건이다, 연결 끊기 뒤 액세스 토큰으로 `/mcp`가 401이고 리프레시가 `invalid_grant`다, 다른 사용자의 연결은 목록에 없다.
-- [ ] 구현하고 통과시킨다. Swagger UI에서 새 경로와 오류 응답을 확인한다.
-- [ ] 커밋: `feat: 받은 경험과 연결된 AI API`
+- [x] 실패하는 테스트를 쓴다: 저장하면 내 경험이 생기고 받은 경험에서 빠진다, 다시 저장해도 한 번만 생긴다, 남의 id는 0건이다, 연결 끊기 뒤 액세스 토큰으로 `/mcp`가 401이고 리프레시가 `invalid_grant`다, 다른 사용자의 연결은 목록에 없다.
+- [x] 구현하고 통과시킨다. Swagger UI에서 새 경로와 오류 응답을 확인한다.
+- [x] 커밋: `feat: 받은 경험과 연결된 AI API`
 
 ## Task 6. 레퍼런스 조사 (여기서 멈춘다)
 

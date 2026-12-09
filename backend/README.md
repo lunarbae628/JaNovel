@@ -89,6 +89,10 @@ Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 
 | GET | `/api/experiences` | 내 경험 목록 |
 | PUT, DELETE | `/api/experiences/{clientId}` | 추가·수정 또는 삭제. 추가에는 버전 0, 수정·삭제에는 읽은 버전을 `If-Match`로 전달 |
 | POST | `/api/experiences/import` | 선택한 1~100건 저장. 같은 식별자는 건너뜀 |
+| GET, DELETE | `/api/experience-inbox` | 내 계정의 받은 경험 조회 또는 선택한 식별자 삭제 |
+| POST | `/api/experience-inbox/accept` | 선택한 받은 경험을 내 경험으로 옮김. 저장 한도를 넘으면 선택 전체를 받은 경험에 유지 |
+| GET | `/api/mcp/connections` | 내 계정에 연결된 앱과 허용한 작업 조회 |
+| DELETE | `/api/mcp/connections/{clientId}` | 그 앱에 발급한 내 인가를 모두 해제 |
 | GET, PUT | `/api/me/settings` | 희망 직무·문체 선호 조회 또는 저장. 최초 버전 0, 저장 시 `If-Match` 필요 |
 
 버전이 다르면 경험은 `409 EXPERIENCE_CONFLICT`, 개인 설정은 `409 SETTINGS_CONFLICT`를 반환한다.

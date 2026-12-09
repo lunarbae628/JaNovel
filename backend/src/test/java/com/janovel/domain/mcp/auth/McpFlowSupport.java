@@ -60,7 +60,10 @@ public abstract class McpFlowSupport {
 
     protected record Connection(String client, String access, String refresh) {}
     protected Connection connect(long user, String... scopes) throws Exception {
-        String client = register();
+        return connectClient(register(), user, scopes);
+    }
+
+    protected Connection connectClient(String client, long user, String... scopes) throws Exception {
         var start = start(client);
         var session = new MockHttpSession();
         URI approved = approve(start, session, users.bearerFor(user), List.of(scopes));

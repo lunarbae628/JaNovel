@@ -1,0 +1,60 @@
+package com.janovel.domain.mcp.api;
+
+import com.janovel.domain.mcp.auth.McpScopes;
+import com.janovel.global.openapi.OpenApiConfig;
+import com.janovel.global.security.LoginUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/mcp/connections")
+@Tag(name = "연결된 AI")
+@SecurityRequirement(name = OpenApiConfig.BEARER_JWT)
+@ApiResponse(responseCode = "401", description = "웹 로그인 필요")
+class McpConnectionController {
+    private final JdbcClient jdbc;
+
+    McpConnectionController(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Schema(description = "내 계정에 연결된 앱, 허용한 작업과 최초 연결 시각")
+    record McpConnectionView(String clientId, String name, List<String> scopes, OffsetDateTime connectedAt) {}
+
+    @GetMapping
+    @Operation(summary = "연결된 AI 목록", description = "유효 기간이 남은 연결을 앱별로 묶어 허용한 작업을 보여 준다.")
+    @ApiResponse(responseCode = "200", description = "내 계정에 연결된 앱 목록")
+    List<McpConnectionView> list(@LoginUser long userId) {
+        return jdbc.sql("""
+                SELECT c.client_id, c.client_name, array_agg(DISTINCT scope ORDER BY scope) AS scopes,
+                       min(a.authorization_code_issued_at) AS connected_at
+                FROM oauth2_authorization a JOIN oauth2_registered_client c ON c.id = a.registered_client_id
+                CROSS JOIN LATERAL unnest(string_to_array(a.authorized_scopes, ',')) AS scope
+                WHERE a.principal_name = ? AND scope <> ?
+                  AND (a.access_token_expires_at > now() OR a.refresh_token_expires_at > now())
+                GROUP BY c.client_id, c.client_name ORDER BY connected_at DESC, c.client_id
+                """).params(Long.toString(userId), McpScopes.OFFLINE_ACCESS)
+                .query((rs, row) -> new McpConnectionView(rs.getString("client_id"), rs.getString("client_name"),
+                        List.of((String[]) rs.getArray("scopes").getArray()), rs.getObject("connected_at", OffsetDateTime.class)))
+                .list();
+    }
+
+    @DeleteMapping("/{clientId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "AI 연결 끊기", description = "이 앱에 발급한 로그인 사용자의 인가를 모두 지운다.")
+    @ApiResponse(responseCode = "204", description = "연결 해제 완료. 다음 MCP 호출과 토큰 갱신부터 거절된다.")
+    void disconnect(@LoginUser long userId, @PathVariable String clientId) {
+        jdbc.sql("""
+                DELETE FROM oauth2_authorization a USING oauth2_registered_client c
+                WHERE a.registered_client_id = c.id AND c.client_id = ? AND a.principal_name = ?
+                """).params(clientId, Long.toString(userId)).update();
+    }
+}
