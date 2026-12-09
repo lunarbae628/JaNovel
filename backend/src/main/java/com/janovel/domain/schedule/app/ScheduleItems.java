@@ -36,6 +36,15 @@ public class ScheduleItems {
     /** 일정을 통째로 저장한다. 없으면 만들고(버전 1), 있으면 {@code expected} 버전과 맞을 때만 고친다. */
     @Transactional
     public ScheduleItemView save(long userId, String clientId, Long expected, ScheduleItemWrite write) {
+        return save(userId, clientId, expected, write, false);
+    }
+
+    @Transactional
+    public ScheduleItemView createIfAbsent(long userId, String clientId, ScheduleItemWrite write) {
+        return save(userId, clientId, 0L, write, true);
+    }
+
+    private ScheduleItemView save(long userId, String clientId, Long expected, ScheduleItemWrite write, boolean returnExisting) {
         if (write.applicationId() != null && !ownsApplication(userId, write.applicationId())) {
             throw new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND);
         }
@@ -77,6 +86,10 @@ public class ScheduleItems {
                 .query((row, index) -> view(row)).optional();
         if (saved.isPresent()) {
             return saved.get();
+        }
+        if (returnExisting) {
+            return jdbc.sql("SELECT " + COLUMNS + " FROM schedule_items WHERE user_id = ? AND client_id = ?")
+                    .params(userId, clientId).query((row, index) -> view(row)).single();
         }
         if (!Long.valueOf(0).equals(expected) && jdbc.sql("""
                 SELECT count(*) FROM schedule_items WHERE user_id = :userId AND client_id = :clientId

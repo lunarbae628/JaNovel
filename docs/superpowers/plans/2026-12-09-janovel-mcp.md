@@ -25,7 +25,7 @@
 ## 이 계획에서 정한 것 (리뷰 때 확인)
 
 - **범위(scope)는 작업 세 개다.** `experiences.import`(경험 가져오기), `postings.add`(공고 등록), `schedule.add`(일정 추가)와 `offline_access`. 지원 건 목록 읽기는 `postings.add`나 `schedule.add`가 있으면, 일정 목록 읽기는 `schedule.add`가 있으면 쓸 수 있다. 동의 화면에서 세 작업을 체크박스로 고르고 처음에는 모두 켜 둔다.
-- **도구 목록은 범위와 상관없이 모두 보인다.** 허용하지 않은 도구를 부르면 오류 결과(`isError`)로 "연결할 때 이 작업을 허용하지 않았어요. JaNovel 설정에서 연결을 끊고 다시 연결해 주세요."를 돌려준다.
+- **도구 목록은 범위와 상관없이 모두 보인다.** SDK 입력 검증을 통과한 요청으로 허용하지 않은 도구를 부르면 오류 결과(`isError`)로 "연결할 때 이 작업을 허용하지 않았어요. JaNovel 설정에서 연결을 끊고 다시 연결해 주세요."를 돌려준다.
 - **토큰.** 액세스 토큰은 불투명 토큰 1시간, 리프레시 토큰은 30일이고 쓸 때마다 바꾼다(재사용 불가). 공개 클라이언트(`token_endpoint_auth_method=none`, PKCE)에도 리프레시 토큰을 준다. 웹 API의 JWT와 MCP 토큰은 서로의 엔드포인트에서 401이다.
 - **클라이언트 등록.** `/oauth2/register`는 인증 없이 열되 `redirect_uris`가 모두 허용 목록(`janovel.mcp.allowed-redirect-uris`)에 있어야 한다. 기본값은 `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect`다. ChatGPT 주소는 Task 10에서 실제 등록 요청으로 확인해 고친다. 등록은 IP별 1시간 20회로 제한한다. `client_name`이 없으면 "이름 없는 앱"으로 보인다.
 - **동의 흐름.**
@@ -39,7 +39,7 @@
 - **같은 요청의 반복.** AI가 같은 공고·일정을 다시 보내면 새로 만들지 않고 처음 만든 것을 돌려준다. 키는 정규화한 입력 JSON의 SHA-256이다. 공고는 `applications.mcp_request_key`, 일정은 `clientId = "mcp-" + 앞 32자`로 쓴다. 이미 있는 일정은 덮어쓰지 않는다(사용자가 웹에서 고쳤을 수 있다).
 - **MCP 도구는 상태 없이 처리한다.** 요청마다 토큰으로 사용자를 확인하고 처리를 끝낸다. 서버가 연결마다 MCP 세션(`Mcp-Session-Id`)을 기억하지 않으므로, 서버를 다시 띄워도 AI 쪽 연결이 끊기지 않는다. OAuth 연결(누가 어떤 앱에 무엇을 허용했는지)은 DB에 저장한다.
 - **연결된 AI.** 설정 화면에 연결된 앱(이름, 허용한 작업, 연결한 날)과 **연결 끊기**를 둔다. 끊으면 그 앱의 토큰을 모두 지워 다음 호출부터 401이다.
-- **요청 제한.** MCP 도구 호출은 사용자별 1분 30회다(`RequestRateLimiter.Target.MCP`). 넘으면 도구 오류 결과로 몇 초 뒤 다시 하라고 알린다.
+- **요청 제한.** SDK 입력 검증을 통과한 MCP 도구 호출은 사용자별 1분 30회다(`RequestRateLimiter.Target.MCP`). 넘으면 도구 오류 결과로 몇 초 뒤 다시 하라고 알린다.
 - **주소.** 공개 주소는 `janovel.mcp.public-url`(기본 `http://localhost:5173`)이고 발급자(issuer)도 같다. 메타데이터는 `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`다. 401 응답의 `WWW-Authenticate`에 `resource_metadata`를 넣는다. 개발 중에는 Vite가 `/.well-known`·`/mcp`·`/oauth2`를 백엔드로 넘긴다.
 - **로컬 실연결.** 터널(`cloudflared`)로 5173을 열고 `janovel.mcp.public-url`을 터널 주소로 띄운다. Google 로그인 콜백은 터널 주소에 등록돼 있지 않으므로 로컬 실연결은 개발 계정 로그인으로 한다. 터널은 실험하는 동안만 연다.
 
@@ -163,13 +163,13 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 - `add_schedule`: `applicationId`(선택, 내 지원 건만), `kind`, `type`, `title`, `startDate`, `endDate`, `startTime`, `endTime`, `note`. 반복·색은 받지 않는다.
 - `import_experiences`: `items` 1~100개, 칸은 `ExperienceFields`와 같다. 결과: 받은 수, 건너뛴 수, `{public-url}/#/experiences`에서 고르라는 안내.
 
-- [ ] 실패하는 테스트를 쓴다.
+- [x] 실패하는 테스트를 쓴다.
   - `같은 공고를 두 번 보내면 지원 건은 하나고 같은 id를 돌려준다`, `원문 링크가 없으면 sourceUrl 필드 오류를 돌려준다`
   - `같은 일정을 두 번 보내면 하나만 생기고 웹에서 고친 내용을 덮지 않는다`, `남의 applicationId로는 일정을 만들지 않는다`
   - `가져온 경험은 내 경험이 아니라 받은 경험에 들어간다`, `받은 경험이 1,000개를 넘으면 먼저 정리하라는 오류다`, `학력에 STAR 칸이 오면 그 항목만 오류로 알린다`
   - `도구 호출 로그에 경험 제목이 없다`(로그 캡처)
-- [ ] 구현하고 통과시킨다. `./gradlew test --tests '*McpWriteToolsTests'`
-- [ ] 커밋: `feat: MCP 공고 등록·일정 추가·경험 가져오기 도구`
+- [x] 구현하고 통과시킨다. `./gradlew test --tests '*McpWriteToolsTests'`
+- [x] 커밋: `feat: MCP 공고 등록·일정 추가·경험 가져오기 도구`
 
 ## Task 5. 웹 API: 받은 경험, 연결된 AI
 

@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
 
+    Optional<Application> findByUserIdAndMcpRequestKey(long userId, String key);
+
     List<Application> findAllByUserIdOrderByIdDesc(long userId);
 
     Optional<Application> findByIdAndUserId(long id, long userId);

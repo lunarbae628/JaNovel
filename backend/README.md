@@ -82,7 +82,7 @@ Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 
 
 ## 내 경험과 개인 설정
 
-로그인한 사용자는 계정당 경험을 500개까지 저장한다. 경험과 프로젝트는 STAR 칸을 쓰고, 학력·자격증·수상·기술은 내용 칸을 쓴다. 개발 계정을 처음 채울 때 경험 목록이 비어 있으면 예시 32건을 추가하고, 개인 설정이 없으면 희망 직무와 문체 선호를 넣는다. [경험 API](src/main/java/com/janovel/domain/experience/api/ExperienceController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
+로그인한 사용자는 계정당 경험을 1,000개까지 저장한다. 경험과 프로젝트는 STAR 칸을 쓰고, 학력·자격증·수상·기술은 내용 칸을 쓴다. 개발 계정을 처음 채울 때 경험 목록이 비어 있으면 예시 32건을 추가하고, 개인 설정이 없으면 희망 직무와 문체 선호를 넣는다. [경험 API](src/main/java/com/janovel/domain/experience/api/ExperienceController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
 
 | 메서드 | 경로 | 동작 |
 | --- | --- | --- |

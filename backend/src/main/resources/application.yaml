@@ -15,6 +15,7 @@ logging:
     # 전송 계층의 역직렬화 예외에는 입력 일부가 포함될 수 있다.
     org.springframework.ai.mcp.server.webmvc.transport.WebMvcStatelessServerTransport: "OFF"
     io.modelcontextprotocol.server.McpStatelessAsyncServer: "OFF"
+    io.modelcontextprotocol.util.ToolInputValidator: "OFF"
 
 spring:
   ai:

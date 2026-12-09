@@ -50,9 +50,11 @@ class McpEndpointTests extends McpRpcSupport {
         var response = rpc("Bearer "+token,"tools/list",Map.of());
         assertNull(response.getResponse().getHeader("Mcp-Session-Id"));
         var tools = body(response).get("result").get("tools");
-        assertEquals(2, tools.size());
+        var names = new java.util.HashSet<String>();
+        tools.forEach(tool -> names.add(tool.get("name").asString()));
+        assertEquals(java.util.Set.of("list_applications","list_schedules","add_posting","add_schedule","import_experiences"),names);
         for (var tool : tools) {
-            assertTrue(tool.get("annotations").get("readOnlyHint").asBoolean());
+            assertEquals(tool.get("name").asString().startsWith("list_"),tool.get("annotations").get("readOnlyHint").asBoolean());
             assertFalse(tool.get("annotations").get("destructiveHint").asBoolean());
         }
         var result = call(token,"list_applications",Map.of());

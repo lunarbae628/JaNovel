@@ -70,9 +70,21 @@ public class ApplicationService {
 
     @Transactional
     public ApplicationDetail register(long userId, ApplicationRegistration request) {
+        return create(userId, request, null);
+    }
+
+    @Transactional
+    public long register(long userId, ApplicationRegistration request, String mcpRequestKey) {
+        statuses.lockAccount(userId);
+        return applicationRepository.findByUserIdAndMcpRequestKey(userId, mcpRequestKey)
+                .map(Application::getId).orElseGet(() -> create(userId, request, mcpRequestKey).id());
+    }
+
+    private ApplicationDetail create(long userId, ApplicationRegistration request, String mcpRequestKey) {
         var user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         var application = new Application(user, request.company(), request.role(), statuses.defaultId(userId));
+        application.setMcpRequestKey(mcpRequestKey);
         if (request.deadline() != null) {
             application.setDeadlineKind(request.deadline().kind());
             application.setDeadlineDate(request.deadline().date());
