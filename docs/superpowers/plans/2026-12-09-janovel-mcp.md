@@ -189,12 +189,12 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 
 ## Task 6. 레퍼런스 조사 (여기서 멈춘다)
 
-- [ ] 다음 화면의 레퍼런스를 조사해 `docs/design/`에 정리하고 사용자에게 보고한다.
+- [x] 다음 화면의 레퍼런스를 조사해 `docs/design/`에 정리하고 사용자에게 보고한다. [화면별 조사와 배치안](../../design/2026-12-09-mcp-connection-references.md)
   - 연결 화면(OAuth 동의): 앱 이름·돌아갈 주소·작업 체크박스·연결/취소
   - 설정의 연결된 AI 목록과 연결 끊기
   - 내 경험의 받은 경험 알림과 미리보기(기존 `ExperiencePreviewRow` 재사용)
   - 경험 가져오기 안내: MCP 연결(서버 주소 복사, Claude·ChatGPT 등록 순서)을 먼저, 붙여넣기는 그 아래
-- [ ] **사용자 확인 전에는 Task 7~8의 프론트 코드를 쓰지 않는다.**
+- [x] **사용자 확인 전에는 Task 7~8의 프론트 코드를 쓰지 않는다.**
 
 ## Task 7. 연결 화면과 연결된 AI
 
