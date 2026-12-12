@@ -1,5 +1,7 @@
 package com.janovel.domain.settings.api;
 
+import static io.swagger.v3.oas.annotations.enums.ParameterIn.HEADER;
+
 import com.janovel.domain.settings.app.UserSettings;
 import com.janovel.domain.settings.dto.SettingsView;
 import com.janovel.domain.settings.dto.SettingsWrite;
@@ -48,17 +50,18 @@ public class SettingsController {
         return response(settings.find(userId));
     }
 
-    @Operation(summary = "개인 설정 저장", description = "If-Match 버전이 0이면 처음 저장하고, 양수이면 그 버전의 설정을 수정한다.")
+    @Operation(summary = "개인 설정 저장",
+            description = "희망 직무와 문체 선호를 저장한다. `If-Match`는 필수다. 처음 저장할 때는 `0`, 수정할 때는 조회한 버전(양수)을 보낸다.")
     @ApiResponse(responseCode = "200", description = "저장한 개인 설정",
             headers = @Header(name = HttpHeaders.ETAG, description = "저장한 설정의 새 버전",
                     schema = @Schema(type = "string", example = "\"1\"")))
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 본문 오류. `INVALID_VERSION`: If-Match가 없거나 버전 형식이 아님")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 본문 오류. `INVALID_VERSION`: `If-Match`가 없거나 비어 있거나 버전 번호 형식에 맞지 않는다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
-    @ApiResponse(responseCode = "409", description = "`SETTINGS_CONFLICT`: If-Match 버전과 현재 버전이 다름")
+    @ApiResponse(responseCode = "409", description = "`SETTINGS_CONFLICT`: `If-Match`의 버전이 현재 버전과 다르다.")
     @PutMapping
     public ResponseEntity<SettingsView> save(
             @LoginUser long userId,
-            @Parameter(description = "조회한 개인 설정의 버전", required = true)
+            @Parameter(in = HEADER, name = "If-Match", required = true, description = "개인 설정의 `version` 또는 저장 응답의 `ETag`")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @Valid @RequestBody SettingsWrite request) {
         var version = EntityVersion.parse(ifMatch, SettingsErrorCode.INVALID_VERSION);

@@ -174,10 +174,12 @@ class ApplicationVersionControllerTests {
 
         mvc.perform(json(put(base), "{\"company\": \"오래된 화면\", \"role\": \"백엔드\"}").header(IF_MATCH, "\"0\""))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("APPLICATION_CONFLICT"));
+        mvc.perform(json(put(base + "/sections"), "{\"sections\": []}").header(IF_MATCH, "0"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("APPLICATION_CONFLICT"));
         mvc.perform(json(put(base + "/stages"), "{\"stages\": []}").header(IF_MATCH, "\"0\""))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("APPLICATION_CONFLICT"));
         mvc.perform(delete(base).header(AUTHORIZATION, key).header(IF_MATCH, "\"0\""))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("APPLICATION_CONFLICT"));
 
         var detail = mvc.perform(get(base).header(AUTHORIZATION, key))
                 .andExpect(jsonPath("$.company").value("바꾼 회사")).andExpect(jsonPath("$.version").value(1))
@@ -218,10 +220,18 @@ class ApplicationVersionControllerTests {
     }
 
     @Test
-    @DisplayName("If-Match가 버전 번호가 아니면 400 INVALID_VERSION으로 거절한다")
+    @DisplayName("지원 건 수정·삭제 시 If-Match가 버전 번호가 아니면 400 INVALID_VERSION으로 거절한다")
     void rejectsMalformedVersion() throws Exception {
-        long id = register();
-        mvc.perform(json(put("/api/applications/" + id), UPDATE).header(IF_MATCH, "*"))
+        String base = "/api/applications/" + register();
+        expectInvalidVersion(json(put(base), UPDATE));
+        expectInvalidVersion(json(put(base + "/status"), statusBody(statusId(key, 1))));
+        expectInvalidVersion(json(put(base + "/sections"), "{\"sections\": []}"));
+        expectInvalidVersion(json(put(base + "/stages"), "{\"stages\": []}"));
+        expectInvalidVersion(delete(base).header(AUTHORIZATION, key));
+    }
+
+    private void expectInvalidVersion(MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request.header(IF_MATCH, "*"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
     }
 

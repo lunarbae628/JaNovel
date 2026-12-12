@@ -1,6 +1,14 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-13] If-Match 누락과 수정·삭제 대상 부재 시 도메인별 응답 차이
+
+- **배경 및 문제점** 지원 건 문항과 공통 문항은 같은 [문항 묶음](../backend/src/main/java/com/janovel/domain/writing/app/QuestionSets.java)을 쓰지만, `If-Match`를 생략하면 지원 건 문항은 버전 확인을 건너뛰고 공통 문항은 `400 INVALID_VERSION`을 반환한다. 두 컨트롤러 모두 `@RequestHeader(required = false)`로 받은 뒤 공통 문항만 `requireVersion`에서 누락을 거절한다. 일정·경험의 저장과 삭제, 면접 준비 저장도 누락을 거절하지만 기존 Swagger UI는 이 다섯 작업의 헤더를 선택으로 표시했다.
+- **확인한 동작 차이** 양수 버전으로 내 계정에 없는 항목을 수정하거나 삭제하면 [일정](../backend/src/main/java/com/janovel/domain/schedule/app/ScheduleItems.java)은 처리한 행이 없어 `409 SCHEDULE_CONFLICT`를 반환한다. [경험](../backend/src/main/java/com/janovel/domain/experience/app/Experiences.java)은 항목이 있는지 다시 확인해 대상이 없으면 `404 EXPERIENCE_NOT_FOUND`, 버전만 다르면 `409 EXPERIENCE_CONFLICT`를 반환한다.
+- **해결 및 변경 사항** 요청 처리와 버전 비교는 유지했다. 컨트롤러마다 실제로 요구하는 헤더와 400·409 조건을 Swagger에 명시하고 누락·형식 오류·충돌에 대한 MockMvc 검증을 보강했다.
+- **결과 및 트레이드오프** 호출자는 문항 종류별로 헤더 생략 가능 여부를 구분하고, 일정과 경험의 대상 부재를 서로 다른 상태 코드로 처리해야 한다. Testcontainers에서 백엔드 테스트 438개가 통과했다. [OpenAPI 테스트](../backend/src/test/java/com/janovel/global/openapi/IfMatchOpenApiTests.java)와 Chromium의 Swagger UI에서 필수 10개와 선택 9개, 각 작업의 400·409 오류 코드를 확인했다.
+
+---
 ### [2026-12-09] AI 제안 조정 · JaNovel MCP 계획의 받은 경험 보관과 'AI가 추가함'
 
 - **배경 및 문제점** Claude가 쓴 MCP 계획 초안은 MCP로 받은 경험을 7일 뒤 자동으로 지우고, MCP로 만든 지원 건·일정에 'AI가 추가함'을 표시했다. 두 내용 모두 기존 기획(05 AI 방향과 연결 검토)의 "고르지 않은 항목은 정한 기간 뒤 자동 삭제", "'AI가 추가함' 표시"를 따른 것이다.

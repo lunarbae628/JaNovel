@@ -2,6 +2,7 @@ package com.janovel.domain.application.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.IF_MATCH;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +20,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -64,6 +67,23 @@ class ApplicationQuestionControllerTests {
 
     private static String idsJson(List<Long> ids) {
         return "{\"ids\":[" + ids.stream().map(String::valueOf).collect(Collectors.joining(",")) + "]}";
+    }
+
+    @ParameterizedTest
+    @CsvSource({"abc, 400, INVALID_VERSION", "1, 409, QUESTION_SET_CONFLICT"})
+    @DisplayName("지원 건 문항 변경 시 If-Match 형식 오류는 400, 묶음 버전 불일치는 409다")
+    void rejectsInvalidQuestionSetVersion(String version, int statusCode, String error) throws Exception {
+        String key = testUsers.bearer();
+        long id = register(key, REGISTRATION);
+        var ids = questionIds(key, id);
+        String base = "/api/applications/" + id + "/questions";
+        String question = "{\"prompt\":\"새 문항\"}";
+
+        for (var request : List.of(post(base).content(question), put(base + "/" + ids.getFirst()).content(question),
+                delete(base + "/" + ids.getFirst()), put(base + "/order").content(idsJson(ids)))) {
+            mvc.perform(request.header(AUTHORIZATION, key).header(IF_MATCH, version).contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().is(statusCode)).andExpect(jsonPath("$.error").value(error));
+        }
     }
 
     @Test

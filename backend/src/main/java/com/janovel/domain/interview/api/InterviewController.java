@@ -1,5 +1,7 @@
 package com.janovel.domain.interview.api;
 
+import static io.swagger.v3.oas.annotations.enums.ParameterIn.HEADER;
+
 import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.interview.dto.InterviewPreparationView;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite;
@@ -47,16 +49,16 @@ public class InterviewController {
     }
 
     @Operation(summary = "면접 준비 저장",
-            description = "질문과 연습 기록을 통째로 저장한다. 저장한 적이 없으면 만든다. 요청에서 빠진 질문은 지우고 그 녹음 파일은 삭제를 요청한다. 남은 질문의 녹음은 유지한다.")
+            description = "질문과 연습 기록을 통째로 저장한다. 요청에서 빠진 질문은 지우고 그 녹음 파일은 삭제를 요청한다. 남은 질문의 녹음은 유지한다. `If-Match`는 필수다. 처음 저장할 때는 `0`, 수정할 때는 조회한 버전(양수)을 보낸다.")
     @ApiResponse(responseCode = "200", description = "저장한 면접 준비. `ETag`에 새 버전이 있다.")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값 규칙 오류·같은 id 중복. `INVALID_VERSION`: `If-Match`가 없거나 버전 번호가 아니다")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값 규칙 오류·같은 id 중복. `INVALID_VERSION`: `If-Match`가 없거나 비어 있거나 버전 번호 형식에 맞지 않는다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
-    @ApiResponse(responseCode = "409", description = "`INTERVIEW_CONFLICT`: 다른 곳에서 먼저 바뀌어 `If-Match` 버전이 지금 버전과 다르다")
+    @ApiResponse(responseCode = "409", description = "`INTERVIEW_CONFLICT`: `If-Match`의 버전이 현재 버전과 다르다.")
     @PutMapping
     public ResponseEntity<InterviewPreparationView> save(
             @LoginUser long userId,
-            @Parameter(description = "받아 둔 면접 준비 버전. 지금 버전과 다르면 409로 거절한다. 저장한 적이 없으면 `0`. 반드시 보낸다.")
+            @Parameter(in = HEADER, name = "If-Match", required = true, description = "면접 준비의 `version` 또는 저장 응답의 `ETag`")
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @PathVariable long id, @Valid @RequestBody InterviewPreparationWrite request) {
         return versioned(preparations.save(userId, id,

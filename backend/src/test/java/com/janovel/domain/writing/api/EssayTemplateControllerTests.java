@@ -25,6 +25,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -152,21 +154,27 @@ class EssayTemplateControllerTests {
     }
 
     @Test
-    @DisplayName("문항 목록을 바꿀 때 If-Match가 없거나 숫자가 아니면 400으로 거절한다")
+    @DisplayName("공통 문항 추가 시 If-Match가 없거나 숫자가 아니면 400으로 거절한다")
     void requiresNumericVersion() throws Exception {
         String key = testUsers.bearer();
         send(post(QUESTIONS), key, null, QUESTION).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
         send(post(QUESTIONS), key, "*", QUESTION).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+    }
 
+    @ParameterizedTest
+    @CsvSource({", 400, INVALID_VERSION", "abc, 400, INVALID_VERSION", "0, 409, QUESTION_SET_CONFLICT"})
+    @DisplayName("공통 문항 수정·삭제·순서 변경 시 If-Match 누락과 형식 오류는 400, 묶음 버전 불일치는 409다")
+    void rejectsInvalidQuestionSetVersion(String version, int statusCode, String error) throws Exception {
+        String key = testUsers.bearer();
         long questionId = add(key, "0", QUESTION);
-        send(put(QUESTIONS + "/{id}", questionId), key, null, QUESTION).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
-        send(delete(QUESTIONS + "/{id}", questionId), key, null, null).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
-        send(put(QUESTIONS + "/order"), key, null, "{\"ids\":[" + questionId + "]}")
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        send(put(QUESTIONS + "/{id}", questionId), key, version, QUESTION)
+                .andExpect(status().is(statusCode)).andExpect(jsonPath("$.error").value(error));
+        send(delete(QUESTIONS + "/{id}", questionId), key, version, null)
+                .andExpect(status().is(statusCode)).andExpect(jsonPath("$.error").value(error));
+        send(put(QUESTIONS + "/order"), key, version, "{\"ids\":[" + questionId + "]}")
+                .andExpect(status().is(statusCode)).andExpect(jsonPath("$.error").value(error));
     }
 
     private long countSets(long userId) {

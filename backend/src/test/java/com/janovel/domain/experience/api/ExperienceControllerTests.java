@@ -70,18 +70,21 @@ class ExperienceControllerTests {
                 .andExpect(jsonPath("$.action").value("운영"));
         save(token, ITEM, "1").andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("EXPERIENCE_CONFLICT"));
         mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token).header(IF_MATCH, "1"))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("EXPERIENCE_CONFLICT"));
         mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token).header(IF_MATCH, "2"))
                 .andExpect(status().isNoContent());
         list(token).andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
-    @DisplayName("저장·삭제에는 버전이 필요하다")
+    @DisplayName("경험 저장·삭제 시 If-Match가 없거나 숫자가 아니면 400 INVALID_VERSION이다")
     void requiresVersion() throws Exception {
         var token = users.bearer();
         save(token, ITEM, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
         mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        save(token, ITEM, "abc").andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        mvc.perform(delete(PATH + "/c1").header(AUTHORIZATION, token).header(IF_MATCH, "abc"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
     }
 
