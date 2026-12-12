@@ -22,6 +22,7 @@ OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시�
 | `postings.add` | `add_posting` | `list_applications` |
 | `schedule.add` | `add_schedule` | `list_applications`, `list_schedules`(최대 93일) |
 
+- `list_applications`는 마감 날짜와 시각을 함께 반환한다. `list_schedules`는 조회 기간 안에 날짜가 정해진 내 지원 마감을 일반 일정과 함께 반환한다. 마감은 공고에서 읽으며 별도 일정 행을 만들지 않는다.
 - 다섯 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
 - `add_posting`의 `deadline.kind`는 웹 API와 같은 소문자를 쓴다. `fixed`는 날짜가 필수이고 시각은 선택이다(`YYYY-MM-DD`, `HH:mm`). `rolling`, `until_filled`, `always_open`은 종류만 보낸다. 마감을 모르면 `deadline`을 생략한다.
 - `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 단일 서버의 세션을 기준으로 관리한다.
@@ -84,6 +85,8 @@ JANOVEL_MCP
 
 공개 공고 링크는 표준 `JobPosting` 데이터와 상세 텍스트를 먼저 읽는다. 본문이 부족하면 Chromium으로 렌더링해 접힌 내용과 상세 iframe도 읽는다. Java가 수집한 본문을 OpenAI Responses API로 전달한다. 긴 이미지 공고는 글자 해상도를 유지하도록 세로로 나누어 한 요청으로 보내며, 사용자 첨부 이미지도 모델의 이미지 입력으로 보낸다. 화면에서 등록한 지원 건은 백엔드 API로 저장한다. [API 명세와 실행 예제](#api-문서)
 
+링크와 이미지 가져오기 응답은 공고와 모집 직무 각각에 `deadlineKind`를 담는다. 날짜 지정은 `fixed`, 수시채용은 `rolling`, 상시채용은 `always_open`, 미정과 채용 시 마감은 `unknown`이다. 마감 정보가 없으면 빈 문자열이며 이때만 직무가 공통 마감을 따른다. 지원 건을 저장할 때 미정은 `deadline: null`로 보낸다.
+
 같은 링크 공고의 추출 결과는 `postings`에 공고 키별로 저장한다. 6시간(공고나 모집 직무의 마감이 24시간 안이면 1시간) 동안은 원문을 읽지 않고 저장한 결과를 돌려주며 응답 헤더 `X-Posting-Reused: true`를 붙인다. 그 뒤에는 원문을 다시 읽어 모델에 보낼 입력(본문과 이미지 조각)이 같으면 모델 없이 저장본을 쓴다. 요청에 `"refresh": true`를 보내면 저장본을 건너뛰고 새로 추출한다. 같은 공고의 동시 요청은 한 인스턴스 안에서 하나의 추출을 함께 기다린다. 추출 규칙을 바꾸면 `PostingImports.RULES_VERSION`을 올려 저장본을 다시 추출하게 한다. 실패한 추출, 본문 이미지를 하나라도 받지 못한 추출, 이미지 공고, 루트 주소처럼 같은 공고를 식별할 수 없는 주소는 저장하지 않는다. 진행 중인 확인이 저장본을 재사용하면 다시 가져오기는 그 뒤 한 번 더 추출한다.
 
 `backend/.env`의 `OPENAI_API_KEY=` 뒤에 키를 넣고 `backend/`에서 백엔드를 실행한다. 배포 환경에서는 같은 이름의 환경 변수를 지정할 수 있다. 키가 비어 있으면 서버는 시작되고 공고 가져오기 요청에 `503 POSTING_MODEL_UNAVAILABLE`을 반환한다. [OpenAI API 키 가이드](https://developers.openai.com/api/docs/quickstart)
@@ -108,7 +111,7 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 로그인한 계정의 일정, 면접 준비, 질문별 녹음을 저장한다. 모든 프로필에서 켜지며 로그인이 필요하다. 다른 사용자의 자료는 없는 자료와 같은 `404`로 응답한다. [설계](../docs/planning/14-schedule-interview-sync.md) · [API 문서](#api-문서)
 
-- **일정.** `GET /api/schedule-items`, `PUT·DELETE /api/schedule-items/{clientId}`. 개인 일정과 지원 건 일정(`applicationId`)을 한 테이블에 둔다. `clientId`는 브라우저가 만든 id다. PUT의 `If-Match` 0은 생성만, 양수는 기존 일정 수정만 허용한다. DELETE에도 읽은 버전을 보내며 없거나 달라졌으면 409다. 일정 PUT·DELETE에 헤더가 없으면 400 `INVALID_VERSION`이다. 일정마다 버전이 있어, `If-Match`가 지금 버전과 다르면 `409 SCHEDULE_CONFLICT`다. 내 것이 아닌 지원 건을 가리키면 `404 APPLICATION_NOT_FOUND`, 만든 일정의 지원 건을 바꾸면 `400 SCHEDULE_APPLICATION_FIXED`다. 지원 건 일정은 날짜 없이 저장할 수 있고 개인 일정은 날짜가 필요하다. 지원 마감은 일정 행이 아니라 지원 건의 마감일이며, 마감 일정의 제목·메모·색은 지원 건 기본 정보 수정의 `deadline`(`title`·`note`·`color`)으로 저장한다.
+- **일정.** `GET /api/schedule-items`, `PUT·DELETE /api/schedule-items/{clientId}`. 개인 일정과 지원 건 일정(`applicationId`)을 한 테이블에 둔다. `clientId`는 브라우저가 만든 id다. PUT의 `If-Match` 0은 생성만, 양수는 기존 일정 수정만 허용한다. DELETE에도 읽은 버전을 보내며 없거나 달라졌으면 409다. 일정 PUT·DELETE에 헤더가 없으면 400 `INVALID_VERSION`이다. 일정마다 버전이 있어, `If-Match`가 지금 버전과 다르면 `409 SCHEDULE_CONFLICT`다. 내 것이 아닌 지원 건을 가리키면 `404 APPLICATION_NOT_FOUND`, 만든 일정의 지원 건을 바꾸면 `400 SCHEDULE_APPLICATION_FIXED`다. 지원 건 일정은 날짜 없이 저장할 수 있고 개인 일정은 날짜가 필요하다. 지원 마감일과 제목·메모·색은 지원 건 기본 정보의 `deadline`으로 저장한다. 일정 API와 MCP `add_schedule`에서 지원 건에 연결할 때는 `kind=event`만 허용한다. `type`은 면접·과제·코딩테스트·기타 중 하나이며 지원 건에서 생략하면 기타로 저장한다. 종료 시각을 넣으려면 시작 시각이 필요하며 같은 날 종료 시각이 더 빠르면 거절한다. `마감`을 새로 지정하면 일정 API는 400 `SCHEDULE_DEADLINE_RESERVED`를 반환한다. 기존 마감 일정은 같은 유형으로 수정하거나 다른 유형으로 바꿀 수 있다.
 - **면접 목록 요약.** `GET /api/interviews`는 내 지원 건별 질문 수와 최신순 연습 기록(id·createdAt·duration·mode)을 반환한다. 같은 시각은 저장 순서를 유지하고 질문·답변·메모 본문은 제외한다. 준비가 없으면 0과 빈 배열이다.
 - **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 면접 PUT은 `If-Match`가 없으면 `400 INVALID_VERSION`이며 처음 생성은 0이다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다(화면 입력 제한과 같거나 넓게). 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
 - **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소 `{url, expiresAt}`를 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다.

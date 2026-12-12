@@ -372,7 +372,7 @@ Table "schedule_items" {
   "client_id" varchar(100) [not null]
   "application_id" bigint
   "kind" varchar(10) [not null, note: "event | task"]
-  "type" varchar(20) [note: "면접·과제·코딩테스트·마감·기타. 지원 건 일정만"]
+  "type" varchar(20) [note: "면접·과제·코딩테스트·기타. 마감은 기존 일정만 유지. 지원 건 일정만"]
   "title" text [not null]
   "start_date" date
   "end_date" date

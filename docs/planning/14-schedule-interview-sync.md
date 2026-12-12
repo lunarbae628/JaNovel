@@ -1,6 +1,6 @@
 # 일정·면접 준비·녹음 서버 연결
 
-2026-12-03 설계 · 2026-12-08 수정 · 구현 뒤 정한 것과 최종 리뷰 반영. 현재 동작은 [제품 기획](01-product-plan.md#현재-구현)을 본다.
+2026-12-03 설계 · 2026-12-13 수정 · 지원 마감 표시 기준 정리. 현재 동작은 [제품 기획](01-product-plan.md#현재-구현)을 본다.
 
 > 이 문서는 브라우저 사본 동기화를 도입한 당시 설계 기록이다. 서버 직접 조회·저장 전환은 [서버를 원본으로 바꾸기](15-server-source-frontend.md)를 따른다.
 
@@ -43,7 +43,7 @@
   - 기본 키는 `id`이고, 사용자 범위 유일 키는 `(user_id, client_id)`다. `client_id`는 브라우저가 만든 id다. 같은 항목을 서버 id로 다시 매핑하지 않게 브라우저 id를 그대로 키로 쓴다.
   - 칸: `application_id`, `kind`(event·task), `type`, `title`, `start_date`, `end_date`, `start_time`, `end_time`, `color`, `note`, `repeat`(none·daily·weekly), `repeat_until`, `completed_dates date[]`, `skipped_dates date[]`, `version`, `updated_at`
   - `application_id`는 개인 일정이면 비우고, 지원 건 일정이면 그 지원 건을 가리킨다. 지원 건을 지우면 그 일정도 함께 지운다(`ON DELETE CASCADE`).
-  - `type`(면접·과제·코딩테스트·마감·기타)은 지원 건 일정만 쓴다. 지원 건 일정은 반복하지 않는다.
+  - `type`(면접·과제·코딩테스트·기타)은 지원 건 일정만 쓴다. 기존 마감 일정은 유지하되 새로 마감 유형을 지정할 수 없다. 지원 건 일정은 반복하지 않는다.
   - **지원 건 일정은 날짜 없이도 저장한다.** 화면이 날짜 미정 면접을 허용하기 때문이다. 개인 일정은 날짜가 필수다. 시작일과 종료일은 함께 있거나 함께 비어 있다.
   - 화면 규칙(`validateScheduleItem`)과 같은 제약을 DB와 DTO에 둔다. 제목 필수, 종료가 시작보다 빠르지 않음, 반복은 하루 일정만.
 - API
@@ -62,8 +62,8 @@
 
 **지원 마감**은 행으로 저장하지 않는다.
 
-- 지금처럼 지원 건의 `deadline`·`deadline_time`에서 화면이 마감 일정을 만들어 보여 준다. 공고를 만들거나 마감일을 고치면 달력에 바로 반영된다.
-- 마감 날짜를 일정 행에도 저장하면 원본이 둘이 되어 한쪽만 바뀔 때 어긋난다. 지원 건 목록의 마감 순 정렬과 임박 표시도 `applications.deadline`을 쓴다.
+- 지원 건의 `deadline_date`와 `deadline_time`으로 화면에서 마감 일정을 만들어 보여 준다. 공고를 만들거나 마감일을 고치면 달력에 바로 반영된다.
+- 마감 날짜를 일정 행에도 저장하면 원본이 둘이 되어 한쪽만 바뀔 때 어긋난다. 지원 목록과 보드의 다음 일정을 고를 때는 공고의 마감일과 해당 지원 건에 추가한 일정의 시작일을 시각까지 함께 비교한다.
 - 달력에서 바꾼 마감 일정의 제목·메모·색은 `applications`의 `deadline_title`, `deadline_note`, `deadline_color` 칸에 두고 기본 정보 수정(`PUT /api/applications/{id}`)에 넣는다. 날짜를 옮기면 `deadline`·`deadline_time`을 고친다.
 
 ### 2. 면접 준비

@@ -1,6 +1,24 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-13] 공고 등록·수정의 마감 방식 선택과 AI 제안 조정
+
+- **배경 및 문제점** 지원 현황은 수시채용과 상시채용을 표시하지만 등록 화면에서는 날짜와 시각만 입력할 수 있었다. 날짜 없이 마감 방식만 바꾸면 수정 요청이 생기지 않았다. 공고를 가져올 때는 날짜 없는 직무에 공통 마감일이 붙거나 한 직무의 상시채용 문구가 공통 마감일을 지우기도 했다.
+- **AI 제안 조정** Codex는 채용 시 마감을 포함한 다섯 가지 선택지를 제안했다. 사용자는 날짜 지정을 기본값으로 두고 수시채용·상시채용·미정만 추가하도록 정했다. 채용 시 마감을 제외한 이유는 따로 밝히지 않음.
+- **해결 및 변경 사항** [등록과 기본 정보 수정](../frontend/src/pages/Posting.jsx)에서 날짜 지정일 때만 날짜·시각을 보인다. [저장 요청](../frontend/src/applications-query.js)은 수시채용과 상시채용의 종류만 보내고, 미정과 빈 날짜는 마감 정보 없이 저장한다. 기존 채용 시 마감은 방식을 바꾸기 전까지 유지한다. [공고 추출](../backend/src/main/java/com/janovel/domain/application/client/PostingModelClient.java)은 공통 마감과 직무별 마감을 구분한다. 미정·채용 시 마감은 미정으로 채우고, 직무별 단서가 없을 때만 공통 마감을 쓴다. [추출 규칙 버전](../backend/src/main/java/com/janovel/domain/application/app/PostingImports.java)을 올려 이전 형식의 저장본을 건너뛴다.
+- **결과 및 트레이드오프** 새 규칙으로 링크를 처음 가져올 때 다시 추출하는 비용이 든다. 미정과 날짜 미입력은 저장 후 구분하지 않는다. 프론트 테스트 343개와 빌드, 백엔드 테스트 456개와 실행 파일 빌드가 통과했다. 격리 서버와 Chrome에서 네 방식의 등록·재조회·수정, 기존 채용 시 마감 보존, 좁은 화면의 입력란과 Swagger UI를 확인했다. 직무별 선택과 링크·이미지 추출은 모의 응답으로 확인했다. 실제 모델의 판독 정확도는 검증하지 않았다.
+
+---
+### [2026-12-13] 지원 현황의 다음 일정 통합 · 리뷰 반영 및 AI 제안 조정
+
+- **배경 및 문제점** 지원 마감만 있는 공고를 열면 팝업에는 마감이 있지만 목록에는 ‘일정 없음’이 보였다. 목록에서 마감을 일정에 합친 뒤에도 보드 카드는 공고의 마감일만 읽었다. 면접을 추가해도 보드 날짜가 바뀌지 않았고, 목록은 과거 일정까지 세어 ‘외 2건’을 붙였다.
+- **AI 제안 조정** Codex가 다음 일정과 나머지 건수를 함께 제시했지만 사용자는 표와 보드에 지나지 않은 가장 가까운 한 건을 ‘다음 일정’으로 표시하도록 정했다. 건수 표기를 빼는 이유는 따로 밝히지 않음. [표와 보드](../frontend/src/components/NextSchedule.jsx)가 [같은 기준](../frontend/src/application-dashboard.js)으로 고른 일정을 표시하며 기본 정렬도 그 시각을 따른다. 직접 정렬한 보드 순서는 유지한다.
+- **리뷰 반영 1 · 날짜 없는 마감** 날짜가 있는 일정만 고르면 수시채용, 채용 시 마감, 상시채용의 구분이 사라졌다. 예정된 일정이 없을 때 이 세 종류를 표시한다. 마감 편집에서 날짜를 비워 둔 채 저장하면 `deadline: null`을 보내던 [요청 생성 코드](../frontend/src/applications-query.js)를 고쳐 기존 종류를 유지한다. 고정 마감일을 지울 때만 기존 날짜를 해제한다.
+- **리뷰 반영 2 · 다른 일정에 가려지는 마감** 과제 제출이 지원 마감보다 이르면 다음 일정만 보고 지원 마감을 놓칠 수 있다. 제출 전 상태에서 마감을 우선하는 방안을 검토했다. [기본 상태](../backend/src/main/java/com/janovel/domain/application/app/ApplicationStatuses.java)의 ‘작성 중’과 ‘서류 제출’은 모두 진행 중이고 이름과 묶음을 바꿀 수 있다. [목록 응답](../backend/src/main/java/com/janovel/domain/application/dto/ApplicationSummary.java)에도 제출 여부가 따로 없다. 가까운 일정으로 정렬하고, 그 뒤의 지원 마감만 작게 덧붙인다. 제출을 마친 공고에도 남은 마감이 표시될 수 있다.
+- **저장 규칙** 마감을 별도 일정 행으로 복사하면 두 날짜가 어긋날 수 있다. 지원 마감은 지원 건에서만 관리하고 [일정 저장](../backend/src/main/java/com/janovel/domain/schedule/app/ScheduleItems.java)과 MCP에서 일반 일정에 마감 유형을 새로 부여하는 요청을 거절한다. 기존 마감 일정은 그대로 수정할 수 있도록 해당 유형의 요청에만 이전 값과 버전을 확인한다. 오래된 탭의 수정은 버전 충돌로 처리한다.
+- **결과 및 트레이드오프** [화면](../frontend/test/application-dashboard.test.js), [마감 저장](../frontend/test/applications-query.test.js), [일정 API](../backend/src/test/java/com/janovel/domain/schedule/api/ScheduleItemControllerTests.java)와 [MCP](../backend/src/test/java/com/janovel/domain/mcp/server/McpWriteToolsTests.java)의 실패를 재현하고 수정 후 통과했다. 프론트 테스트 341개와 빌드, 백엔드 테스트 452개와 실행 파일 빌드가 통과했다. Chrome에서 분이 바뀌면 다음 일정이 갱신되는지 확인했다. 격리한 서버와 PostgreSQL에서 보드 일정 추가, 목록에서 날짜 수정, 다시 접속한 뒤 표시, 날짜 없는 세 가지 마감과 Swagger UI의 오류 설명을 확인했다. 지난 일정과 미정 일정은 다음 일정을 눌러 확인한다.
+
+---
 ### [2026-12-13] MCP 공고 등록의 마감 종류를 웹 API와 일치시킴
 
 - **배경 및 문제점** `add_posting`의 입력 스키마에 Java 열거형 이름인 `FIXED` 등이 노출됐다. 소문자 `fixed`를 보내면 SDK가 스키마 검증에서 거절하고, 대문자 `FIXED`를 보내면 [DeadlineKind](../backend/src/main/java/com/janovel/domain/application/model/DeadlineKind.java)의 `@JsonValue`와 달라 역직렬화에 실패했다.
