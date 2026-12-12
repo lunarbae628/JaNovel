@@ -1,6 +1,6 @@
 import {useMemo, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import {applicationKey, applicationsApi, applicationsKey, applicationView, basicsBody, createVersionChain,
+import {applicationKey, applicationsApi, applicationsKey, applicationView, basicsBody, checkApplicationVersion, createVersionChain,
   postingRequests, refreshStatusQueries, savePostingRequests, statusesKey} from './applications-query.js';
 import {serverRequest} from './server-api.js';
 
@@ -157,6 +157,9 @@ export function useApplication(id, statuses, chains) {
 
   const saveFor = id => ({
     basics: (change, {deadlineChanged = false, expectedVersion} = {}) => run(id, async (current, version) => {
+      // 목록이 상세 캐시보다 앞서면 본문도 다시 읽되, 편집 중 생긴 외부 변경은 덮어쓰지 않는다.
+      if (current.version < version) current = await client.fetchQuery(detailOptions(id));
+      checkApplicationVersion(current.version, version);
       const view = applicationView(current, statuses);
       const next = typeof change === 'function' ? change(view) : {...view, ...change};
       const result = await api.update(id, basicsBody(next, {deadlineChanged}), version);

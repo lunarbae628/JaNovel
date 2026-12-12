@@ -4,7 +4,8 @@ import {DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, close
 import {SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
 import {CalendarDays, GripVertical, Trash2} from 'lucide-react';
-import {dateLabel, IconButton} from './UI.jsx';
+import {IconButton} from './UI.jsx';
+import NextSchedule from './NextSchedule.jsx';
 import StatusChip from './StatusChip.jsx';
 import StatusPicker from './StatusPicker.jsx';
 
@@ -26,11 +27,14 @@ function CardSummary({application, overlay}) {
   </>;
 }
 
-function CardDeadline({application}) {
-  return <><CalendarDays size={14} aria-hidden="true"/>{application.deadline ? '마감 ' + dateLabel(application.deadline, application.deadlineTime) : '마감 미정'}</>;
+function CardSchedule({application}) {
+  return <>
+    <span className="board-schedule-label"><CalendarDays size={14} aria-hidden="true"/>다음 일정</span>
+    <NextSchedule application={application}/>
+  </>;
 }
 
-function BoardCard({application, options, onEdit, onSave, onRemove, onEditDeadline, pending, shift, slotEdge, lifted}) {
+function BoardCard({application, options, onEdit, onSave, onRemove, openSchedule, pending, shift, slotEdge, lifted}) {
   const drag = useSortable({id: application.id, data: {application, statusId: application.statusId}, disabled: pending, transition: sortMotion});
   return <article ref={drag.setNodeRef} className="application-board-card" aria-busy={pending} data-lifted={lifted || undefined}
     style={{transform: shift ? `translate3d(0, ${shift}px, 0)` : CSS.Transform.toString(drag.transform),
@@ -41,8 +45,8 @@ function BoardCard({application, options, onEdit, onSave, onRemove, onEditDeadli
     </a>
     <IconButton className="board-card-handle" ref={drag.setActivatorNodeRef} disabled={pending}
       label={application.company + ' 카드 이동'} {...drag.attributes} {...drag.listeners}><GripVertical size={15} aria-hidden="true"/></IconButton>
-    <button className="board-card-deadline" type="button" aria-label={application.company + ' 마감 수정'} disabled={pending}
-      onClick={() => onEditDeadline(application)}><CardDeadline application={application}/></button>
+    <button className="board-card-schedule" type="button" aria-label={application.company + ' 일정 수정'} disabled={pending}
+      onClick={() => openSchedule(application)}><CardSchedule application={application}/></button>
     <div className="board-card-actions">
       <StatusPicker application={application} options={options} onEdit={onEdit} disabled={pending}
       label={application.company + ' 상태 수정'} className="dashboard-status-field"
@@ -95,7 +99,7 @@ function boardKeyboardCoordinates(event, args) {
   if (rectangle) return {x: rectangle.left, y: rectangle.top};
 }
 
-export default function ApplicationBoard({rows, statuses, statusOptions, onEdit, onStatusChange, onRemove, onEditDeadline, onReorder}) {
+export default function ApplicationBoard({rows, statuses, statusOptions, onEdit, onStatusChange, onRemove, openSchedule, onReorder}) {
   const sensors = useSensors(useSensor(MouseSensor, {activationConstraint: {distance: 5}}),
     useSensor(TouchSensor, {activationConstraint: {delay: 180, tolerance: 8}}),
     useSensor(KeyboardSensor, {coordinateGetter: boardKeyboardCoordinates, scrollBehavior: 'auto'}));
@@ -200,7 +204,7 @@ export default function ApplicationBoard({rows, statuses, statusOptions, onEdit,
               ? targeted && index === targetIndex ? target.after ? 'after' : 'before' : null
               : moving ? 'inside' : null;
             return <BoardCard key={application.id} application={application} options={statusOptions}
-              onEdit={onEdit} onSave={save} onRemove={onRemove} onEditDeadline={onEditDeadline} pending={pendingIds.has(application.id)}
+              onEdit={onEdit} onSave={save} onRemove={onRemove} openSchedule={openSchedule} pending={pendingIds.has(application.id)}
               shift={shift} lifted={moving} slotEdge={slotEdge}/>;
           })}
         </BoardLane>;
@@ -208,7 +212,7 @@ export default function ApplicationBoard({rows, statuses, statusOptions, onEdit,
     </div>
     <DragOverlay dropAnimation={animateDrop && !matchMedia('(prefers-reduced-motion: reduce)').matches ? sortMotion : null}>{dragging && <div aria-hidden="true" className="application-board-card board-preview">
       <div className="board-card-link"><CardSummary application={dragging} overlay/></div>
-      <span className="board-card-deadline"><CardDeadline application={dragging}/></span>
+      <span className="board-card-schedule"><CardSchedule application={dragging}/></span>
       <div className="board-card-actions"><StatusChip color={dragging.statusColor}>{dragging.status}</StatusChip><Trash2 size={15}/></div>
     </div>}</DragOverlay>
   </DndContext>;

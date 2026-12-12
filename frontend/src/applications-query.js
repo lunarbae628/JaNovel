@@ -120,12 +120,15 @@ export function applicationView(data, statuses) {
 
 export function basicsBody(view, {deadlineChanged = false} = {}) {
   let deadline = view.serverDeadline ?? null;
-  if (deadlineChanged) {
+  const kind = view.deadlineKind ?? (view.deadline ? 'fixed' : deadline?.kind);
+  if (deadlineChanged && kind === 'fixed') {
     deadline = view.deadline ? {
       kind: 'fixed', date: view.deadline, time: view.deadlineTime || null,
       title: view.deadlineDetails?.title ?? null, note: view.deadlineDetails?.note ?? null,
       color: view.deadlineDetails?.color ?? null,
     } : null;
+  } else if (deadlineChanged && kind && kind !== deadline?.kind) {
+    deadline = kind === 'unknown' ? null : {kind};
   }
   return {
     company: view.company.trim(), role: view.role.trim(), deadline,
@@ -138,10 +141,11 @@ const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 export function postingRequests(detail, values) {
   const requests = [];
   const next = {...detail, ...values};
-  const deadlineChanged = next.deadline !== detail.deadline || next.deadlineTime !== detail.deadlineTime
+  const deadlineChanged = (values.deadlineKind !== undefined && values.deadlineKind !== (detail.serverDeadline?.kind ?? 'unknown'))
+    || next.deadline !== detail.deadline || next.deadlineTime !== detail.deadlineTime
     || !same(next.deadlineDetails, detail.deadlineDetails);
   const basic = basicsBody(next, {deadlineChanged});
-  if (!same(basic, basicsBody(detail))) requests.push({kind: 'update', body: basic});
+  if (!same(basic, basicsBody(detail))) requests.push({kind: 'update', body: basic, version: detail.version});
 
   const sectionBody = sections => sections.map(({title, body}) => ({title, body}));
   const sections = sectionBody(next.sections);
@@ -179,12 +183,21 @@ export function postingRequests(detail, values) {
   return requests;
 }
 
+export function checkApplicationVersion(actual, expected) {
+  if (actual !== expected) {
+    throw Object.assign(new Error('다른 곳에서 먼저 바뀐 지원 건이에요.'), {status:409, code:'APPLICATION_CONFLICT'});
+  }
+}
+
 export async function savePostingRequests(api, id, requests, {application, questions, onAdded, onStages}) {
   const added = new Map();
   for (const request of requests) {
     switch (request.kind) {
       case 'update':
-        await application.run(version => api[request.kind](id, request.body, version));
+        await application.run(version => {
+          checkApplicationVersion(request.version, version);
+          return api.update(id, request.body, version);
+        }, request.version);
         break;
       case 'sections':
         await application.run(version => api.sections(id, request.sections, version));

@@ -36,7 +36,7 @@ export function scheduleFromView(view) {
 
 export function eventFromView(view) {
   const date = view.startDate || '';
-  const event = {id: view.clientId, title: view.title, type: view.type, date, time: date ? hhmm(view.startTime) || '' : '', note: view.note ?? ''};
+  const event = {id: view.clientId, title: view.title, type: view.type ?? '기타', date, time: date ? hhmm(view.startTime) || '' : '', note: view.note ?? ''};
   if (date && view.endDate && view.endDate !== date) event.endDate = view.endDate;
   if (date && view.endTime) event.endTime = hhmm(view.endTime);
   if (view.color && view.color !== 'default') event.color = view.color;

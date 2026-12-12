@@ -5,6 +5,17 @@ import {writingPath} from '../src/model.js';
 
 const questions = [{prompt:'지원 동기를 알려 주세요.', limit:null}];
 
+test('공고 등록에서 수시·상시채용과 미정을 고르면 숨겨진 날짜와 시각을 보내지 않는다', () => {
+  const input = {company:'회사', role:'개발', deadline:'2026-12-19', deadlineTime:'16:00',
+    sections:[], stages:[], questions:[]};
+  for (const kind of ['rolling', 'always_open']) {
+    assert.deepEqual(registrationBody({...input, deadlineKind:kind}).deadline, {kind});
+  }
+  assert.equal(registrationBody({...input, deadlineKind:'unknown'}).deadline, null);
+  assert.equal(registrationBody({...input, deadlineKind:'fixed', deadline:''}).deadline, null);
+  assert.equal(registrationBody({...input, deadlineKind:'fixed'}).deadline.time, '16:00');
+});
+
 test('문항 없이 등록한 지원 건은 문항 추가 화면으로, 문항이 있으면 첫 문항 작성 화면으로 간다', () => {
   assert.equal(writingPath({id: 12, questions: []}), '/application/12?edit=questions');
   assert.equal(writingPath({id: 12, questions: [{id: 31}, {id: 32}]}), '/write/12/31');

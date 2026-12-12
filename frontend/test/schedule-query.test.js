@@ -17,6 +17,11 @@ function server() {
     return {body:next};
   }};
 }
+test('이미 저장된 지원 건 일정의 종류가 비어 있으면 기타로 열고 저장한다', () => {
+  const event = eventFromView({clientId:'mcp-1', applicationId:4, type:null, title:'발표'});
+  assert.equal(event.type, '기타');
+  assert.equal(eventBody(event, 4).type, '기타');
+});
 test('일정은 목록 한 번으로 받고 반복 회차·시간·색·메모를 그대로 저장한다', async () => {
   const s = server(), api = scheduleApi(s.send);
   const saved = await api.save(item.id, scheduleBody(item), 0);
