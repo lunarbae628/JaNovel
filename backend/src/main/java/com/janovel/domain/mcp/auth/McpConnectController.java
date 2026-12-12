@@ -46,7 +46,7 @@ class McpConnectController {
     @Schema(description = "연결할 앱과 돌아갈 호스트")
     record McpClientView(String name, String redirectHost) {}
     @Schema(description = "인가 요청 주소와 사용자가 허용한 작업")
-    record McpApprovalRequest(@NotBlank String authorizeUrl, @NotEmpty Set<String> scopes) {}
+    record McpApprovalRequest(@NotBlank String authorizeUrl, @NotEmpty Set<@NotBlank String> scopes) {}
     @Schema(description = "선택한 범위로 다시 열 인가 요청 주소")
     record McpApprovalResult(String authorizeUrl) {}
 

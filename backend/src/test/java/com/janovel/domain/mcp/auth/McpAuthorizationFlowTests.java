@@ -24,6 +24,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 class McpAuthorizationFlowTests extends McpFlowSupport {
     @Test
+    @DisplayName("승인 범위에 null이 들어오면 잘못된 요청으로 거절한다")
+    void rejectsNullScope() throws Exception {
+        var start = start(register());
+        mvc.perform(post("/api/mcp/approvals").header("Authorization", users.bearer())
+                        .contentType("application/json").content(json.writeValueAsBytes(Map.of(
+                                "authorizeUrl", start.url(), "scopes", java.util.Collections.singletonList(null)))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("오프라인 접근을 요청하지 않으면 승인한 작업의 액세스 토큰만 발급한다")
     void omitsRefreshWithoutOfflineAccess() throws Exception {
         String client = register();
