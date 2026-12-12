@@ -1,5 +1,7 @@
 # 일정·면접 준비·녹음 서버 연결 Implementation Plan
 
+> 2026-12-03 당시 계획의 기록이다. 2026-12-13에 홈서버용 MinIO 계획을 변경했다. 파일 저장소는 [현재 기획](../../planning/01-product-plan.md#먼저-검증할-후보와-보류-항목)을 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 로그인한 계정의 일정, 면접 준비, 질문별 녹음을 서버에 저장해 다른 기기·브라우저에서도 보이게 한다.

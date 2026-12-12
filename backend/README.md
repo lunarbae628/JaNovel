@@ -137,7 +137,7 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 버킷은 비공개이고 CORS를 두지 않는다. 객체 키는 `users/<사용자 id>/<용도>/<uuid>`이며 파일마다 `stored_files` 행이 있다. 녹음·공고 이미지를 교체·삭제하거나 질문·지원 건을 지우면 행에 삭제 요청만 남기고, 매분 도는 예약 작업이 저장소 객체와 행을 지운다. 1시간 넘게 올리는 중으로 남은 행도 같이 정리한다. [저장소](src/main/java/com/janovel/global/storage)
 
-Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 이상 새로 올라오지 않으므로 홈서버에 배포하기 전에 태그를 고정하거나 다른 이미지로 바꾼다.
+개발 Compose의 `minio/minio:latest`는 로컬에서만 쓴다. 홈서버에서 [Cloudflare R2 Standard를 시험할 때](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-java/)는 비공개 버킷을 미리 만들고 `JANOVEL_STORAGE_BUCKET`과 해당 버킷용 키를 지정한다. `JANOVEL_STORAGE_ENDPOINT`에 R2의 S3 API 주소를, `JANOVEL_STORAGE_REGION`에 `auto`를 넣는다. `JANOVEL_STORAGE_PUBLICENDPOINT`를 비워 두면 같은 주소로 서명한다.
 
 ## 지원 상태와 공고 이미지
 

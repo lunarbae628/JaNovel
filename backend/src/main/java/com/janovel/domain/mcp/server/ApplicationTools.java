@@ -48,9 +48,11 @@ public class ApplicationTools {
     public record Question(String prompt, @McpToolParam(required = false) Integer limit) {}
 
     @McpTool(name = "add_posting", description = """
-            원문 링크가 있는 공고를 등록합니다. 게시일·접수 시작일은 마감일이 아닙니다. 확인하지 못한 값은 비워 두고
-            문항은 원문 그대로 적으세요. 직무가 여러 개면 사용자에게 물어 하나를 고르세요.
-            저장 전에 사용자에게 정리한 내용을 보여 주고 확인을 받으세요.
+            원문 링크가 있는 공고를 등록합니다. 직무가 여러 개이고 사용자가 지정하지 않았을 때만 하나를 고르도록 물으세요.
+            저장 전에는 “회사 · 직무 · 마감 · 자소서 N문항” 한 줄과 “등록할까요?”만 보여 주고 확인을 기다리세요.
+            채팅에서 생략한 공고 상세와 전형도 빠짐없이 보내고, 문항은 원문 그대로 적으세요.
+            게시일·접수 시작일은 마감일이 아닙니다. 확인하지 못한 값은 비워 두세요.
+            성공하면 반환된 url로 “등록했습니다. [공고 확인하기](url)”만 답하세요. 추가 제안이나 후속 질문은 하지 마세요.
             원문을 읽을 수 없으면 JaNovel 웹의 링크 가져오기를 안내하세요.
             """, annotations = @McpTool.McpAnnotations(destructiveHint = false, idempotentHint = true))
     public CallToolResult addPosting(String company, String role, String sourceUrl,

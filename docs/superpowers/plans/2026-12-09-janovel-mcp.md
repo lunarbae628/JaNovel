@@ -159,7 +159,7 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 - 테스트: `backend/src/test/java/com/janovel/domain/mcp/server/McpWriteToolsTests.java`
 
 **입력**
-- `add_posting`: `ApplicationRegistration`에서 `draftBody`를 뺀 형식. `sourceUrl`은 `http`·`https` 필수. 설명에 추출 규칙과 "저장 전에 사용자에게 정리한 내용을 보여 주고 확인을 받으세요."를 적는다. 결과: 지원 건 id와 웹 주소 `{public-url}/#/applications/{id}`.
+- `add_posting`은 `ApplicationRegistration`에서 `draftBody`를 뺀 형식이며 `sourceUrl`은 `http`·`https` 필수다. 도구 설명에 추출 규칙과 [등록 전 한 줄 확인 및 성공 안내](../../planning/05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)를 적는다. 지원 건 id와 웹 주소 `{public-url}/#/applications/{id}`를 반환한다.
 - `add_schedule`: `applicationId`(선택, 내 지원 건만), `kind`, `type`, `title`, `startDate`, `endDate`, `startTime`, `endTime`, `note`. 반복·색은 받지 않는다.
 - `import_experiences`: `items` 1~100개, 칸은 `ExperienceFields`와 같다. 결과: 받은 수, 건너뛴 수, `{public-url}/#/experiences`에서 고르라는 안내.
 
