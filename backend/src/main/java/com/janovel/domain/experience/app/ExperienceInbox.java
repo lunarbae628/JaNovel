@@ -40,7 +40,9 @@ public class ExperienceInbox {
                 .param("user", user).param("ids", ids).query(ExperienceInboxView.class).list()
                 .stream().map(ExperienceInboxView::toImportItem).toList();
         if (items.isEmpty()) return new ExperienceImportWrite.Result(0, 0, List.of());
-        return experiences.importItems(user, new ExperienceImportWrite(items));
+        var result = experiences.importItems(user, new ExperienceImportWrite(items));
+        if (result.skipped() > 0) throw new CustomException(ExperienceErrorCode.EXPERIENCE_CONFLICT);
+        return result;
     }
 
     public void discard(long user, List<Long> ids) {

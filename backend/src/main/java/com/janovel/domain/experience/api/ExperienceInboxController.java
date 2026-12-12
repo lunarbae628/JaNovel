@@ -41,6 +41,7 @@ class ExperienceInboxController {
         return inbox.list(userId);
     }
 
+    @ApiResponse(responseCode = "409", description = "내 경험 식별자가 겹쳐 선택한 항목을 모두 받은 경험에 유지한다.")
     @PostMapping("/accept")
     @Operation(summary = "받은 경험을 내 경험에 저장", description = "선택한 내 항목을 저장하고 받은 경험에서 지운다.")
     @ApiResponse(responseCode = "200", description = "저장 결과. 다시 보낸 식별자와 다른 계정의 식별자는 무시한다.")

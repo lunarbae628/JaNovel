@@ -39,6 +39,19 @@ class ExperienceInboxControllerTests {
     }
 
     @Test
+    @DisplayName("내 경험에 같은 식별자가 있으면 선택한 묶음 전체를 받은 경험에 남긴다")
+    void retainsRowsOnClientIdConflict() throws Exception {
+        long user = users.create(), first = row(user), second = row(user);
+        jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, ?, 'skill', 'existing')")
+                .params(user, "inbox-" + first).update();
+        mvc.perform(select(post(INBOX + "/accept"), user, first, second)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("EXPERIENCE_CONFLICT"));
+        mvc.perform(get(INBOX).header("Authorization", users.bearerFor(user)))
+                .andExpect(jsonPath("$.length()").value(2));
+        assertEquals(1, jdbc.sql("SELECT count(*) FROM experiences WHERE user_id = ?").param(user).query(Integer.class).single());
+    }
+
+    @Test
     @DisplayName("내 받은 경험만 보이고 선택 저장은 반복해도 한 건만 생긴다")
     void acceptsOwnedRowsOnce() throws Exception {
         long user = users.create(), other = users.create();
