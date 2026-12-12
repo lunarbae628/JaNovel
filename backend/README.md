@@ -23,7 +23,7 @@ OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시�
 | `schedule.add` | `add_schedule` | `list_applications`, `list_schedules`(최대 93일) |
 
 - 다섯 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
-- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 그 사용자가 해당 앱에 부여한 인가를 모두 지운다.
+- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 단일 서버의 세션을 기준으로 관리한다.
 - `GET /api/experience-inbox`로 받은 경험을 읽고 `POST /api/experience-inbox/accept`와 `DELETE /api/experience-inbox`에 `{"ids":[1,2]}` 형식으로 선택한 번호를 보낸다. 재시도한 번호와 다른 계정의 번호는 무시한다. 내 경험 한도 초과(400)나 `inbox-{id}` 식별자 충돌(409)이면 묶음 전체가 받은 경험에 남는다. 두 보관함은 계정당 각각 1,000개다.
 
 ### 연결 설정

@@ -3,15 +3,18 @@ package com.janovel.domain.mcp.api;
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.mcp.auth.McpFlowSupport;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -28,13 +31,35 @@ class McpConnectionControllerTests extends McpFlowSupport {
     }
 
     @Test
+    @DisplayName("다른 세션에서 연결을 끊으면 직전에 승인한 요청은 코드를 받지 못하고 새 승인은 가능하다")
+    void disconnectCancelsPendingApproval() throws Exception {
+        long user = users.create();
+        var client = register();
+        connectClient(client, user, SCOPE);
+        var session = new MockHttpSession();
+        var pending = approve(start(client), session, users.bearerFor(user), List.of(SCOPE));
+        var other = new MockHttpSession();
+        var unaffected = approve(start(client), other, users.bearer(), List.of(SCOPE));
+        var expired = new MockHttpSession();
+        approve(start(client), expired, users.bearerFor(user), List.of(SCOPE));
+        expired.invalidate();
+        mvc.perform(delete(CONNECTIONS + "/{clientId}", client).header("Authorization", users.bearerFor(user)))
+                .andExpect(status().isNoContent());
+        var result = authorize(pending, session);
+        assertEquals("access_denied", query(result, "error"));
+        assertTrue(query(result, "code") == null);
+        assertTrue(query(authorize(unaffected, other), "code") != null);
+        connectClient(client, user, SCOPE);
+    }
+
+    @Test
     @DisplayName("인가 코드 재사용으로 두 토큰이 폐기된 앱은 연결 목록에 남지 않는다")
     void hidesInvalidatedConnection() throws Exception {
         long user = users.create();
         var client = register();
         var start = start(client);
-        var session = new org.springframework.mock.web.MockHttpSession();
-        var approved = approve(start, session, users.bearerFor(user), java.util.List.of(SCOPE));
+        var session = new MockHttpSession();
+        var approved = approve(start, session, users.bearerFor(user), List.of(SCOPE));
         var code = query(authorize(approved, session), "code");
         var exchange = post("/oauth2/token").contentType("application/x-www-form-urlencoded")
                 .param("grant_type", "authorization_code").param("client_id", client).param("code", code)

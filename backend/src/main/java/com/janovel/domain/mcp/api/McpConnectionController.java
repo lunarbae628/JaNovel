@@ -1,5 +1,6 @@
 package com.janovel.domain.mcp.api;
 
+import com.janovel.domain.mcp.auth.McpPendingApprovals;
 import com.janovel.domain.mcp.auth.McpScopes;
 import com.janovel.global.openapi.OpenApiConfig;
 import com.janovel.global.security.LoginUser;
@@ -21,8 +22,10 @@ import org.springframework.web.bind.annotation.*;
 @ApiResponse(responseCode = "401", description = "웹 로그인 필요")
 class McpConnectionController {
     private final JdbcClient jdbc;
+    private final McpPendingApprovals pending;
 
-    McpConnectionController(JdbcClient jdbc) {
+    McpConnectionController(JdbcClient jdbc, McpPendingApprovals pending) {
+        this.pending = pending;
         this.jdbc = jdbc;
     }
 
@@ -52,9 +55,10 @@ class McpConnectionController {
 
     @DeleteMapping("/{clientId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "AI 연결 끊기", description = "이 앱에 발급한 로그인 사용자의 인가를 모두 지운다.")
+    @Operation(summary = "AI 연결 끊기", description = "로그인한 사용자의 이 앱에 대한 대기 중인 승인과 발급한 인가를 모두 지운다.")
     @ApiResponse(responseCode = "204", description = "연결 해제 완료. 다음 MCP 호출과 토큰 갱신부터 거절된다.")
     void disconnect(@LoginUser long userId, @PathVariable String clientId) {
+        pending.cancel(userId, clientId);
         jdbc.sql("""
                 DELETE FROM oauth2_authorization a USING oauth2_registered_client c
                 WHERE a.registered_client_id = c.id AND c.client_id = ? AND a.principal_name = ?

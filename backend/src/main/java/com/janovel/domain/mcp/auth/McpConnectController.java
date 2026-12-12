@@ -37,8 +37,10 @@ import org.springframework.web.util.WebUtils;
 class McpConnectController {
     private final RegisteredClientRepository clients;
     private final McpProperties properties;
+    private final McpPendingApprovals pending;
 
-    McpConnectController(RegisteredClientRepository clients, McpProperties properties) {
+    McpConnectController(RegisteredClientRepository clients, McpProperties properties, McpPendingApprovals pending) {
+        this.pending = pending;
         this.clients = clients;
         this.properties = properties;
     }
@@ -93,7 +95,7 @@ class McpConnectController {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
         synchronized (WebUtils.getSessionMutex(session)) {
             session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-            session.setAttribute(McpApproval.ATTRIBUTE, new McpApproval(user, client.getClientId(), redirect,
+            pending.remember(session, new McpApproval(user, client.getClientId(), redirect,
                     state, challenge, Set.copyOf(scopes), Instant.now().plusSeconds(300)));
         }
         return new McpApprovalResult(url);

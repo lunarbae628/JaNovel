@@ -14,7 +14,9 @@
 - **폐기된 연결** 같은 인가 코드를 다시 교환하면 두 토큰이 모두 무효가 되지만 설정에는 연결이 남았다. [연결 목록](../backend/src/main/java/com/janovel/domain/mcp/api/McpConnectionController.java)에서 만료 시각과 무효화 표시를 함께 확인한다. `hidesInvalidatedConnection`에서 호출과 갱신이 모두 막히고 해당 행이 사라진다. Spring Security JDBC의 토큰 메타데이터 형식에 의존한다.
 - **받은 경험 보존** 웹 API로 만든 경험이 이미 `inbox-{id}`를 쓰고 있으면 기존 가져오기가 그 항목을 건너뛰는데도 받은 경험을 지웠다. [선택 저장](../backend/src/main/java/com/janovel/domain/experience/app/ExperienceInbox.java)에서 충돌 시 409를 반환하고 선택한 묶음 전체를 롤백한다. `retainsRowsOnClientIdConflict`와 Swagger UI에서 확인했다. 충돌한 항목을 제외하면 나머지를 따로 저장할 수 있다. 이미 처리된 번호를 다시 보내면 종전처럼 0건이다.
 - **공고 링크** 등록 결과의 `#/applications/{id}`는 지원 현황을 열었다. [해시 라우터](../frontend/src/components/UI.jsx)에서 이 주소를 기존 상세 경로 `#/application/{id}`로 해석한다. `mcp-connect.test.js`와 Chrome에서 확인했다.
-- **검증** 네 결함을 수정 전에 실패하는 테스트로 재현하고 같은 테스트의 통과를 확인했다. `concurrentRetries`에서 한 계정의 서로 다른 두 연결이 공고·일정·경험을 동시에 재전송해도 각각 한 건만 생겼다. 전체 백엔드 443개와 프론트 336개 테스트 및 두 빌드가 통과했다. 프론트 빌드는 500 kB 초과 청크 경고가 남는다.
+- **승인 범위 입력** 작업 목록에 `null`이 들어가면 범위를 검사하는 도중 예외가 발생했다. [승인 요청](../backend/src/main/java/com/janovel/domain/mcp/auth/McpConnectController.java)에서 각 항목의 빈 값을 거절한다. `rejectsNullScope`로 400 응답을 확인했다.
+- **다른 세션의 승인** A 창에서 같은 앱을 다시 승인하고 코드 발급 직전에 멈춘 뒤 B 창에서 연결을 끊어도 A 창이 코드를 받을 수 있었다. DB의 인가만 지우면 세션에 승인이 남기 때문이다. [대기 중인 승인](../backend/src/main/java/com/janovel/domain/mcp/auth/McpPendingApprovals.java)을 계정과 앱별로 찾아 취소하고, 이미 코드 발급 중이면 세션 잠금이 풀린 뒤 인가를 지운다. `disconnectCancelsPendingApproval`로 만료 세션, 다른 계정의 승인 유지와 새 연결을 확인했다. 공개 HTTPS에서 Chrome 두 세션으로도 기존 요청이 코드 없이 `access_denied`로 돌아왔다. 세션 색인은 서버 메모리에 두므로 서버가 여러 대라면 취소 처리를 공유해야 한다.
+- **검증** 여섯 결함을 수정 전에 실패하는 테스트로 재현하고 같은 테스트의 통과를 확인했다. `concurrentRetries`에서 한 계정의 서로 다른 두 연결이 공고·일정·경험을 동시에 재전송해도 각각 한 건만 생겼다. 전체 백엔드 445개와 프론트 336개 테스트 및 두 빌드가 통과했다. 프론트 빌드는 500 kB 초과 청크 경고가 남는다.
 
 ---
 ### [2026-12-13] 받은 경험 미리보기와 두 탭의 선택 상태 리뷰 반영

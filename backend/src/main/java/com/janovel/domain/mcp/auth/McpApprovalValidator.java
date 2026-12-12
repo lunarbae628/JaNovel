@@ -2,6 +2,7 @@ package com.janovel.domain.mcp.auth;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.time.Instant;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -23,15 +24,25 @@ final class McpApprovalValidator {
             var http = (HttpServletRequest) request;
             var session = http.getSession(false);
             if (session != null && http.getRequestURI().equals(http.getContextPath() + "/oauth2/authorize")) {
-                var approval = (McpApproval) session.getAttribute(McpApproval.ATTRIBUTE);
-                var state = approval == null ? session.getAttribute(USED_STATE) : approval.state();
-                if ((approval == null || !Instant.now().isBefore(approval.expiresAt()))
-                        && !java.util.Objects.equals(state, http.getParameter("state"))) {
-                    SecurityContextHolder.clearContext();
+                // 세션 승인을 소비한 뒤 코드가 DB에 저장될 때까지 연결 해제가 기다린다.
+                synchronized (WebUtils.getSessionMutex(session)) {
+                    var approval = (McpApproval) session.getAttribute(McpApproval.ATTRIBUTE);
+                    var state = approval == null ? session.getAttribute(USED_STATE) : approval.state();
+                    if ((approval == null || !Instant.now().isBefore(approval.expiresAt()))
+                            && !java.util.Objects.equals(state, http.getParameter("state"))) {
+                        SecurityContextHolder.clearContext();
+                    }
+                    chain.doFilter(request, response);
                 }
+                return;
             }
             chain.doFilter(request, response);
         };
+    }
+
+    static void consume(HttpSession session, McpApproval approval) {
+        session.removeAttribute(McpApproval.ATTRIBUTE);
+        session.setAttribute(USED_STATE, approval.state());
     }
 
     static void validate(OAuth2AuthorizationCodeRequestAuthenticationContext context) {
@@ -51,8 +62,7 @@ final class McpApprovalValidator {
                         && approval.scopes().equals(request.getScopes())
                         && "S256".equals(request.getAdditionalParameters().get("code_challenge_method"))
                         && approval.codeChallenge().equals(request.getAdditionalParameters().get("code_challenge"))) {
-                    session.removeAttribute(McpApproval.ATTRIBUTE);
-                    session.setAttribute(USED_STATE, approval.state());
+                    consume(session, approval);
                     return;
                 }
             }
