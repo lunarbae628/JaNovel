@@ -1,6 +1,6 @@
 # JaNovel MCP 구현 계획
 
-수정일 2026-12-09
+수정일 2026-12-13
 
 > 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다. **새 화면(Task 7~8)은 Task 6의 레퍼런스 조사를 사용자에게 보고하고 확인받은 뒤에 시작한다.** 실제 ChatGPT·Claude 연결(Task 10)은 사용자가 한다.
 
@@ -202,9 +202,9 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 - 새로 만들기: `frontend/src/pages/McpConnect.jsx`, `frontend/src/mcp-api.js`(`fetchClient`, `approve`, `fetchConnections`, `disconnect`), `frontend/test/mcp-connect.test.js`
 - 수정: `frontend/src/main.jsx`(`#/connect` 경로, 로그인 뒤 `sessionStorage`의 `continue`로 돌아오기), 설정 화면, `frontend/vite.config.js`(`/.well-known`·`/mcp` 프록시, 개발 서버 `allowedHosts`에 `.trycloudflare.com`)
 
-- [ ] 실패하는 테스트: 로그인하지 않았으면 `continue`를 남기고 로그인으로 보낸다, 작업을 하나도 고르지 않으면 연결 버튼이 꺼진다, 연결하면 서버가 준 주소로 이동한다, 연결 끊기 뒤 목록에서 사라진다.
-- [ ] 구현하고 `npm --prefix frontend test`, `npm --prefix frontend run build`
-- [ ] 커밋: `feat: MCP 연결 화면과 연결된 AI 설정`
+- [x] 실패하는 테스트: 로그인하지 않았으면 `continue`를 남기고 로그인으로 보낸다, 작업을 하나도 고르지 않으면 연결 버튼이 꺼진다, 연결하면 서버가 준 주소로 이동한다, 연결 끊기 뒤 목록에서 사라진다.
+- [x] 구현하고 `npm --prefix frontend test`, `npm --prefix frontend run build`
+- [x] 커밋: `feat: MCP 연결 화면과 연결된 AI 설정`
 
 ## Task 8. 받은 경험과 MCP 안내
 

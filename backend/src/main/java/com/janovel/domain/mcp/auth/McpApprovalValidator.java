@@ -1,6 +1,9 @@
 package com.janovel.domain.mcp.auth;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -12,6 +15,25 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.util.WebUtils;
 
 final class McpApprovalValidator {
+    private static final String USED_STATE = McpApproval.ATTRIBUTE + ".usedState";
+
+    // 같은 승인 재사용은 거절하되 다음 연결에는 이전 사용자의 인증을 적용하지 않는다.
+    static Filter newConnection() {
+        return (request, response, chain) -> {
+            var http = (HttpServletRequest) request;
+            var session = http.getSession(false);
+            if (session != null && http.getRequestURI().equals(http.getContextPath() + "/oauth2/authorize")) {
+                var approval = (McpApproval) session.getAttribute(McpApproval.ATTRIBUTE);
+                var state = approval == null ? session.getAttribute(USED_STATE) : approval.state();
+                if ((approval == null || !Instant.now().isBefore(approval.expiresAt()))
+                        && !java.util.Objects.equals(state, http.getParameter("state"))) {
+                    SecurityContextHolder.clearContext();
+                }
+            }
+            chain.doFilter(request, response);
+        };
+    }
+
     static void validate(OAuth2AuthorizationCodeRequestAuthenticationContext context) {
         OAuth2AuthorizationCodeRequestAuthenticationToken request = context.getAuthentication();
         var user = (Authentication) request.getPrincipal();
@@ -30,6 +52,7 @@ final class McpApprovalValidator {
                         && "S256".equals(request.getAdditionalParameters().get("code_challenge_method"))
                         && approval.codeChallenge().equals(request.getAdditionalParameters().get("code_challenge"))) {
                     session.removeAttribute(McpApproval.ATTRIBUTE);
+                    session.setAttribute(USED_STATE, approval.state());
                     return;
                 }
             }

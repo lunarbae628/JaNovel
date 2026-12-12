@@ -79,6 +79,16 @@ class McpAuthorizationFlowTests extends McpFlowSupport {
     }
 
     @Test
+    @DisplayName("한 브라우저에서 승인한 뒤 새 연결을 시작하면 연결 화면으로 돌아간다")
+    void startsAnotherConnectionInSameBrowser() throws Exception {
+        var client = register();
+        var session = new MockHttpSession();
+        var approved = approve(start(client), session);
+        assertNotNull(query(authorize(approved, session), "code"));
+        assertTrue(authorize(start(client).url(), session).contains("#/connect?continue="));
+    }
+
+    @Test
     @DisplayName("등록 주소 모두를 검사하고 웹 로그인 없이는 승인을 생성하지 않는다")
     void rejectsInvalidRequests() throws Exception {
         mvc.perform(post("/oauth2/register").contentType("application/json").content(json.writeValueAsBytes(Map.of(

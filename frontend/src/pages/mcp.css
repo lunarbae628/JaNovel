@@ -1,0 +1,34 @@
+.mcp-connect {
+  max-width: 510px;
+  margin: auto;
+  padding: clamp(28px, 10vh, 110px) 22px 40px;
+  color: #202735;
+  overflow-wrap: anywhere;
+}
+.mcp-connect header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 36px;
+  color: #586274;
+  font-size: 13px;
+}
+.mcp-connect h1 + p { margin-top: 8px; color: #586274; }
+.mcp-connect p strong { color: #202735; margin-left: 6px; }
+.mcp-connect fieldset { min-width: 0; margin: 32px 0 0; padding: 0; border: none; }
+.mcp-connect legend { font-weight: 600; padding: 0 0 10px; }
+.mcp-connect label { display: flex; align-items: flex-start; gap: 12px; padding: 17px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.mcp-connect input { flex: none; width: 17px; height: 17px; margin: 1px 0; accent-color: var(--primary); }
+.mcp-connect small, .mcp-connections small { display: block; margin-top: 5px; color: #586274; line-height: 1.65; }
+.mcp-connect .button { min-width: 96px; min-height: 44px; }
+.mcp-connections { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.mcp-connections h3 { margin-bottom: 10px; }
+.mcp-connections article { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; font-size: 13px; overflow-wrap: anywhere; }
+.mcp-connections article + article { border-top: 1px solid var(--border); }
+.mcp-connections time { display: block; }
+@media (max-width: 480px) {
+  .mcp-connections article { flex-direction: column; align-items: start; gap: 6px; }
+  .mcp-connect .button { flex: 1; }
+}

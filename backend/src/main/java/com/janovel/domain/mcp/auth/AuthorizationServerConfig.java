@@ -63,6 +63,7 @@ class AuthorizationServerConfig {
         return http.securityMatcher("/.well-known/oauth-authorization-server", "/oauth2/register",
                         "/oauth2/authorize", "/oauth2/token")
                 .addFilterBefore(new RegistrationRateLimitFilter(), SecurityContextHolderFilter.class)
+                .addFilterAfter(McpApprovalValidator.newConnection(), SecurityContextHolderFilter.class)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(rules -> rules.requestMatchers("/oauth2/authorize").authenticated()
                         .anyRequest().permitAll())

@@ -35,6 +35,7 @@ import './styles.css';
 import './career.css';
 import './workspace.css';
 
+const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 const ContextIntro = lazy(() => import('./components/ContextIntro.jsx'));
 const Experiences = lazy(() => import('./pages/Experiences.jsx'));
 const Interviews = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.Interviews})));
@@ -331,7 +332,7 @@ function Root() {
     auth.refresh().then(account => {
       if (!active) return;
       if (account) {
-        const target = auth.takeReturnPath();
+        const target = auth.takeReturnPath(location.hash.slice(1));
         if (target) location.hash = target;
       }
       setUser(account);
@@ -347,7 +348,12 @@ function Root() {
   }, [attempt]);
 
   const view = rootView({loading, user, error});
-  if (view === 'loading' || (view === 'app' && authPage)) {
+  useEffect(() => {
+    if (view === 'login' && path === '/connect') {
+      location.replace('#' + auth.loginForConnection(route));
+    }
+  }, [view, path, route]);
+  if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
     return <div className="page" role="status">불러오는 중</div>;
   }
   if (view === 'unreachable') {
@@ -361,7 +367,13 @@ function Root() {
     </main>;
   }
   if (view === 'login') {
-    return <Auth key={route} query={query} returnPath={authPage ? query.get('return') : route} navigate={navigate}/>;
+    const target = authPage ? query.get('return') ?? auth.connectionReturnPath() : route;
+    return <Auth key={route} query={query} returnPath={target} navigate={navigate}/>;
+  }
+  if (path === '/connect') {
+    return <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>
+      <McpConnect key={user.accountId + route} route={route} user={user}/>
+    </Suspense>;
   }
   return <AppWorkspace key={user.accountId} user={user}/>;
 }
