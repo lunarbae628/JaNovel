@@ -16,6 +16,8 @@ export function Notice({children,type='info'}){return <p role={type==='error'?'a
 export function Empty({title,children,action}){return <div className="empty"><h2>{title}</h2>{children&&<p>{children}</p>}{action}</div>}
 export function useHashRoute(){const read=()=>{
   const raw = location.hash.slice(1) || '/applications';
+  // MCP 공고 등록 결과의 주소도 기존 지원 건 상세 화면에서 연다.
+  if (/^\/applications\/[1-9]\d*$/.test(raw)) return raw.replace('/applications/', '/application/');
   // 중첩된 인가 주소는 URLSearchParams가 한 번만 디코딩한다.
   return raw.startsWith('/connect?') ? raw : decodeURI(raw);
 };const[path,setPath]=useState(read);useEffect(()=>{const sync=()=>setPath(read());addEventListener('hashchange',sync);return()=>removeEventListener('hashchange',sync)},[]);return[path,(p)=>{location.hash=p;setPath(p)}];}

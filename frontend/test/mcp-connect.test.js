@@ -81,3 +81,16 @@ test('새 연결 주소로 들어오면 로그인 전 남은 복귀 경로를 �
   assert.equal(auth.takeReturnPath(route), null);
   assert.equal(auth.takeReturnPath(), null);
 });
+
+test('MCP가 돌려준 공고 링크를 열면 해당 지원 건 상세 경로로 이동한다', async t => {
+  const vite = await createServer({root:fileURLToPath(new URL('..', import.meta.url)), configFile:false, optimizeDeps:{noDiscovery:true},
+    server:{middlewareMode:true, hmr:false, ws:false, watch:null}, appType:'custom'});
+  t.after(() => vite.close());
+  const {useHashRoute} = await vite.ssrLoadModule('/src/components/UI.jsx');
+  function Route() {return useHashRoute()[0];}
+  globalThis.location = new URL(origin + '/#/applications/42');
+  t.after(() => {delete globalThis.location;});
+  assert.equal(renderToStaticMarkup(createElement(Route)), '/application/42');
+  location.hash = '#/applications';
+  assert.equal(renderToStaticMarkup(createElement(Route)), '/applications');
+});
