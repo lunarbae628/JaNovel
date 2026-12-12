@@ -56,7 +56,7 @@ public class PostingImportService {
     private static final Pattern OPEN_PERIOD = Pattern.compile(
             "(?:접수|지원|모집|공고)\\s*기간[^\\n]*(?:채용\\s*시\\s*까지|충원\\s*시\\s*까지|상시)");
     private static final Pattern CLOSING_LINE = Pattern.compile(
-            "마감|접수\\s*기간|지원\\s*기간|모집\\s*기간|상시|채용\\s*시\\s*까지|D-\\d+|deadline|apply\\s+by|until\\s+filled",
+            "마감|접수\\s*기간|지원\\s*기간|모집\\s*기간|상시|수시\\s*채용|채용\\s*시\\s*까지|D-\\d+|deadline|apply\\s+by|until\\s+filled",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern BODY_SECTION = Pattern.compile(
             "주요\\s*업무|담당\\s*업무|지원\\s*(자격|요건)|자격\\s*요건|모집\\s*부문|우대\\s*사항|"
@@ -192,10 +192,15 @@ public class PostingImportService {
         var result = tiles.isEmpty() ? modelClient.classifyText(text, deadline)
                 : modelClient.classifyScreenshots(tiles, text, deadline);
         var source = standardDeadline(page == null ? MissingNode.getInstance() : readJobPosting(page));
-        if (text.lines().anyMatch(line -> OPEN_ENDED.matcher(line).matches() || OPEN_PERIOD.matcher(line).find()
-                        || OPEN_LABEL.matcher(line).find())
-                && (!source.date().isBlank() || !result.deadline().isBlank())) {
-            return withDeadline(result, new SourceDeadline("", ""));
+        var open = text.lines().filter(line -> OPEN_ENDED.matcher(line).matches()
+                || OPEN_PERIOD.matcher(line).find() || OPEN_LABEL.matcher(line).find()).findFirst();
+        if (open.isPresent()) {
+            String line = open.get();
+            String kind = line.contains("상시") ? "always_open" : line.contains("수시") ? "rolling" : "unknown";
+            // 직무별로 이미 읽은 문구를 공고 전체에 적용하지 않는다.
+            if (result.positions().stream().noneMatch(position -> kind.equals(position.deadlineKind()))) {
+                return withDeadline(result, new SourceDeadline("", ""), kind);
+            }
         }
         return fillDeadline(result, source);
     }
@@ -236,16 +241,20 @@ public class PostingImportService {
     }
 
     private ImportedPosting fillDeadline(ImportedPosting result, SourceDeadline source) {
-        if (source.date().isBlank()
+        if (source.date().isBlank() || (result.deadline().isBlank() && !result.deadlineKind().isBlank())
                 || (!result.deadline().isBlank() && !result.deadline().equals(source.date()))
                 || (!result.deadline().isBlank() && (source.time().isBlank() || !result.deadlineTime().isBlank()))) {
             return result;
         }
-        return withDeadline(result, source);
+        return withDeadline(result, source, "fixed");
     }
 
-    private ImportedPosting withDeadline(ImportedPosting result, SourceDeadline source) {
-        return new ImportedPosting(result.company(), result.role(), source.date(), source.time(),
+    private ImportedPosting withDeadline(ImportedPosting result, SourceDeadline source, String kind) {
+        // 단일 직무가 명시한 마감에는 공통 문구나 표준 데이터의 날짜를 적용하지 않는다.
+        if (result.positionDeadline()) {
+            return result;
+        }
+        return new ImportedPosting(result.company(), result.role(), source.date(), source.time(), kind,
                 result.sections(), result.stages(), result.questions(), result.positions(), result.sourceText());
     }
 

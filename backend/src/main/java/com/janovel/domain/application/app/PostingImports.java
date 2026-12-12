@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
 public class PostingImports {
 
     /** 추출 규칙을 바꾸면 올린다. 설정한 모델 ID와 합쳐 추출기 버전이 된다. */
-    static final int RULES_VERSION = 1;
+    static final int RULES_VERSION = 3;
     private static final Duration USUAL = Duration.ofHours(6);
     private static final Duration NEAR_DEADLINE = Duration.ofHours(1);
     private static final Duration NEAR_WINDOW = Duration.ofHours(24);

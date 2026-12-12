@@ -78,7 +78,7 @@ class PostingImageImportControllerTests {
     @DisplayName("이미지를 접수하면 202와 조회 주소를 반환하고 완료되면 구조화한 결과를 돌려준다")
     void acceptsImageAndCompletesJob() throws Exception {
         when(model.classifyImage(any(), eq("image/png"), anyLong())).thenReturn(
-                new ImportedPosting("예시 회사", "백엔드", "2026-12-16", "", List.of(), List.of(), List.of(), List.of(), ""));
+                new ImportedPosting("예시 회사", "백엔드", "2026-12-16", "", "fixed", List.of(), List.of(), List.of(), List.of(), ""));
 
         var accepted = upload("image/png", IMAGE);
 

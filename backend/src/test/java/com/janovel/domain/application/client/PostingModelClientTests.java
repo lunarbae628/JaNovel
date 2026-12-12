@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.janovel.domain.application.app.PostingImportService;
 import com.janovel.domain.application.exception.PostingErrorCode;
 import com.janovel.global.exception.CustomException;
 import com.sun.net.httpserver.HttpServer;
@@ -15,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -148,6 +153,70 @@ class 옴PostingModelClientTests {
         var failure = assertThrows(CustomException.class, () -> client("").classifyText("공고", deadline()));
 
         assertEquals(PostingErrorCode.POSTING_MODEL_FAILED, failure.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("이미지에서 직무의 상시채용을 읽으면 공통 마감 날짜와 시각을 물려받지 않는다")
+    void preservesPositionDeadlineKind() {
+        response = modelResult("""
+                {"company":"예시 회사","deadline":"2027-03-30","deadlineTime":"18:00","deadlineKind":"fixed",
+                 "sections":[],"stages":[],"questions":[],
+                 "positions":[{"role":"개발자","deadline":"","deadlineTime":"","deadlineKind":"always_open",
+                   "sections":[],"stages":[],"questions":[]}]}
+                """);
+        var result = client("").classifyImage(new byte[]{1, 2}, "image/png", deadline());
+
+        assertEquals("", result.deadline());
+        assertEquals("", result.deadlineTime());
+        assertEquals("always_open", json.valueToTree(result).path("deadlineKind").asString(""));
+        var properties = request.get().at("/text/format/schema/properties");
+        assertTrue(properties.has("deadlineKind"));
+        assertTrue(properties.at("/positions/items/properties").has("deadlineKind"));
+        assertFalse(properties.toString().contains("until_filled"));
+    }
+
+    @Test
+    @DisplayName("공통 수시채용과 직무별 미정·날짜 지정을 구분한다")
+    void distinguishesCommonAndPositionDeadlines() {
+        response = modelResult("""
+                {"company":"예시 회사","deadline":"","deadlineTime":"18:00","deadlineKind":"rolling",
+                 "sections":[],"stages":[],"questions":[],
+                 "positions":[{"role":"개발자","deadline":"","deadlineTime":"","deadlineKind":"unknown",
+                   "sections":[],"stages":[],"questions":[]},
+                  {"role":"디자인","deadline":"2027-03-30","deadlineTime":"","deadlineKind":"fixed",
+                   "sections":[],"stages":[],"questions":[]}]}
+                """);
+        var result = client("").classifyText("수시채용", deadline());
+        var fields = json.valueToTree(result);
+        assertEquals("rolling", fields.path("deadlineKind").asString(""));
+        assertEquals("", result.deadlineTime());
+        assertEquals("unknown", fields.at("/positions/0/deadlineKind").asString(""));
+        assertEquals("fixed", fields.at("/positions/1/deadlineKind").asString(""));
+    }
+
+    @Test
+    @DisplayName("링크의 공통 상시채용 문구는 단일 직무에 명시된 미정이나 날짜를 덮어쓰지 않는다")
+    void keepsDeadlineOfSinglePosition() throws Exception {
+        var page = mock(PostingPageClient.class);
+        String url = "https://careers.example.com/jobs/single";
+        when(page.fetch(url)).thenAnswer(call -> Jsoup.parse("""
+                <main><h2>주요 업무</h2><p>상시채용</p><p>개발자 모집</p><p>웹 서비스 개발</p></main>
+                """, url));
+        var service = new PostingImportService(page, mock(PostingBrowserClient.class), client(""), json);
+        for (String kind : java.util.List.of("unknown", "fixed", "")) {
+            String date = kind.equals("fixed") ? "2027-05-05" : "";
+            response = modelResult("""
+                    {"company":"회사","deadlineKind":"always_open","deadline":"","deadlineTime":"",
+                     "sections":[],"stages":[],"questions":[],
+                     "positions":[{"role":"개발자","deadlineKind":"%s","deadline":"%s","deadlineTime":"",
+                       "sections":[],"stages":[],"questions":[]}]}
+                    """.formatted(kind, date));
+            var result = service.importPosting(url);
+            assertEquals(kind.isEmpty() ? "always_open" : kind, result.deadlineKind());
+            assertEquals(date, result.deadline());
+            assertTrue(result.positions().isEmpty());
+            assertFalse(json.valueToTree(result).has("positionDeadline"));
+        }
     }
 
     private PostingModelClient client(String model) {

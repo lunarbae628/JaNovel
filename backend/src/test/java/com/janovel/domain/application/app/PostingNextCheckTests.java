@@ -15,11 +15,11 @@ class PostingNextCheckTests {
     private static final Instant CHECKED = Instant.parse("2026-12-03T03:00:00Z");
 
     private static ImportedPosting posting(String deadline, String time, List<ImportedPosting.Position> positions) {
-        return new ImportedPosting("회사", "백엔드", deadline, time, List.of(), List.of(), List.of(), positions, "");
+        return new ImportedPosting("회사", "백엔드", deadline, time, deadline.isBlank() ? "" : "fixed", List.of(), List.of(), List.of(), positions, "");
     }
 
     private static ImportedPosting.Position position(String deadline, String time) {
-        return new ImportedPosting.Position("직무", deadline, time, List.of(), List.of(), List.of());
+        return new ImportedPosting.Position("직무", deadline, time, deadline.isBlank() ? "" : "fixed", List.of(), List.of(), List.of());
     }
 
     private static Duration after(ImportedPosting posting) {

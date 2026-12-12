@@ -63,7 +63,7 @@ class PostingImportsTests {
     }
 
     private static ImportedPosting posting(String company) {
-        return new ImportedPosting(company, "백엔드", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        return new ImportedPosting(company, "백엔드", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
     }
 
     /** 원문을 읽었다고 보고 입력 해시를 `hash`로 정한다. 저장본을 쓰라고 하면 그 값을, 아니면 `fresh`를 돌려준다. */
