@@ -28,6 +28,27 @@ class McpConnectionControllerTests extends McpFlowSupport {
     }
 
     @Test
+    @DisplayName("인가 코드 재사용으로 두 토큰이 폐기된 앱은 연결 목록에 남지 않는다")
+    void hidesInvalidatedConnection() throws Exception {
+        long user = users.create();
+        var client = register();
+        var start = start(client);
+        var session = new org.springframework.mock.web.MockHttpSession();
+        var approved = approve(start, session, users.bearerFor(user), java.util.List.of(SCOPE));
+        var code = query(authorize(approved, session), "code");
+        var exchange = post("/oauth2/token").contentType("application/x-www-form-urlencoded")
+                .param("grant_type", "authorization_code").param("client_id", client).param("code", code)
+                .param("redirect_uri", CALLBACK).param("code_verifier", start.verifier());
+        var tokens = body(mvc.perform(exchange).andExpect(status().isOk()).andReturn());
+        var list = get(CONNECTIONS).header("Authorization", users.bearerFor(user));
+        mvc.perform(list).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(exchange).andExpect(status().isBadRequest());
+        tools(tokens.get("access_token").asString()).andExpect(status().isUnauthorized());
+        assertEquals(400, refresh(client, tokens.get("refresh_token").asString()).getResponse().getStatus());
+        mvc.perform(list).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     @DisplayName("같은 앱의 내 권한을 묶어 보여 주고 연결을 끊으면 내 토큰만 모두 만료된다")
     void revokesEveryOwnedGrant() throws Exception {
         long user = users.create(), other = users.create();

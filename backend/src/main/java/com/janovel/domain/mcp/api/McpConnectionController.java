@@ -39,7 +39,10 @@ class McpConnectionController {
                 FROM oauth2_authorization a JOIN oauth2_registered_client c ON c.id = a.registered_client_id
                 CROSS JOIN LATERAL unnest(string_to_array(a.authorized_scopes, ',')) AS scope
                 WHERE a.principal_name = ? AND scope <> ?
-                  AND (a.access_token_expires_at > now() OR a.refresh_token_expires_at > now())
+                  AND ((a.access_token_expires_at > now()
+                        AND a.access_token_metadata::jsonb ->> 'metadata.token.invalidated' = 'false')
+                    OR (a.refresh_token_expires_at > now()
+                        AND a.refresh_token_metadata::jsonb ->> 'metadata.token.invalidated' = 'false'))
                 GROUP BY c.client_id, c.client_name ORDER BY connected_at DESC, c.client_id
                 """).params(Long.toString(userId), McpScopes.OFFLINE_ACCESS)
                 .query((rs, row) -> new McpConnectionView(rs.getString("client_id"), rs.getString("client_name"),

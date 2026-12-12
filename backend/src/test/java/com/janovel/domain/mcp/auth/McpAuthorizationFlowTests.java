@@ -24,6 +24,40 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 class McpAuthorizationFlowTests extends McpFlowSupport {
     @Test
+    @DisplayName("오프라인 접근을 요청하지 않으면 승인한 작업의 액세스 토큰만 발급한다")
+    void omitsRefreshWithoutOfflineAccess() throws Exception {
+        String client = register();
+        var start = start(client);
+        var limited = UriComponentsBuilder.fromUri(start.url()).replaceQueryParam("scope", SCOPE).build(true).toUri();
+        var session = new MockHttpSession();
+        var approved = approve(new Start(limited, start.verifier()), session);
+        String code = query(authorize(approved, session), "code");
+        mvc.perform(post("/oauth2/token").contentType("application/x-www-form-urlencoded")
+                .param("grant_type", "authorization_code").param("client_id", client).param("code", code)
+                .param("redirect_uri", CALLBACK).param("code_verifier", start.verifier()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.scope").value(SCOPE))
+                .andExpect(jsonPath("$.access_token").exists()).andExpect(jsonPath("$.refresh_token").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("갱신할 때 작업 범위만 요청해도 토큰이 교체되고 승인 밖의 범위는 거절한다")
+    void rotatesWithNarrowerScope() throws Exception {
+        var grant = connect(users.create(), SCOPE, "schedule.add");
+        var tokens = body(mvc.perform(post("/oauth2/token").contentType("application/x-www-form-urlencoded")
+                .param("grant_type", "refresh_token").param("client_id", grant.client())
+                .param("refresh_token", grant.refresh()).param("scope", SCOPE))
+                .andExpect(status().isOk()).andReturn());
+        assertEquals(SCOPE, tokens.get("scope").asString());
+        assertEquals(400, refresh(grant.client(), grant.refresh()).getResponse().getStatus());
+        var rotated = tokens.get("refresh_token").asString();
+        mvc.perform(post("/oauth2/token").contentType("application/x-www-form-urlencoded")
+                .param("grant_type", "refresh_token").param("client_id", grant.client())
+                .param("refresh_token", rotated).param("scope", "postings.add"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("invalid_scope"));
+        assertEquals(200, refresh(grant.client(), rotated).getResponse().getStatus());
+    }
+
+    @Test
     @DisplayName("공개 클라이언트는 승인한 범위의 토큰을 받고 한 번만 갱신한다")
     void grantsAndRotates() throws Exception {
         String client = register();

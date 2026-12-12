@@ -52,7 +52,7 @@ public abstract class McpFlowSupport {
         return approve(start, session, users.bearer(), List.of(SCOPE));
     }
 
-    private URI approve(Start start, MockHttpSession session, String bearer, List<String> scopes) throws Exception {
+    protected URI approve(Start start, MockHttpSession session, String bearer, List<String> scopes) throws Exception {
         return URI.create(body(mvc.perform(post("/api/mcp/approvals").session(session).header("Authorization",bearer)
                 .contentType("application/json").content(json.writeValueAsBytes(Map.of("authorizeUrl",start.url(),"scopes",scopes))))
                 .andExpect(status().isOk()).andReturn()).get("authorizeUrl").asString());

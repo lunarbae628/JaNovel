@@ -24,8 +24,9 @@ final class PublicClientRefresh implements AuthenticationProvider {
     }
 
     OAuth2RefreshToken generate(OAuth2TokenContext context) {
-        if (!OAuth2TokenType.REFRESH_TOKEN.equals(context.getTokenType())
-                || !context.getAuthorizedScopes().contains(McpScopes.OFFLINE_ACCESS)) return null;
+        if (!OAuth2TokenType.REFRESH_TOKEN.equals(context.getTokenType())) return null;
+        // 갱신 요청에서 줄인 범위는 이번 액세스 토큰에만 적용된다.
+        if (!context.getAuthorization().getAuthorizedScopes().contains(McpScopes.OFFLINE_ACCESS)) return null;
         var now = Instant.now();
         return new OAuth2RefreshToken(keys.generateKey(), now,
                 now.plus(context.getRegisteredClient().getTokenSettings().getRefreshTokenTimeToLive()));
