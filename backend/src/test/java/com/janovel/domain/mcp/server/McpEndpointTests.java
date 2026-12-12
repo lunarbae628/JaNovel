@@ -66,6 +66,19 @@ class McpEndpointTests extends McpRpcSupport {
     }
 
     @Test
+    @DisplayName("공고 등록 도구는 저장 전 한 줄 확인과 성공 후 공고 링크만 안내하도록 요청한다")
+    void concisePostingConfirmation() throws Exception {
+        var token = connect(users.create(), "postings.add").access();
+        var tools = body(rpc("Bearer " + token, "tools/list", Map.of())).at("/result/tools");
+        var description = tools.valueStream().filter(tool -> "add_posting".equals(tool.get("name").asString()))
+                .findFirst().orElseThrow().get("description").asString();
+        assertTrue(description.contains("회사 · 직무 · 마감 · 자소서 N문항"));
+        assertTrue(description.contains("등록할까요?"));
+        assertTrue(description.contains("등록했습니다. [공고 확인하기](url)"));
+        assertTrue(description.contains("후속 질문"));
+    }
+
+    @Test
     @DisplayName("권한이 부족하거나 날짜 범위가 너무 길면 도구 오류를 반환한다")
     void scopeAndRange() throws Exception {
         String token = connect(users.create(),"postings.add").access();

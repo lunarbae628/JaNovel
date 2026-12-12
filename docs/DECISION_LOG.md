@@ -19,6 +19,13 @@
 - **결과 및 트레이드오프** [화면](../frontend/test/application-dashboard.test.js), [마감 저장](../frontend/test/applications-query.test.js), [일정 API](../backend/src/test/java/com/janovel/domain/schedule/api/ScheduleItemControllerTests.java)와 [MCP](../backend/src/test/java/com/janovel/domain/mcp/server/McpWriteToolsTests.java)의 실패를 재현하고 수정 후 통과했다. 프론트 테스트 341개와 빌드, 백엔드 테스트 452개와 실행 파일 빌드가 통과했다. Chrome에서 분이 바뀌면 다음 일정이 갱신되는지 확인했다. 격리한 서버와 PostgreSQL에서 보드 일정 추가, 목록에서 날짜 수정, 다시 접속한 뒤 표시, 날짜 없는 세 가지 마감과 Swagger UI의 오류 설명을 확인했다. 지난 일정과 미정 일정은 다음 일정을 눌러 확인한다.
 
 ---
+### [2026-12-13] MCP 공고 등록 전후 답변 간소화
+
+- **배경 및 문제점** 공고를 정리해 보여 달라는 안내만 있어 외부 AI가 등록 전에 공고 상세와 전형 일정을 길게 나열하고 등록 후에도 다른 작업을 제안했다.
+- **해결 및 변경 사항** [공고 등록 도구](../backend/src/main/java/com/janovel/domain/mcp/server/ApplicationTools.java)에 등록 전에는 회사·직무·마감·자소서 문항 수 한 줄과 확인 질문만, 성공 후에는 완료 문구와 링크만 보여 달라고 명시했다. 직무가 여러 개여도 사용자가 이미 골랐다면 다시 묻지 않는다. 채팅에서 생략한 상세와 전형도 저장하도록 안내한다.
+- **결과 및 트레이드오프** [도구 설명 회귀 테스트](../backend/src/test/java/com/janovel/domain/mcp/server/McpEndpointTests.java)의 실패와 수정 후 통과를 확인했다. 백엔드 449개 테스트와 빌드가 통과했다. 공개 주소의 `tools/list`를 전환 전후 대조해 다섯 도구 중 `add_posting` 설명만 달라진 것을 확인했다. 실제 답변 길이는 외부 AI가 결정한다.
+
+---
 ### [2026-12-13] MCP 공고 등록의 마감 종류를 웹 API와 일치시킴
 
 - **배경 및 문제점** `add_posting`의 입력 스키마에 Java 열거형 이름인 `FIXED` 등이 노출됐다. 소문자 `fixed`를 보내면 SDK가 스키마 검증에서 거절하고, 대문자 `FIXED`를 보내면 [DeadlineKind](../backend/src/main/java/com/janovel/domain/application/model/DeadlineKind.java)의 `@JsonValue`와 달라 역직렬화에 실패했다.
