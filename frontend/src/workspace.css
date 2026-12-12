@@ -346,7 +346,14 @@
 .posting-review-group .field { margin: 0 0 12px; }
 .posting-review-group .field > span { font-weight: 600; }
 .posting-basics-grid, .posting-deadline-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 12px; }
-.posting-basics-grid input, .posting-deadline-grid input { width: 100%; min-width: 0; min-height: 42px; }
+.posting-basics-grid input, .posting-deadline-grid :is(input, select) { width: 100%; min-width: 0; min-height: 42px; }
+.posting-deadline-grid { grid-template-columns: 1fr 1.25fr 1fr; }
+.posting-deadline-grid .field:only-child { grid-column: 1 / -1; }
+.posting-review-group:has(.posting-deadline-grid) { container-type: inline-size; }
+@container (max-width: 460px) {
+  .posting-deadline-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .posting-deadline-grid .field:first-child { grid-column: 1 / -1; }
+}
 .posting-required { color: #a83e48; }
 .posting-section-suggestions { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
 .posting-section-suggestions .button { background: #f5f7fa; min-height: 34px; }

@@ -12,9 +12,80 @@ Google OAuth 클라이언트 설정은 `backend/.env`의 `GOOGLE_CLIENT_ID`와 `
 
 OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시간은 5분이다. 상한은 `JANOVEL_AUTH_MAX_OAUTH_SESSIONS`로 조정한다. 계정 UUID와 만료 토큰 조회 인덱스는 통합 V1에 포함한다.
 
+## JaNovel MCP
+
+모든 프로필에서 `POST /mcp`를 Streamable HTTP로 제공한다. 호출마다 DB에서 불투명 토큰을 확인하고 MCP 세션은 만들지 않는다. 웹 JWT는 `/api`의 업무 요청에만 쓴다. [인가 설계](../docs/planning/10-authentication-plan.md#janovel-mcp-커넥터) · [도구와 입력 규칙](../docs/planning/05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)
+
+| 연결할 때 선택하는 작업 | 추가 도구 | 함께 허용하는 조회 |
+| --- | --- | --- |
+| `experiences.import` | `import_experiences` | 없음 |
+| `postings.add` | `add_posting` | `list_applications` |
+| `schedule.add` | `add_schedule` | `list_applications`, `list_schedules`(최대 93일) |
+
+- `list_applications`는 마감 날짜와 시각을 함께 반환한다. `list_schedules`는 조회 기간 안에 날짜가 정해진 내 지원 마감을 일반 일정과 함께 반환한다. 마감은 공고에서 읽으며 별도 일정 행을 만들지 않는다.
+- 다섯 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
+- `add_posting`의 `deadline.kind`는 웹 API와 같은 소문자를 쓴다. `fixed`는 날짜가 필수이고 시각은 선택이다(`YYYY-MM-DD`, `HH:mm`). `rolling`, `until_filled`, `always_open`은 종류만 보낸다. 마감을 모르면 `deadline`을 생략한다.
+- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 단일 서버의 세션을 기준으로 관리한다.
+- `GET /api/experience-inbox`로 받은 경험을 읽고 `POST /api/experience-inbox/accept`와 `DELETE /api/experience-inbox`에 `{"ids":[1,2]}` 형식으로 선택한 번호를 보낸다. 재시도한 번호와 다른 계정의 번호는 무시한다. 내 경험 한도 초과(400)나 `inbox-{id}` 식별자 충돌(409)이면 묶음 전체가 받은 경험에 남는다. 두 보관함은 계정당 각각 1,000개다.
+
+### 연결 설정
+
+- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. `O`가 이 주소라면 `janovel.auth.allowed-origins`는 `O`, `janovel.auth.frontend-url`은 `O/`로 맞춘다. 기본 프론트 복귀 경로는 `/`다.
+- `O/.well-known/oauth-authorization-server`의 `issuer`는 `O`, `O/.well-known/oauth-protected-resource/mcp`의 `resource`는 `O/mcp`여야 한다. 인증하지 않은 MCP 요청은 401과 `WWW-Authenticate`로 두 번째 주소를 안내한다.
+- `POST /oauth2/register`는 IP별 시간당 20회로 제한한다. 모든 콜백이 `janovel.mcp.allowed-redirect-uris`에 있어야 한다. 기본값은 `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect`다. 목록을 지정하면 기본값 전체를 대체한다.
+- 인가 코드 교환은 PKCE S256을 사용한다. `janovel.mcp.access-token-ttl`은 `PT1H`, `janovel.mcp.refresh-token-ttl`은 `P30D`다. `offline_access`를 승인하면 공개 클라이언트에도 매번 교체하는 리프레시 토큰을 발급한다.
+
+### 임시 터널로 점검하기
+
+터널은 개발 계정 로그인까지 외부에 공개한다. 테스트 전용 데이터만 사용하고 기존 서버가 8080·5173 포트를 쓰고 있다면 먼저 분리한다. 아래 명령은 저장소 루트에서 각각 별도 터미널로 실행한다. Docker와 JDK 21이 필요하다.
+
+1. 먼저 `(cd backend && ./gradlew bootJar)`로 실행 파일을 만들고 `npm --prefix frontend run dev`로 Vite를 켠다.
+2. `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:5173`을 실행한다. PATH에 없다면 설치된 실행 파일의 경로를 쓴다. 출력된 HTTPS 주소를 다음 명령의 `O`에 넣는다.
+3. 아래 명령으로 격리한 PostgreSQL·MinIO와 `local` 서버를 켠다. 임시 디렉터리에서 실행하므로 개발용 `backend/.env`를 읽지 않는다. Inspector만 시험할 때는 실행 전에 `export MCP_CALLBACKS=http://127.0.0.1:6276/oauth/callback`을 설정한다. Claude·ChatGPT에서는 `unset MCP_CALLBACKS`로 기본값을 쓰거나 실제 관리 화면과 대조한 정확한 콜백만 쉼표로 구분해 지정한다.
+
+```sh
+O='https://발급된-호스트.trycloudflare.com'
+O="$O" bash <<'JANOVEL_MCP'
+  set -e
+  jar="$PWD/backend/build/libs/janovel-0.0.1-SNAPSHOT.jar"
+  pg= s3=
+  tmp=$(mktemp -d -t janovel-mcp.XXXXXXXX)
+  cd "$tmp"
+  trap 'if [ -n "${pg:-}" ]; then docker rm -fv "$pg" >/dev/null; fi
+        if [ -n "${s3:-}" ]; then docker rm -fv "$s3" >/dev/null; fi
+        cd / && rmdir "$tmp"' EXIT
+  trap 'exit 130' INT TERM
+  export POSTGRES_PASSWORD=$(openssl rand -hex 20)
+  export MINIO_ROOT_USER=isolated MINIO_ROOT_PASSWORD="$POSTGRES_PASSWORD"
+  pg=$(docker run -d --rm --log-driver=none -p 127.0.0.1::5432 -e POSTGRES_PASSWORD postgres:16-alpine)
+  s3=$(docker run -d --rm --log-driver=none -p 127.0.0.1::9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD minio/minio:latest server /data)
+  dbport=$(docker port "$pg" 5432 | cut -d: -f2)
+  storageport=$(docker port "$s3" 9000 | cut -d: -f2)
+  env -i PATH="$PATH" HOME="$HOME" SPRING_PROFILES_ACTIVE=local SPRING_DOCKER_COMPOSE_ENABLED=false \
+    SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:$dbport/postgres" \
+    SPRING_DATASOURCE_USERNAME=postgres SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD" \
+    JANOVEL_STORAGE_PORT="$storageport" JANOVEL_STORAGE_ACCESS_KEY="$MINIO_ROOT_USER" \
+    JANOVEL_STORAGE_SECRET_KEY="$MINIO_ROOT_PASSWORD" JANOVEL_MCP_PUBLICURL="$O" \
+    JANOVEL_AUTH_ALLOWEDORIGINS="$O" JANOVEL_AUTH_FRONTENDURL="$O/" \
+    JANOVEL_AUTH_SECURECOOKIE=true SERVER_SERVLET_SESSION_COOKIE_SECURE=true \
+    GOOGLE_CLIENT_ID=unused GOOGLE_CLIENT_SECRET=unused \
+    ${MCP_CALLBACKS:+"JANOVEL_MCP_ALLOWEDREDIRECTURIS=$MCP_CALLBACKS"} java -jar "$jar"
+JANOVEL_MCP
+```
+
+4. 터널 주소에서 **개발 계정으로 로그인**을 사용한다. `local`에만 있는 로그인이다. Google 로그인용 리디렉션 URI와 MCP 앱의 콜백은 별개다. [프론트 연결 순서](../frontend/README.md#내-경험과-ai-채팅)를 따른다.
+5. Inspector로만 점검할 때는 별도 터미널에서 아래 JSON의 주소를 바꿔 임시 `config.json`으로 저장한다. `npx @modelcontextprotocol/inspector@2.18.0 --cli --config config.json --server ja --method tools/list`로 연결하고 앱 이름과 세 작업을 확인한다. `tools/call`로 위 다섯 도구를 호출하고 웹에서 결과를 확인한다. 연결 해제 뒤 `--stored-auth-only`로 같은 연결을 재사용하면 401이다. 토큰·인가 코드·도구 입력과 결과 본문은 기록하지 않는다.
+```json
+{"mcpServers":{"ja":{"type":"streamable-http","url":"https://발급된-호스트.trycloudflare.com/mcp","oauth":{"scopes":"experiences.import postings.add schedule.add offline_access"}}}}
+```
+
+6. 점검이 끝나면 연결을 끊고 터널부터 Ctrl+C로 종료한다. 백엔드를 종료하면 위 명령에서 만든 컨테이너와 데이터가 삭제된다. Vite도 종료하고 Inspector용 임시 파일을 지운다. 터널을 다시 열면 공개 주소를 다시 맞춰야 한다.
+
 ## 공고 링크 가져오기
 
 공개 공고 링크는 표준 `JobPosting` 데이터와 상세 텍스트를 먼저 읽는다. 본문이 부족하면 Chromium으로 렌더링해 접힌 내용과 상세 iframe도 읽는다. Java가 수집한 본문을 OpenAI Responses API로 전달한다. 긴 이미지 공고는 글자 해상도를 유지하도록 세로로 나누어 한 요청으로 보내며, 사용자 첨부 이미지도 모델의 이미지 입력으로 보낸다. 화면에서 등록한 지원 건은 백엔드 API로 저장한다. [API 명세와 실행 예제](#api-문서)
+
+링크와 이미지 가져오기 응답은 공고와 모집 직무 각각에 `deadlineKind`를 담는다. 날짜 지정은 `fixed`, 수시채용은 `rolling`, 상시채용은 `always_open`, 미정과 채용 시 마감은 `unknown`이다. 마감 정보가 없으면 빈 문자열이며 이때만 직무가 공통 마감을 따른다. 지원 건을 저장할 때 미정은 `deadline: null`로 보낸다.
 
 같은 링크 공고의 추출 결과는 `postings`에 공고 키별로 저장한다. 6시간(공고나 모집 직무의 마감이 24시간 안이면 1시간) 동안은 원문을 읽지 않고 저장한 결과를 돌려주며 응답 헤더 `X-Posting-Reused: true`를 붙인다. 그 뒤에는 원문을 다시 읽어 모델에 보낼 입력(본문과 이미지 조각)이 같으면 모델 없이 저장본을 쓴다. 요청에 `"refresh": true`를 보내면 저장본을 건너뛰고 새로 추출한다. 같은 공고의 동시 요청은 한 인스턴스 안에서 하나의 추출을 함께 기다린다. 추출 규칙을 바꾸면 `PostingImports.RULES_VERSION`을 올려 저장본을 다시 추출하게 한다. 실패한 추출, 본문 이미지를 하나라도 받지 못한 추출, 이미지 공고, 루트 주소처럼 같은 공고를 식별할 수 없는 주소는 저장하지 않는다. 진행 중인 확인이 저장본을 재사용하면 다시 가져오기는 그 뒤 한 번 더 추출한다.
 
@@ -40,7 +111,7 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 로그인한 계정의 일정, 면접 준비, 질문별 녹음을 저장한다. 모든 프로필에서 켜지며 로그인이 필요하다. 다른 사용자의 자료는 없는 자료와 같은 `404`로 응답한다. [설계](../docs/planning/14-schedule-interview-sync.md) · [API 문서](#api-문서)
 
-- **일정.** `GET /api/schedule-items`, `PUT·DELETE /api/schedule-items/{clientId}`. 개인 일정과 지원 건 일정(`applicationId`)을 한 테이블에 둔다. `clientId`는 브라우저가 만든 id다. PUT의 `If-Match` 0은 생성만, 양수는 기존 일정 수정만 허용한다. DELETE에도 읽은 버전을 보내며 없거나 달라졌으면 409다. 일정 PUT·DELETE에 헤더가 없으면 400 `INVALID_VERSION`이다. 일정마다 버전이 있어, `If-Match`가 지금 버전과 다르면 `409 SCHEDULE_CONFLICT`다. 내 것이 아닌 지원 건을 가리키면 `404 APPLICATION_NOT_FOUND`, 만든 일정의 지원 건을 바꾸면 `400 SCHEDULE_APPLICATION_FIXED`다. 지원 건 일정은 날짜 없이 저장할 수 있고 개인 일정은 날짜가 필요하다. 지원 마감은 일정 행이 아니라 지원 건의 마감일이며, 마감 일정의 제목·메모·색은 지원 건 기본 정보 수정의 `deadline`(`title`·`note`·`color`)으로 저장한다.
+- **일정.** `GET /api/schedule-items`, `PUT·DELETE /api/schedule-items/{clientId}`. 개인 일정과 지원 건 일정(`applicationId`)을 한 테이블에 둔다. `clientId`는 브라우저가 만든 id다. PUT의 `If-Match` 0은 생성만, 양수는 기존 일정 수정만 허용한다. DELETE에도 읽은 버전을 보내며 없거나 달라졌으면 409다. 일정 PUT·DELETE에 헤더가 없으면 400 `INVALID_VERSION`이다. 일정마다 버전이 있어, `If-Match`가 지금 버전과 다르면 `409 SCHEDULE_CONFLICT`다. 내 것이 아닌 지원 건을 가리키면 `404 APPLICATION_NOT_FOUND`, 만든 일정의 지원 건을 바꾸면 `400 SCHEDULE_APPLICATION_FIXED`다. 지원 건 일정은 날짜 없이 저장할 수 있고 개인 일정은 날짜가 필요하다. 지원 마감일과 제목·메모·색은 지원 건 기본 정보의 `deadline`으로 저장한다. 일정 API와 MCP `add_schedule`에서 지원 건에 연결할 때는 `kind=event`만 허용한다. `type`은 면접·과제·코딩테스트·기타 중 하나이며 지원 건에서 생략하면 기타로 저장한다. 종료 시각을 넣으려면 시작 시각이 필요하며 같은 날 종료 시각이 더 빠르면 거절한다. `마감`을 새로 지정하면 일정 API는 400 `SCHEDULE_DEADLINE_RESERVED`를 반환한다. 기존 마감 일정은 같은 유형으로 수정하거나 다른 유형으로 바꿀 수 있다.
 - **면접 목록 요약.** `GET /api/interviews`는 내 지원 건별 질문 수와 최신순 연습 기록(id·createdAt·duration·mode)을 반환한다. 같은 시각은 저장 순서를 유지하고 질문·답변·메모 본문은 제외한다. 준비가 없으면 0과 빈 배열이다.
 - **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 면접 PUT은 `If-Match`가 없으면 `400 INVALID_VERSION`이며 처음 생성은 0이다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다(화면 입력 제한과 같거나 넓게). 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
 - **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소 `{url, expiresAt}`를 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다.
@@ -82,13 +153,17 @@ Compose의 MinIO는 Docker Hub의 `minio/minio:latest`다. 이 이미지는 더 
 
 ## 내 경험과 개인 설정
 
-로그인한 사용자는 계정당 경험을 500개까지 저장한다. 경험과 프로젝트는 STAR 칸을 쓰고, 학력·자격증·수상·기술은 내용 칸을 쓴다. 개발 계정을 처음 채울 때 경험 목록이 비어 있으면 예시 32건을 추가하고, 개인 설정이 없으면 희망 직무와 문체 선호를 넣는다. [경험 API](src/main/java/com/janovel/domain/experience/api/ExperienceController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
+로그인한 사용자는 계정당 경험을 1,000개까지 저장한다. 경험과 프로젝트는 STAR 칸을 쓰고, 학력·자격증·수상·기술은 내용 칸을 쓴다. 개발 계정을 처음 채울 때 경험 목록이 비어 있으면 예시 32건을 추가하고, 개인 설정이 없으면 희망 직무와 문체 선호를 넣는다. [경험 API](src/main/java/com/janovel/domain/experience/api/ExperienceController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
 
 | 메서드 | 경로 | 동작 |
 | --- | --- | --- |
 | GET | `/api/experiences` | 내 경험 목록 |
 | PUT, DELETE | `/api/experiences/{clientId}` | 추가·수정 또는 삭제. 추가에는 버전 0, 수정·삭제에는 읽은 버전을 `If-Match`로 전달 |
 | POST | `/api/experiences/import` | 선택한 1~100건 저장. 같은 식별자는 건너뜀 |
+| GET, DELETE | `/api/experience-inbox` | 내 계정의 받은 경험 조회 또는 선택한 식별자 삭제 |
+| POST | `/api/experience-inbox/accept` | 선택한 받은 경험을 내 경험으로 옮김. 저장 한도를 넘으면 선택 전체를 받은 경험에 유지 |
+| GET | `/api/mcp/connections` | 내 계정에 연결된 앱과 허용한 작업 조회 |
+| DELETE | `/api/mcp/connections/{clientId}` | 그 앱에 발급한 내 인가를 모두 해제 |
 | GET, PUT | `/api/me/settings` | 희망 직무·문체 선호 조회 또는 저장. 최초 버전 0, 저장 시 `If-Match` 필요 |
 
 버전이 다르면 경험은 `409 EXPERIENCE_CONFLICT`, 개인 설정은 `409 SETTINGS_CONFLICT`를 반환한다.

@@ -15,6 +15,7 @@ import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
 import {appendPracticeRecord} from './interview-query.js';
+import {useExperienceInbox} from './use-experience-inbox.js';
 import {useExperiences} from './use-experiences.js';
 import {shouldShowExperienceIntro} from './experience-import.js';
 import {useSchedule} from './use-schedule.js';
@@ -35,6 +36,7 @@ import './styles.css';
 import './career.css';
 import './workspace.css';
 
+const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 const ContextIntro = lazy(() => import('./components/ContextIntro.jsx'));
 const Experiences = lazy(() => import('./pages/Experiences.jsx'));
 const Interviews = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.Interviews})));
@@ -80,7 +82,7 @@ function App({user}) {
   const scheduleView = {...schedules.view, preferences};
   const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
-  const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'deadline'});
+  const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'next'});
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [route, navigate] = useHashRoute();
@@ -96,9 +98,11 @@ function App({user}) {
   const [, kind, aid, qid] = path.split('/');
   const query = new URLSearchParams(search);
   const experiences = useExperiences({section:kind, introClosed:Boolean(preferences.contextIntroClosed)});
+  const experienceInbox = useExperienceInbox(kind === 'experiences');
   const importing = kind === 'experiences' && query.get('import') === '1';
   const organizing = kind === 'experiences' && query.get('chat') === '1';
-  const showContextIntro = !importing && !organizing && shouldShowExperienceIntro({
+  const reviewingInbox = kind === 'experiences' && (experienceInbox.query.isPending || experienceInbox.query.data?.length);
+  const showContextIntro = !reviewingInbox && !importing && !organizing && shouldShowExperienceIntro({
     items:experiences.query.data, isPending:experiences.query.isPending, isError:experiences.query.isError,
   }, preferences);
   const closeIntro = () => setPreferences(previous => ({...previous,contextIntroClosed:true}));
@@ -190,7 +194,7 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     content = <>
-      {careerSection === '/experiences' ? <Experiences experiences={experiences} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+      {careerSection === '/experiences' ? <Experiences experiences={experiences} inbox={experienceInbox} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?
@@ -331,7 +335,7 @@ function Root() {
     auth.refresh().then(account => {
       if (!active) return;
       if (account) {
-        const target = auth.takeReturnPath();
+        const target = auth.takeReturnPath(location.hash.slice(1));
         if (target) location.hash = target;
       }
       setUser(account);
@@ -347,7 +351,12 @@ function Root() {
   }, [attempt]);
 
   const view = rootView({loading, user, error});
-  if (view === 'loading' || (view === 'app' && authPage)) {
+  useEffect(() => {
+    if (view === 'login' && path === '/connect') {
+      location.replace('#' + auth.loginForConnection(route));
+    }
+  }, [view, path, route]);
+  if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
     return <div className="page" role="status">불러오는 중</div>;
   }
   if (view === 'unreachable') {
@@ -361,7 +370,13 @@ function Root() {
     </main>;
   }
   if (view === 'login') {
-    return <Auth key={route} query={query} returnPath={authPage ? query.get('return') : route} navigate={navigate}/>;
+    const target = authPage ? query.get('return') ?? auth.connectionReturnPath() : route;
+    return <Auth key={route} query={query} returnPath={target} navigate={navigate}/>;
+  }
+  if (path === '/connect') {
+    return <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>
+      <McpConnect key={user.accountId + route} route={route} user={user}/>
+    </Suspense>;
   }
   return <AppWorkspace key={user.accountId} user={user}/>;
 }

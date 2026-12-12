@@ -55,7 +55,7 @@ public class ExperienceController {
     @Operation(summary = "경험 저장",
             description = "`clientId`의 경험을 통째로 저장한다. `If-Match`는 필수다. 처음 저장할 때는 `0`, 수정할 때는 조회한 버전(양수)을 보낸다.")
     @ApiResponse(responseCode = "200", description = "저장한 경험. `ETag`에 새 버전이 있다.")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 허용되지 않는 분류·칸 조합 또는 항목 값 오류. `EXPERIENCE_LIMIT_EXCEEDED`: 500개 초과. `INVALID_VERSION`: `If-Match`가 없거나 비어 있거나 버전 번호 형식에 맞지 않는다.")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 허용되지 않는 분류·칸 조합 또는 항목 값 오류. `EXPERIENCE_LIMIT_EXCEEDED`: 1,000개 초과. `INVALID_VERSION`: `If-Match`가 없거나 비어 있거나 버전 번호 형식에 맞지 않는다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`EXPERIENCE_NOT_FOUND`: 없거나 내 것이 아닌 경험")
     @ApiResponse(responseCode = "409", description = "`EXPERIENCE_CONFLICT`: `If-Match`의 버전이 현재 버전과 다르다.")
@@ -73,7 +73,7 @@ public class ExperienceController {
 
     @Operation(summary = "경험 가져오기", description = "선택한 항목을 함께 저장한다. 이미 저장한 식별자는 건너뛴다.")
     @ApiResponse(responseCode = "200", description = "저장·건너뛴 수와 요청한 항목의 현재 값")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 잘못된 값, 중복 식별자 또는 1~100개 범위 밖. `EXPERIENCE_LIMIT_EXCEEDED`: 계정당 500개 초과")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 잘못된 값, 중복 식별자 또는 1~100개 범위 밖. `EXPERIENCE_LIMIT_EXCEEDED`: 계정당 1,000개 초과")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @PostMapping("/import")
     public ResponseEntity<ExperienceImportWrite.Result> importItems(@LoginUser long userId, @Valid @RequestBody ExperienceImportWrite request) {

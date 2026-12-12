@@ -10,24 +10,13 @@ import {statusOptionLabel} from '../components/StatusChip.jsx';
 import {statusGroups, statusMenu} from '../applications-query.js';
 import Posting from './Posting.jsx';
 import ApplicationBoard from '../components/ApplicationBoard.jsx';
-import {applyBoardOrder, dashboardRows, dashboardStages, placeBoardCard} from '../application-dashboard.js';
+import NextSchedule from '../components/NextSchedule.jsx';
+import {applyBoardOrder, dashboardRows, dashboardSchedule, dashboardStages, placeBoardCard} from '../application-dashboard.js';
 import './applications-dashboard.css';
 import {applicationSubmissionsPath,editQuestionsPath,postingSections,safeUrl,submissionsOpen,uid,writingPath} from '../model.js';
-import {applicationEventTypes, saveApplicationEvent, todayKey, validateScheduleItem} from '../schedule.js';
-function applicationDeadline(application) {
-  const {id, deadline, deadlineTime, deadlineDetails} = application;
-  return {id: 'deadline-' + id, title: '지원 마감', note: '', ...deadlineDetails,
-    type: '마감', date: deadline || '', time: deadlineTime || '', deadline: true};
-}
-export function allEvents(application) {
-  const {id, company, deadline, events} = application;
-  return (deadline ? [applicationDeadline(application), ...events] : events).map(event => ({...event, applicationId: id, company}));
-}
+import {allEvents, applicationDeadline, applicationEventTypes, saveApplicationEvent, undatedDeadlineLabel, validateScheduleItem} from '../schedule.js';
+
 const weekdayLabel = new Intl.DateTimeFormat('ko-KR', {weekday: 'short', timeZone: 'UTC'});
-function upcomingEvents(applications, today) {
-  return applications.flatMap(allEvents).filter(event => event.date >= today)
-    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-}
 
 function EditableRole({value, version, onSave}) {
   const [editing, setEditing] = useState(false);
@@ -75,16 +64,17 @@ function EditableRole({value, version, onSave}) {
       onClick={() => {startingVersion.current = version; setDraft(value); setEditing(true);}}>{value}</button>;
 }
 
-function ApplicationSchedule({application, editDeadline, onSave, onClose, onReload, reloadApplication}) {
+function ApplicationSchedule({application, onSave, onClose, onReload, reloadApplication}) {
   const events = allEvents(application);
-  const [event, setEvent] = useState(() => editDeadline ? applicationDeadline(application) : events.length ? null : {});
+  if (!application.deadline) events.unshift(applicationDeadline(application));
+  const [event, setEvent] = useState(null);
   const title = event ? event.deadline ? '지원 마감 수정' : event.id ? '일정 수정' : '일정 추가' : application.company + ' 일정';
   return <Modal key={title} title={title}
     onClose={onClose}>
     {event ? <EventForm onReload={event.deadline ? async () => {await reloadApplication(application.id); onClose();} : onReload} event={event} allowUndated onSubmit={async next => {await onSave(next); onClose();}} onClose={onClose}/> : <>
       <div className="dashboard-schedule-list">
         {events.map(item => <button key={item.id} type="button" onClick={() => setEvent(item)}>
-          <span><strong>{item.title}</strong><small>{dateLabel(item.date, item.time)}</small></span><Pencil size={14}/>
+          <span><strong>{item.title}</strong><small>{(item.deadline && undatedDeadlineLabel(application)) || dateLabel(item.date, item.time)}</small></span><Pencil size={14}/>
         </button>)}
       </div>
       <div className="form-actions"><button className="button primary" onClick={() => setEvent({})}><Plus size={15}/>일정 추가</button></div>
@@ -106,13 +96,7 @@ function UpcomingApplications({events}) {
   </section>;
 }
 
-function ApplicationRow({application, today, statusOptions, onStatusChange, onEdit, onChange, openSchedule, openDeadline, onRemove}) {
-  const schedules = [...application.events].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const future = schedules.filter(event => event.date >= today);
-  const next = future[0] || schedules.find(event => !event.date) || schedules.at(-1);
-  const interview = future.find(item => item.type === '면접') || schedules.find(item => item.type === '면접' && !item.date);
-  const otherInterview = interview && interview.id !== next?.id;
-  const remaining = schedules.length - (otherInterview ? 2 : 1);
+function ApplicationRow({application, statusOptions, onStatusChange, onEdit, onChange, openSchedule, onRemove}) {
   const writingLabel = application.questionCount ? '자소서 열기' : '문항 추가';
   return <tr>
     <td className="application-company">
@@ -121,20 +105,10 @@ function ApplicationRow({application, today, statusOptions, onStatusChange, onEd
         onSave={(role, expectedVersion) => onChange(application.id, {role}, {expectedVersion})}/>
     </td>
     <td className="application-schedule">
-      <span className="application-mobile-label">일정</span>
+      <span className="application-mobile-label">다음 일정</span>
       <button className="application-event-button" type="button" aria-label={application.company + ' 일정 수정'}
-        onClick={() => openSchedule(application.id)}>
-        {next ? <><strong>{dateLabel(next.date, next.time)}</strong>
-          <small>{next.title}{!otherInterview && remaining > 0 && ' 외 ' + remaining + '건'}</small>
-          {otherInterview && <small className="application-interview-note">{interview.title} · {dateLabel(interview.date)}
-            {remaining > 0 && ' 외 ' + remaining + '건'}</small>}
-        </> : '일정 없음'}
-      </button>
-    </td>
-    <td className="application-deadline"><span className="application-mobile-label">마감</span>
-      <button type="button" className="application-deadline-button" onClick={() => openDeadline(application)}
-        aria-label={application.company + ' 마감 수정'}>
-        {application.deadline ? <time dateTime={application.deadline}>{dateLabel(application.deadline, application.deadlineTime)}</time> : '마감 미정'}
+        onClick={() => openSchedule(application)}>
+        <NextSchedule application={application}/>
       </button>
     </td>
     <td className="application-stage">
@@ -157,7 +131,7 @@ function ApplicationRow({application, today, statusOptions, onStatusChange, onEd
 }
 
 const sortOptions = [
-  {value: 'deadline', label: '마감 임박순'}, {value: 'newest', label: '최근 등록순'}, {value: 'company', label: '회사명순'},
+  {value: 'next', label: '다음 일정순'}, {value: 'newest', label: '최근 등록순'}, {value: 'company', label: '회사명순'},
 ];
 
 export function Applications({profile, register, postingEntry, setBoardPreferences, dashboard, setDashboard, onRemove, view, navigate, onApplicationChange, schedules, statuses, statusEditor, onStatusChange, reloadApplication}) {
@@ -176,24 +150,28 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
   const [scheduleEditor, setScheduleEditor] = useState(null);
   useEffect(() => setScheduleEditor(null), [schedules.reloadCount]);
   const {applications, preferences} = view;
-  const today = todayKey();
-  const events = upcomingEvents(applications, today);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setTimeout(() => setNow(new Date()), 60_000 - Date.now() % 60_000);
+    return () => clearTimeout(timer);
+  }, [now]);
+  const {events, rows} = dashboardSchedule(applications, now);
   const filter = statuses.some(item => String(item.id) === selectedStatus && (!group || item.group === group)) ? selectedStatus : '';
   const statusOptions = statusMenu(statuses);
   const shownStages = dashboardStages(statuses, group, filter);
   const manual = layout === 'board' && preferences.boardManual;
-  const filtered = dashboardRows(applications, {today, group, status: filter, search, sort});
+  const filtered = dashboardRows(rows, {group, status: filter, search, sort});
   const hasFilters = group || filter || search.trim();
   const scheduleApplication = applications.find(application => application.id === scheduleEditor?.id);
 
-  function openDeadline(application) {
-    setScheduleEditor({id: application.id, version: application.version, editDeadline: true});
+  function openSchedule({id, version}) {
+    setScheduleEditor({id, version});
   }
 
   function reorderBoard(id, targetId, after) {
-    const rows = dashboardRows(applications, {today, sort});
+    const allRows = dashboardRows(rows, {sort});
     setBoardPreferences(previous => {
-      const ordered = previous.boardManual ? applyBoardOrder(rows, previous.boardOrder ?? []) : rows;
+      const ordered = previous.boardManual ? applyBoardOrder(allRows, previous.boardOrder ?? []) : allRows;
       return {...previous, boardOrder: placeBoardCard(ordered, id, targetId, after), boardManual: true};
     });
   }
@@ -256,13 +234,13 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
       </div>
       <span className="visually-hidden" role="status">지원 {filtered.length}건</span>
       {filtered.length || (layout === 'board' && !search.trim() && shownStages.length > 0)
-        ? layout === 'board' ? <ApplicationBoard onEditDeadline={openDeadline} onRemove={setRemove} rows={manual ? applyBoardOrder(filtered, preferences.boardOrder) : filtered} onReorder={reorderBoard} statuses={shownStages} statusOptions={statusOptions}
+        ? layout === 'board' ? <ApplicationBoard openSchedule={openSchedule} onRemove={setRemove} rows={manual ? applyBoardOrder(filtered, preferences.boardOrder) : filtered} onReorder={reorderBoard} statuses={shownStages} statusOptions={statusOptions}
             onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange}/>
           : <div className="career-sheet application-list-sheet"><table className="application-table">
             <caption className="visually-hidden">지원 목록</caption>
-            <thead><tr>{['회사·직무', '일정', '마감', '상태', '자소서'].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
-            <tbody>{filtered.map(application => <ApplicationRow key={application.id} application={application} today={today}
-              statusOptions={statusOptions} onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange} onChange={onApplicationChange} openSchedule={id => setScheduleEditor({id})} openDeadline={openDeadline} onRemove={setRemove}/>)}</tbody>
+            <thead><tr>{['회사·직무', '다음 일정', '상태', '자소서'].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
+            <tbody>{filtered.map(application => <ApplicationRow key={application.id} application={application}
+              statusOptions={statusOptions} onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange} onChange={onApplicationChange} openSchedule={openSchedule} onRemove={setRemove}/>)}</tbody>
           </table></div>
         : <div className="career-sheet"><Empty title={hasFilters ? '조건에 맞는 지원이 없어요' : '등록한 지원이 없어요'}
           action={hasFilters && <button className="career-button" onClick={() => update({group:'', filter:'', search:''})}>필터 초기화</button>}/></div>}
@@ -271,7 +249,7 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
     {remove && <RemoveApplication application={remove} onClose={() => setRemove(null)}
       onRemove={() => onRemove(remove.id, remove.version)} onReload={async () => {await reloadApplication(remove.id); setRemove(null);}}/>}
     {editingStatuses && <StatusEditor statuses={statuses} actions={statusEditor} onClose={() => setEditingStatuses(false)}/>}
-    {scheduleApplication && <ApplicationSchedule onReload={schedules.reload} reloadApplication={reloadApplication} application={scheduleApplication} editDeadline={scheduleEditor.editDeadline} onClose={() => setScheduleEditor(null)}
+    {scheduleApplication && <ApplicationSchedule onReload={schedules.reload} reloadApplication={reloadApplication} application={scheduleApplication} onClose={() => setScheduleEditor(null)}
       onSave={event => event.deadline ? onApplicationChange(scheduleApplication.id, current => saveApplicationEvent(current, event), {deadlineChanged: true, expectedVersion: scheduleEditor.version}) : schedules.save(event, scheduleApplication)}/>}
   </>;
 }
@@ -428,6 +406,7 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
   const occupied = Boolean(editing || editingEvent);
   const sections = postingSections(a);
   const deadlineEvent = applicationDeadline(a);
+  const deadlineLabel = undatedDeadlineLabel(a) || dateLabel(a.deadline, a.deadlineTime);
   const events = [...a.events].sort((x, y) => x.date.localeCompare(y.date));
   const editingDeadline = Boolean(event?.deadline);
   function closeEditor() {
@@ -445,9 +424,9 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
     onClick={() => setEditing(group)}>{label}</button>;
 
   const scheduleForm = event && <EventForm key={event.id ?? 'new'} allowUndated={editingDeadline}
-    onReload={editingDeadline ? () => reloadApplication(a.id) : schedules.reload}
+    onReload={editingDeadline ? async () => {await reloadApplication(a.id); setEvent(null);} : schedules.reload}
     event={event.id ? event : undefined} onClose={() => setEvent(null)} onSubmit={async next => {
-      if (next.deadline) await save.basics(current => saveApplicationEvent(current, next), {deadlineChanged: true});
+      if (next.deadline) await save.basics(current => saveApplicationEvent(current, next), {deadlineChanged: true, expectedVersion:event.version});
       else await schedules.save(next, a);
       setEvent(null);
     }}/>;
@@ -499,8 +478,8 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
           {editingDeadline ? scheduleForm : <dl>
             <dt>지원 마감</dt>
             <dd><button type="button" className="text-button" disabled={occupied} onClick={() => setEvent(deadlineEvent)}
-              aria-label={'지원 마감 수정 · ' + dateLabel(a.deadline, a.deadlineTime)}>
-              {dateLabel(a.deadline, a.deadlineTime)}
+              aria-label={'지원 마감 수정 · ' + deadlineLabel}>
+              {deadlineLabel}
             </button></dd>
           </dl>}
         </>}

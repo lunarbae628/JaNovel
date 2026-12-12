@@ -233,6 +233,7 @@ function postingDraft(existing) {
   return {
     company: existing?.company || '',
     role: existing?.role || '',
+    deadlineKind: existing ? existing.serverDeadline?.kind ?? 'unknown' : 'fixed',
     deadline: existing?.deadline || '',
     deadlineTime: existing?.deadlineTime || '',
     stages: existing ? existing.stages.map((name, index) => ({id: existing.stageIds[index], name})) : newStages(defaultStages),
@@ -244,10 +245,12 @@ function postingDraft(existing) {
 
 function positionFields(posting, position) {
   const questions = [...posting.questions, ...(position?.questions ?? [])].filter(question => question.prompt?.trim());
+  const schedule = position?.deadline || position?.deadlineKind ? position : posting;
   return {
     role: position?.role ?? posting.role,
-    deadline: position?.deadline || posting.deadline,
-    deadlineTime: position?.deadline ? position.deadlineTime : posting.deadlineTime,
+    deadlineKind: schedule.deadlineKind || 'fixed',
+    deadline: schedule.deadline,
+    deadlineTime: schedule.deadlineTime,
     sections: [...posting.sections, ...(position?.sections ?? [])].map(section => ({...section, id:uid('section')})),
     stages: newStages(position?.stages.length ? position.stages : posting.stages),
     questions: questions.length ? questions : [{prompt:'', limit:null}],
@@ -653,7 +656,8 @@ export default function Posting({first, onRegistered, navigate, existing, profil
       let nextPath;
       let newApplication;
       if (existing) {
-        const changes = group === 'basics' ? {company, role, url:link, deadline:data.deadline, deadlineTime:values.deadlineTime}
+        const changes = group === 'basics'
+          ? {company, role, url:link, deadlineKind:data.deadlineKind, deadline:data.deadline, deadlineTime:values.deadlineTime}
           : {[group]: values[group]};
         await savePosting(editingBase.current, changes, {
           onRefresh: latest => { editingBase.current = latest; },
@@ -730,8 +734,19 @@ export default function Posting({first, onRegistered, navigate, existing, profil
                 </Field>
               </div>
               <div className="posting-deadline-grid">
-                <Field label="지원 마감일"><input type="date" value={data.deadline} onChange={event => change('deadline', event.target.value)}/></Field>
-                <Field label="마감 시간"><input type="time" value={data.deadlineTime} onChange={event => change('deadlineTime', event.target.value)}/></Field>
+                <Field label="지원 마감">
+                  <select value={data.deadlineKind} onChange={event => change('deadlineKind', event.target.value)}>
+                    <option value="fixed">날짜 지정</option>
+                    <option value="rolling">수시채용</option>
+                    <option value="always_open">상시채용</option>
+                    <option value="unknown">미정</option>
+                    {data.deadlineKind === 'until_filled' && <option value="until_filled" disabled hidden>채용 시 마감</option>}
+                  </select>
+                </Field>
+                {data.deadlineKind === 'fixed' && <>
+                  <Field label="마감일"><input type="date" value={data.deadline} onChange={event => change('deadline', event.target.value)}/></Field>
+                  <Field label="마감 시간"><input type="time" value={data.deadlineTime} onChange={event => change('deadlineTime', event.target.value)}/></Field>
+                </>}
               </div>
               <Field label="지원 링크"><input type="url" value={url} onChange={event => updateUrl(event.target.value)} placeholder="https://"/></Field>
             </section>}

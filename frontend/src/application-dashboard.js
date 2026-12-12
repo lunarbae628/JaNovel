@@ -1,18 +1,37 @@
+import {allEvents} from './schedule.js';
+
+const eventKey = event => event.date + (event.time || '24:00');
+
+export function dashboardSchedule(applications, now) {
+  const minute = now.toLocaleDateString('sv-SE') + now.toTimeString().slice(0, 5);
+  const events = applications.flatMap(allEvents)
+    .filter(event => event.date && eventKey(event) >= minute)
+    .sort((a, b) => eventKey(a).localeCompare(eventKey(b)));
+  const rows = applications.map(application => ({...application}));
+  const byId = new Map(rows.map(row => [row.id, row]));
+  for (const event of events) {
+    const row = byId.get(event.applicationId);
+    if (!row.nextEvent) row.nextEvent = event;
+    else if (event.deadline) row.laterDeadline = event;
+  }
+  return {events, rows};
+}
+
 export function dashboardStages(statuses, group, status) {
   return statuses.filter(item => (!group || item.group === group) && (!status || String(item.id) === status));
 }
 
-export function dashboardRows(applications, {today, group, status, search = '', sort}) {
+export function dashboardRows(applications, {group, status, search = '', sort}) {
   const query = search.trim().toLocaleLowerCase('ko');
   const rows = applications.filter(application =>
     (!group || application.statusGroup === group) && (!status || String(application.statusId) === status) &&
     (application.company + ' ' + application.role).toLocaleLowerCase('ko').includes(query));
   if (sort === 'company') return rows.sort((a, b) => a.company.localeCompare(b.company, 'ko'));
   if (sort === 'newest') return rows.sort((a, b) => b.id - a.id);
-  const priority = date => !date ? 2 : date < today ? 1 : 0;
-  return rows.sort((a, b) => priority(a.deadline) - priority(b.deadline) ||
-    (a.deadline < today ? b.deadline.localeCompare(a.deadline) : a.deadline.localeCompare(b.deadline)) ||
-    a.deadlineTime?.localeCompare(b.deadlineTime) || b.id - a.id);
+  return rows.sort((a, b) => {
+    if (!a.nextEvent || !b.nextEvent) return Number(!!b.nextEvent) - Number(!!a.nextEvent) || b.id - a.id;
+    return eventKey(a.nextEvent).localeCompare(eventKey(b.nextEvent)) || b.id - a.id;
+  });
 }
 
 export function applyBoardOrder(rows, order) {

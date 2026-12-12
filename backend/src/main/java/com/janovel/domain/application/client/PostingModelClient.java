@@ -52,6 +52,7 @@ public class PostingModelClient {
             항목 제목은 원문 표기를 쓰되 같은 정보를 다른 이름으로 두 번 출력하지 마라. 요약 표와 본문에 같은 정보가 있으면 합쳐서 업무, 지원 요건, 우대 사항, 근무 조건은 각각 항목 하나로만 만들어라.
             회사·서비스 소개와 인재상도 항목으로 남겨라. 메뉴, 광고, 다른 공고 목록은 제외하라.
             마감일과 시각은 접수 마감을 뜻하는 원문 값만 YYYY-MM-DD와 HH:mm으로 옮겨라. 게시일과 접수 시작일은 마감일이 아니다. 채용 시 마감, 채용시까지, 상시 채용처럼 끝이 정해지지 않은 기간은 날짜와 시각을 비워라.
+            deadlineKind는 접수 마감일이 있으면 fixed, 날짜 없이 수시채용은 rolling, 상시채용은 always_open, 미정·채용 시 마감·채용시까지는 unknown이다. 마감 정보가 없으면 빈 문자열을 쓴다. 직무별 마감이 따로 없으면 직무의 마감 방식과 날짜·시각은 모두 비워라.
             전형은 단계 이름만 원문 순서대로 옮겨라.
             문항은 지원 서류에 답하라고 명시한 질문의 원문만 옮겨라. 채용 FAQ, 문의처, 면접 안내, 영상 및 홍보 문구에서 문항을 만들지 마라.
             확인할 수 없는 값은 빈 문자열이나 빈 배열로 두고, 문항 글자 수를 확인할 수 없으면 null로 둬라.
@@ -59,16 +60,17 @@ public class PostingModelClient {
     private static final String SCHEMA = """
             {
               "type":"object","additionalProperties":false,
-              "required":["company","positions","deadline","deadlineTime","sections","stages","questions"],
+              "required":["company","positions","deadline","deadlineTime","deadlineKind","sections","stages","questions"],
               "properties":{
                 "company":{"type":"string"},
                 "positions":{"type":"array","items":{
                   "type":"object","additionalProperties":false,
-                  "required":["role","deadline","deadlineTime","sections","stages","questions"],
+                  "required":["role","deadline","deadlineTime","deadlineKind","sections","stages","questions"],
                   "properties":{
                     "role":{"type":"string"},
                     "deadline":{"type":"string"},
                     "deadlineTime":{"type":"string"},
+                    "deadlineKind":{"$ref":"#/$defs/deadlineKind"},
                     "sections":{"type":"array","items":{"$ref":"#/$defs/section"}},
                     "stages":{"type":"array","items":{"type":"string"}},
                     "questions":{"type":"array","items":{"$ref":"#/$defs/question"}}
@@ -76,11 +78,13 @@ public class PostingModelClient {
                 }},
                 "deadline":{"type":"string"},
                 "deadlineTime":{"type":"string"},
+                "deadlineKind":{"$ref":"#/$defs/deadlineKind"},
                 "sections":{"type":"array","items":{"$ref":"#/$defs/section"}},
                 "stages":{"type":"array","items":{"type":"string"}},
                 "questions":{"type":"array","items":{"$ref":"#/$defs/question"}}
               },
               "$defs":{
+                "deadlineKind":{"type":"string","enum":["","fixed","rolling","always_open","unknown"]},
                 "section":{
                   "type":"object","additionalProperties":false,"required":["title","body"],
                   "properties":{"title":{"type":"string"},"body":{"type":"string"}}
@@ -292,20 +296,23 @@ public class PostingModelClient {
             throw new CustomException(PostingErrorCode.POSTING_MODEL_FAILED);
         }
         if (positions.size() == 1) {
-            Position position = mergePosition(common, positions.firstEntry().getValue());
-            return new ImportedPosting(company, position.role(), position.deadline(), position.deadlineTime(),
-                    position.sections(), position.stages(), position.questions(), List.of(), sourceText);
+            Position single = positions.firstEntry().getValue();
+            Position position = mergePosition(common, single);
+            return new ImportedPosting(company, position.role(), position.deadline(), position.deadlineTime(), position.deadlineKind(),
+                    position.sections(), position.stages(), position.questions(), List.of(), sourceText,
+                    !single.deadlineKind().isEmpty());
         }
-        return new ImportedPosting(company, common.role(), common.deadline(), common.deadlineTime(),
+        return new ImportedPosting(company, common.role(), common.deadline(), common.deadlineTime(), common.deadlineKind(),
                 common.sections(), common.stages(), common.questions(), List.copyOf(positions.values()), sourceText);
     }
 
     private Position mergePosition(Position common, Position position) {
-        Position schedule = position.deadline().isEmpty() ? common : position;
+        Position schedule = position.deadlineKind().isEmpty() ? common : position;
         var sections = Stream.concat(common.sections().stream(), position.sections().stream()).distinct().toList();
         var stages = position.stages().isEmpty() ? common.stages() : position.stages();
         var questions = mergeQuestions(Stream.concat(common.questions().stream(), position.questions().stream()));
-        return new Position(position.role(), schedule.deadline(), schedule.deadlineTime(), sections, stages, questions);
+        return new Position(position.role(), schedule.deadline(), schedule.deadlineTime(), schedule.deadlineKind(),
+                sections, stages, questions);
     }
 
     private List<Question> mergeQuestions(Stream<Question> questions) {
@@ -318,6 +325,12 @@ public class PostingModelClient {
     private Position readPosition(JsonNode fields) {
         String role = text(fields.path("role"), 150);
         String date = deadlineDate(text(fields.path("deadline"), 20));
+        String kind = text(fields.path("deadlineKind"), 20);
+        if (!date.isEmpty()) {
+            kind = "fixed";
+        } else if (!Set.of("rolling", "always_open", "unknown").contains(kind)) {
+            kind = "";
+        }
         String time = text(fields.path("deadlineTime"), 20);
         if (date.isEmpty() || !time.matches("(?:[01]\\d|2[0-3]):[0-5]\\d")) {
             time = "";
@@ -350,7 +363,7 @@ public class PostingModelClient {
             }
         }
 
-        return new Position(role, date, time, sections, stages, mergeQuestions(questions.stream()));
+        return new Position(role, date, time, kind, sections, stages, mergeQuestions(questions.stream()));
     }
 
     private String deadlineDate(String value) {

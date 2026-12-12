@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {QueryClient} from '@tanstack/react-query';
-import {applicationStatusView, applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests,
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {auth} from '../src/auth.js';
+import {useApplication} from '../src/use-applications.js';
+import {applicationDeadline, saveApplicationEvent} from '../src/schedule.js';
+import {applicationKey, applicationStatusView, applicationView, applicationsApi, basicsBody, createVersionChain, postingRequests,
   refreshStatusQueries, routeId, savePostingRequests, statusMenu, statusRefetchKeys, statusesKey} from '../src/applications-query.js';
 
 const statuses = [
@@ -163,6 +168,30 @@ test('상시 마감인 지원 건의 회사명만 바꾸면 마감 원본을 그
   assert.strictEqual(requests[0].body.deadline, alwaysOpen);
 });
 
+test('날짜 없이 마감 편집을 저장해도 상시·수시·채용 시 마감은 유지하고 날짜를 지정하면 고정 마감으로 바꾼다', () => {
+  for (const kind of ['always_open', 'rolling', 'until_filled']) {
+    const deadline = {...alwaysOpen, kind};
+    const current = view({deadline});
+    assert.deepEqual(basicsBody(current, {deadlineChanged: true}).deadline, deadline);
+    const changed = basicsBody({...current, deadline: '2026-12-19'}, {deadlineChanged: true});
+    assert.equal(changed.deadline.kind, 'fixed');
+    assert.equal(changed.deadline.date, '2026-12-19');
+  }
+});
+
+test('기본 정보에서 마감 방식만 바꿔도 날짜·시각·메모를 빼고 선택한 방식으로 저장한다', () => {
+  const current = view({deadline: {...fixed, note:'제출 전 확인'}});
+  assert.deepEqual(postingRequests(current, {deadlineKind:'rolling'})[0].body.deadline, {kind:'rolling'});
+  const rolling = view({deadline: {kind:'rolling'}});
+  assert.deepEqual(postingRequests(rolling, {deadlineKind:'always_open'})[0].body.deadline, {kind:'always_open'});
+  assert.equal(postingRequests(rolling, {deadlineKind:'unknown'})[0].body.deadline, null);
+  assert.equal(postingRequests(rolling, {deadlineKind:'fixed', deadline:'2026-12-19'})[0].body.deadline.kind, 'fixed');
+  const legacy = view({deadline: {...alwaysOpen, kind:'until_filled'}});
+  assert.deepEqual(postingRequests(legacy, {deadlineKind:'until_filled'}), []);
+  assert.equal(postingRequests(legacy, {company:'새 회사', deadlineKind:'until_filled'})[0].body.deadline.kind, 'until_filled');
+  assert.equal(postingRequests(legacy, {deadlineKind:'unknown'})[0].body.deadline, null);
+});
+
 test('fixed 마감 날짜를 지우면 deadline null을 보낸다', () => {
   const current = view({deadline: fixed});
   assert.equal(basicsBody({...current, deadline: ''}, {deadlineChanged: true}).deadline, null);
@@ -185,6 +214,21 @@ test('지우고 같은 이름으로 새로 추가한 전형은 id null로 보내
 test('서버와 같은 값을 저장하는 공고 수정은 요청을 보내지 않는다', () => {
   const current = view({deadline: fixed, questions: [{id: 40, prompt: '문항', limit: null}]});
   assert.deepEqual(postingRequests(current, {...current, stages: stageEdits}), []);
+});
+
+test('공고 기본 정보는 편집을 시작한 상세 버전으로 보내며 더 오래된 본문은 덮어쓰지 않는다', async () => {
+  const calls = [];
+  const api = applicationsApi(async (_method, _path, _body, version) => {
+    calls.push(version);
+    return {version: version + 1};
+  });
+  const application = createVersionChain(1);
+  const detail = view({version:2});
+  const changes = postingRequests(detail, {company:'변경'});
+  await savePostingRequests(api, detail.id, changes, {application});
+  assert.deepEqual(calls, [2]);
+  await assert.rejects(savePostingRequests(api, detail.id, changes, {application}), {status:409});
+  assert.deepEqual(calls, [2]);
 });
 
 test('문항을 추가하면서 순서를 바꾸면 추가 응답의 id로 순서를 보낸다', async () => {
@@ -222,6 +266,49 @@ test('문항을 추가하면서 순서를 바꾸면 추가 응답의 id로 순�
     ['PUT', '/api/applications/12/questions/order', 9],
   ]);
   assert.deepEqual(calls[6].body, {ids: [70, 41]});
+});
+
+function editDeadline(t, serverVersion) {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const cached = {id:12, version:4, company:'이전 회사', role:'개발', sourceUrl:'https://old.example', stages:[]};
+  client.setQueryData(applicationKey(12), cached);
+  const latest = {...cached, version:serverVersion, company:'수정한 회사', sourceUrl:'https://new.example'};
+  const calls = [];
+  t.mock.method(auth, 'bindFetch', () => async (path, {method, headers, body}) => {
+    calls.push({method, version:headers['If-Match'], body:body && JSON.parse(body)});
+    return method === 'GET' ? Response.json(latest)
+      : Response.json({...latest, version:6}, {headers:{ETag:'"6"'}});
+  });
+  let save;
+  function Capture() {
+    save = useApplication(null, statuses, new Map()).saveFor(12);
+    return null;
+  }
+  renderToStaticMarkup(createElement(QueryClientProvider, {client}, createElement(Capture)));
+  const submit = () => save.basics(current => saveApplicationEvent(current, {deadline:true, date:'2026-12-21'}),
+    {deadlineChanged:true, expectedVersion:5});
+  return {calls, submit};
+}
+
+test('목록만 갱신된 탭에서 마감을 저장하면 다른 탭이 바꾼 회사명과 링크를 다시 읽어 보존한다', async t => {
+  const {calls, submit} = editDeadline(t, 5);
+  await submit();
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'PUT']);
+  assert.equal(calls[1].version, '"5"');
+  assert.equal(calls[1].body.company, '수정한 회사');
+  assert.equal(calls[1].body.sourceUrl, 'https://new.example');
+  assert.equal(calls[1].body.deadline.date, '2026-12-21');
+});
+
+test('마감 편집을 시작한 뒤 다시 바뀐 상세는 편집 기준으로 올리지 않고 충돌로 처리한다', async t => {
+  const {calls, submit} = editDeadline(t, 6);
+  await assert.rejects(submit(), {status:409});
+  assert.deepEqual(calls.map(call => call.method), ['GET']);
+});
+
+test('상세와 달력에서 열어 둔 마감 일정은 원래 지원 건 버전을 가진다', () => {
+  assert.equal(applicationDeadline({id:12, version:5, deadline:'2026-12-20'}).version, 5);
 });
 
 test('지원 건 저장이 겹치면 앞 응답의 버전을 다음 요청에 보낸다', async () => {

@@ -20,7 +20,7 @@ public class Experiences {
     private static final String COLUMNS = """
             client_id, category, title, organization, period, situation, task, action, result, content, version, created_at, updated_at
             """;
-    private static final int LIMIT = 500;
+    private static final int LIMIT = 1000;
     private final JdbcClient jdbc;
 
     public Experiences(JdbcClient jdbc) {

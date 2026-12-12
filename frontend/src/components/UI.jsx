@@ -14,7 +14,13 @@ export function Modal({title,children,onClose,wide=false,className='',showClose=
 export function Field({label,children,hint}){return <label className="field"><span>{label}</span>{children}{hint&&<small>{hint}</small>}</label>}
 export function Notice({children,type='info'}){return <p role={type==='error'?'alert':'status'} className={'notice '+type}>{children}</p>}
 export function Empty({title,children,action}){return <div className="empty"><h2>{title}</h2>{children&&<p>{children}</p>}{action}</div>}
-export function useHashRoute(){const read=()=>decodeURI(location.hash.replace(/^#/,'')||'/applications');const[path,setPath]=useState(read);useEffect(()=>{const sync=()=>setPath(read());addEventListener('hashchange',sync);return()=>removeEventListener('hashchange',sync)},[]);return[path,(p)=>{location.hash=p;setPath(p)}];}
+export function useHashRoute(){const read=()=>{
+  const raw = location.hash.slice(1) || '/applications';
+  // MCP 공고 등록 결과의 주소도 기존 지원 건 상세 화면에서 연다.
+  if (/^\/applications\/[1-9]\d*$/.test(raw)) return raw.replace('/applications/', '/application/');
+  // 중첩된 인가 주소는 URLSearchParams가 한 번만 디코딩한다.
+  return raw.startsWith('/connect?') ? raw : decodeURI(raw);
+};const[path,setPath]=useState(read);useEffect(()=>{const sync=()=>setPath(read());addEventListener('hashchange',sync);return()=>removeEventListener('hashchange',sync)},[]);return[path,(p)=>{location.hash=p;setPath(p)}];}
 export async function copyText(text){if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return;}const node=document.createElement('textarea');node.value=text;node.style.position='fixed';node.style.opacity='0';document.body.appendChild(node);node.select();const ok=document.execCommand('copy');node.remove();if(!ok)throw Error('COPY_FAILED');}
 export const dateLabel=(date,time='')=>{if(!date)return'날짜 미정';const d=new Date(date+'T12:00:00');return `${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')} (${['일','월','화','수','목','금','토'][d.getDay()]})${time?' '+time:''}`;};
 export function RecordForm({title,onSubmit,onCancel,defaultName='',defaultDescription='',submitLabel='만들기',error='',pending=false}){const[name,setName]=useState(defaultName),[description,setDescription]=useState(defaultDescription);return <form onSubmit={e=>{e.preventDefault();if(!pending)onSubmit(name,description)}}><Field label="이름"><input autoFocus disabled={pending} value={name} maxLength={100} onChange={e=>setName(e.target.value)} placeholder={title}/></Field><Field label="설명"><textarea disabled={pending} value={description} maxLength={2000} onChange={e=>setDescription(e.target.value)} rows={3} placeholder="변경한 내용이나 이유"/></Field>{error&&<Notice type="error">{error}</Notice>}<div className="form-actions"><button type="button" className="button" disabled={pending} onClick={onCancel}>취소</button><button className="button primary" type="submit" disabled={pending}>{pending?'저장 중…':submitLabel}</button></div></form>}

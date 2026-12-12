@@ -13,13 +13,13 @@ public record ExperienceFields(
         @Schema(description = "경험 분류") @NotBlank
         @Pattern(regexp = "experience|project|education|skill|certificate|award") String category,
         @Schema(description = "제목") @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String title,
-        @Schema(description = "기관") @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String organization,
-        @Schema(description = "기간") @Size(max = 100) @Pattern(regexp = "[^\\x00]*") String period,
-        @Schema(description = "상황") @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String situation,
-        @Schema(description = "역할·과제") @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String task,
-        @Schema(description = "행동") @Size(max = 3000) @Pattern(regexp = "[^\\x00]*") String action,
-        @Schema(description = "결과") @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String result,
-        @Schema(description = "내용") @Size(max = 4000) @Pattern(regexp = "[^\\x00]*") String content) {
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "기관") @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String organization,
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "기간") @Size(max = 100) @Pattern(regexp = "[^\\x00]*") String period,
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "상황") @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String situation,
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "역할·과제") @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String task,
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "행동") @Size(max = 3000) @Pattern(regexp = "[^\\x00]*") String action,
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "결과") @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String result,
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED, description = "내용") @Size(max = 4000) @Pattern(regexp = "[^\\x00]*") String content) {
 
     public ExperienceFields {
         organization = Objects.requireNonNullElse(organization, "");

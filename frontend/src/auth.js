@@ -150,6 +150,22 @@ export function createAuth({
     }),
     devLogin: () => withCookieLock(async () =>
       setSession(await readSession(await cookieRequest('dev-login')), 'login')),
+    loginForConnection(route) {
+      try {
+        getStorage().setItem(RETURN_PATH, route);
+        return '/login';
+      } catch {
+        return '/login?return=' + encodeURIComponent(route);
+      }
+    },
+    connectionReturnPath() {
+      try {
+        const path = getStorage()?.getItem(RETURN_PATH);
+        return path?.startsWith('/connect?') ? path : null;
+      } catch {
+        return null;
+      }
+    },
     startGoogleLogin(returnPath) {
       try {
         if (isReturnPath(returnPath)) getStorage()?.setItem(RETURN_PATH, returnPath);
@@ -159,10 +175,11 @@ export function createAuth({
       }
       navigate('/oauth2/authorization/google');
     },
-    takeReturnPath() {
+    takeReturnPath(currentRoute) {
       try {
         const result = getStorage()?.getItem(RETURN_PATH);
         getStorage()?.removeItem(RETURN_PATH);
+        if (currentRoute?.startsWith('/connect?')) return null;
         return isReturnPath(result) ? result : null;
       } catch {
         return null;

@@ -295,7 +295,7 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
 - `keys`가 비면 상태를 `dismissed`로 바꾸고 경험은 건드리지 않는다.
 - `keys`가 있으면 저장해 둔 후보 중 그 `key`만 내 경험에 넣고 상태를 `saved`로 바꾼다.
   - `clientId`는 `"chat-" + messageId + "-" + key`다.
-  - 규칙은 가져오기와 같다. 중복 `clientId`는 건너뛰고, 계정당 500개를 넘으면 전부 거절한다.
+  - 규칙은 가져오기와 같다. 중복 `clientId`는 건너뛰고, 계정당 한도(당시 500개, [MCP 계획](2026-12-09-janovel-mcp.md)에서 1,000개로 변경)를 넘으면 전부 거절한다.
 - 이미 `saved`·`dismissed`인 메시지에 다시 보내면 경험을 바꾸지 않고 현재 상태를 돌려준다.
 - 응답: `{status, created, skipped}`.
 - 오류: `CHAT_NOT_FOUND` 404, `INVALID_REQUEST` 400(없는 key), `EXPERIENCE_LIMIT_EXCEEDED` 400.
@@ -305,7 +305,7 @@ CREATE INDEX chat_messages_thread ON chat_messages (user_id, question_id, id);
   - 같은 요청을 다시 보내도 경험은 그대로 2개다.
   - 다른 계정의 메시지면 404다.
   - 빈 `keys`면 `dismissed`이고 경험은 생기지 않는다.
-  - 경험이 499개인 계정에서 2개를 고르면 400이다. 아무것도 생기지 않고 상태는 `pending`으로 남는다.
+  - 경험을 한도보다 하나 적게 저장한 계정에서 2개를 고르면 400이다. 아무것도 생기지 않고 상태는 `pending`으로 남는다.
   - 대화를 지워도 저장한 경험은 남는다.
 - [x] 실패를 확인하고 구현한 뒤 `./gradlew test` 전체를 돌린다.
 - [x] 커밋: `feat: 채팅에서 나온 경험 후보 저장`

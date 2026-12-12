@@ -4,10 +4,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Check, ChevronLeft, ChevronRight, ListChecks, GripVertical, Plus, Repeat2, CalendarDays} from 'lucide-react';
 import Dropdown from '../components/Dropdown.jsx';
 import {Field, Modal, Notice} from '../components/UI.jsx';
-import {allEvents} from './Applications.jsx';
 import {uid} from '../model.js';
 import {
-  applicationScheduleEvent, scheduleFormTitle, addDays, applicationEventTypes, calendarSelection, calendarWeeks, completeOccurrence, isDateKey, packWeek, projectSchedule, replaceOccurrence,
+  allEvents, applicationScheduleEvent, scheduleFormTitle, addDays, applicationEventTypes, calendarSelection, calendarWeeks, completeOccurrence, isDateKey, packWeek, projectSchedule, replaceOccurrence,
   saveApplicationEvent, scheduleColors, scheduleFormDates, scheduleFormRepeat, scheduleItemDates,
   isSingleDaySchedule, scheduleDisplayKey, scheduleTone, shiftDates, todayKey, validateScheduleItem, weekAgenda, weekDays,
 } from '../schedule.js';
@@ -205,7 +204,7 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
     if (next.deadline) {
       await onApplicationChange(next.applicationId, current => saveApplicationEvent(current, {
         ...next, deadline:true, date:next.start, endDate:next.end,
-      }), {deadlineChanged: true});
+      }), {deadlineChanged: true, expectedVersion:next.version});
     } else if (dialog.scope === 'date') {
       const [original, replacement] = replaceOccurrence(dialog.original, dialog.date,
         {...next, id:dialog.replacementId});
@@ -232,7 +231,7 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
   function moveEvent(event, {start, end}) {
     if (event.deadline) {
       onApplicationChange(event.applicationId, application => saveApplicationEvent(application,
-        {...event, date:start, endDate:end}), {deadlineChanged: true}).catch(() => {});
+        {...event, date:start, endDate:end}), {deadlineChanged: true, expectedVersion:event.version}).catch(() => {});
       return;
     }
     const application = applications.find(item => item.id === event.applicationId);
@@ -243,7 +242,7 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
     const item = dialog.item;
     try {
       if (item.deadline) await onApplicationChange(item.applicationId, application =>
-        saveApplicationEvent(application, {deadline:true, date:''}), {deadlineChanged: true});
+        saveApplicationEvent(application, {deadline:true, date:''}), {deadlineChanged: true, expectedVersion:item.version});
       else if (dialog.scope === 'date') await schedules.save(replaceOccurrence(dialog.original, dialog.date)[0]);
       else await schedules.remove(item);
       setDialog(null);
@@ -524,7 +523,8 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
       onToggle={completeEvent}
       onPrepare={dialog.event.type === '면접' ? () => navigate('/interviews/' + dialog.event.applicationId) : undefined}/>}
     {dialog?.type === 'form' && <ScheduleForm dialog={dialog} applications={applications} onClose={() => setDialog(null)}
-      onReload={dialog.item.deadline ? () => reloadApplication(dialog.item.applicationId) : schedules.reload} onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
+      onReload={dialog.item.deadline ? async () => {await reloadApplication(dialog.item.applicationId); setDialog(null);} : schedules.reload}
+      onSave={save} onRemove={dialog.item.id ? () => setDialog({...dialog, type: 'remove'}) : undefined}
       onPrepare={dialog.item.type === '면접' ? () => navigate('/interviews/' + dialog.item.applicationId) : undefined}/>}
     {dialog?.type === 'remove' && <Modal title="일정 삭제" onClose={() => setDialog(null)}>
       <p>{dialog.item.title} 일정을 삭제할까요?</p>

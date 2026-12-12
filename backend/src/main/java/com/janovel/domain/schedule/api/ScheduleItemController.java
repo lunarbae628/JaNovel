@@ -51,9 +51,9 @@ public class ScheduleItemController {
     }
 
     @Operation(summary = "일정 저장",
-            description = "`clientId`의 일정을 통째로 저장한다. 만든 뒤에는 지원 건을 바꿀 수 없다. `If-Match`는 필수다. 처음 저장할 때는 `0`, 수정할 때는 조회한 버전(양수)을 보낸다.")
+            description = "`clientId`의 일정을 통째로 저장한다. 만든 뒤에는 지원 건을 바꿀 수 없다. `If-Match`는 필수다. 처음 저장할 때는 `0`, 수정할 때는 조회한 버전(양수)을 보낸다. 지원 마감은 지원 건의 기본 정보에서 설정한다.")
     @ApiResponse(responseCode = "200", description = "저장한 일정. `ETag`에 새 버전이 있다.")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값·날짜 규칙 오류. `SCHEDULE_APPLICATION_FIXED`: 만든 일정의 지원 건을 바꾸려 했다. `INVALID_VERSION`: `If-Match`가 없거나 비어 있거나 버전 번호 형식에 맞지 않는다.")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값·날짜·시각 규칙 오류 또는 지원 건에 체크리스트 연결. `SCHEDULE_APPLICATION_FIXED`: 만든 일정의 지원 건을 바꾸려 했다. `SCHEDULE_DEADLINE_RESERVED`: 마감 유형을 새로 지정했다. `INVALID_VERSION`: `If-Match`가 없거나 비어 있거나 버전 번호 형식에 맞지 않는다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
     @ApiResponse(responseCode = "409", description = "`SCHEDULE_CONFLICT`: `If-Match`의 버전이 현재 버전과 다르다. 수정할 일정이 없어도 충돌한다.")

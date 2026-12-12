@@ -36,8 +36,31 @@ public class ScheduleItems {
     /** 일정을 통째로 저장한다. 없으면 만들고(버전 1), 있으면 {@code expected} 버전과 맞을 때만 고친다. */
     @Transactional
     public ScheduleItemView save(long userId, String clientId, Long expected, ScheduleItemWrite write) {
+        return save(userId, clientId, expected, write, false);
+    }
+
+    @Transactional
+    public ScheduleItemView createIfAbsent(long userId, String clientId, ScheduleItemWrite write) {
+        return save(userId, clientId, 0L, write, true);
+    }
+
+    private ScheduleItemView save(long userId, String clientId, Long expected, ScheduleItemWrite write, boolean returnExisting) {
         if (write.applicationId() != null && !ownsApplication(userId, write.applicationId())) {
             throw new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND);
+        }
+        if ("마감".equals(write.type())) {
+            // 과거 마감 일정의 수정과 같은 MCP 요청의 재전송만 허용한다.
+            var existing = jdbc.sql("SELECT " + COLUMNS + " FROM schedule_items WHERE user_id = ? AND client_id = ? FOR UPDATE")
+                    .params(userId, clientId).query((row, index) -> view(row)).optional().orElse(null);
+            if (returnExisting && existing != null) {
+                return existing;
+            }
+            if (expected != null && expected > 0 && (existing == null || existing.version() != expected)) {
+                throw new CustomException(ScheduleErrorCode.SCHEDULE_CONFLICT);
+            }
+            if (expected == null || expected == 0 || existing == null || !"마감".equals(existing.type())) {
+                throw new CustomException(ScheduleErrorCode.SCHEDULE_DEADLINE_RESERVED);
+            }
         }
         var update = """
                 UPDATE schedule_items SET type = :type, kind = :kind, title = :title,
@@ -66,7 +89,8 @@ public class ScheduleItems {
                 RETURNING
                 """) + COLUMNS)
                 .param("userId", userId).param("clientId", clientId)
-                .param("applicationId", write.applicationId()).param("kind", write.kind()).param("type", write.type())
+                .param("applicationId", write.applicationId()).param("kind", write.kind())
+                .param("type", write.applicationId() != null && write.type() == null ? "기타" : write.type())
                 .param("title", write.title()).param("startDate", write.startDate()).param("endDate", write.endDate())
                 .param("startTime", write.startTime()).param("endTime", write.endTime())
                 .param("color", write.color()).param("note", write.note()).param("repeat", write.repeat())
@@ -77,6 +101,10 @@ public class ScheduleItems {
                 .query((row, index) -> view(row)).optional();
         if (saved.isPresent()) {
             return saved.get();
+        }
+        if (returnExisting) {
+            return jdbc.sql("SELECT " + COLUMNS + " FROM schedule_items WHERE user_id = ? AND client_id = ?")
+                    .params(userId, clientId).query((row, index) -> view(row)).single();
         }
         if (!Long.valueOf(0).equals(expected) && jdbc.sql("""
                 SELECT count(*) FROM schedule_items WHERE user_id = :userId AND client_id = :clientId

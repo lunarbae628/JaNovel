@@ -129,19 +129,19 @@ class ChatCandidateTests {
     }
 
     @Test
-    @DisplayName("이미 저장된 식별자는 건너뛰고 500개를 넘는 선택은 전부 거절한다")
+    @DisplayName("이미 저장된 식별자는 건너뛰고 1,000개를 넘는 선택은 전부 거절한다")
     void preservesPendingStateOnLimitAndSkipsExistingClientIds() throws Exception {
         var account = pendingCandidates();
         jdbc.sql("""
                 INSERT INTO experiences (user_id, client_id, category, title)
                 SELECT ?, 'older-' || item, 'project', '기존 경험'
-                FROM generate_series(1, 499) AS item
+                FROM generate_series(1, 999) AS item
                 """).param(account.userId()).update();
         resolve(account.token(), account.messageId(), "{\"keys\":[\"1\",\"2\"]}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("EXPERIENCE_LIMIT_EXCEEDED"));
         assertEquals("pending", candidateStatus(account.messageId()));
-        assertEquals(499, experienceCount(account.userId()));
+        assertEquals(999, experienceCount(account.userId()));
 
         jdbc.sql("UPDATE experiences SET client_id = ? WHERE user_id = ? AND client_id = 'older-1'")
                 .params("chat-" + account.messageId() + "-1", account.userId()).update();
@@ -150,7 +150,7 @@ class ChatCandidateTests {
                 .andExpect(jsonPath("$.status").value("saved"))
                 .andExpect(jsonPath("$.created").value(1))
                 .andExpect(jsonPath("$.skipped").value(1));
-        assertEquals(500, experienceCount(account.userId()));
+        assertEquals(1000, experienceCount(account.userId()));
         assertEquals("기존 경험", jdbc.sql("SELECT title FROM experiences WHERE user_id = ? AND client_id = ?")
                 .params(account.userId(), "chat-" + account.messageId() + "-1").query(String.class).single());
     }

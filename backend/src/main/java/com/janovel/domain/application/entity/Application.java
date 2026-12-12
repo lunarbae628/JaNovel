@@ -61,6 +61,13 @@ public class Application {
     @Column(name = "deadline_timezone", nullable = false)
     private String deadlineTimezone = "Asia/Seoul";
 
+    @Column(name = "mcp_request_key", length = 64, updatable = false)
+    private String mcpRequestKey;
+
+    public void setMcpRequestKey(String key) {
+        this.mcpRequestKey = key;
+    }
+
     @Column(name = "source_url", columnDefinition = "text")
     private String sourceUrl;
 

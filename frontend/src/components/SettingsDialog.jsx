@@ -1,4 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {connectionsKey, mcpApi, workScopes} from '../mcp-api.js';
+import '../pages/mcp.css';
 import {useSettings} from '../use-settings.js';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {ServerState} from './ServerState.jsx';
@@ -50,5 +53,33 @@ export default function SettingsDialog({onClose}) {
         <button className="button primary" type="submit" disabled={busy || conflict}>{save.isPending ? '저장 중…' : '저장'}</button>
       </div>
     </form> : <ServerState query={query} onRetry={() => query.refetch()}/>}
+    <Connections/>
   </Modal>;
+}
+
+function Connections() {
+  const client = useQueryClient();
+  const [api] = useState(() => mcpApi());
+  const query = useQuery({queryKey:connectionsKey, queryFn:({signal}) => api.fetchConnections(signal)});
+  const disconnect = useMutation({mutationFn:id => api.disconnect(id, client)});
+  return <section className="mcp-connections">
+    <h3>연결된 AI</h3>
+    <ServerState query={query} onRetry={() => query.refetch()}>
+      {query.data?.length === 0 && <small>연결된 AI가 없어요.</small>}
+      {query.data?.map(row => <article key={row.clientId}>
+        <div>
+          <strong>{row.name}</strong>
+          <small>{row.scopes.map(scope => workScopes[scope]?.[0]).join(' · ')}
+            <time dateTime={row.connectedAt}>{new Date(row.connectedAt).toLocaleDateString('ko-KR')} 연결</time>
+          </small>
+          {disconnect.isError && disconnect.variables === row.clientId &&
+            <Notice type="error">연결을 끊지 못했어요. 다시 시도해 주세요.</Notice>}
+        </div>
+        <button type="button" className="button small" disabled={disconnect.isPending}
+          onClick={() => disconnect.mutate(row.clientId)}>
+          {disconnect.isPending && disconnect.variables === row.clientId ? '끊는 중…' : '연결 끊기'}
+        </button>
+      </article>)}
+    </ServerState>
+  </section>;
 }

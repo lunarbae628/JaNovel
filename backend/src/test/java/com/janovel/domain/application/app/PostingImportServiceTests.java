@@ -43,7 +43,7 @@ class PostingImportServiceTests {
         });
 
         String collected = "주요 업무\nAPI 개발";
-        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), collected);
+        var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), collected);
         when(modelClient.classifyText(eq(collected), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
@@ -212,7 +212,7 @@ class PostingImportServiceTests {
                     """, url)), List.of());
         });
         when(modelClient.classifyText(any(), anyLong()))
-                .thenReturn(new ImportedPosting("예시 회사", "웹 개발자", "2026-11-29", "",
+                .thenReturn(new ImportedPosting("예시 회사", "웹 개발자", "2026-11-29", "", "fixed",
                         List.of(), List.of(), List.of(), List.of(), ""));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
@@ -240,7 +240,7 @@ class PostingImportServiceTests {
                 <h2>주요 업무</h2><p>웹 애플리케이션 개발</p></main>
                 """, url));
         when(modelClient.classifyText(any(), anyLong()))
-                .thenReturn(new ImportedPosting("예시 회사", "웹 개발자", "2026-11-24", "18:00",
+                .thenReturn(new ImportedPosting("예시 회사", "웹 개발자", "2026-11-24", "18:00", "fixed",
                         List.of(), List.of(), List.of(), List.of(), ""));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
@@ -248,6 +248,28 @@ class PostingImportServiceTests {
 
         assertEquals("", result.deadline());
         assertEquals("", result.deadlineTime());
+        assertEquals("unknown", result.deadlineKind());
+    }
+
+    @Test
+    @DisplayName("여러 직무 중 한 직무의 상시채용이 다른 직무의 공통 마감일을 지우지 않는다")
+    void keepsCommonDeadlineWhenOnePositionIsOpen() throws Exception {
+        String url = "https://careers.example.com/jobs/positions";
+        var page = mock(PostingPageClient.class);
+        var model = mock(PostingModelClient.class);
+        when(page.fetch(url)).thenReturn(Jsoup.parse("""
+                <main><h2>모집 부문</h2><p>공통 마감일: 2027-03-30</p>
+                <p>개발자</p><p>디자이너</p><p>마감일: 상시채용</p></main>
+                """, url));
+        var roles = List.of(new ImportedPosting.Position("개발자", "", "", "", List.of(), List.of(), List.of()),
+                new ImportedPosting.Position("디자이너", "", "", "always_open", List.of(), List.of(), List.of()));
+        when(model.classifyText(any(), anyLong())).thenReturn(new ImportedPosting("회사", "", "2027-03-30", "",
+                "fixed", List.of(), List.of(), List.of(), roles, ""));
+        var service = new PostingImportService(page, mock(PostingBrowserClient.class), model, JsonMapper.builder().build());
+
+        var result = service.importPosting(url);
+        assertEquals("2027-03-30", result.deadline());
+        assertEquals("always_open", result.positions().getLast().deadlineKind());
     }
 
     @Test
@@ -267,7 +289,7 @@ class PostingImportServiceTests {
         var png = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(picture, "png", png);
         when(pageClient.fetchImage(eq(imageUrl), anyLong())).thenReturn(png.toByteArray());
-        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyScreenshots(any(), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
@@ -293,7 +315,7 @@ class PostingImportServiceTests {
         var png = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(picture, "png", png);
         when(pageClient.fetchImage(eq(imageUrl), anyLong())).thenReturn(png.toByteArray());
-        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyScreenshots(any(), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
@@ -314,7 +336,7 @@ class PostingImportServiceTests {
                 + "정규직 주근제 근무</p><h3>전형일정</h3><p>"
                 + "서류전형 후 서류합격자에 한하여 개별 면접을 진행합니다. ".repeat(30) + "</p></div>";
         when(pageClient.fetch(url)).thenReturn(Jsoup.parse("<body>" + body + "</body>", url));
-        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
@@ -335,7 +357,7 @@ class PostingImportServiceTests {
         when(pageClient.fetch(url)).thenReturn(Jsoup.parse("<head><meta name=\"description\" "
                 + "content=\"서비스 개발자, 마감일:2026-12-16\"></head><body><main><h1>서비스 개발자</h1>"
                 + "<h2>주요 업무</h2><p>API 개발과 운영</p></main></body>", url));
-        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
@@ -355,12 +377,14 @@ class PostingImportServiceTests {
         var modelClient = mock(PostingModelClient.class);
         when(pageClient.fetch(url)).thenReturn(Jsoup.parse(
                 "<main><h1>간호사</h1><h2>모집 부문</h2><p>1) 접수기간 : 2026.10.15( 목 ) ~ 채용시까지</p></main>", url));
-        var posting = new ImportedPosting("", "", "2026-10-15", "", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "2026-10-15", "", "fixed", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        assertEquals("", service.importPosting(url).deadline());
+        var result = service.importPosting(url);
+        assertEquals("", result.deadline());
+        assertEquals("unknown", result.deadlineKind());
     }
 
     @Test
@@ -373,12 +397,14 @@ class PostingImportServiceTests {
                 <script type="application/ld+json">{"@type":"JobPosting","title":"개발자","validThrough":"2027-11-19T15:00"}</script>
                 <main><h1>개발자</h1><h2>주요 업무</h2><p>API 개발</p><p>시작일 2026.11.20</p><p>마감일</p><p>상시채용</p></main>
                 """, url));
-        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        assertEquals("", service.importPosting(url).deadline());
+        var result = service.importPosting(url);
+        assertEquals("", result.deadline());
+        assertEquals("always_open", result.deadlineKind());
     }
 
     @Test
@@ -390,7 +416,7 @@ class PostingImportServiceTests {
         when(pageClient.fetch(url)).thenReturn(Jsoup.parse(
                 "<main><h1>개발자</h1><h2>주요 업무</h2><p>API 개발과 운영</p></main>"
                         + "<div><p>접수기간 · 방법</p><p>마감일</p><p>상시채용</p></div>", url));
-        var posting = new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
@@ -414,12 +440,14 @@ class PostingImportServiceTests {
                 <script type="application/ld+json">{"@type":"JobPosting","title":"개발자","validThrough":"2027-11-19T15:00"}</script>
                 <main><h1>개발자</h1><h2>주요 업무</h2><p>API 개발과 운영</p></main>
                 """, url));
-        var posting = new ImportedPosting("", "", "2027-11-19", "15:00", List.of(), List.of(), List.of(), List.of(), "");
+        var posting = new ImportedPosting("", "", "2027-11-19", "15:00", "fixed", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        assertEquals("", service.importPosting(url).deadline());
+        var result = service.importPosting(url);
+        assertEquals("", result.deadline());
+        assertEquals("always_open", result.deadlineKind());
     }
 
     private static PostingImportService textOnlyService(PostingModelClient modelClient, String url, String body) throws Exception {
@@ -435,8 +463,8 @@ class PostingImportServiceTests {
     void reusesStoredResultForSameInput() throws Exception {
         String url = "https://careers.example.com/jobs/reuse";
         var modelClient = mock(PostingModelClient.class);
-        var fresh = new ImportedPosting("새 결과", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        var stored = new ImportedPosting("저장본", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var fresh = new ImportedPosting("새 결과", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
+        var stored = new ImportedPosting("저장본", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         when(modelClient.classifyText(any(), anyLong())).thenReturn(fresh);
         var service = textOnlyService(modelClient, url, "API 개발");
 
@@ -457,7 +485,7 @@ class PostingImportServiceTests {
         String url = "https://careers.example.com/jobs/hash";
         var modelClient = mock(PostingModelClient.class);
         when(modelClient.classifyText(any(), anyLong())).thenReturn(
-                new ImportedPosting("", "", "", "", List.of(), List.of(), List.of(), List.of(), ""));
+                new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), ""));
         String before = textOnlyService(modelClient, url, "API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
         String same = textOnlyService(modelClient, url, "API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
         String after = textOnlyService(modelClient, url, "결제 API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();

@@ -5,5 +5,11 @@ const backend = 'http://127.0.0.1:8080';
 const oauthProxy = {target: backend, changeOrigin: false};
 
 export default defineConfig({
-  server: {proxy: {'/api': backend, '/oauth2': oauthProxy, '/login/oauth2': oauthProxy}},
+  server: {
+    allowedHosts: ['.trycloudflare.com'],
+    proxy: {
+      '/api': backend, '/oauth2': oauthProxy, '/login/oauth2': oauthProxy,
+      '/.well-known': oauthProxy, '/mcp': oauthProxy,
+    },
+  },
 });

@@ -81,8 +81,6 @@
 .application-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .application-table th, .application-table td { padding: 10px clamp(10px, 1.2vw, 22px); text-align: start; }
 .application-table th { background: var(--career-surface); color: var(--career-muted); font-size: 12px; font-weight: 620; }
-.application-table th:first-child { width: 31%; }
-.application-table th:nth-child(2) { width: 24%; }
 .application-table th:last-child { width: 157px; }
 .application-table td { border-top: 1px solid var(--career-border); font-size: 13px; }
 .application-table tr:focus-within td, .application-table tr:hover td { background: #fafbfd; }
@@ -93,11 +91,11 @@
 .dashboard-status-field .dropdown-trigger > .lucide-chevron-down { display: none; }
 .application-company input { display: block; max-width: 100%; min-width: 0; }
 .application-event-button { display: grid; gap: 3px; max-width: 100%; padding: 3px 0; border-radius: 4px; text-align: left; overflow-wrap: anywhere; }
-.application-deadline-button { padding: 3px 0; text-align: start; overflow-wrap: anywhere; }
-.application-deadline-button:hover, button.board-card-deadline:hover { color: var(--primary); text-decoration: underline; }
-.application-event-button strong, .application-deadline time { font-weight: 550; font-variant-numeric: tabular-nums; }
-.application-event-button small, .application-deadline { color: var(--career-muted); }
-.application-event-button .application-interview-note { color: var(--primary); }
+button.board-card-schedule:hover { color: var(--primary); text-decoration: underline; }
+.application-event-button time, .board-card-schedule time { font-weight: 550; font-variant-numeric: tabular-nums; }
+.undated-deadline { justify-self: start; padding: 2px 7px; border-radius: 6px; font-size: 12px; color: var(--career-muted); background: var(--career-surface); }
+.later-deadline { grid-column: 1 / -1; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--primary); }
+.application-event-button small { color: var(--career-muted); }
 .application-mobile-label { display: none; }
 .application-writing a { min-height: 36px; white-space: nowrap; }
 .application-row-actions { display: flex; align-items: center; gap: 10px; }
@@ -142,8 +140,13 @@
 .board-preview { height: 100%; box-shadow: 0 5px 18px #1b264f26; pointer-events: none; }
 .application-board-card:hover { border-color: #93a4cb; }
 .application-board-card strong { font-size: 15px; }
-.board-card-link > span, .board-card-deadline, .application-lane > p { font-size: 12px; color: var(--career-muted); }
-.board-card-deadline { display: flex; align-items: center; gap: 5px; padding: 8px 0 0; text-align: start; border-top: 1px solid var(--career-border); }
+.board-card-link > span, .application-lane > p { font-size: 12px; color: var(--career-muted); }
+.board-card-schedule {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 8px;
+  padding: 8px 0 0; text-align: start; border-top: 1px solid var(--career-border); font-size: 12px;
+}
+.board-schedule-label { display: flex; align-items: center; gap: 4px; color: var(--career-muted); }
+.board-card-schedule small { grid-column: 2; color: var(--career-muted); font-size: inherit; }
 .board-empty-slot { margin: 0; padding: 12px; border: 1px dashed var(--career-border); border-radius: 8px; }
 .board-empty-slot[data-drop-ready=true] {
   display: grid; place-items: center; min-height: var(--board-slot-height, 48px);
@@ -173,14 +176,13 @@
   .application-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .application-table tr {
     display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    grid-template-areas: 'company stage' 'schedule due' 'schedule writing'; gap: 6px 12px; padding: 11px 14px;
+    grid-template-areas: 'company stage' 'schedule writing'; gap: 6px 12px; padding: 11px 14px;
   }
   .application-table tr + tr { border-top: 1px solid var(--career-border); }
   .application-table td { align-self: start; padding: 0; border: 0; }
   .application-company { grid-area: company; }
   .application-stage { grid-area: stage; justify-items: end; }
   .application-schedule { grid-area: schedule; }
-  .application-deadline { grid-area: due; }
   .board-card-actions .icon-button { width: 44px; height: 44px; }
   .application-row-menu .dropdown-trigger { width: 44px; min-height: 44px; }
   .application-row-actions { justify-content: flex-end; gap: 4px; }

@@ -15,7 +15,19 @@ const scheduleTones = {'마감': 'deadline', '면접': 'blue', '과제': 'assign
 export const scheduleTone = event => event.color && event.color !== 'default' ? event.color :
   scheduleTones[event.kind === 'task' ? '체크리스트' : event.type] || 'default';
 
-export const applicationEventTypes = ['면접', '과제', '코딩테스트', '마감', '기타'];
+export const applicationEventTypes = ['면접', '과제', '코딩테스트', '기타'];
+const deadlineLabels = {rolling: '수시채용', until_filled: '채용 시 마감', always_open: '상시채용'};
+export const undatedDeadlineLabel = application => deadlineLabels[application.serverDeadline?.kind];
+
+export function applicationDeadline(application) {
+  const {id, deadline, deadlineTime, deadlineDetails} = application;
+  return {id: 'deadline-' + id, title: '지원 마감', note: '', ...deadlineDetails,
+    type: '마감', date: deadline || '', time: deadlineTime || '', deadline: true, version: application.version};
+}
+export function allEvents(application) {
+  const {id, company, deadline, events} = application;
+  return (deadline ? [applicationDeadline(application), ...events] : events).map(event => ({...event, applicationId: id, company}));
+}
 
 export function saveApplicationEvent(application, event) {
   if (event.deadline) {

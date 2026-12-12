@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(print = org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint.NONE)
 @Transactional
 class ExperienceControllerTests {
 
@@ -131,10 +131,11 @@ class ExperienceControllerTests {
     }
 
     @Test
-    @DisplayName("경험 500개를 저장한 계정은 하나 더 만들 수 없다")
+    @DisplayName("경험 1,000개를 저장한 계정은 하나 더 만들 수 없다")
     void limitsItemsPerAccount() throws Exception {
         long id = users.create();
-        fill(id, 500);
+        fill(id, 999);
+        importItems(users.bearerFor(id), batch(1)).andExpect(status().isOk());
         save(users.bearerFor(id), ITEM, "0").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("EXPERIENCE_LIMIT_EXCEEDED"));
     }
@@ -168,14 +169,14 @@ class ExperienceControllerTests {
     }
 
     @Test
-    @DisplayName("가져올 새 경험까지 500개를 넘으면 한 건도 저장하지 않는다")
+    @DisplayName("가져올 새 경험까지 1,000개를 넘으면 한 건도 저장하지 않는다")
     void rejectsWholeBatchAtLimit() throws Exception {
         long id = users.create();
         var token = users.bearerFor(id);
-        fill(id, 495);
+        fill(id, 995);
         importItems(token, batch(6)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("EXPERIENCE_LIMIT_EXCEEDED"));
-        list(token).andExpect(jsonPath("$", hasSize(495)));
+        list(token).andExpect(jsonPath("$", hasSize(995)));
         importItems(token, batch(5)).andExpect(status().isOk()).andExpect(jsonPath("$.created").value(5));
         importItems(token, batch(5)).andExpect(status().isOk()).andExpect(jsonPath("$.skipped").value(5));
     }

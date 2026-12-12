@@ -44,7 +44,7 @@ import org.springframework.test.web.servlet.ResultMatcher;
 class PostingImportRateLimitTests {
 
     private static final String URL = "https://careers.example.com/jobs/rate-limit";
-    private static final ImportedPosting POSTING = new ImportedPosting("예시 회사", "백엔드", "", "",
+    private static final ImportedPosting POSTING = new ImportedPosting("예시 회사", "백엔드", "", "", "",
             List.of(), List.of(), List.of(), List.of(), "");
 
     @Autowired
@@ -58,6 +58,19 @@ class PostingImportRateLimitTests {
 
     @MockitoBean
     private PostingModelClient model;
+
+    @Test
+    @DisplayName("공고의 마감란에 수시채용이 명시되면 가져오기 응답에 날짜 없이 수시채용을 반환한다")
+    void importsRollingDeadline() throws Exception {
+        when(page.fetch(URL)).thenReturn(Jsoup.parse("""
+                <main><h2>주요 업무</h2><p>API를 개발합니다.</p><p>마감일: 수시채용</p></main>
+                """, URL));
+        when(model.classifyText(any(), anyLong())).thenReturn(POSTING);
+        importLink(users.bearer()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.deadlineKind").value("rolling"))
+                .andExpect(jsonPath("$.deadline").value(""))
+                .andExpect(jsonPath("$.deadlineTime").value(""));
+    }
 
     @Test
     @DisplayName("링크 요청은 같은 사용자의 새 토큰으로도 11번째부터 모델 호출 전에 거절한다")
