@@ -1,6 +1,15 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-13] MCP 공고 등록의 마감 종류를 웹 API와 일치시킴
+
+- **배경 및 문제점** `add_posting`의 입력 스키마에 Java 열거형 이름인 `FIXED` 등이 노출됐다. 소문자 `fixed`를 보내면 SDK가 스키마 검증에서 거절하고, 대문자 `FIXED`를 보내면 [DeadlineKind](../backend/src/main/java/com/janovel/domain/application/model/DeadlineKind.java)의 `@JsonValue`와 달라 역직렬화에 실패했다.
+- **고려한 대안** `@Schema`에 허용값만 명시해도 열거형에서 자동 생성한 제약이 남아 소문자 등록에 실패했다.
+- **해결 및 변경 사항** [Deadline.kind](../backend/src/main/java/com/janovel/domain/application/dto/Deadline.java)의 스키마 타입을 문자열로 지정하고 웹 API가 받는 네 가지 소문자 값을 명시했다. Java 타입, DB 값과 SDK의 검증 순서는 유지했다.
+- **결과 및 트레이드오프** [McpWriteToolsTests](../backend/src/test/java/com/janovel/domain/mcp/server/McpWriteToolsTests.java)의 회귀 테스트 3개가 수정 전 실패하고 수정 후 통과했다. 전체 백엔드 448개 테스트와 빌드가 통과했다. 격리 서버의 Swagger와 MCP 목록을 대조하고, 네 종류 모두 등록·재전송한 뒤 웹 상세 API로 날짜와 시각을 확인했다. 종류를 추가하면 스키마의 허용값도 갱신해야 한다.
+- **공개 주소 재검증** 기존 터널의 서버는 수정 전 실행 파일을 사용하고 있었다. 같은 주소에서 `/mcp`만 수정본으로 전환한 뒤 `tools/list`에 소문자 네 가지가 노출됐다. 저장되지 않도록 잘못된 원문 링크를 사용해 `fixed`는 링크 검사까지 도달하고 `FIXED`는 입력 스키마에서 거절되는 것을 확인했다. 기존 지원 건에 연결한 일정은 공고 자체의 마감 필드를 바꾸지 않는다.
+
+---
 ### [2026-12-13] JaNovel MCP 공개 HTTPS 연결과 Inspector 점검
 
 - **점검 조건** Vite 5173과 백엔드 8080을 사용했다. 별도 PostgreSQL·MinIO에 `local` 개발 계정과 가상 자료만 두고 개발 DB와 볼륨은 유지했다. 이번 실행에서만 Inspector CLI 2.18.0의 `http://127.0.0.1:6276/oauth/callback`을 허용했다. 이 설정에서 해당 콜백 등록은 201, 목록 밖 콜백은 400이었다.

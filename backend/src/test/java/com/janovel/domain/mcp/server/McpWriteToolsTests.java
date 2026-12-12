@@ -4,6 +4,8 @@ import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -94,6 +96,47 @@ class McpWriteToolsTests extends McpRpcSupport {
         assertEquals(ISSUER+"/#/applications/"+first.get("id").asLong(),first.get("url").asString());
         assertEquals(first,success(token,"add_posting",args));
         assertEquals(1,count("applications",user));
+    }
+
+    @Test
+    @DisplayName("공고 등록 도구가 안내하는 마감 종류는 웹과 같은 소문자 네 가지다")
+    void postingDeadlineSchema() throws Exception {
+        String token = connect(users.create(), "postings.add").access();
+        var tools = body(rpc("Bearer " + token, "tools/list", Map.of())).at("/result/tools");
+        var posting = tools.valueStream().filter(tool -> "add_posting".equals(tool.get("name").asString()))
+                .findFirst().orElseThrow();
+        var kinds = posting.at("/inputSchema/properties/deadline/properties/kind/enum");
+        assertEquals(Set.of("fixed", "rolling", "until_filled", "always_open"),
+                kinds.valueStream().map(JsonNode::asString).collect(Collectors.toSet()));
+    }
+
+    @Test
+    @DisplayName("공고 등록 도구로 고정 마감의 날짜와 시각을 보내면 그대로 저장한다")
+    void addPostingWithFixedDeadline() throws Exception {
+        long user = users.create();
+        String token = connect(user, "postings.add").access();
+        var args = Map.of("company", "a", "role", "b", "sourceUrl", "https://example.org/post",
+                "deadline", Map.of("kind", "fixed", "date", "2026-12-16", "time", "23:59"));
+        var result = success(token, "add_posting", args);
+        assertTrue(jdbc.sql("""
+                SELECT deadline_kind = 'fixed' AND deadline_date = DATE '2026-12-16' AND deadline_time = TIME '23:59'
+                FROM applications WHERE user_id = ? AND id = ?
+                """).params(user, result.get("id").asLong()).query(Boolean.class).single());
+    }
+
+    @Test
+    @DisplayName("고정 마감 이외의 세 종류는 공고 등록 도구에서 날짜와 시각 없이 저장한다")
+    void addPostingWithUndatedDeadlines() throws Exception {
+        long user = users.create();
+        String token = connect(user, "postings.add").access();
+        for (var kind : List.of("rolling", "until_filled", "always_open")) {
+            var result = success(token, "add_posting", Map.of("company", "a", "role", "b",
+                    "sourceUrl", "https://example.org/post", "deadline", Map.of("kind", kind)));
+            assertEquals(kind, jdbc.sql("""
+                    SELECT deadline_kind::text FROM applications WHERE user_id = ? AND id = ?
+                    AND deadline_date IS NULL AND deadline_time IS NULL
+                    """).params(user, result.get("id").asLong()).query(String.class).single());
+        }
     }
 
     @Test
