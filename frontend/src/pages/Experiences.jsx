@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Award, BadgeCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wrench, X} from 'lucide-react';
 import {changeExperienceCategory, experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
-import ImportGuide from '../components/ImportGuide.jsx';
+import ExperienceInbox from '../components/ExperienceInbox.jsx';
 import ExperienceChat from '../components/ExperienceChat.jsx';
 import ContextImport from '../components/ContextImport.jsx';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
@@ -93,7 +93,7 @@ function ExperienceGroup({group, overview, onBrowse, onEdit, savedId}) {
   </section>;
 }
 
-export default function Experiences({experiences, importing, organizing, navigate}) {
+export default function Experiences({experiences, inbox, importing, organizing, navigate}) {
   const {query, save, remove, importItems} = experiences;
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -158,10 +158,14 @@ export default function Experiences({experiences, importing, organizing, navigat
         <button className="button primary" onClick={add}><Plus size={16}/>경험 추가</button></div>}
     </header>
     <div className="experience-workspace"><div className="experience-library">
+      {inbox && query.data && <ExperienceInbox inbox={inbox} existing={items} onSaved={count => {
+        setCategory(''); setSearch(''); setMessage(count + '개를 저장했어요.');
+      }}/>}
       {message && <Notice>{message}</Notice>}
       {!query.data && <ServerState query={query} onRetry={() => query.refetch()}/>}
       {query.data && !items.length && <div className="context-empty"><h2>아직 저장한 경험이 없어요.</h2>
-        <ImportGuide/><div className="context-actions">{organizeButton}<button className="button primary" onClick={openImport}>가져오기</button>
+        <p>쓰던 AI를 연결하거나 답변을 붙여넣어 경험을 가져올 수 있어요.</p>
+        <div className="context-actions">{organizeButton}<button className="button primary" onClick={openImport}>가져오기</button>
         <button className="button" onClick={add}>직접 추가</button></div></div>}
       {!!items.length && <>
         <div className="context-toolbar">

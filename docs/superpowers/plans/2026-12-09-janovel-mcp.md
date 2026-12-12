@@ -212,9 +212,9 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 - 수정: `frontend/src/pages/Experiences.jsx`, `frontend/src/components/ContextImport.jsx`, `frontend/src/components/ImportGuide.jsx`
 - 새로 만들기: `frontend/src/use-experience-inbox.js`, `frontend/test/experience-inbox.test.js`
 
-- [ ] 실패하는 테스트: 받은 경험이 있으면 내 경험에 개수와 열기가 보인다, 고른 것만 저장하고 나머지 지우기를 누르면 목록이 빈다, 이미 내 경험에 있는 항목은 중복으로 표시하고 처음에 체크하지 않는다.
-- [ ] 구현하고 프론트 테스트·빌드를 돌린다.
-- [ ] 커밋: `feat: 받은 경험 미리보기와 MCP 연결 안내`
+- [x] 실패하는 테스트: 받은 경험이 있으면 내 경험에 개수와 열기가 보인다, 고른 것만 저장하고 나머지 지우기를 누르면 목록이 빈다, 이미 내 경험에 있는 항목은 중복으로 표시하고 처음에 체크하지 않는다.
+- [x] 구현하고 프론트 테스트·빌드를 돌린다.
+- [x] 커밋: `feat: 받은 경험 미리보기와 MCP 연결 안내`
 
 ## Task 9. 로컬 실연결 점검과 문서
 

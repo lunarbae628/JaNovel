@@ -3,7 +3,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {experienceApi, experienceKey} from './experiences.js';
 import {serverRequest} from './server-api.js';
 
-function mergeItems(current, saved) {
+export function mergeItems(current, saved) {
   const byId = new Map(current.map(item => [item.clientId, item]));
   for (const item of saved) {
     if ((byId.get(item.clientId)?.version ?? 0) <= item.version) byId.set(item.clientId, item);

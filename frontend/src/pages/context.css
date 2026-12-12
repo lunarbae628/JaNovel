@@ -215,3 +215,24 @@
   .import-steps li {font-size:12px;}
   .import-facts .import-detail {grid-template-columns:1fr; gap:2px;}
 }
+
+.experience-inbox {
+  display:flex; align-items:center; width:100%; gap:8px; padding:13px 16px; margin-bottom:18px;
+  border-radius:8px; background:#eef3fc; color:#274690; font-weight:600;
+}
+.experience-inbox span {margin-left:auto; font-size:13px;}
+.experience-inbox:hover {background:#e4ecfa;}
+.context-empty > p {margin:10px 0 20px; color:#586274;}
+.mcp-guide {font-size:13px; color:#263247;}
+.mcp-address {display:flex; gap:8px; margin:12px 0 18px;}
+.mcp-address input {background:#f6f8fb;}
+.mcp-guide details {border-top:1px solid var(--border);}
+.mcp-guide summary {cursor:pointer; padding:15px 0; font-weight:600;}
+.mcp-guide ol {margin:0 0 16px; padding-left:21px; line-height:1.75;}
+.mcp-guide li + li {margin-top:6px;}
+.mcp-guide > p:not(.notice) {padding:14px 0; border-top:1px solid var(--border); color:#586274;}
+@media (max-width:480px) {
+  .mcp-address {flex-direction:column;}
+  .mcp-guide .button {width:100%;}
+  .import-preview .import-footer .button {padding-inline:10px;}
+}
