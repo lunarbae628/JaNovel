@@ -26,6 +26,35 @@ class McpWriteToolsTests extends McpRpcSupport {
     @Autowired JdbcClient jdbc;
 
     @Test
+    @DisplayName("같은 계정의 두 연결이 같은 공고와 일정과 경험을 동시에 보내도 각각 한 건만 생긴다")
+    void concurrentRetries() throws Exception {
+        long user = users.create();
+        var first = connect(user, SCOPE, "postings.add", "schedule.add");
+        var second = connect(user, SCOPE, "postings.add", "schedule.add");
+        var posting = Map.of("company", "a", "role", "b", "sourceUrl", "https://example.org");
+        var schedule = Map.of("kind", "task", "title", "a", "startDate", "2026-12-11", "endDate", "2026-12-11");
+        var inbox = Map.of("items", List.of(Map.of("category", "project", "title", "a")));
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            for (var tool : List.of("add_posting", "add_schedule", "import_experiences")) {
+                Map<String, ?> args = switch (tool) {
+                    case "add_posting" -> posting;
+                    case "add_schedule" -> schedule;
+                    default -> inbox;
+                };
+                var gate = new java.util.concurrent.CyclicBarrier(2);
+                var a = pool.submit(() -> { gate.await(); return success(first.access(), tool, args); });
+                var b = pool.submit(() -> { gate.await(); return success(second.access(), tool, args); });
+                if (tool.equals("import_experiences")) {
+                    assertEquals(1, a.get().get("received").asInt() + b.get().get("received").asInt());
+                } else {
+                    assertEquals(a.get(), b.get());
+                }
+            }
+        }
+        for (String table : List.of("applications", "schedule_items", "experience_inbox")) assertEquals(1, count(table, user));
+    }
+
+    @Test
     @DisplayName("일정 권한만 있는 사용자가 올바른 공고를 보내도 공고를 저장하지 않는다")
     void rejectsPostingWithoutScope() throws Exception {
         long user = users.create();
