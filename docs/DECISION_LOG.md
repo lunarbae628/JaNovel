@@ -26,6 +26,14 @@
 - **결과 및 트레이드오프** [도구 설명 회귀 테스트](../backend/src/test/java/com/janovel/domain/mcp/server/McpEndpointTests.java)의 실패와 수정 후 통과를 확인했다. 백엔드 449개 테스트와 빌드가 통과했다. 공개 주소의 `tools/list`를 전환 전후 대조해 다섯 도구 중 `add_posting` 설명만 달라진 것을 확인했다. 실제 답변 길이는 외부 AI가 결정한다.
 
 ---
+### [2026-12-13] AI 제안 조정 · 홈서버 파일 저장소로 R2 우선 검증
+
+- **배경 및 문제점** 기존 설계는 홈서버에 MinIO를 두고 브라우저가 녹음과 공고 이미지를 받을 수 있도록 별도 HTTPS 주소를 운영하는 방식이었다.
+- **고려한 대안** Codex는 처음에 Cloudflare R2를 제안했다. 이후 초기 사용량에서는 비용 차이가 작고 Docsa·DevChat의 운영 경험을 활용할 수 있어 AWS S3를 권했다.
+- **결정** 사용자는 비용이 더 저렴하다는 이유로 R2 Standard를 먼저 써보기로 했다. 개발과 자동화 테스트에는 MinIO를 유지한다. [R2 요금](https://developers.cloudflare.com/r2/pricing/) · [S3 요금](https://aws.amazon.com/s3/pricing/)
+- **결과 및 트레이드오프** 홈서버에서 파일 전송용 주소를 따로 운영할 필요가 줄어든다. [저장소 코드](../backend/src/main/java/com/janovel/global/storage/S3ObjectStorage.java)에서 업로드와 서명에 사용할 주소를 설정할 수 있음을 확인했다. 실제 R2 버킷에서 업로드, 5분짜리 서명 주소로 재생·조회, 만료 후 접근 거절과 삭제를 검증해야 한다.
+
+---
 ### [2026-12-13] MCP 공고 등록의 마감 종류를 웹 API와 일치시킴
 
 - **배경 및 문제점** `add_posting`의 입력 스키마에 Java 열거형 이름인 `FIXED` 등이 노출됐다. 소문자 `fixed`를 보내면 SDK가 스키마 검증에서 거절하고, 대문자 `FIXED`를 보내면 [DeadlineKind](../backend/src/main/java/com/janovel/domain/application/model/DeadlineKind.java)의 `@JsonValue`와 달라 역직렬화에 실패했다.
