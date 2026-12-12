@@ -1,6 +1,22 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-13] JaNovel MCP 공개 HTTPS 연결과 Inspector 점검
+
+- **점검 조건** Vite 5173과 백엔드 8080을 사용했다. 별도 PostgreSQL·MinIO에 `local` 개발 계정과 가상 자료만 두고 개발 DB와 볼륨은 유지했다. 이번 실행에서만 Inspector CLI 2.18.0의 `http://127.0.0.1:6276/oauth/callback`을 허용했다. 이 설정에서 해당 콜백 등록은 201, 목록 밖 콜백은 400이었다.
+- **실행 결과** 로컬과 cloudflared 임시 HTTPS 주소에서 발급자·보호 리소스·등록 주소를 대조했다. Inspector가 동적 등록하고 Chrome에서 개발 로그인과 세 작업 승인을 거쳐 PKCE S256 코드 교환을 마쳤다. 다섯 도구를 조회하고 공고 등록과 지원 건 조회, 지원 건에 일정 추가와 일정 조회, 경험 가져오기를 실행했다. 웹에서 등록 결과 링크의 상세와 일정, 받은 경험 선택 저장을 확인했다. HTTPS에서는 서버 주소 복사 결과도 메타데이터와 일치했다. 설정에서 연결을 끊은 뒤 Inspector의 기존 인증 요청은 401이었다.
+- **제약** 터널과 임시 서버·저장소는 점검 후 종료했다. 개발 계정에 접근할 수 있는 임시 주소이므로 실제 자료를 쓰지 않는다. ChatGPT·Claude의 콜백, 한 시간 뒤 자동 갱신과 대화에서의 도구 선택은 사용자 실험 A4·A5에서 확인한다. [재현 절차](../backend/README.md#임시-터널로-점검하기)
+
+---
+### [2026-12-13] MCP 인가·받은 경험·공고 링크 리뷰 반영
+
+- **갱신 범위** 오프라인 접근을 승인한 앱이 갱신할 때 작업 범위만 요청하면 새 리프레시 토큰 생성이 생략돼 400이 됐다. [토큰 생성기](../backend/src/main/java/com/janovel/domain/mcp/auth/PublicClientRefresh.java)가 최초 승인에서 오프라인 접근을 확인하도록 바꿨다. `rotatesWithNarrowerScope`에서 범위 축소·기존 토큰 거절·범위 확대 거절을, `omitsRefreshWithoutOfflineAccess`에서 최초 승인 조건을 확인했다.
+- **폐기된 연결** 같은 인가 코드를 다시 교환하면 두 토큰이 모두 무효가 되지만 설정에는 연결이 남았다. [연결 목록](../backend/src/main/java/com/janovel/domain/mcp/api/McpConnectionController.java)에서 만료 시각과 무효화 표시를 함께 확인한다. `hidesInvalidatedConnection`에서 호출과 갱신이 모두 막히고 해당 행이 사라진다. Spring Security JDBC의 토큰 메타데이터 형식에 의존한다.
+- **받은 경험 보존** 웹 API로 만든 경험이 이미 `inbox-{id}`를 쓰고 있으면 기존 가져오기가 그 항목을 건너뛰는데도 받은 경험을 지웠다. [선택 저장](../backend/src/main/java/com/janovel/domain/experience/app/ExperienceInbox.java)에서 충돌 시 409를 반환하고 선택한 묶음 전체를 롤백한다. `retainsRowsOnClientIdConflict`와 Swagger UI에서 확인했다. 충돌한 항목을 제외하면 나머지를 따로 저장할 수 있다. 이미 처리된 번호를 다시 보내면 종전처럼 0건이다.
+- **공고 링크** 등록 결과의 `#/applications/{id}`는 지원 현황을 열었다. [해시 라우터](../frontend/src/components/UI.jsx)에서 이 주소를 기존 상세 경로 `#/application/{id}`로 해석한다. `mcp-connect.test.js`와 Chrome에서 확인했다.
+- **검증** 네 결함을 수정 전에 실패하는 테스트로 재현하고 같은 테스트의 통과를 확인했다. `concurrentRetries`에서 한 계정의 서로 다른 두 연결이 공고·일정·경험을 동시에 재전송해도 각각 한 건만 생겼다. 전체 백엔드 443개와 프론트 336개 테스트 및 두 빌드가 통과했다. 프론트 빌드는 500 kB 초과 청크 경고가 남는다.
+
+---
 ### [2026-12-13] 받은 경험 미리보기와 두 탭의 선택 상태 리뷰 반영
 
 - **배경 및 문제점** 받은 경험을 검토하는 동안 새 항목이 도착하거나 다른 탭에서 같은 항목을 처리할 수 있다. 리뷰에서 다른 탭에서 저장한 항목이 선택 개수에 남는 문제가 나왔다. Chrome 두 탭에서 목록만 갱신되고 선택한 항목이 없어도 저장 버튼이 활성화되는 상황을 재현했다.

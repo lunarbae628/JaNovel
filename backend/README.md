@@ -12,6 +12,73 @@ Google OAuth 클라이언트 설정은 `backend/.env`의 `GOOGLE_CLIENT_ID`와 `
 
 OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시간은 5분이다. 상한은 `JANOVEL_AUTH_MAX_OAUTH_SESSIONS`로 조정한다. 계정 UUID와 만료 토큰 조회 인덱스는 통합 V1에 포함한다.
 
+## JaNovel MCP
+
+모든 프로필에서 `POST /mcp`를 Streamable HTTP로 제공한다. 호출마다 DB에서 불투명 토큰을 확인하고 MCP 세션은 만들지 않는다. 웹 JWT는 `/api`의 업무 요청에만 쓴다. [인가 설계](../docs/planning/10-authentication-plan.md#janovel-mcp-커넥터) · [도구와 입력 규칙](../docs/planning/05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)
+
+| 연결할 때 선택하는 작업 | 추가 도구 | 함께 허용하는 조회 |
+| --- | --- | --- |
+| `experiences.import` | `import_experiences` | 없음 |
+| `postings.add` | `add_posting` | `list_applications` |
+| `schedule.add` | `add_schedule` | `list_applications`, `list_schedules`(최대 93일) |
+
+- 다섯 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
+- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 그 사용자가 해당 앱에 부여한 인가를 모두 지운다.
+- `GET /api/experience-inbox`로 받은 경험을 읽고 `POST /api/experience-inbox/accept`와 `DELETE /api/experience-inbox`에 `{"ids":[1,2]}` 형식으로 선택한 번호를 보낸다. 재시도한 번호와 다른 계정의 번호는 무시한다. 내 경험 한도 초과(400)나 `inbox-{id}` 식별자 충돌(409)이면 묶음 전체가 받은 경험에 남는다. 두 보관함은 계정당 각각 1,000개다.
+
+### 연결 설정
+
+- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. `O`가 이 주소라면 `janovel.auth.allowed-origins`는 `O`, `janovel.auth.frontend-url`은 `O/`로 맞춘다. 기본 프론트 복귀 경로는 `/`다.
+- `O/.well-known/oauth-authorization-server`의 `issuer`는 `O`, `O/.well-known/oauth-protected-resource/mcp`의 `resource`는 `O/mcp`여야 한다. 인증하지 않은 MCP 요청은 401과 `WWW-Authenticate`로 두 번째 주소를 안내한다.
+- `POST /oauth2/register`는 IP별 시간당 20회로 제한한다. 모든 콜백이 `janovel.mcp.allowed-redirect-uris`에 있어야 한다. 기본값은 `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect`다. 목록을 지정하면 기본값 전체를 대체한다.
+- 인가 코드 교환은 PKCE S256을 사용한다. `janovel.mcp.access-token-ttl`은 `PT1H`, `janovel.mcp.refresh-token-ttl`은 `P30D`다. `offline_access`를 승인하면 공개 클라이언트에도 매번 교체하는 리프레시 토큰을 발급한다.
+
+### 임시 터널로 점검하기
+
+터널은 개발 계정 로그인까지 외부에 공개한다. 테스트 전용 데이터만 사용하고 기존 서버가 8080·5173 포트를 쓰고 있다면 먼저 분리한다. 아래 명령은 저장소 루트에서 각각 별도 터미널로 실행한다. Docker와 JDK 21이 필요하다.
+
+1. 먼저 `(cd backend && ./gradlew bootJar)`로 실행 파일을 만들고 `npm --prefix frontend run dev`로 Vite를 켠다.
+2. `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:5173`을 실행한다. PATH에 없다면 설치된 실행 파일의 경로를 쓴다. 출력된 HTTPS 주소를 다음 명령의 `O`에 넣는다.
+3. 아래 명령으로 격리한 PostgreSQL·MinIO와 `local` 서버를 켠다. 임시 디렉터리에서 실행하므로 개발용 `backend/.env`를 읽지 않는다. Inspector만 시험할 때는 실행 전에 `export MCP_CALLBACKS=http://127.0.0.1:6276/oauth/callback`을 설정한다. Claude·ChatGPT에서는 `unset MCP_CALLBACKS`로 기본값을 쓰거나 실제 관리 화면과 대조한 정확한 콜백만 쉼표로 구분해 지정한다.
+
+```sh
+O='https://발급된-호스트.trycloudflare.com'
+O="$O" bash <<'JANOVEL_MCP'
+  set -e
+  jar="$PWD/backend/build/libs/janovel-0.0.1-SNAPSHOT.jar"
+  pg= s3=
+  tmp=$(mktemp -d -t janovel-mcp.XXXXXXXX)
+  cd "$tmp"
+  trap 'if [ -n "${pg:-}" ]; then docker rm -fv "$pg" >/dev/null; fi
+        if [ -n "${s3:-}" ]; then docker rm -fv "$s3" >/dev/null; fi
+        cd / && rmdir "$tmp"' EXIT
+  trap 'exit 130' INT TERM
+  export POSTGRES_PASSWORD=$(openssl rand -hex 20)
+  export MINIO_ROOT_USER=isolated MINIO_ROOT_PASSWORD="$POSTGRES_PASSWORD"
+  pg=$(docker run -d --rm --log-driver=none -p 127.0.0.1::5432 -e POSTGRES_PASSWORD postgres:16-alpine)
+  s3=$(docker run -d --rm --log-driver=none -p 127.0.0.1::9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD minio/minio:latest server /data)
+  dbport=$(docker port "$pg" 5432 | cut -d: -f2)
+  storageport=$(docker port "$s3" 9000 | cut -d: -f2)
+  env -i PATH="$PATH" HOME="$HOME" SPRING_PROFILES_ACTIVE=local SPRING_DOCKER_COMPOSE_ENABLED=false \
+    SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:$dbport/postgres" \
+    SPRING_DATASOURCE_USERNAME=postgres SPRING_DATASOURCE_PASSWORD="$POSTGRES_PASSWORD" \
+    JANOVEL_STORAGE_PORT="$storageport" JANOVEL_STORAGE_ACCESS_KEY="$MINIO_ROOT_USER" \
+    JANOVEL_STORAGE_SECRET_KEY="$MINIO_ROOT_PASSWORD" JANOVEL_MCP_PUBLICURL="$O" \
+    JANOVEL_AUTH_ALLOWEDORIGINS="$O" JANOVEL_AUTH_FRONTENDURL="$O/" \
+    JANOVEL_AUTH_SECURECOOKIE=true SERVER_SERVLET_SESSION_COOKIE_SECURE=true \
+    GOOGLE_CLIENT_ID=unused GOOGLE_CLIENT_SECRET=unused \
+    ${MCP_CALLBACKS:+"JANOVEL_MCP_ALLOWEDREDIRECTURIS=$MCP_CALLBACKS"} java -jar "$jar"
+JANOVEL_MCP
+```
+
+4. 터널 주소에서 **개발 계정으로 로그인**을 사용한다. `local`에만 있는 로그인이다. Google 로그인용 리디렉션 URI와 MCP 앱의 콜백은 별개다. [프론트 연결 순서](../frontend/README.md#내-경험과-ai-채팅)를 따른다.
+5. Inspector로만 점검할 때는 별도 터미널에서 아래 JSON의 주소를 바꿔 임시 `config.json`으로 저장한다. `npx @modelcontextprotocol/inspector@2.18.0 --cli --config config.json --server ja --method tools/list`로 연결하고 앱 이름과 세 작업을 확인한다. `tools/call`로 위 다섯 도구를 호출하고 웹에서 결과를 확인한다. 연결 해제 뒤 `--stored-auth-only`로 같은 연결을 재사용하면 401이다. 토큰·인가 코드·도구 입력과 결과 본문은 기록하지 않는다.
+```json
+{"mcpServers":{"ja":{"type":"streamable-http","url":"https://발급된-호스트.trycloudflare.com/mcp","oauth":{"scopes":"experiences.import postings.add schedule.add offline_access"}}}}
+```
+
+6. 점검이 끝나면 연결을 끊고 터널부터 Ctrl+C로 종료한다. 백엔드를 종료하면 위 명령에서 만든 컨테이너와 데이터가 삭제된다. Vite도 종료하고 Inspector용 임시 파일을 지운다. 터널을 다시 열면 공개 주소를 다시 맞춰야 한다.
+
 ## 공고 링크 가져오기
 
 공개 공고 링크는 표준 `JobPosting` 데이터와 상세 텍스트를 먼저 읽는다. 본문이 부족하면 Chromium으로 렌더링해 접힌 내용과 상세 iframe도 읽는다. Java가 수집한 본문을 OpenAI Responses API로 전달한다. 긴 이미지 공고는 글자 해상도를 유지하도록 세로로 나누어 한 요청으로 보내며, 사용자 첨부 이미지도 모델의 이미지 입력으로 보낸다. 화면에서 등록한 지원 건은 백엔드 API로 저장한다. [API 명세와 실행 예제](#api-문서)

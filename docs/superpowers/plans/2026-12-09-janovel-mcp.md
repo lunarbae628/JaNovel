@@ -218,19 +218,19 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 
 ## Task 9. 로컬 실연결 점검과 문서
 
-- [ ] 터널로 5173을 열고 `janovel.mcp.public-url`을 터널 주소로 둔 백엔드를 띄운다. MCP Inspector로 등록 → 연결 화면 → 토큰 → 다섯 도구 호출 → 웹에서 결과 확인 → 연결 끊기 → 401까지 한 번 돈다. 끝나면 터널을 끈다.
-- [ ] 문서를 고친다.
+- [x] 터널로 5173을 열고 `janovel.mcp.public-url`을 터널 주소로 둔 백엔드를 띄운다. MCP Inspector로 등록 → 연결 화면 → 토큰 → 다섯 도구 호출 → 웹에서 결과 확인 → 연결 끊기 → 401까지 한 번 돈다. 끝나면 터널을 끈다.
+- [x] 문서를 고친다.
   - `docs/planning/05-local-agent-chat-review.md`: MCP 절의 동작을 구현에 맞추고 A4·A5 상태. 받은 경험의 자동 삭제와 'AI가 추가함'은 계획 커밋 때 이미 걷어 냈다
   - `docs/planning/10-authentication-plan.md`: "MCP 인가 서버 — 이번 범위가 아니다"를 구현 결정(불투명 토큰, 동적 등록 허용 목록, 연결 화면 승인)으로 바꾼다
   - `docs/planning/01-product-plan.md`·`index.html`: 현재 구현, 개발 순서 3단계. 127행의 "남은 서버 전환은 지원 건·지원 건 문항·공고 확인 화면이다"를 현재 상태에 맞게 고친다
   - `backend/README.md`(MCP 설정·터널 실행), `frontend/README.md`
   - `docs/DECISION_LOG.md`
-- [ ] 키워드 `MCP`, `인가 서버`, `맥락 가져오기`, `offline_access`, `붙여넣기`로 `docs/`, README, `AGENTS.md`를 검색해 남은 옛 내용을 고친다.
-- [ ] 백엔드 전체·프론트 전체 테스트와 빌드를 돌린다.
-- [ ] 커밋: `docs: JaNovel MCP 구현 반영`
+- [x] 키워드 `MCP`, `인가 서버`, `맥락 가져오기`, `offline_access`, `붙여넣기`로 `docs/`, README, `AGENTS.md`를 검색해 남은 옛 내용을 고친다.
+- [x] 백엔드 전체·프론트 전체 테스트와 빌드를 돌린다.
+- [x] 커밋: `docs: JaNovel MCP 구현 반영`
 
 ## Task 10. A4·A5 실제 연결 (사용자)
 
-- [ ] 사용자가 터널 주소로 Claude 커넥터와 ChatGPT 개발자 모드에 JaNovel MCP를 등록하고 연결한다. ChatGPT의 실제 `redirect_uri`가 허용 목록과 다르면 거부 로그의 주소로 고친다.
+- [ ] 사용자가 터널 주소로 Claude 커넥터와 ChatGPT 개발자 모드에 JaNovel MCP를 등록하고 연결한다. ChatGPT의 실제 `redirect_uri`가 허용 목록과 다르면 관리 화면에서 정확한 콜백을 확인하고 해당 실행의 허용 목록에 반영한다.
 - [ ] A4: 액세스 토큰 만료(1시간) 뒤 재로그인 없이 이어지는지 본다.
 - [ ] A5: 공고 링크·일정 문장·"내 경력 가져가줘"를 보내고, 자소서 본문 읽기와 수정·삭제 요청이 거절되는지 본다. 결과는 [AI 실험 기록](../../planning/11-ai-experiments.md)에 남긴다.
