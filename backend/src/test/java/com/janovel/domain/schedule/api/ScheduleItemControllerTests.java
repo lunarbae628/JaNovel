@@ -23,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,9 @@ class ScheduleItemControllerTests {
 
     @Autowired
     private TestUsers testUsers;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     private ResultActions putItem(String key, String clientId, String body, String ifMatch) throws Exception {
         var request = put("/api/schedule-items/" + clientId).header(AUTHORIZATION, key)
@@ -100,6 +104,58 @@ class ScheduleItemControllerTests {
         putItem(key, "iv-1", interview(applicationId), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.applicationId").value(applicationId))
                 .andExpect(jsonPath("$.startDate").value((Object) null));
+    }
+
+    @Test
+    @DisplayName("일정에서 마감 유형을 새로 만들거나 다른 일정을 마감으로 바꿀 수 없다")
+    void rejectsNewDeadlineType() throws Exception {
+        var key = testUsers.bearer();
+        var event = interview(register(key));
+        var deadline = event.replace("면접", "마감");
+        putItem(key, "new", deadline, null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_DEADLINE_RESERVED"));
+        putItem(key, "normal", event, null).andExpect(status().isOk());
+        putItem(key, "normal", deadline, "1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_DEADLINE_RESERVED"));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].type").value("면접")).andExpect(jsonPath("$[0].version").value(1));
+    }
+
+    @Test
+    @DisplayName("기존 마감 일정은 같은 유형으로 수정할 수 있고 다른 유형으로 바꾼 뒤에는 마감으로 되돌릴 수 없다")
+    void preservesExistingDeadlineType() throws Exception {
+        var key = testUsers.bearer();
+        var applicationId = register(key);
+        var event = interview(applicationId);
+        putItem(key, "legacy", event, null).andExpect(status().isOk());
+        jdbc.sql("UPDATE schedule_items SET type = '마감' WHERE application_id = ?")
+                .param(applicationId).update();
+        var deadline = event.replace("면접", "마감");
+        putItem(key, "legacy", deadline, "1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("마감")).andExpect(jsonPath("$.version").value(2));
+        putItem(key, "legacy", deadline, "1").andExpect(status().isConflict());
+        putItem(key, "legacy", event, "2").andExpect(status().isOk());
+        putItem(key, "legacy", deadline, "2").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_CONFLICT"));
+        putItem(key, "legacy", deadline, "3").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("일정 API도 역전된 시각과 지원 건 체크리스트를 거절하고 지원 건의 종류 누락은 기타로 저장한다")
+    void enforcesApplicationScheduleRules() throws Exception {
+        var key = testUsers.bearer();
+        var id = register(key);
+        putItem(key, "bad-time", """
+                {"kind":"event","title":"예약","startDate":"2026-12-11","endDate":"2026-12-11",
+                 "startTime":"15:00","endTime":"13:00"}
+                """, null).andExpect(status().isBadRequest());
+        putItem(key, "bad-task", """
+                {"kind":"task","title":"할 일","applicationId":%d}
+                """.formatted(id), null).andExpect(status().isBadRequest());
+        putItem(key, "event", """
+                {"kind":"event","title":"결과 발표","applicationId":%d}
+                """.formatted(id), null).andExpect(status().isOk()).andExpect(jsonPath("$.type").value("기타"));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key)).andExpect(jsonPath("$", hasSize(1)));
     }
 
     @Test

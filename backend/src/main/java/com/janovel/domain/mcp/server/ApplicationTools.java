@@ -1,5 +1,6 @@
 package com.janovel.domain.mcp.server;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.janovel.domain.application.app.ApplicationService;
 import com.janovel.domain.application.dto.ApplicationRegistration;
 import com.janovel.domain.application.dto.Deadline;
@@ -8,6 +9,7 @@ import com.janovel.domain.mcp.auth.McpScopes;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import java.net.URI;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -30,13 +32,14 @@ public class ApplicationTools {
         this.jdbc = jdbc;
     }
 
-    record Summary(long id, String company, String role, String status, LocalDate deadline) {}
+    record Summary(long id, String company, String role, String status, LocalDate deadline,
+                   @JsonFormat(pattern = "HH:mm") LocalTime deadlineTime) {}
 
-    @McpTool(name = "list_applications", description = "일정을 연결할 내 지원 건의 회사, 직무, 상태와 마감일을 조회합니다.",
+    @McpTool(name = "list_applications", description = "일정을 연결할 내 지원 건의 회사, 직무, 상태, 마감일과 시각을 조회합니다.",
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false))
     public CallToolResult listApplications() {
         return guard.run("list_applications", user -> jdbc.sql("""
-                SELECT a.id, a.company, a.role, s.name AS status, a.deadline_date AS deadline
+                SELECT a.id, a.company, a.role, s.name AS status, a.deadline_date AS deadline, a.deadline_time
                 FROM applications a JOIN application_statuses s ON s.id = a.status_id
                 WHERE a.user_id = ? ORDER BY a.id DESC
                 """).param(user).query(Summary.class).list(), McpScopes.POSTINGS_ADD, McpScopes.SCHEDULE_ADD);

@@ -48,6 +48,20 @@ public class ScheduleItems {
         if (write.applicationId() != null && !ownsApplication(userId, write.applicationId())) {
             throw new CustomException(ApplicationErrorCode.APPLICATION_NOT_FOUND);
         }
+        if ("마감".equals(write.type())) {
+            // 과거 마감 일정의 수정과 같은 MCP 요청의 재전송만 허용한다.
+            var existing = jdbc.sql("SELECT " + COLUMNS + " FROM schedule_items WHERE user_id = ? AND client_id = ? FOR UPDATE")
+                    .params(userId, clientId).query((row, index) -> view(row)).optional().orElse(null);
+            if (returnExisting && existing != null) {
+                return existing;
+            }
+            if (expected != null && expected > 0 && (existing == null || existing.version() != expected)) {
+                throw new CustomException(ScheduleErrorCode.SCHEDULE_CONFLICT);
+            }
+            if (expected == null || expected == 0 || existing == null || !"마감".equals(existing.type())) {
+                throw new CustomException(ScheduleErrorCode.SCHEDULE_DEADLINE_RESERVED);
+            }
+        }
         var update = """
                 UPDATE schedule_items SET type = :type, kind = :kind, title = :title,
                     start_date = :startDate, end_date = :endDate, start_time = :startTime, end_time = :endTime,
@@ -75,7 +89,8 @@ public class ScheduleItems {
                 RETURNING
                 """) + COLUMNS)
                 .param("userId", userId).param("clientId", clientId)
-                .param("applicationId", write.applicationId()).param("kind", write.kind()).param("type", write.type())
+                .param("applicationId", write.applicationId()).param("kind", write.kind())
+                .param("type", write.applicationId() != null && write.type() == null ? "기타" : write.type())
                 .param("title", write.title()).param("startDate", write.startDate()).param("endDate", write.endDate())
                 .param("startTime", write.startTime()).param("endTime", write.endTime())
                 .param("color", write.color()).param("note", write.note()).param("repeat", write.repeat())

@@ -140,6 +140,96 @@ class McpWriteToolsTests extends McpRpcSupport {
     }
 
     @Test
+    @DisplayName("지원 건 일정의 종류를 생략하면 기타로 저장하며 재전송해도 중복되지 않는다")
+    void defaultApplicationEventType() throws Exception {
+        long user = users.create();
+        String token = connect(user, "postings.add", "schedule.add").access();
+        long id = success(token, "add_posting", Map.of("company", "회사", "role", "개발",
+                "sourceUrl", "https://example.org")).get("id").asLong();
+        var input = Map.of("applicationId", id, "kind", "event", "title", "발표");
+        var saved = success(token, "add_schedule", input);
+        assertEquals(saved, success(token, "add_schedule", input));
+        assertEquals("기타", jdbc.sql("SELECT type FROM schedule_items WHERE application_id = ?")
+                .param(id).query(String.class).single());
+    }
+
+    @Test
+    @DisplayName("일정 조회는 본인 공고의 기간 안 고정 마감과 일반 일정을 함께 반환하고 마감 행을 만들지 않는다")
+    void listsApplicationDeadlines() throws Exception {
+        long user = users.create();
+        String token = connect(user, "postings.add", "schedule.add").access();
+        var input = Map.of("company", "회사", "role", "개발", "sourceUrl", "https://example.org",
+                "deadline", Map.of("kind", "fixed", "date", "2026-12-16", "time", "23:59"));
+        long id = success(token, "add_posting", input).get("id").asLong();
+        var summary = success(token, "list_applications", Map.of()).get(0);
+        assertEquals("2026-12-16", summary.get("deadline").asString());
+        assertEquals("23:59", summary.path("deadlineTime").asString(""));
+        success(connect(users.create(), "postings.add").access(), "add_posting", input);
+        success(token, "add_posting", Map.of("company", "상시", "role", "개발", "sourceUrl", "https://example.org",
+                "deadline", Map.of("kind", "always_open")));
+        String reader = connect(user, "schedule.add").access();
+        var day = Map.of("from", "2026-12-16", "to", "2026-12-16");
+        var rows = success(reader, "list_schedules", day);
+        assertEquals(1, rows.size());
+        assertEquals(id, rows.at("/0/applicationId").asLong());
+        assertEquals("지원 마감", rows.at("/0/title").asString());
+        assertEquals("마감", rows.at("/0/type").asString());
+        assertEquals("2026-12-16", rows.at("/0/startDate").asString());
+        assertEquals("2026-12-16", rows.at("/0/endDate").asString());
+        assertEquals(java.time.LocalTime.of(23, 59), java.time.LocalTime.parse(rows.at("/0/startTime").asString()));
+        assertEquals(0, count("schedule_items", user));
+        assertEquals(0, success(reader, "list_schedules", Map.of("from","2026-12-17","to","2026-12-18")).size());
+        success(token, "add_schedule", Map.of("kind","event","title","준비","startDate","2026-12-16","endDate","2026-12-16"));
+        assertEquals(2, success(reader, "list_schedules", day).size());
+    }
+
+    @Test
+    @DisplayName("종료 시각만 있거나 같은 날 종료 시각이 더 이르면 도구에서 거절하고 다음 날 종료는 허용한다")
+    void rejectsInvalidScheduleTimes() throws Exception {
+        long user = users.create();
+        String token = connect(user, "schedule.add").access();
+        for (String start : List.of("15:00", "")) {
+            var input = new java.util.HashMap<>(Map.of("kind", "event", "title", "일정",
+                    "startDate", "2026-12-11", "endDate", "2026-12-11", "endTime", "13:00"));
+            if (!start.isEmpty()) input.put("startTime", start);
+            var result = call(token, "add_schedule", input);
+            assertTrue(result.path("isError").asBoolean(false));
+            assertTrue(text(result).contains("시각"));
+        }
+        assertEquals(0, count("schedule_items", user));
+        success(token, "add_schedule", Map.of("kind","event","title","밤샘",
+                "startDate","2026-12-11","endDate","2026-12-12","startTime","22:00","endTime","01:00"));
+    }
+
+    @Test
+    @DisplayName("지원 건 체크리스트는 저장하지 않고 event로 등록하도록 안내한다")
+    void rejectsApplicationTask() throws Exception {
+        long user = users.create();
+        String token = connect(user, "postings.add", "schedule.add").access();
+        long id = success(token, "add_posting", Map.of("company", "회사", "role", "개발",
+                "sourceUrl", "https://example.org")).get("id").asLong();
+        var result = call(token, "add_schedule", Map.of("kind", "task", "title", "일정", "applicationId", id));
+        assertTrue(result.path("isError").asBoolean(false));
+        assertTrue(text(result).contains("event"));
+        assertEquals(0, count("schedule_items", user));
+    }
+
+    @Test
+    @DisplayName("일정 추가 도구로 공고 마감 유형을 새로 만들 수 없다")
+    void rejectsDeadlineSchedule() throws Exception {
+        long user = users.create();
+        String token = connect(user, "postings.add", "schedule.add").access();
+        var posting = success(token, "add_posting", Map.of("company", "a", "role", "b",
+                "sourceUrl", "https://example.org"));
+        var result = call(token, "add_schedule", Map.of("kind", "event", "type", "마감",
+                "applicationId", posting.get("id").asLong(), "title", "지원 마감",
+                "startDate", "2026-12-15", "endDate", "2026-12-15"));
+        assertTrue(result.path("isError").asBoolean(false));
+        assertTrue(result.at("/content/0/text").asString().contains("지원 마감"));
+        assertEquals(0, count("schedule_items", user));
+    }
+
+    @Test
     @DisplayName("일정 재전송은 웹에서 바꾼 제목과 버전을 보존하고 남의 지원 건 연결을 거절한다")
     void addSchedule() throws Exception {
         long user = users.create(), other = users.create();
