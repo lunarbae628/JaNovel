@@ -2,6 +2,14 @@
 
 Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고 가져오기와 지원 건·문항, 일정, 면접 준비와 질문별 녹음 저장 API가 구현되어 있다. 녹음 파일과 공고 이미지는 S3 호환 저장소(개발은 MinIO)에 둔다. 업무 API는 JaNovel이 발급한 JWT를 요구한다. 프론트는 Google 로그인 또는 로컬 개발 로그인으로 토큰을 받아 API에 보낸다. [제품 기획과 저장 설계](../docs/planning/01-product-plan.md)
 
+## 개인 운영 배포
+
+[설치와 전환](../infra/README.md) · [백업과 복구](../infra/backup/README.md)
+
+홈서버의 `prod`는 HTTPS로 `https://janovel.o-r.kr` 한 출처와 Google 인증 이메일 한 개만 허용한다. Google에 등록할 URI는 `https://api.janovel.o-r.kr/login/oauth2/code/google`이다. 개발 로그인, 시드, Swagger는 운영에서 꺼진다. MCP는 앱에 등록돼 있지만 외부 프록시에서 닫아 둔다. 운영의 Google·R2·서명 키는 백엔드 전용 파일로 전달한다. AI 키는 기본으로 설치하지 않는다.
+
+공유 PostgreSQL에 두 서버의 로그인 대기, MCP 승인, 공고 이미지 작업의 요청자와 결과, 호출 횟수, 중복 실행 방지 기록을 둔다. 서버 교체 중에도 기존 서명 키와 데이터베이스를 유지한다. 외부 호출을 시작한 프로세스가 사라지면 처리 자체를 다른 서버가 이어받지는 않는다. 90초짜리 잠금이 풀린 뒤 재시도할 수 있다.
+
 ## Google 로그인
 
 Google OAuth 클라이언트 설정은 `backend/.env`의 `GOOGLE_CLIENT_ID`와 `GOOGLE_CLIENT_SECRET`에서 읽는다. 로컬의 승인된 리디렉션 URI는 `http://localhost:5173/login/oauth2/code/google`이다.
@@ -10,7 +18,7 @@ Google OAuth 클라이언트 설정은 `backend/.env`의 `GOOGLE_CLIENT_ID`와 `
 
 로그인 유지와 종료는 각각 `POST /api/auth/refresh`, `POST /api/auth/logout`을 쓴다. 이 세 API는 허용된 `Origin`을 요구한다. 기본 허용 출처는 `http://localhost:5173`이다. 프론트를 `http://127.0.0.1:5174`에서 열 때는 백엔드 실행 환경에 `JANOVEL_AUTH_ALLOWED_ORIGINS=http://127.0.0.1:5174`를 넣는다. 배포 환경에서는 서비스 출처를 지정한다. [인증과 계정 기획](../docs/planning/10-authentication-plan.md)
 
-OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시간은 5분이다. 상한은 `JANOVEL_AUTH_MAX_OAUTH_SESSIONS`로 조정한다. 계정 UUID와 만료 토큰 조회 인덱스는 통합 V1에 포함한다.
+Google 로그인 대기는 전체 기본 1,000개 브라우저, 브라우저마다 최근 4개 요청까지 5분 동안 유효하다. Tomcat의 임시 세션 상한은 인스턴스마다 적용한다. 상한은 `JANOVEL_AUTH_MAX_OAUTH_SESSIONS`로 조정한다. 계정 UUID와 만료 토큰 조회 인덱스는 통합 V1에 포함한다.
 
 ## JaNovel MCP
 
@@ -30,7 +38,7 @@ OAuth 대기 세션은 인스턴스당 기본 1,000개이며 최대 유휴 시�
 
 ### 연결 설정
 
-- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. `O`가 이 주소라면 `janovel.auth.allowed-origins`는 `O`, `janovel.auth.frontend-url`은 `O/`로 맞춘다. 기본 프론트 복귀 경로는 `/`다.
+- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. 이 주소를 `O`라고 할 때 아래의 단일 주소 터널 예시에서는 `janovel.auth.allowed-origins`를 `O`, `janovel.auth.frontend-url`을 `O/`로 맞춘다. [Pages와 API 주소를 분리하는 배포 계획](../docs/superpowers/specs/2026-12-13-janovel-deployment-design.md#주소-분리-전에-바꿀-부분)은 별도로 검증해야 한다. 기본 프론트 복귀 경로는 `/`다.
 - `O/.well-known/oauth-authorization-server`의 `issuer`는 `O`, `O/.well-known/oauth-protected-resource/mcp`의 `resource`는 `O/mcp`여야 한다. 인증하지 않은 MCP 요청은 401과 `WWW-Authenticate`로 두 번째 주소를 안내한다.
 - `POST /oauth2/register`는 IP별 시간당 20회로 제한한다. 모든 콜백이 `janovel.mcp.allowed-redirect-uris`에 있어야 한다. 기본값은 `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect`다. 목록을 지정하면 기본값 전체를 대체한다.
 - 인가 코드 교환은 PKCE S256을 사용한다. `janovel.mcp.access-token-ttl`은 `PT1H`, `janovel.mcp.refresh-token-ttl`은 `P30D`다. `offline_access`를 승인하면 공개 클라이언트에도 매번 교체하는 리프레시 토큰을 발급한다.
@@ -87,7 +95,7 @@ JANOVEL_MCP
 
 링크와 이미지 가져오기 응답은 공고와 모집 직무 각각에 `deadlineKind`를 담는다. 날짜 지정은 `fixed`, 수시채용은 `rolling`, 상시채용은 `always_open`, 미정과 채용 시 마감은 `unknown`이다. 마감 정보가 없으면 빈 문자열이며 이때만 직무가 공통 마감을 따른다. 지원 건을 저장할 때 미정은 `deadline: null`로 보낸다.
 
-같은 링크 공고의 추출 결과는 `postings`에 공고 키별로 저장한다. 6시간(공고나 모집 직무의 마감이 24시간 안이면 1시간) 동안은 원문을 읽지 않고 저장한 결과를 돌려주며 응답 헤더 `X-Posting-Reused: true`를 붙인다. 그 뒤에는 원문을 다시 읽어 모델에 보낼 입력(본문과 이미지 조각)이 같으면 모델 없이 저장본을 쓴다. 요청에 `"refresh": true`를 보내면 저장본을 건너뛰고 새로 추출한다. 같은 공고의 동시 요청은 한 인스턴스 안에서 하나의 추출을 함께 기다린다. 추출 규칙을 바꾸면 `PostingImports.RULES_VERSION`을 올려 저장본을 다시 추출하게 한다. 실패한 추출, 본문 이미지를 하나라도 받지 못한 추출, 이미지 공고, 루트 주소처럼 같은 공고를 식별할 수 없는 주소는 저장하지 않는다. 진행 중인 확인이 저장본을 재사용하면 다시 가져오기는 그 뒤 한 번 더 추출한다.
+같은 링크 공고의 추출 결과는 `postings`에 공고 키별로 저장한다. 6시간(공고나 모집 직무의 마감이 24시간 안이면 1시간) 동안은 원문을 읽지 않고 저장한 결과를 돌려주며 응답 헤더 `X-Posting-Reused: true`를 붙인다. 그 뒤에는 원문을 다시 읽어 모델에 보낼 입력(본문과 이미지 조각)이 같으면 모델 없이 저장본을 쓴다. 요청에 `"refresh": true`를 보내면 저장본을 건너뛰고 새로 추출한다. 같은 공고의 동시 요청은 한 인스턴스 안에서 추출을 함께 기다린다. 다른 서버에서는 공고 키별 잠금을 얻은 후 새 저장본을 확인한다. 추출 규칙을 바꾸면 `PostingImports.RULES_VERSION`을 올려 저장본을 다시 추출하게 한다. 실패한 추출, 본문 이미지를 하나라도 받지 못한 추출, 이미지 공고, 루트 주소처럼 같은 공고를 식별할 수 없는 주소는 저장하지 않는다. 진행 중인 확인이 저장본을 재사용하면 다시 가져오기는 그 뒤 한 번 더 추출한다.
 
 `backend/.env`의 `OPENAI_API_KEY=` 뒤에 키를 넣고 `backend/`에서 백엔드를 실행한다. 배포 환경에서는 같은 이름의 환경 변수를 지정할 수 있다. 키가 비어 있으면 서버는 시작되고 공고 가져오기 요청에 `503 POSTING_MODEL_UNAVAILABLE`을 반환한다. [OpenAI API 키 가이드](https://developers.openai.com/api/docs/quickstart)
 
@@ -99,9 +107,9 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 브라우저 경로를 쓰려면 `backend/`에서 `./gradlew installPostingBrowser`를 한 번 실행한다. 이미 설치된 Chrome을 사용할 때는 `JANOVEL_POSTINGS_BROWSER_CHANNEL=chrome`으로 백엔드를 실행한다. 브라우저 워커는 기본 두 개이며 `JANOVEL_POSTINGS_BROWSER_WORKERS=1`로 줄일 수 있다.
 
-공고 가져오기는 계정별·경로별로 최근 60초에 10회까지 받는다. 넘으면 `429 TOO_MANY_REQUESTS`와 초 단위 `Retry-After`를 반환한다. 이미지 작업 상태 조회는 한도와 별개다. [요청 제한과 동시 처리](../docs/planning/13-request-limits.md)
+공고 가져오기는 계정별·경로별로 최근 60초에 10회까지 받는다. 넘으면 `429 TOO_MANY_REQUESTS`와 초 단위 `Retry-After`를 반환한다. 이미지 작업 상태는 요청한 계정만 조회하며 조회 횟수는 이 한도에 포함하지 않는다. [요청 제한과 동시 처리](../docs/planning/13-request-limits.md)
 
-이미지 작업의 실행 슬롯은 기본 두 개다. `JANOVEL_POSTINGS_IMAGE_WORKERS`로 1~3개를 지정할 수 있다. 대기열은 최대 세 건이며, 작업당 10초를 임시 추정치로 써 접수부터 23초 안에 끝낼 수 있는 작업을 받는다. 링크와 첨부 이미지의 OpenAI 호출은 한 인스턴스에서 최대 네 건이 동시에 실행된다. 링크는 브라우저나 모델 자리가 차면 각 단계에서 최대 3초를 기다린다. 이 대기 시간도 링크 수집·모델 호출의 27초 제한에 포함된다. 기다리는 링크는 요청 스레드를 붙잡으므로 단계마다 서버 전체 8건까지만 기다리고, 넘으면 바로 `503 POSTING_IMPORT_BUSY`다. 첨부 이미지 작업은 모델 자리가 차면 접수 후 23초 제한 안에서 자리가 날 때까지 기다린다.
+이미지 작업의 실행 슬롯은 기본 두 개다. `JANOVEL_POSTINGS_IMAGE_WORKERS`로 1~3개를 지정할 수 있다. 대기열은 최대 세 건이며, 작업당 10초를 임시 추정치로 써 접수부터 23초 안에 끝낼 수 있는 작업을 받는다. 링크와 첨부 이미지의 OpenAI 호출은 두 서버를 합쳐 최대 네 건이 동시에 실행된다. 링크는 브라우저나 모델 자리가 차면 각 단계에서 최대 3초를 기다린다. 이 대기 시간도 링크 수집·모델 호출의 27초 제한에 포함된다. 기다리는 링크는 요청 스레드를 붙잡으므로 단계마다 서버 전체 8건까지만 기다리고, 넘으면 바로 `503 POSTING_IMPORT_BUSY`다. 첨부 이미지 작업은 모델 자리가 차면 접수 후 23초 제한 안에서 자리가 날 때까지 기다린다.
 
 ## 공고 문항 자동 채움
 

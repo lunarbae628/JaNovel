@@ -2,6 +2,12 @@
 
 React·Vite로 만든 브라우저 미리보기다. 기능별 현재 동작과 다음 개발 범위는 [제품 기획](../docs/planning/01-product-plan.md)에 정리되어 있다.
 
+## Cloudflare Pages 배포
+
+GitHub의 `main`을 연결해 루트 `frontend`, 빌드 `npm run build`, 결과 폴더 `dist`를 지정한다. 운영 빌드에 `VITE_API_BASE_URL=https://api.janovel.o-r.kr`만 넣는다. 로컬은 이 변수를 비우고 Vite 프록시를 쓴다. 환경 변수를 바꾼 뒤 다시 빌드한다. Vite 설정에 비밀값을 넣지 않는다.
+
+사용 주소는 `https://janovel.o-r.kr`이다. API가 다른 미리보기 주소에는 인증 요청을 허용하지 않는다. API 쿠키를 포함해 요청하고 브라우저에서 읽을 저장 버전과 재시도 헤더를 CORS로 허용한다. Google 콜백과 [서버 배포 절차](../infra/README.md)를 함께 확인한다.
+
 ## 실행
 
 저장소 루트에서 실행한다.
