@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,9 +48,38 @@ class StoredFileCleanupTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private DataSource dataSource;
+
     @BeforeEach
     void prepareBucket() {
         storage.ensureBucket();
+    }
+
+    @Test
+    @DisplayName("백업 세션이 잠금을 가진 동안 삭제 요청을 받고 잠금 해제 후에만 객체와 행을 지운다")
+    void postponesCleanupDuringBackup() throws Exception {
+        var file = upload(testUsers.create());
+        storedFiles.markReady(file.id());
+        try (var connection = dataSource.getConnection(); var sql = connection.createStatement()) {
+            sql.execute("SELECT pg_advisory_lock(7261543952)");
+            try {
+                storedFiles.requestDelete(List.of(file.id()));
+                cleanup.run(Instant.now());
+
+                assertThat(rowExists(file.id())).isTrue();
+                assertThat(objectStatus(file.objectKey())).isEqualTo(200);
+            } finally {
+                sql.execute("SELECT pg_advisory_unlock(7261543952)");
+            }
+        }
+
+        cleanup.run(Instant.now());
+
+        assertThat(rowExists(file.id())).isFalse();
+        assertThat(objectStatus(file.objectKey())).isEqualTo(404);
+        assertThat(jdbc.sql("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND granted")
+                .query(Long.class).single()).isZero();
     }
 
     @Test
@@ -88,7 +118,7 @@ class StoredFileCleanupTests {
         var file = upload(testUsers.create());
         storedFiles.requestDelete(List.of(file.id()));
 
-        new StoredFileCleanup(storedFiles, new FailingStorage()).run(Instant.now());
+        new StoredFileCleanup(storedFiles, new FailingStorage(), dataSource).run(Instant.now());
         assertThat(rowExists(file.id())).isTrue();
 
         cleanup.run(Instant.now());
