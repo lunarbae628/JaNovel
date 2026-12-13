@@ -41,15 +41,15 @@ export default function Landing() {
   const tour = () => document.getElementById('tour').scrollIntoView({block:'start'});
   return <div className="landing">
     <header className="land-nav">
-      <a className="land-logo" href="#/" onClick={()=>window.scrollTo(0,0)}>JaNovel.</a>
+      <a className="land-logo" href="/" onClick={()=>window.scrollTo(0,0)}>JaNovel.</a>
       <nav><button onClick={tour}>기능 둘러보기</button><button onClick={showVersions}>자소서 버전 관리</button><button onClick={showInterview}>AI 모의면접</button><button onClick={()=>document.getElementById('faq').scrollIntoView()}>자주 묻는 질문</button></nav>
-      <a href="#/login">로그인</a><a className="land-cta" href="#/signup">회원가입</a>
+      <a href="/login">로그인</a><a className="land-cta" href="/signup">회원가입</a>
     </header>
     <main>
       <section className="land-hero">
         <h1>내가 쓰는 AI에서<br/><em>내 경험을 꺼내세요.</em></h1>
         <p>대화 속 경험으로 회사별 자소서를 쓰고,<br className="small-break"/> 제출한 글로 면접까지 준비하세요.</p>
-        <div><a className="land-cta" href="#/signup">지금 시작하기<ArrowRight size={18}/></a>
+        <div><a className="land-cta" href="/signup">지금 시작하기<ArrowRight size={18}/></a>
           <button onClick={showVersions}>자소서 비교해 보기<ChevronDown size={17}/></button></div>
       </section>
       <section className="land-connection" aria-label="내 AI와 JaNovel 연결">
@@ -90,7 +90,7 @@ export default function Landing() {
         {faq.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={20}/></summary><p>{a}</p></details>)}
       </section>
       <section className="land-end"><h2>쓰던 AI와 취업 준비를 시작하세요.</h2>
-        <a className="land-cta" href="#/signup">JaNovel 시작하기<ArrowRight size={18}/></a></section>
+        <a className="land-cta" href="/signup">JaNovel 시작하기<ArrowRight size={18}/></a></section>
     </main>
     <footer><strong>JaNovel.</strong><button onClick={()=>window.scrollTo(0,0)}>맨 위로 ↑</button></footer>
   </div>;

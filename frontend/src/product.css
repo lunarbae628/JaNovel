@@ -28,8 +28,8 @@ button:focus-visible,a:focus-visible,summary:focus-visible {outline:2px solid #3
 .career-sidebar nav a {font-size:14px;min-height:44px;font-weight:510;border-radius:9px;letter-spacing:-.015em}
 .career-sidebar nav a[aria-current=page]::before {display:none}
 .career-sidebar nav a[aria-current=page] svg {color:var(--primary);stroke-width:1.9}
-.career-sidebar nav a[href="#/community"] {margin-top:16px}
-.career-sidebar nav a[href="#/community"]:after {content:"";height:1px;position:absolute;inset:-11px 10px auto;background:#e9eef6}
+.career-sidebar nav a[href="/community"] {margin-top:16px}
+.career-sidebar nav a[href="/community"]:after {content:"";height:1px;position:absolute;inset:-11px 10px auto;background:#e9eef6}
 .career-sidebar .career-account-menu summary {gap:9px;border-radius:9px;font-weight:600}
 .career-account-menu summary span {overflow:hidden;text-overflow:ellipsis}
 .career-sidebar .career-account-menu summary:hover {background:var(--career-canvas)}

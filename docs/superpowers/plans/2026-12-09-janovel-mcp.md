@@ -1,6 +1,8 @@
 # JaNovel MCP 구현 계획
 
-수정일 2026-12-13
+> 당시 구현 계획의 기록이다. 웹 화면 주소는 [프론트 가이드](../../../frontend/README.md#화면-주소)를 따른다.
+
+수정일 2026-12-14
 
 > 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다. **새 화면(Task 7~8)은 Task 6의 레퍼런스 조사를 사용자에게 보고하고 확인받은 뒤에 시작한다.** 실제 ChatGPT·Claude 연결(Task 10)은 사용자가 한다.
 

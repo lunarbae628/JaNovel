@@ -132,7 +132,7 @@ export default function InterviewSetup({application, designated, questions, ques
         <footer>
           {feedback && <Notice type="error">{feedback}</Notice>}
           {mode === 'expected' && !questions.length ?
-            <a className="career-button primary" href={'#' + questionsPath}>예상 질문 추가<ArrowRight size={15}/></a> :
+            <a className="career-button primary" href={questionsPath}>예상 질문 추가<ArrowRight size={15}/></a> :
             <button className="career-button primary" disabled={!activeQuestions.length || reading}
               onClick={async () => {try {await onStart({mode, questions:activeQuestions});} catch {setFeedback('면접 준비를 저장하지 못했어요. 다시 시도해 주세요.');}}}>면접 시작<ArrowRight size={15}/></button>}
         </footer>

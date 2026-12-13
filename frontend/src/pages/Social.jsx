@@ -196,8 +196,8 @@ function FriendList({friends, selected, chat, inbox, panel, pending, onAdd}) {
   function contactLink(person) {
     const last = chat[person.id]?.at(-1);
     const unread = inbox.some(item => item.kind === 'message' && !item.read && item.target === person.id);
-    const href = person.group ? '#/friends?conversation=' + person.id :
-      '#/friends?friend=' + person.id + (panel === 'schedule' ? '&tab=calendar' : '');
+    const href = person.group ? '/friends?conversation=' + person.id :
+      '/friends?friend=' + person.id + (panel === 'schedule' ? '&tab=calendar' : '');
     return <li key={person.id}><a className="friend-contact-link" href={href}
       aria-current={person.id === selected.id ? 'page' : undefined}>
       <Avatar person={person}/>

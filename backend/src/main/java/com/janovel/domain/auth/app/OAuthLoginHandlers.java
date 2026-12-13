@@ -64,6 +64,6 @@ public class OAuthLoginHandlers {
     }
 
     private void redirectFailure(HttpServletResponse response) throws IOException {
-        response.sendRedirect(properties.frontendUrl() + "#/login?error=oauth");
+        response.sendRedirect(properties.frontendUrl() + "login?error=oauth");
     }
 }

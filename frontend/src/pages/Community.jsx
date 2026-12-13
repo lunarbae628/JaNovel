@@ -96,10 +96,10 @@ function BoardList({posts, comments, category, keyword, setKeyword}) {
     <h1>커뮤니티</h1>
     <div className="board-toolbar">
       <nav className="career-tabs" aria-label="게시판 말머리">
-        {[['', '전체'], ...categories].map(([id, label]) => <a key={id} href={'#' + boardPath(id)}
+        {[['', '전체'], ...categories].map(([id, label]) => <a key={id} href={boardPath(id)}
           aria-current={category === id ? 'page' : undefined}>{label}</a>)}
       </nav>
-      <a className="career-button primary near-action board-write" href={'#' + boardPath(category, {writing: true})}>
+      <a className="career-button primary near-action board-write" href={boardPath(category, {writing: true})}>
         <PenLine size={15} aria-hidden="true"/>글쓰기
       </a>
       <label className="board-search">
@@ -111,7 +111,7 @@ function BoardList({posts, comments, category, keyword, setKeyword}) {
     </div>
     {visiblePosts.length > 0 && <ul className="board-posts" aria-label="게시글">
       {visiblePosts.map(post => <li key={post.id}>
-        <a className="board-title-link" href={'#' + boardPath(category, {post: post.id})}>
+        <a className="board-title-link" href={boardPath(category, {post: post.id})}>
           <strong className="board-post-title">{post.title}</strong>
           <span className="board-excerpt" aria-hidden="true">{post.body}</span>
           <span className="board-post-footer">

@@ -82,17 +82,20 @@ test('새 연결 주소로 들어오면 로그인 전 남은 복귀 경로를 �
   assert.equal(auth.takeReturnPath(), null);
 });
 
-test('MCP가 돌려준 공고 링크를 열면 해당 지원 건 상세 경로로 이동한다', async t => {
-  const vite = await createServer({root:fileURLToPath(new URL('..', import.meta.url)), configFile:false, optimizeDeps:{noDiscovery:true},
-    server:{middlewareMode:true, hmr:false, ws:false, watch:null}, appType:'custom'});
-  t.after(() => vite.close());
-  const {useHashRoute} = await vite.ssrLoadModule('/src/components/UI.jsx');
-  function Route() {return useHashRoute()[0];}
-  globalThis.location = new URL(origin + '/#/applications/42');
-  t.after(() => {delete globalThis.location;});
-  assert.equal(renderToStaticMarkup(createElement(Route)), '/application/42');
-  location.hash = '#/applications';
-  assert.equal(renderToStaticMarkup(createElement(Route)), '/applications');
+test('기존 공고 링크와 새 공고 주소는 같은 상세 화면을 연다', async () => {
+  const {readRoute} = await import('../src/navigation.js');
+  for (const path of ['/#/applications/42', '/applications/42', '/application/42']) {
+    assert.equal(readRoute(new URL(origin + path)), '/application/42');
+  }
+  assert.equal(readRoute(new URL(origin + '/applications')), '/applications');
+});
+
+test('기존 링크로 들어와도 중첩된 인가 요청과 복귀 주소를 한 번만 해석한다', async () => {
+  const {readRoute} = await import('../src/navigation.js');
+  for (const path of [route, '/login?return=' + encodeURIComponent(route), '/interviews/17?tab=practice']) {
+    assert.equal(readRoute(new URL(origin + path)), path);
+    assert.equal(readRoute(new URL(origin + '/#' + path)), path);
+  }
 });
 
 test('연결 바로가기는 공개 서버 주소만 Claude에 전달하고 ChatGPT는 플러그인 설정을 연다', async () => {

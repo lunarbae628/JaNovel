@@ -11,7 +11,7 @@ import {relatedExperiences} from '../src/experience-recommend.js';
 import {acceptItems, exampleDraft, nextStep, posting} from './flow.js';
 import ImportFlow from './ImportFlow.jsx';
 import '../src/components/import-tutorial.css';
-import {useHashRoute} from '../src/components/UI.jsx';
+import {useRoute} from '../src/navigation.js';
 import {AccountPage} from '../src/pages/Auth.jsx';
 import PostingPreview from './PostingPreview.jsx';
 import InterviewPreview from './InterviewPreview.jsx';
@@ -162,7 +162,7 @@ function App(){
   </div>;
 }
 function Preview() {
-  const [route,navigate] = useHashRoute();
+  const [route,navigate] = useRoute();
   React.useEffect(() => {window.scrollTo(0,0);}, [route]);
   if (route === '/posting' || (!location.hash && document.body.hasAttribute('data-posting'))) return <PostingPreview key={route} first={route!=='/posting'}/>;
   if (route.startsWith('/interviews') || /^\/(application|write)\//.test(route) || (!location.hash && document.body.hasAttribute('data-interview'))) {

@@ -44,7 +44,7 @@ public class ExperienceTools {
             }
             int received = inbox.receive(user, valid);
             var receipt = new Receipt(received, valid.size() - received, errors,
-                    frontendUrl + "#/experiences 에서 저장할 경험을 골라 주세요.");
+                    frontendUrl + "experiences 에서 저장할 경험을 골라 주세요.");
             return new McpToolGuard.Batch(receipt, received, !errors.isEmpty());
         }, McpScopes.EXPERIENCES_IMPORT);
     }

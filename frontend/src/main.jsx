@@ -11,7 +11,8 @@ import Merge from './pages/Merge.jsx';
 import {CareerLayout} from './components/CareerLayout.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} from './essay-template.js';
-import {BackLink, Modal, Notice, Empty, useHashRoute} from './components/UI.jsx';
+import {readRoute, useRoute} from './navigation.js';
+import {BackLink, Modal, Notice, Empty} from './components/UI.jsx';
 import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
@@ -62,12 +63,12 @@ class ErrorBoundary extends React.Component {
     if (!this.state.error) return this.props.children;
     return <div className="page">
       <h1>화면을 표시하지 못했어요.</h1>
-      <a className="button" href="#/applications" onClick={() => location.reload()}>지원 현황으로 이동</a>
+      <a className="button" href="/applications">지원 현황으로 이동</a>
     </div>;
   }
 }
 
-function App({user}) {
+function App({user, route, navigate}) {
   const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
   const [writingSessions] = useState(createWritingSessions);
   useEffect(() => () => writingSessions.dispose(), [writingSessions]);
@@ -87,7 +88,6 @@ function App({user}) {
   const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'next'});
   const [inboxOpen, setInboxOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
-  const [route, navigate] = useHashRoute();
   const [originalPath, originalSearch] = route.split('?');
   const legacyExperienceRoute = originalPath === '/context';
   const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
@@ -180,12 +180,11 @@ function App({user}) {
   useEffect(() => {
     if (!legacySocialRoute && !postingRoute && !legacyExperienceRoute) return;
     if (originalPath === '/inbox') setInboxOpen(true);
-    history.replaceState(history.state, '', '#' + pageRoute);
-    navigate(pageRoute);
+    navigate(pageRoute, {replace:true});
   }, [legacySocialRoute, legacyExperienceRoute, postingRoute, originalPath, pageRoute, navigate]);
 
   const openEssayTemplate = () => {
-    setTemplateReturnPath(location.hash.slice(1));
+    setTemplateReturnPath(readRoute());
     navigate('/essay-template');
   };
   const changeApplication = (id, change, options) => detail.saveFor(id).basics(change, options);
@@ -259,7 +258,7 @@ function App({user}) {
 
   const needsSchedule = postingEntry || ['applications', 'schedule', 'interviews', 'application'].includes(kind) || !kind;
   if (detailRoute && id == null) {
-    content = <Empty title="지원 기록을 찾을 수 없어요" action={<a className="button" href="#/applications">지원 현황</a>}/>;
+    content = <Empty title="지원 기록을 찾을 수 없어요" action={<a className="button" href="/applications">지원 현황</a>}/>;
   } else if (detailRoute && (detail.query.isPending || detail.query.isError)) {
     content = <ServerState query={detail.query} onRetry={detail.query.refetch}/>;
   } else if (interviewRoute && (preparation.query.isPending || preparation.query.isError)) {
@@ -313,12 +312,12 @@ function App({user}) {
   </>;
 }
 
-function AppWorkspace({user}) {
+function AppWorkspace({user, route, navigate}) {
   const [queryClient] = useState(createQueryClient);
   useEffect(() => () => queryClient.clear(), [queryClient]);
 
   return <QueryClientProvider client={queryClient}>
-    <App user={user}/>
+    <App user={user} route={route} navigate={navigate}/>
   </QueryClientProvider>;
 }
 
@@ -327,23 +326,22 @@ function Root() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
-  const [route, navigate] = useHashRoute();
+  const [route, navigate] = useRoute();
   const [path, search] = route.split('?');
   const authPage = authPaths.includes(path);
   const query = new URLSearchParams(authPage ? search : '');
 
   useEffect(() => {
     if (!user || !authPage) return;
-    const currentPath = decodeURI(location.hash.slice(1).split('?')[0]);
-    if (authPaths.includes(currentPath)) location.hash = '/applications';
-  }, [user, authPage]);
+    if (authPaths.includes(location.pathname)) navigate('/applications', {replace:true});
+  }, [user, authPage, navigate]);
 
   useEffect(() => {
     let active = true;
     let current = auth.user();
     const unsubscribe = auth.subscribe((next, reason) => {
-      if (reason === 'expired' && current) location.hash = '/login?expired=1';
-      else if (reason === 'logout' || current && next && current.accountId !== next.accountId) location.hash = '/applications';
+      if (reason === 'expired' && current) navigate('/login?expired=1', {replace:true});
+      else if (reason === 'logout' || current && next && current.accountId !== next.accountId) navigate('/applications', {replace:true});
       current = next;
       setUser(next);
     });
@@ -351,8 +349,8 @@ function Root() {
     auth.refresh().then(account => {
       if (!active) return;
       if (account) {
-        const target = auth.takeReturnPath(location.hash.slice(1));
-        if (target) location.hash = target;
+        const target = auth.takeReturnPath(readRoute());
+        if (target) navigate(target, {replace:true});
       }
       setUser(account);
     }).catch(error => {
@@ -364,7 +362,7 @@ function Root() {
       active = false;
       unsubscribe();
     };
-  }, [attempt]);
+  }, [attempt, navigate]);
 
   const view = rootView({loading, user, error, path});
   useEffect(() => {
@@ -375,9 +373,9 @@ function Root() {
   }, [view, path]);
   useEffect(() => {
     if (view === 'login' && path === '/connect') {
-      location.replace('#' + auth.loginForConnection(route));
+      navigate(auth.loginForConnection(route), {replace:true});
     }
-  }, [view, path, route]);
+  }, [view, path, route, navigate]);
   if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
     return <div className="page" role="status">불러오는 중</div>;
   }
@@ -401,7 +399,7 @@ function Root() {
       <McpConnect key={user.accountId + route} route={route} user={user}/>
     </Suspense>;
   }
-  return <AppWorkspace key={user.accountId} user={user}/>;
+  return <AppWorkspace key={user.accountId} user={user} route={route} navigate={navigate}/>;
 }
 
 createRoot(document.getElementById('root')).render(<ErrorBoundary><Root/></ErrorBoundary>);

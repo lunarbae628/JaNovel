@@ -120,19 +120,19 @@ test('문항에서 가져오기는 현재 자소서 화면을 유지하는 버�
   const {default:DraftStarter} = await vite.ssrLoadModule('/src/components/ExperienceSelectionPreview.jsx');
   const html = renderToStaticMarkup(React.createElement(DraftStarter, {contextQuery:{data:[]},onImport:()=>{}}));
   assert.match(html, /<button[^>]*>경험 가져오기<\/button>/);
-  assert.doesNotMatch(html, /href="#\/experiences/);
+  assert.doesNotMatch(html, /href="\/experiences/);
 });
 
 test('소개에서 가입과 로그인으로 이동하고, 두 화면에서 구글 인증과 상대 경로를 제공한다', async () => {
   const {default:Landing} = await vite.ssrLoadModule('/src/pages/Landing.jsx');
   const {default:Auth} = await vite.ssrLoadModule('/src/pages/Auth.jsx');
   const home = renderToStaticMarkup(React.createElement(Landing));
-  assert.match(home, /href="#\/login"/);
-  assert.match(home, /href="#\/signup"/);
+  assert.match(home, /href="\/login"/);
+  assert.match(home, /href="\/signup"/);
   for (const signup of [true,false]) {
     const html = renderToStaticMarkup(React.createElement(Auth,{signup,query:new URLSearchParams(),returnPath:'/application/34'}));
     assert.match(html, signup ? /<h1>회원가입/ : /<h1>로그인/);
-    assert.ok(html.includes((signup?'#/login':'#/signup')+'?return=%2Fapplication%2F34'));
+    assert.ok(html.includes((signup?'/login':'/signup')+'?return=%2Fapplication%2F34'));
     assert.match(html,/Google로 계속하기/);
   }
 });

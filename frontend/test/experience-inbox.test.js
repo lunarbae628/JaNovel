@@ -84,8 +84,8 @@ test('처음 저장한 뒤 지원 건 유무에 따라 공고 등록 또는 지�
   const screen = hasApplications => renderToStaticMarkup(createElement(Experiences, {
     experiences:{query:{data:existing}}, importedCount:1, hasApplications,
   }));
-  assert.match(screen(false), /1개를 저장했어요[^]*href="#\/posting"[^]*공고 등록/);
-  assert.match(screen(true), /href="#\/applications"[^]*지원 현황/);
+  assert.match(screen(false), /1개를 저장했어요[^]*href="\/posting"[^]*공고 등록/);
+  assert.match(screen(true), /href="\/applications"[^]*지원 현황/);
 });
 
 test('모두 선택한 받은 경험은 항목별 분류와 출처를 보여 주고 불필요한 삭제 동작은 숨긴다', async t => {

@@ -1,13 +1,13 @@
 # AI 실험 기록
 
-2026-11-27 정리 · 2026-12-13 수정 · [AI 방향과 연결](05-local-agent-chat-review.md#실험-목록)의 실험을 실행한 기록
+2026-11-27 정리 · 2026-12-14 수정 · [AI 방향과 연결](05-local-agent-chat-review.md#실험-목록)의 실험을 실행한 기록
 
 시험 코드는 Git에서 제외된 `_workspace/`에 있다. 실제 경력이 들어간 실험은 이 PC에만 저장하고 판정 뒤 지웠다. 실험 계정은 ChatGPT Plus와 Claude Pro다.
 
 | 실험 | 날짜 | 결과 | 시험 코드 |
 | --- | --- | --- | --- |
 | [A1 MCP 맥락 가져오기](#a1-mcp-맥락-가져오기) | 2026-11-26 | 통과. 44건 모두 맞음 | `_workspace/mcp-spike/import-server.mjs` |
-| [A2 붙여넣기 맥락 가져오기](#a2-붙여넣기-맥락-가져오기) | 2026-12-09 | 두 응답의 미리보기 형식 통과. 경력 사실 확인 대기 | [가져오기 창](http://localhost:5173/#/experiences?import=1) |
+| [A2 붙여넣기 맥락 가져오기](#a2-붙여넣기-맥락-가져오기) | 2026-12-09 | 두 응답의 미리보기 형식 통과. 경력 사실 확인 대기 | [가져오기 창](http://localhost:5173/experiences?import=1) |
 | [A3 개인 맥락 효과](#a3-개인-맥락-효과) | 2026-11-27 | 가상 지원자 8문항에서 맥락을 넣은 결과가 우세. 실제 경력 비교는 생략 | `_workspace/a3-context/` |
 | [A6 직무 적합성 초안의 경험 검색 비교](#a6-직무-적합성-초안의-경험-검색-비교) | 2026-11-27 | 초안 24건. 평균 입력 토큰 58% 절감, 상위 4건 자동 전달에서 대표 경험 누락 | `_workspace/role-fit-rag/` |
 | [B1 Claude Code Channels](#b1-claude-code-channels) | 2026-11-26 | 왕복 통과. 권한 재시험 필요 | `_workspace/mcp-spike/channel.mjs`, `relay.mjs` |

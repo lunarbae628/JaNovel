@@ -76,7 +76,7 @@ public class ApplicationTools {
                             new ApplicationRegistration.Question(q.prompt(), q.limit(), null)).toList());
             guard.validate(request);
             long id = applications.register(user, request, McpRequestKeys.sha256(request));
-            return Map.of("id", id, "url", frontendUrl + "#/applications/" + id);
+            return Map.of("id", id, "url", frontendUrl + "application/" + id);
         }, McpScopes.POSTINGS_ADD);
     }
 

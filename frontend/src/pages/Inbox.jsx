@@ -15,8 +15,8 @@ function InboxItem({item, friendIds, onRead, onRespond}) {
   const person = directory.find(person => person.id === item.personId);
   const response = item.response || (friendIds.includes(item.personId) && 'accepted');
   const request = item.kind === 'request';
-  const href = item.kind === 'message' ? '#/friends?conversation=' + item.target :
-    '#/friends?friend=' + item.target + '&event=' + item.eventId;
+  const href = item.kind === 'message' ? '/friends?conversation=' + item.target :
+    '/friends?friend=' + item.target + '&event=' + item.eventId;
   const summary = <div className="inbox-summary">
     <span className={'inbox-icon ' + item.kind}><Icon size={17} aria-hidden="true"/></span>
     <div className="inbox-copy">

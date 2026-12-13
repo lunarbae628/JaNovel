@@ -280,13 +280,13 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const backLabel=backPath==='/applications' ? '지원 현황' : '이전 자소서';
  const count=text=>text.length.toLocaleString()+(limit==null?'':' / '+limit.toLocaleString())+'자';
  function rememberWorkUrl(id,force=false){
-  const [path,search='']=location.hash.slice(1).split('?'),params=new URLSearchParams(search),current=params.get('record');
+  const params=new URLSearchParams(location.search),current=params.get('record');
   if(!force&&current&&parseKey(current).kind!=='draft')return;
   params.set('record','draft:'+id);if(force){params.delete('compare');params.delete('target');}
-  history.replaceState(null,'',location.pathname+location.search+'#'+path+'?'+params.toString());
+  history.replaceState(history.state,'',location.pathname+'?'+params.toString());
  }
- function rememberRecordUrl(key){const [path,search='']=location.hash.slice(1).split('?'),params=new URLSearchParams(search);params.set('record',key);params.delete('compare');params.delete('target');history.replaceState(null,'',location.pathname+location.search+'#'+path+'?'+params.toString());}
- function rememberComparison(reference,target){const [path,search='']=location.hash.slice(1).split('?');history.replaceState(null,'',location.pathname+location.search+'#'+path+'?'+comparisonSearch(search,reference,target));}
+ function rememberRecordUrl(key){const params=new URLSearchParams(location.search);params.set('record',key);params.delete('compare');params.delete('target');history.replaceState(history.state,'',location.pathname+'?'+params.toString());}
+ function rememberComparison(reference,target){history.replaceState(history.state,'',location.pathname+'?'+comparisonSearch(location.search,reference,target));}
  function chooseBranch(id){
   const key=defaultRecordKey(q,id);setWorkingId(id);setTarget('draft:'+id);onSave(current=>activateBranch(current,id));setError('');
   rememberRecordUrl(key);setSelected(key);setReferenceKey(key);setMode(key.startsWith('snapshot:')?'read':'write');setAiReference(null);
@@ -580,7 +580,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   onReview={message=>guard(()=>{reviewCandidate(message);setCompactView('writing')})}/>;
  return <div className="editor-page">
   <nav className="editor-view-switch" aria-label="작성 화면 보기">
-   <a className="editor-mobile-back" href={'#'+backPath} aria-label={backLabel}><ArrowLeft size={16} aria-hidden="true"/></a>
+   <a className="editor-mobile-back" href={backPath} aria-label={backLabel}><ArrowLeft size={16} aria-hidden="true"/></a>
    {compactViews.map(([view,label,Icon,panel])=><button type="button" key={view} aria-pressed={compactView===view} aria-controls={panel} onClick={()=>{
     setCompactView(view);
     if(view==='history')setLeftOpen(true);
@@ -612,8 +612,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        <button type="button" className="button essay-submission-button" onClick={()=>setModal('submission')}>
         <FileText size={15} aria-hidden="true"/>제출본
        </button>
-       <a className="button essay-interview-button" href={'#/interviews/'+a.id+'?tab=practice'}><Mic size={16} aria-hidden="true"/>면접 연습</a>
-       <a className="text-button" href={'#/application/'+a.id}>공고 정보</a>
+       <a className="button essay-interview-button" href={'/interviews/'+a.id+'?tab=practice'}><Mic size={16} aria-hidden="true"/>면접 연습</a>
+       <a className="text-button" href={'/application/'+a.id}>공고 정보</a>
        <ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/application/'+a.id+'?edit=basics')}/>
       </div>}
      </div>

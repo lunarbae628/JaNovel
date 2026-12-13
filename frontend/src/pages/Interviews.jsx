@@ -1,3 +1,4 @@
+import {clickedRoute} from '../navigation.js';
 import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
 import {leaveInterview, interviewApi, interviewListOptions, interviewList, plannedInterviews} from '../interview-query.js';
@@ -53,7 +54,7 @@ function AddInterview({applications, onSave, onClose}) {
 function InterviewSpotlight({company, hasApplications, onAdd}) {
   const application = company?.application;
   const next = company?.next;
-  const path = application && '#/interviews/' + application.id;
+  const path = application && '/interviews/' + application.id;
   return <section className="interview-spotlight" aria-labelledby="interview-focus-title">
     <svg className="interview-sound-art" viewBox="0 0 270 160" aria-hidden="true">
       {Array.from({length:15},(_,i)=><path key={i} d={`M0 85 C80 ${95-i*4} 93 ${i*12} 149 75 S219 ${122-i*12} 282 ${10+i*5}`}/>)}
@@ -98,8 +99,8 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
         </button>}
       </header>
       <nav className="career-tabs" aria-label="면접 준비 보기">
-        <a href="#/interviews" aria-current={tab === 'planned' ? 'page' : undefined}>준비 목록</a>
-        <a href={'#' + recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>연습 기록</a>
+        <a href="/interviews" aria-current={tab === 'planned' ? 'page' : undefined}>준비 목록</a>
+        <a href={recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>연습 기록</a>
       </nav>
       {tab === 'planned' ? <>
         <div className={'interview-overview' + (companies.length ? '' : ' is-empty')}>
@@ -107,7 +108,7 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
           {companies.length > 0 && <section className="interview-directory" aria-label="준비 중인 회사">
             <h2>준비 중인 회사 <small>{companies.length}</small></h2>
             <ul>{companies.map(({application, events, questionCount}) => <li key={application.id}>
-              <a href={'#/interviews/' + application.id} aria-label={application.company + ' · ' + application.role + ' 면접 준비하기'}>
+              <a href={'/interviews/' + application.id} aria-label={application.company + ' · ' + application.role + ' 면접 준비하기'}>
                 <CompanyInitial company={application.company}/>
                 <span className="interview-company"><strong>{application.company}</strong><small>{application.role}</small></span>
                 <span className="interview-dates">{events.length ? events.map(event => <span key={event.id}>
@@ -155,7 +156,7 @@ function InterviewMaterials({application, submissions, designated, source, onSel
       <div className="interview-source-body" key={source}>
         {source === 'company' ? <>
           <section><h3>{application.company} · {application.role}</h3>
-            <a href={'#/application/' + application.id}>공고 상세 보기</a>
+            <a href={'/application/' + application.id}>공고 상세 보기</a>
             {url && <a href={url} target="_blank" rel="noopener noreferrer">원본 공고 열기</a>}
           </section>
           {sections.map(section => <section key={section.id}><h3>{section.title}</h3><p>{section.body}</p></section>)}
@@ -166,7 +167,7 @@ function InterviewMaterials({application, submissions, designated, source, onSel
           </Notice> : designated.length ? designated.map(answer => <section key={answer.questionId}>
             <h3>문항 {answer.number} · {answer.title || answerLabel(answer.label)}</h3><p>{answer.text}</p>
           </section>) : <section><p>설정한 제출본이 없어요.</p>
-            <a href={'#' + applicationSubmissionsPath(application.id)}>제출본 설정하러 가기</a></section>}
+            <a href={applicationSubmissionsPath(application.id)}>제출본 설정하러 가기</a></section>}
       </div>
     </div>
   </aside>;
@@ -320,10 +321,10 @@ export function InterviewDetail({application, record, query, navigate, onChange,
 
   return <>
     <div className={'career-content interview-content' + (tab === 'questions' ? ' is-question-view' : '')} onClickCapture={event => {
-      const link=event.target.closest('a[href^="#/"]');
-      if(!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+      const path = clickedRoute(event);
+      if (!path) return;
       event.preventDefault();
-      setEditing(null); go(link.getAttribute('href').slice(1));
+      setEditing(null); go(path);
     }}>
       <BackLink to="/interviews" className="interview-back">면접 준비 목록</BackLink>
       <header className="interview-page-title interview-detail-title">
@@ -336,11 +337,11 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       </header>
       <div className="interview-list-toolbar">
         <nav className="career-tabs" aria-label="면접 준비">
-          <a href={'#' + questionsPath} aria-current={tab === 'questions' ? 'page' : undefined}>예상 질문</a>
-          <a href={'#' + practicePath} aria-current={tab === 'practice' ? 'page' : undefined}>
+          <a href={questionsPath} aria-current={tab === 'questions' ? 'page' : undefined}>예상 질문</a>
+          <a href={practicePath} aria-current={tab === 'practice' ? 'page' : undefined}>
             <Mic size={14} aria-hidden="true"/>AI 모의면접
           </a>
-          <a href={'#' + recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>기록</a>
+          <a href={recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>기록</a>
         </nav>
       </div>
       {error && <Notice type="error">{error}</Notice>}
@@ -402,7 +403,7 @@ function InterviewRecord({application, record, backPath, onChange}) {
   const question = record.questions[index];
   return <section className="practice-record career-sheet" aria-label="면접 연습 기록">
     <div className="practice-record-meta">
-      <a className="career-button" href={'#' + backPath}><ArrowLeft size={14}/>기록 목록</a>
+      <a className="career-button" href={backPath}><ArrowLeft size={14}/>기록 목록</a>
       <span>{application.company} · {practiceModeLabels[record.mode || 'expected']} · {recordDate(record.createdAt)} · {timecode(record.duration)}</span>
     </div>
     <div className="practice-record-nav">
@@ -420,8 +421,8 @@ function InterviewRecord({application, record, backPath, onChange}) {
       onChange(previous => ({...previous, records: previous.records.map(item => item.id === record.id ? {...item, note} : item)}));
     }}/>
     <div className="practice-controls">
-      <a className="career-button primary" href={'#/interviews/' + application.id + '?tab=practice&mode=' + (record.mode || 'expected')}>다시 연습</a>
-      <a className="career-button" href={'#' + writingPath(application)}>자소서 확인</a>
+      <a className="career-button primary" href={'/interviews/' + application.id + '?tab=practice&mode=' + (record.mode || 'expected')}>다시 연습</a>
+      <a className="career-button" href={writingPath(application)}>자소서 확인</a>
     </div>
   </section>;
 }

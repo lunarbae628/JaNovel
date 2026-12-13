@@ -44,7 +44,7 @@ export default function McpConnect({route, user}) {
 
   function cancel() {
     window.close();
-    if (!window.closed) location.replace('#/applications');
+    if (!window.closed) location.replace('/applications');
   }
 
   async function connect() {

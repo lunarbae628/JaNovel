@@ -73,7 +73,7 @@ class AuthorizationServerConfig {
                         .anyRequest().permitAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, failure) -> {
                     var url = properties.publicUrl() + "/oauth2/authorize?" + request.getQueryString();
-                    response.sendRedirect(auth.frontendUrl() + "#/connect?continue=" + UriUtils.encode(url, StandardCharsets.UTF_8));
+                    response.sendRedirect(auth.frontendUrl() + "connect?continue=" + UriUtils.encode(url, StandardCharsets.UTF_8));
                 }))
                 .oauth2AuthorizationServer(server -> server
                         .authorizationServerMetadataEndpoint(endpoint -> endpoint.authorizationServerMetadataCustomizer(metadata -> {
