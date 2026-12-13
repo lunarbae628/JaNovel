@@ -43,7 +43,8 @@ EOF
 openssl req -x509 -newkey rsa:2048 -nodes -keyout certs/private.key -out certs/public.crt \
     -days 1 -config ssl.cnf 2>/dev/null
 keytool -importcert -noprompt -file certs/public.crt -keystore certs/trust.p12 -storepass changeit
-chmod 644 certs/public.crt certs/trust.p12
+# 일회용 시험 인증서다. 상위 임시 디렉터리는 0700이다.
+chmod 644 certs/public.crt certs/trust.p12 certs/private.key
 cat > compose.override.yaml <<'EOF'
 x-trust: &trust
   volumes: ["./certs/trust.p12:/app/trust.p12:ro"]
@@ -53,7 +54,8 @@ services:
   blue: *trust
   green: *trust
   fixture-store:
-    image: minio/minio:latest
+    image: chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+    tmpfs: ["/data:rw,uid=65532,gid=65532,size=512m"]
     environment:
       MINIO_ROOT_USER: trialuser
       MINIO_ROOT_PASSWORD: localtestsecret
