@@ -56,11 +56,9 @@ public class RefreshTokens {
         return jdbc.sql("""
                 UPDATE refresh_tokens SET revoked_at = now()
                 WHERE token_hash = :hash AND revoked_at IS NULL AND expires_at > now()
-                  AND (:email = '' OR user_id IN (SELECT id FROM users WHERE lower(email) = lower(:email)))
                 RETURNING user_id
                 """)
                 .param("hash", hash(rawToken))
-                .param("email", properties.allowedEmail())
                 .query(Long.class)
                 .optional()
                 .map(userId -> new Rotated(userId, issue(userId)));

@@ -30,9 +30,6 @@ final class Production {
             var value = env.getProperty(key, "");
             if (value.isBlank() || "unset".equals(value)) throw invalid(key);
         }
-        if (!env.getProperty("janovel.auth.allowed-email", "").matches("[^@,\\s]+@[^@,\\s]+")) {
-            throw invalid("janovel.auth.allowed-email");
-        }
         require(env, "janovel.auth.secure-cookie", "true");
         require(env, "server.servlet.session.cookie.secure", "true");
         require(env, "springdoc.swagger-ui.enabled", "false");

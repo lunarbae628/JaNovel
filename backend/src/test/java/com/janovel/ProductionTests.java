@@ -39,7 +39,7 @@ class ProductionTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"janovel.auth.signing-key", "janovel.auth.allowed-email", "janovel.storage.secret-key",
+    @ValueSource(strings = {"janovel.auth.signing-key", "janovel.storage.secret-key",
             "janovel.storage.access-key", "janovel.auth.secure-cookie", "server.servlet.session.cookie.secure",
             "spring.security.oauth2.client.registration.google.client-secret", "janovel.auth.allowed-origins",
             "springdoc.swagger-ui.enabled", "springdoc.api-docs.enabled", "janovel.storage.bucket"})
@@ -51,8 +51,7 @@ class ProductionTests {
                 "spring.security.oauth2.client.registration.google.client-id", "janovel.storage.bucket"}) {
             environment.setProperty(name, "sample-secret");
         }
-        Map.of("janovel.auth.allowed-email", "tester@example.com",
-                "janovel.auth.secure-cookie", "true", "server.servlet.session.cookie.secure", "true",
+        Map.of("janovel.auth.secure-cookie", "true", "server.servlet.session.cookie.secure", "true",
                 "springdoc.swagger-ui.enabled", "false", "springdoc.api-docs.enabled", "false",
                 "janovel.auth.allowed-origins", "https://site.example",
                 "janovel.auth.frontend-url", "https://site.example/",

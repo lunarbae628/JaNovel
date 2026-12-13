@@ -6,11 +6,8 @@ import static org.springframework.http.HttpHeaders.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.auth.app.OAuthLoginHandlers;
-import com.janovel.domain.auth.app.RefreshTokens;
-import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,12 +26,11 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest(properties = {
         "janovel.auth.frontend-url=https://ja.example/",
         "janovel.auth.allowed-origins=https://ja.example",
-        "janovel.auth.allowed-email=owner@example.test",
         "janovel.mcp.public-url=https://api.ja.example",
         "management.endpoint.health.probes.enabled=true"
 })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@Import({TestcontainersConfiguration.class, TestUsers.class})
+@Import(TestcontainersConfiguration.class)
 @Transactional
 class SplitOriginTests {
     private static final String FRONTEND = "https://ja.example";
@@ -43,8 +39,6 @@ class SplitOriginTests {
     @Autowired MockMvc mvc;
     @Autowired OAuthLoginHandlers google;
     @Autowired JdbcClient jdbc;
-    @Autowired TestUsers users;
-    @Autowired RefreshTokens tokens;
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "POST", "PUT", "PATCH", "DELETE"})
@@ -58,6 +52,25 @@ class SplitOriginTests {
                 .andExpect(header().string(ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"))
                 .andExpect(header().string(ACCESS_CONTROL_ALLOW_METHODS, containsString(method)))
                 .andExpect(header().string(ACCESS_CONTROL_ALLOW_HEADERS, containsString("If-Match")));
+    }
+
+    @Test
+    @DisplayName("서로 다른 두 Google 계정이 독립적으로 가입하고 각자 본인의 쿠키로 갱신한다")
+    void twoGoogleAccountsCanRefreshIndependently() throws Exception {
+        for (String email : new String[]{"owner@example.test", "second@example.test"}) {
+            var response = new MockHttpServletResponse();
+            google.success(new MockHttpServletRequest(), response, AuthControllerTests.googleAccount(email, true));
+            assertThat(response.getRedirectedUrl()).isEqualTo(FRONTEND + "/");
+            var refreshed = mvc.perform(post(API + "/api/auth/refresh").header(ORIGIN, FRONTEND)
+                            .cookie(response.getCookie("janovel_oauth")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.user.email").value(email))
+                    .andReturn().getResponse();
+            mvc.perform(post(API + "/api/auth/refresh").header(ORIGIN, FRONTEND)
+                            .cookie(refreshed.getCookie("janovel_refresh")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.user.email").value(email));
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM users WHERE email IN ('owner@example.test', 'second@example.test')")
+                .query(Long.class).single()).isEqualTo(2);
     }
 
     @Test
@@ -93,7 +106,7 @@ class SplitOriginTests {
     }
 
     @Test
-    @DisplayName("다른 하위 도메인의 갱신 요청은 거부하고 허용된 이메일로만 로그인해 쿠키를 갱신한다")
+    @DisplayName("다른 하위 도메인의 갱신 요청은 거부하고 프론트에서만 로그인 쿠키를 갱신한다")
     void loginAndRefresh() throws Exception {
         var response = new MockHttpServletResponse();
         google.success(new MockHttpServletRequest(), response, AuthControllerTests.googleAccount("Owner@example.test", true));
@@ -109,36 +122,6 @@ class SplitOriginTests {
                 .andExpect(header().string(ACCESS_CONTROL_ALLOW_ORIGIN, FRONTEND))
                 .andExpect(header().string(ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"))
                 .andExpect(jsonPath("$.user.email").value("Owner@example.test"));
-    }
-
-    @Test
-    @DisplayName("검증된 Google 이메일도 허용 목록에 없으면 사용자와 로그인 쿠키를 만들지 않는다")
-    void rejectsOtherGoogleAccount() throws Exception {
-        var response = new MockHttpServletResponse();
-        google.success(new MockHttpServletRequest(), response, AuthControllerTests.googleAccount("other@example.test", true));
-        assertThat(jdbc.sql("SELECT count(*) FROM users WHERE email = 'other@example.test'").query(Long.class).single()).isZero();
-        assertThat(response.getRedirectedUrl()).isEqualTo(FRONTEND + "/#/login?error=oauth");
-        assertThat(response.getHeader(SET_COOKIE)).isNull();
-    }
-
-    @Test
-    @DisplayName("기존 Google 계정에 저장된 이메일이 운영 허용 주소와 다르면 첫 쿠키도 발급하지 않는다")
-    void rejectsChangedEmailBeforeIssuingCookie() throws Exception {
-        var googleAccount = AuthControllerTests.googleAccount("owner@example.test", true);
-        jdbc.sql("INSERT INTO oauth_accounts (user_id, provider, provider_user_id) VALUES (?, 'google', ?)")
-                .params(users.create(), googleAccount.getName()).update();
-        var response = new MockHttpServletResponse();
-        google.success(new MockHttpServletRequest(), response, googleAccount);
-        assertThat(response.getRedirectedUrl()).isEqualTo(FRONTEND + "/#/login?error=oauth");
-        assertThat(response.getHeader(SET_COOKIE)).isNull();
-    }
-
-    @Test
-    @DisplayName("허용 목록 밖의 기존 계정은 남은 갱신 쿠키로 로그인할 수 없다")
-    void rejectsExistingSession() throws Exception {
-        var cookie = new Cookie("janovel_refresh", tokens.issue(users.create()));
-        mvc.perform(post(API + "/api/auth/refresh").header(ORIGIN, FRONTEND).cookie(cookie))
-                .andExpect(status().isUnauthorized()).andExpect(header().doesNotExist(SET_COOKIE));
     }
 
     @ParameterizedTest

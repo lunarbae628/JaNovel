@@ -38,7 +38,6 @@ janovel:
     secure-cookie: true
     allowed-origins: ${FRONTEND_ORIGIN}
     frontend-url: ${FRONTEND_ORIGIN}/
-    allowed-email: ${JANOVEL_ALLOWED_EMAIL}
   mcp:
     public-url: ${API_ORIGIN}
   storage:

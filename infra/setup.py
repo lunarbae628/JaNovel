@@ -29,10 +29,8 @@ def backup_settings(*, reader, reader_secret, writer, writer_secret, target, buc
             f"AWS_ACCESS_KEY_ID={writer}\nAWS_SECRET_ACCESS_KEY={writer_secret}\nAWS_DEFAULT_REGION=auto\n")
 
 
-def build_secrets(*, email, google_id, google_secret, access, secret, endpoint, bucket):
+def build_secrets(*, google_id, google_secret, access, secret, endpoint, bucket):
     validate(locals(), endpoint, bucket)
-    if not re.fullmatch(r"[^@,]+@[^@,]+", email):
-        raise ValueError("이메일 형식을 확인하세요")
     private = subprocess.check_output(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt",
                                        "rsa_keygen_bits:3072"], stderr=subprocess.DEVNULL)
     key = base64.b64encode(subprocess.check_output(["openssl", "pkcs8", "-topk8", "-nocrypt",
@@ -42,7 +40,7 @@ def build_secrets(*, email, google_id, google_secret, access, secret, endpoint, 
         return "".join(f"{k}={v}\n" for k, v in values.items())
     return {
         "api.env": env(SPRING_DATASOURCE_USERNAME="janovel_api", SPRING_DATASOURCE_PASSWORD=user,
-                       JANOVEL_ALLOWED_EMAIL=email, GOOGLE_CLIENT_ID=google_id,
+                       GOOGLE_CLIENT_ID=google_id,
                        GOOGLE_CLIENT_SECRET=google_secret, JANOVEL_AUTH_SIGNING_KEY=key,
                        JANOVEL_STORAGE_ENDPOINT=endpoint, JANOVEL_STORAGE_BUCKET=bucket,
                        JANOVEL_STORAGE_ACCESS_KEY=access, JANOVEL_STORAGE_SECRET_KEY=secret),
@@ -113,7 +111,6 @@ def main():
             password=ask("호스트 밖에 보관한 복구용 난수 암호(영문·숫자 32자리 이상)"))}
     else:
         files = build_secrets(
-            email=ask("로그인을 허용할 Google 이메일"),
             google_id=google.get("GOOGLE_CLIENT_ID") or ask("Google Client ID"),
             google_secret=google.get("GOOGLE_CLIENT_SECRET") or ask("Google Client Secret"),
             access=ask("R2 Access Key ID"), secret=ask("R2 Secret Access Key"),

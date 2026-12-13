@@ -22,7 +22,7 @@ from setup import build_secrets
 os.umask(0o077)
 root = Path("secrets")
 root.mkdir()
-for k, v in build_secrets(email="tester@example.org", google_id="test.apps.googleusercontent.com",
+for k, v in build_secrets(google_id="test.apps.googleusercontent.com",
                           google_secret="disabled", access="trialuser", secret="localtestsecret",
                           endpoint="https://"+"0"*32+".r2.cloudflarestorage.com",bucket="janovel-test").items():
     (root/k).write_text(v.replace("0"*32+".r2.cloudflarestorage.com", "storage.test"))

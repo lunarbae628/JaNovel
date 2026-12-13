@@ -27,11 +27,6 @@ public class OAuthUsers {
         }
     }
 
-    boolean hasEmail(long userId, String email) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND lower(email) = lower(?))")
-                .params(userId, email).query(Boolean.class).single();
-    }
-
     private Optional<Long> find(String provider, String subject) {
         return jdbc.sql("""
                 SELECT user_id FROM oauth_accounts

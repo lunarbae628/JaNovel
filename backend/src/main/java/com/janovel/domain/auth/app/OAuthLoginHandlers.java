@@ -42,7 +42,6 @@ public class OAuthLoginHandlers {
                 || !(token.getPrincipal() instanceof OidcUser user)
                 || !Boolean.TRUE.equals(user.getEmailVerified())
                 || user.getEmail() == null || !user.getEmail().contains("@")
-                || (!properties.allowedEmail().isEmpty() && !properties.allowedEmail().equalsIgnoreCase(user.getEmail()))
                 || user.getSubject() == null || user.getSubject().isBlank()) {
             redirectFailure(response);
             return;
@@ -51,10 +50,6 @@ public class OAuthLoginHandlers {
         try {
             userId = users.findOrCreate("google", user.getSubject(), user.getEmail(), user.getFullName());
         } catch (DuplicateKeyException duplicateEmail) {
-            redirectFailure(response);
-            return;
-        }
-        if (!properties.allowedEmail().isEmpty() && !users.hasEmail(userId, properties.allowedEmail())) {
             redirectFailure(response);
             return;
         }
