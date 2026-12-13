@@ -93,7 +93,7 @@ function BoardList({posts, comments, category, keyword, setKeyword}) {
     [post.title, post.body, post.author].some(value => value.toLowerCase().includes(term)));
 
   return <section className="community-board" aria-label="게시글 목록">
-    <h1 className="visually-hidden">커뮤니티</h1>
+    <h1>커뮤니티</h1>
     <div className="board-toolbar">
       <nav className="career-tabs" aria-label="게시판 말머리">
         {[['', '전체'], ...categories].map(([id, label]) => <a key={id} href={'#' + boardPath(id)}

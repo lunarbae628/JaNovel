@@ -2,16 +2,17 @@ import {serverErrorMessage} from '../server-errors.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {QuestionSubmissions} from './Editor.jsx';
 import {Plus,ChevronRight,Search,Trash2,Ellipsis,FileText,Pencil,List,Columns3} from 'lucide-react';
-import {BackLink,IconButton,Modal,Field,Notice,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
+import {BackLink,IconButton,Modal,Field,Notice,Toast,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import StatusEditor from '../components/StatusEditor.jsx';
 import StatusPicker from '../components/StatusPicker.jsx';
 import {statusOptionLabel} from '../components/StatusChip.jsx';
 import {statusGroups, statusMenu} from '../applications-query.js';
 import Posting from './Posting.jsx';
+import CompanyInitial from '../components/CompanyInitial.jsx';
 import ApplicationBoard from '../components/ApplicationBoard.jsx';
 import NextSchedule from '../components/NextSchedule.jsx';
-import {applyBoardOrder, dashboardRows, dashboardSchedule, dashboardStages, placeBoardCard} from '../application-dashboard.js';
+import {applyBoardOrder, dashboardRows, dashboardSchedule, dashboardStages, placeBoardCard, untilEvent} from '../application-dashboard.js';
 import './applications-dashboard.css';
 import {applicationSubmissionsPath,editQuestionsPath,postingSections,safeUrl,submissionsOpen,uid,writingPath} from '../model.js';
 import {allEvents, applicationDeadline, applicationEventTypes, saveApplicationEvent, undatedDeadlineLabel, validateScheduleItem} from '../schedule.js';
@@ -82,7 +83,7 @@ function ApplicationSchedule({application, onSave, onClose, onReload, reloadAppl
   </Modal>;
 }
 
-function UpcomingApplications({events}) {
+function UpcomingApplications({events, today}) {
   return <section className="application-upcoming" aria-labelledby="upcoming-title">
     <header><h2 id="upcoming-title">다가오는 일정</h2>
       <a href="#/schedule">전체 일정<ChevronRight size={14}/></a></header>
@@ -91,6 +92,7 @@ function UpcomingApplications({events}) {
         <time dateTime={event.date}><small>{Number(event.date.slice(5, 7))}월</small><b>{event.date.slice(8)}</b></time>
         <span><strong>{event.company} · {event.title}</strong>
           <small>{weekdayLabel.format(new Date(event.date))}요일{event.time && ' · ' + event.time}</small></span>
+        <b className="event-countdown" data-today={event.date===today}>{untilEvent(event.date,today)}</b>
       </a>
     </li>)}</ul> : <p>다가오는 지원 일정이 없어요.</p>}
   </section>;
@@ -100,9 +102,10 @@ function ApplicationRow({application, statusOptions, onStatusChange, onEdit, onC
   const writingLabel = application.questionCount ? '자소서 열기' : '문항 추가';
   return <tr>
     <td className="application-company">
+      <div className="company-identity"><CompanyInitial company={application.company}/><div>
       <a href={'#/application/' + application.id} className="application-name">{application.company}</a>
       <EditableRole value={application.role} version={application.version}
-        onSave={(role, expectedVersion) => onChange(application.id, {role}, {expectedVersion})}/>
+        onSave={(role, expectedVersion) => onChange(application.id, {role}, {expectedVersion})}/></div></div>
     </td>
     <td className="application-schedule">
       <span className="application-mobile-label">다음 일정</span>
@@ -200,17 +203,16 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
           {applications.length > 0 && <button ref={addButton} className="career-button primary" aria-haspopup="dialog"
             onClick={() => {setRegistered(null); setAdding(true);}}><Plus size={16}/>공고 추가</button>}</div>
       </header>
-      {(!applications.length || adding || postingEntry) && <Posting key={registered?.id ?? 'new'} first={!applications.length} profile={profile}
+      {(!applications.length || adding || postingEntry) && <Posting first={!applications.length} profile={profile}
         navigate={navigate} onClose={closePosting} register={(input, file) => {
           setAdding(true);
           return register(input, file);
         }} onRegistered={created => {setRegistered(created); closePosting();}}/>}
-      {registered && applications.some(item => item.id === registered.id) && <div className="posting-receipt" role="status">
+      {registered && applications.some(item => item.id === registered.id) && <Toast key={'registered-'+registered.id} onClose={()=>setRegistered(null)}>
         <span>{registered.company} 공고를 등록했어요.</span><a href={'#/application/' + registered.id}>공고 보기</a>
-        <IconButton label="등록 알림 닫기" onClick={() => setRegistered(null)}>×</IconButton>
-      </div>}
+      </Toast>}
       {applications.length > 0 && <>
-      <UpcomingApplications events={events}/>
+      <UpcomingApplications events={events} today={now.toLocaleDateString('sv-SE')}/>
       <div className="application-tools">
         <div className="application-view-row">
           <div className="application-groups" role="group" aria-label="상태 묶음">

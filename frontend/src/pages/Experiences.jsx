@@ -1,11 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Award, BadgeCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wrench, X} from 'lucide-react';
+import {Award, BadgeCheck, CircleCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wrench, X} from 'lucide-react';
 import {changeExperienceCategory, experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
 import ExperienceInbox from '../components/ExperienceInbox.jsx';
 import ExperienceChat from '../components/ExperienceChat.jsx';
 import ContextImport from '../components/ContextImport.jsx';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
-import {Field, IconButton, Modal, Notice} from '../components/UI.jsx';
+import {Field, IconButton, Modal, Notice, Toast} from '../components/UI.jsx';
 import {ServerState} from '../components/ServerState.jsx';
 import './context.css';
 
@@ -93,7 +93,7 @@ function ExperienceGroup({group, overview, onBrowse, onEdit, savedId}) {
   </section>;
 }
 
-export default function Experiences({experiences, inbox, importing, organizing, navigate}) {
+export default function Experiences({experiences, inbox, importing, organizing, navigate, importedCount, hasApplications, onDismiss}) {
   const {query, save, remove, importItems} = experiences;
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -137,7 +137,7 @@ export default function Experiences({experiences, inbox, importing, organizing, 
         if (!filterExperiences([saved], '', search).length) setSearch('');
         setSavedId(saved.clientId);
       }
-      setEditing(null); setMessage(deleting ? '삭제했어요.' : '저장했어요.');
+      setEditing(null); setMessage(deleting ? '경험을 삭제했어요.' : '경험을 저장했어요.');
     } catch (cause) {setError(cause);} finally {setBusy(false);}
   }
   async function reload() {
@@ -158,12 +158,18 @@ export default function Experiences({experiences, inbox, importing, organizing, 
         <button className="button primary" onClick={add}><Plus size={16}/>경험 추가</button></div>}
     </header>
     <div className="experience-workspace"><div className="experience-library">
+      {importedCount > 0 && <div className="experience-receipt" role="status">
+        <CircleCheck size={17}/><span>내 경험에 {importedCount}개를 저장했어요.</span>
+        <a href={hasApplications?'#/applications':'#/posting'}>{hasApplications?'지원 현황 보기':'공고 등록하기'}<ChevronRight size={15}/></a>
+        <IconButton label="저장 알림 닫기" onClick={onDismiss}><X size={16}/></IconButton>
+      </div>}
       {inbox && query.data && <ExperienceInbox inbox={inbox} existing={items} onSaved={count => {
         setCategory(''); setSearch(''); setMessage(count + '개를 저장했어요.');
       }}/>}
-      {message && <Notice>{message}</Notice>}
+      {message && <Toast key={message} onClose={()=>setMessage('')}><span>{message}</span></Toast>}
       {!query.data && <ServerState query={query} onRetry={() => query.refetch()}/>}
-      {query.data && !items.length && <div className="context-empty"><h2>아직 저장한 경험이 없어요.</h2>
+      {query.data && !items.length && <div className="context-empty"><div className="experience-art" aria-hidden="true"><Folder size={38}/><Sparkles size={19}/></div>
+        <h2>첫 경험을 기록해 보세요.</h2>
         <p>쓰던 AI를 연결하거나 답변을 붙여넣어 경험을 가져올 수 있어요.</p>
         <div className="context-actions">{organizeButton}<button className="button primary" onClick={openImport}>가져오기</button>
         <button className="button" onClick={add}>직접 추가</button></div></div>}

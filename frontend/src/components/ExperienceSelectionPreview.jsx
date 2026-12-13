@@ -10,15 +10,15 @@ function library(query) {
   return (query.data ?? []).map(item => ({...item, ...asExperience(item)}));
 }
 
-function LibraryState({query, onWrite}) {
+function LibraryState({query, onWrite, onImport}) {
   const empty = !query.isPending && !query.isError;
   return <div className="draft-starter">
     {query.isPending && <Notice>경험을 불러오는 중이에요.</Notice>}
     {query.isError && <Notice type="error">{serverErrorMessage(query.error)}</Notice>}
-    {empty && <p>AI가 참고할 경험이 없어요.</p>}
+    {empty && <h3>이 문항에 쓸 경험을 가져와 볼까요?</h3>}
     <div className="context-actions">
       {query.isError && <button className="button" onClick={() => query.refetch()}>다시 불러오기</button>}
-      {empty && <a className="button primary" href="#/experiences?import=1">가져오기</a>}
+      {empty && <button type="button" className="button primary" onClick={onImport}>경험 가져오기</button>}
       <button className="button" onClick={onWrite}>직접 쓰기</button>
     </div>
   </div>;
@@ -46,11 +46,13 @@ function DraftError({failure, onRetry, busy}) {
   </div>;
 }
 
-function ExperiencePicker({experiences, application, question, recommended, selectedIds, onDraft, onClose, busy, failure, onRetry}) {
+function ExperiencePicker({experiences, application, question, recommended, selectedIds, onDraft, onClose, busy, failure, onRetry, onImport, importing}) {
   const [query, setQuery] = useState('');
   const [reviewedId, setReviewedId] = useState(selectedIds[0] ?? recommended[0]?.experience.id);
   const [pendingIds, setPendingIds] = useState(selectedIds);
   const [category, setCategory] = useState('');
+  // 가져오기 창만 표시하되 기존 검색어와 선택은 유지한다.
+  if (importing) return null;
   const reasonsById = new Map(recommended.map(({experience, reasons}) => [experience.id, reasons]));
   const sections = pickerSections(experiences, recommended, category, query);
   const visible = sections.flatMap(([,items]) => items);
@@ -74,7 +76,9 @@ function ExperiencePicker({experiences, application, question, recommended, sele
         <div className="experience-picker-filter"><select aria-label="경험 분류" value={category} onChange={event => setCategory(event.target.value)}>
           <option value="">전체 분류 ({experiences.length})</option>
           {groupExperiences(experiences).map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
-        </select></div>
+        </select>
+          {onImport && <button type="button" className="text-button" onClick={onImport} disabled={busy}>경험 가져오기</button>}
+        </div>
         <div className="experience-picker-list">
           {sections.length ? sections.map(([label, items]) => <div key={label} className="experience-picker-section">
             <p className="experience-picker-list-label">{label} <span>{items.length}</span></p>
@@ -114,23 +118,23 @@ function ExperiencePicker({experiences, application, question, recommended, sele
 }
 
 // 본문을 쓰기 시작한 뒤 경험으로 다시 초안을 받을 때 여는 창.
-export function ExperienceDraftDialog({contextQuery, application, question, onDraft, onClose, busy, failure, onRetry}) {
+export function ExperienceDraftDialog({contextQuery, importing, onImport, application, question, onDraft, onClose, busy, failure, onRetry}) {
   const experiences = library(contextQuery);
-  if (!experiences.length || contextQuery.isError) return <Modal title="경험 고르기" onClose={onClose}>
-    <LibraryState query={contextQuery} onWrite={onClose}/></Modal>;
+  if (!experiences.length || contextQuery.isError) return importing ? null : <Modal title="경험 고르기" onClose={onClose}>
+    <LibraryState query={contextQuery} onImport={onImport} onWrite={onClose}/></Modal>;
   const recommended = relatedExperiences(experiences, application, question);
-  return <ExperiencePicker experiences={experiences} application={application} question={question} recommended={recommended} selectedIds={failure?.request.experienceIds ?? []}
+  return <ExperiencePicker importing={importing} onImport={onImport} experiences={experiences} application={application} question={question} recommended={recommended} selectedIds={failure?.request.experienceIds ?? []}
     busy={busy} failure={failure} onRetry={onRetry} onDraft={onDraft} onClose={onClose}/>;
 }
 
 // 본문이 빈 문항에서 본문 자리에 보여 준다. 공고·문항에 맞는 경험을 고르면 바로 초안을 요청한다.
-export default function DraftStarter({contextQuery, application, question, busy, drafting, failure, onRetry, onDraft, onWrite}) {
+export default function DraftStarter({contextQuery, onImport, application, question, busy, drafting, failure, onRetry, onDraft, onWrite}) {
   const [open, setOpen] = useState(false);
   const [selection, setSelectedIds] = useState(failure?.request.experienceIds ?? []);
   const experiences = library(contextQuery);
   const experiencesById = new Map(experiences.map(item => [item.id,item]));
   const selectedIds = selection.filter(id => experiencesById.has(id));
-  if (!experiences.length || contextQuery.isError) return <LibraryState query={contextQuery} onWrite={onWrite}/>;
+  if (!experiences.length || contextQuery.isError) return <LibraryState query={contextQuery} onImport={onImport} onWrite={onWrite}/>;
   const recommended = relatedExperiences(experiences, application, question);
   const recommendedIds = new Set(recommended.map(({experience}) => experience.id));
   const others = selectedIds.filter(id => !recommendedIds.has(id)).map(id => experiencesById.get(id));
@@ -139,6 +143,7 @@ export default function DraftStarter({contextQuery, application, question, busy,
   return <section className="draft-starter" aria-labelledby="draft-starter-title">
     <div className="draft-starter-heading">
       <h2 id="draft-starter-title">어떤 경험으로 쓸까요?</h2>
+      <button type="button" className="text-button" onClick={onImport} disabled={busy}>경험 가져오기</button>
     </div>
     {recommended.length ? <div className="draft-starter-grid">{recommended.map(({experience: item, reasons}) => {
       const selected = selectedIds.includes(item.id);

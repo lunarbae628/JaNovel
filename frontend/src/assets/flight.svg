@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 850" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="#edf5ff"/><stop offset="1" stop-color="#b0ccff"/></linearGradient>
+    <linearGradient id="far" x2=".07" y2="1"><stop stop-color="#d8e7ff"/><stop offset="1" stop-color="#abc8ff"/></linearGradient>
+    <linearGradient id="near" x2=".3" y2=".95"><stop stop-color="#9ebff9"/><stop offset="1" stop-color="#638ee8"/></linearGradient>
+    <linearGradient id="front" x2=".08" y2="1"><stop stop-color="#587fdd"/><stop offset="1" stop-color="#183d96"/></linearGradient>
+    <linearGradient id="fold" x2=".85" y2=".85"><stop stop-color="#d2e2ff"/><stop offset="1" stop-color="#6da1ff"/></linearGradient>
+    <linearGradient id="wing" x2=".75" y2=".95"><stop stop-color="#83afff"/><stop offset="1" stop-color="#2857c2"/></linearGradient>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".8" fill="#fff" opacity=".3"/></pattern>
+  </defs>
+  <path d="M0 0H1600V850H0z" fill="url(#sky)"/>
+  <g fill="#fff" opacity=".8">
+    <path d="M-120 295q65-80 131-42 65-93 141 6 36-14 61 17 56-5 91 21Z"/>
+    <path d="M1262 183q30-26 68-22 38-55 90-8 26-15 52 14 45-10 72 16Z"/>
+    <path d="M1342 339q38-33 82-27 22-26 62-18 54-88 125-8l55 53Z"/>
+  </g>
+  <path d="M0 410Q133 284 331 442Q540 597 850 515T1270 469Q1462 357 1600 376V850H0Z" fill="url(#far)"/>
+  <path d="M0 399C183 354 294 535 571 565L1075 626C1320 504 1474 444 1600 413V850H0Z" fill="url(#near)"/>
+  <path d="M0 484C228 490 248 684 786 705C1161 742 1399 493 1600 479V850H0Z" fill="#84a9f0"/>
+  <path d="M0 484C228 490 248 684 786 705C1161 742 1399 493 1600 479V850H0Z" fill="url(#dots)"/>
+  <path d="M0 558Q95 542 250 610T790 758Q1120 661 1370 620T1600 539V850H0Z" fill="url(#front)"/>
+  <path d="M0 662Q145 625 269 690T840 806Q1345 754 1600 614V850H0Z" fill="#254da6" opacity=".68"/>
+  <path d="M0 718Q310 647 733 818Q1072 854 1600 680V850H0Z" fill="#193a89" opacity=".68"/>
+</svg>

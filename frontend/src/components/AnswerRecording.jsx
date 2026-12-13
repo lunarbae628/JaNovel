@@ -9,7 +9,7 @@ function stopTracks(stream) {
 }
 
 // 녹음은 서버에 올리고 실패한 파일은 이 화면에서만 유지한다.
-export default function AnswerRecording({server, onClose}) {
+export default function AnswerRecording({server, prompt, onClose}) {
   const [saved, setSaved] = useState(null);
   const [phase, setPhase] = useState('loading');
   const [confirmation, setConfirmation] = useState('');
@@ -234,12 +234,13 @@ export default function AnswerRecording({server, onClose}) {
         </button>
       </div>
     </> : <>
+      {prompt && <p className="recording-prompt">{prompt}</p>}
       {url && <audio ref={audio} src={url} preload="metadata" onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onTimeUpdate={event => setPosition(Math.floor(event.currentTarget.currentTime))}
         onDurationChange={event => setLength(Number.isFinite(event.currentTarget.duration) ? Math.round(event.currentTarget.duration) : null)}/>}
       {error && <Notice type="error">{error}</Notice>}
-      {phase === 'recording' ? <div className="recording-readout live"><i/>{timecode(elapsed)}</div> :
+      {phase === 'recording' ? <div className="recording-readout live" role="timer" aria-label="녹음 시간"><i/>{timecode(elapsed)}</div> :
         showPlayer ? <div className="recording-player">
           {phase === 'idle' && <span className="recording-saved">저장됨</span>}
           <button className="button" onClick={toggle}>{playing ? <Pause size={15}/> : <Play size={15}/>} {playing ? '일시정지' : '재생'}</button>

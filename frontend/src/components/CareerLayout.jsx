@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Bell, BriefcaseBusiness, CalendarDays, MessagesSquare, NotebookText, Menu, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X} from 'lucide-react';
+import {Bell, BriefcaseBusiness, CalendarDays, ChevronsUpDown, MessagesSquare, NotebookText, Menu, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X} from 'lucide-react';
 import {auth} from '../auth.js';
 import SettingsDialog from './SettingsDialog.jsx';
 
@@ -82,7 +82,8 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
             {unreadCount > 0 && <small aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</small>}
           </button>
           {user ? <details className="career-account-menu">
-            <summary title={user.name || '계정'} aria-label={user.name || '계정'}><UserRound size={17}/><span>{user.name || '계정'}</span></summary>
+            <summary title={user.name || '계정'} aria-label={user.name || '계정'}><b className="account-initial" aria-hidden="true">{Array.from(user.name || '계정')[0]}</b>
+              <span>{user.name || '계정'}</span><ChevronsUpDown size={15} aria-hidden="true"/></summary>
             <div className="career-account-actions">
               <button type="button" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>설정</button>
               <button type="button" disabled={signingOut} onClick={logout}>로그아웃</button>

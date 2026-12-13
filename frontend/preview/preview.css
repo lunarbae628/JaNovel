@@ -1,0 +1,140 @@
+.demo {--ink:#1b264f;--soft:#edf3fc;--line:#dfe5ef;--gray:#58677e;color:#202b42;letter-spacing:-.02em;word-break:keep-all;overflow-wrap:anywhere}
+.demo .career-main {min-width:0;background:radial-gradient(ellipse at 30% 26%,#e9effa,transparent 54%),#f6f8fb}
+.demo .career-wordmark {padding:0;letter-spacing:-.045em}
+.demo .career-sidebar nav button,.preview-caption,.row,.demo .text-button,.company,.welcome li,.note span,.note button {display:flex;align-items:center;gap:8px}
+.demo .career-sidebar nav button {gap:12px;font-size:13px;text-align:left;border-radius:7px;min-height:44px;padding:0 13px}
+.demo .career-sidebar nav b {margin-left:auto;background:#274690;color:#fff;border-radius:12px;padding:2px 6px;font-size:11px}
+.demo .career-sidebar nav button:hover,.demo .career-sidebar nav button[aria-current] {background:#eaf0fa;color:var(--primary);font-weight:600}
+.preview-caption {padding:22px var(--workspace-gutter) 8px;font-size:12px;color:var(--gray);font-weight:600}
+.preview-caption span {font-weight:400;border-left:1px solid #cad4e4;padding-left:10px}
+.demo button {transition:background .16s,border-color .16s,box-shadow .16s,transform .16s}
+.demo button:active:not(:disabled){transform:translateY(1px)}
+.demo .button {border-radius:8px;min-height:44px;padding:10px 17px;font-weight:600;border-color:var(--line)}
+.demo .button.primary {background:var(--primary);color:white;border-color:var(--primary)}
+.demo .button.primary:hover:not(:disabled) {background:#203b7a;box-shadow:0 4px 12px #27469025}
+.demo .text-button,.copy-btn,.paste-link {color:var(--primary);font-weight:600;font-size:13px}
+.demo .text-button,.defer,.back,.paste-link,.copy-btn {min-height:38px;padding:0}
+.demo .text-button:hover,.defer:hover,.paste-link:hover,.back:hover,.copy-btn:hover {text-decoration:underline;text-underline-offset:4px}
+.demo .row {justify-content:space-between;flex-wrap:wrap}
+.box {background:#fff;border:1px solid var(--line);border-radius:16px;min-width:0}
+.flow-body {flex:1;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;outline:none;padding:32px clamp(18px,3vw,64px) clamp(48px,10vh,125px)}
+.flow-body .box {box-shadow:0 18px 55px #20396410,0 3px 8px #20396405;animation:enter .28s ease-out}
+.review,.paste {width:min(680px,100%);padding:32px 36px 22px}
+.review {padding:24px 28px 20px}
+.demo .flow-body .review h1 {font-size:23px;margin:0 0 6px}
+.review .import-list {max-height:max(340px,50dvh)}
+.review footer {padding-top:16px;border-top:1px solid var(--line)}
+.paste footer {margin-top:12px;padding-top:16px;border-top:1px solid var(--line)}
+.copy-block {padding:9px 16px}
+.copy-block summary,.library-item summary {cursor:pointer;color:var(--primary)}
+.copy-block p {white-space:pre-wrap;max-height:160px;overflow:auto}
+.paste textarea {font-size:14px;border-radius:9px}
+.demo .career-main>.career-content {padding-block:34px}
+.demo .career-content h1 {font-size:clamp(26px,2.6vw,34px);letter-spacing:-.05em;color:var(--ink)}
+.welcome,.job {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:22px;padding:30px 34px;margin-top:22px}
+.welcome {position:relative;overflow:hidden;isolation:isolate;color:white;background:radial-gradient(circle at 55% 170%,#3e5c90,transparent 60%),var(--ink)}
+.welcome:before {right:6%;bottom:-285px}
+.welcome .kicker {color:#d6e5ff}
+.welcome h2 {font-size:21px;margin:13px 0 20px;letter-spacing:-.04em}
+.demo .welcome .button.primary {background:white;border-color:white;color:var(--primary)}
+.welcome ol {display:grid;gap:12px;padding:0;margin-right:5%;font-size:13px}
+.welcome li {gap:10px}.welcome li svg {color:#8a9bc0}.welcome li.done svg {color:#b9f3dd}
+.company {gap:14px;color:var(--gray);font-size:13px}
+.company h2 {color:var(--ink)}
+.company span {display:grid;place-items:center;height:44px;width:44px;background:var(--soft);color:var(--primary);font-size:18px;font-weight:700;border-radius:12px}
+.job b {font-size:13px}
+.progress {display:flex;gap:4px;margin-top:7px}.progress i {height:5px;flex:1;background:var(--line);border-radius:8px}.progress .done{background:var(--primary)}
+.library-title,.library-actions {margin-bottom:20px}
+.library-title h1 {margin-top:4px}
+.library-item {padding:16px 20px;border-top:1px solid var(--line)}
+.library-item p {font-size:13px;color:#53627b;margin-top:5px}
+.writer {padding:0 clamp(18px,3vw,42px) 32px}
+.writer nav {display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.writer nav button {font-size:14px;padding:17px;border-bottom:2px solid transparent}
+.writer nav button[aria-pressed=true] {color:var(--primary);border-color:var(--primary);font-weight:650}
+.saved {display:flex;align-items:center;gap:7px;margin-top:22px;color:#127363;font-size:13px;font-weight:600;animation:enter .25s ease-out}
+.writer .saved+.question {padding-top:10px}
+.writer .question {padding:26px 0}
+.writer .question h2 {font-size:18px}
+.question>span {font-size:13px;color:#546581}
+.writer .draft-starter {max-width:none;gap:20px;background:#fafbfd;border:1px solid var(--line)}
+.writer .draft-starter-card {gap:8px;padding-block:16px}
+.writer .draft-starter-card strong {font-size:14px}
+.writer .draft-starter-card[aria-pressed=true] {border-color:var(--primary);background:#f4f8ff}
+.writer .experience-reasons {color:var(--gray)}
+.writer .draft-starter-summary {font-size:13px}
+.writer .draft-starter-grid {grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));max-height:55dvh;overflow:auto;padding:4px;margin:-4px}
+.note {margin:0 0 12px;color:#294677}
+.note button {font-size:13px}
+.essay {font-size:16px;line-height:1.9;min-height:280px;padding:20px;resize:vertical;border-radius:10px}
+.records {margin-top:18px}
+.snap {background:var(--soft);border-radius:6px;padding:8px;color:var(--primary);font-size:13px;margin:3px 5px 3px 0;animation:enter .3s ease-out}
+@keyframes enter{from{opacity:0;transform:translateY(5px)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:1040px) and (min-width:761px) {
+  .demo {grid-template-columns:168px minmax(0,1fr)}
+}
+@media (max-width:900px) {
+  .writer .draft-starter-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px) {
+  html:has(.career-layout){scrollbar-gutter:auto}
+  .demo .career-sidebar {display:grid;grid-template-columns:1fr auto;padding:5px 16px 6px}
+  .demo .career-sidebar nav {grid-column:1/-1;grid-template-columns:repeat(3,auto);gap:3px}
+  .demo .career-sidebar nav button {padding-inline:5px;justify-content:center;font-size:12px;gap:5px}
+  .career-sidebar nav svg {width:15px}
+  .demo .career-account {grid-row:1;grid-column:2;margin:0;border:0;padding:0}
+  .demo .career-account button {font-size:12px;padding:0 5px}
+  .demo .career-wordmark {font-size:21px}
+  .demo .career-main>.career-content {padding-top:16px}
+  .preview-caption {padding-block:11px 0;font-size:11px;gap:5px}
+  .preview-caption span {padding-left:5px}
+  .welcome,.job {padding:22px;gap:10px}
+  .welcome ol {grid-template-columns:1fr 1fr;width:100%;margin:12px 0 0}
+  .flow-body {padding:16px 14px 24px}
+  .review,.paste {padding:20px 18px}
+  .review footer .button {padding-inline:12px}
+  .review .import-list,.writer .draft-starter-grid {max-height:none;overflow:visible}
+  .review footer {position:sticky;bottom:0;background:white;margin-bottom:-10px;padding:12px 0}
+  .paste textarea {font-size:16px}
+}
+@media (max-width:560px) {
+  .flow-body h1 {font-size:21px;margin:5px 0 7px}
+  .writer {padding-bottom:16px}
+  .writer .question {padding:16px 0}
+  .writer .question h2 {font-size:16px}
+  .writer .draft-starter {padding:12px;gap:12px}
+  .writer .draft-starter-card {padding-block:11px;gap:5px}
+  .writer .experience-check {top:11px}
+  .writer .draft-starter-grid {gap:8px}
+  .writer .draft-starter-summary {font-size:12px}
+  .writer .saved {margin-top:14px}
+  .draft-starter .row {flex-direction:column-reverse}
+  .draft-starter .row .button {width:100%}
+  .welcome ol {font-size:12px;gap:12px 4px}
+}
+@media (max-width:360px) {
+  .review footer {gap:5px}
+  .review footer .button {font-size:12px;padding-inline:10px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .demo * {animation:none!important;transition:none!important}
+}
+
+.demo .kicker {display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;color:var(--primary)}
+.demo .kicker.connected {color:#147564}
+.demo .kicker svg {width:16px;height:16px}
+.demo .flow-body h1 {color:var(--ink);font-size:clamp(21px,2vw,28px);letter-spacing:-.05em;margin:10px 0}
+.demo .paste>p {font-size:14px;color:var(--gray);line-height:1.7}
+.demo .note,.demo .copy-block {border:1px solid var(--line);background:#f6f8fc;padding:16px;border-radius:10px;line-height:1.7;font-size:13px}
+.demo .copy-block {margin:20px 0}
+.demo .copy-btn {display:flex;align-items:center;gap:6px}
+.demo .copy-btn svg {width:16px}
+.demo .paste .back {display:flex;align-items:center;gap:6px;font-size:13px}
+.demo .welcome:before {content:"";position:absolute;border-radius:50%;width:330px;height:330px;z-index:-1;box-shadow:0 0 0 45px #bed8ff10,0 0 0 90px #bed8ff09}
+
+.posting-preview {min-height:100dvh;display:grid;justify-items:center;align-content:center;padding:22px 4%;background:#f3f7fe;word-break:keep-all;overflow-wrap:anywhere}
+.posting-preview .land-logo {color:#172b55;font-size:25px;font-weight:810;letter-spacing:-.06em}
+.posting-preview>p {text-wrap:balance;color:#526587;margin:8px 0 28px;text-align:center;font-size:13px}
+.posting-preview>.text-button {margin-top:16px}
+.posting-preview .posting-welcome {box-shadow:0 20px 60px -20px #344e7e30}

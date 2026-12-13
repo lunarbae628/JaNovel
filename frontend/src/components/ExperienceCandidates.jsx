@@ -19,9 +19,11 @@ export function ExperiencePreviewRow({item, checked, onChange, disabled, duplica
     <span className="import-detail" key={key}><b>{label}</b><span>{compact
       ? (key === 'period' ? <mark>{item[key]}</mark> : highlight(item[key])) : item[key]}</span></span>);
   if (!compact) {
-    const meta = [item.organization, item.period].filter(Boolean).join(' · ');
+    const meta = [categoryNames[item.category], item.organization, item.period].filter(Boolean).join(' · ');
+    const summary = item.result || item.action || item.content;
     const identity = <span className="import-identity"><strong>{item.title}</strong>
-      {meta && <small>{meta}</small>}
+      <small>{meta}</small>
+      {summary && <span className="import-summary">{summary}</span>}
       {(duplicate || item.truncated) && <small className="import-state">
         {[duplicate && '이미 있음', item.truncated && '긴 내용 잘림'].filter(Boolean).join(' · ')}</small>}
     </span>;

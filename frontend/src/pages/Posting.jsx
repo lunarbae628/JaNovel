@@ -1,6 +1,6 @@
 import {auth, authorizedFetch} from '../auth.js';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, Image, Link, PencilLine, Plus, Trash2, Upload, X} from 'lucide-react';
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BriefcaseBusiness, ChevronDown, FileText, Image, Link, ListOrdered, NotebookPen, PencilLine, Plus, Trash2, Upload, X} from 'lucide-react';
 import {Field, IconButton, Modal, Notice} from '../components/UI.jsx';
 import {normalizeQuestionLimit, postingSections, safeUrl, uid} from '../model.js';
 import {appendEssayTemplate, essayTemplateApi, importItems} from '../essay-template.js';
@@ -8,7 +8,7 @@ import {serverRequest} from '../server-api.js';
 import {registrationBody, questionPayload, questionPublication, reportableQuestions} from '../posting-questions.js';
 import {serverErrorMessage} from '../server-errors.js';
 
-const defaultStages = ['서류 전형', '기술 면접', '최종 면접'];
+const defaultStages = ['서류 전형', '면접'];
 const newStages = names => names.map(name => ({id: null, name}));
 const pasteKey = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘' : 'Ctrl';
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
@@ -52,8 +52,9 @@ function useImagePreview(file) {
   return preview;
 }
 
-function PostingSource({type, onTypeChange, url, onUrlChange, file, onFileChange, preview, error, importing, onPrepare, onManualEntry}) {
+function PostingSource({type, onTypeChange, url, onUrlChange, file, onFileChange, onDropImage, preview, error, importing, onPrepare, onManualEntry}) {
   const imageMode = type === 'image';
+  const [dragging,setDragging] = useState(false);
   const fieldRef = useRef(null);
   const focusSource = useRef(false);
   useLayoutEffect(() => {
@@ -61,6 +62,9 @@ function PostingSource({type, onTypeChange, url, onUrlChange, file, onFileChange
     focusSource.current = false;
   }, [type]);
 
+  const manual = <button type="button" className="posting-manual" disabled={importing} onClick={onManualEntry}>
+    <PencilLine size={15} aria-hidden="true"/>직접 입력
+  </button>;
   return <form className="posting-source-card" onSubmit={onPrepare} aria-busy={importing}>
         <div className="posting-source-modes" role="group" aria-label="공고를 가져올 방법">
           {[[false, Link, '링크'], [true, Image, '이미지']].map(([image, Icon, label]) =>
@@ -84,12 +88,20 @@ function PostingSource({type, onTypeChange, url, onUrlChange, file, onFileChange
             </button>
           </div>
         </> : <>
-          <label className="posting-upload">
+          <label className="posting-upload" data-dragging={dragging}
+            onDragOver={event=>{event.preventDefault();setDragging(true);}}
+            onDragLeave={()=>setDragging(false)}
+            onDrop={event=>{
+              event.preventDefault();
+              setDragging(false);
+              const selected = event.dataTransfer.files[0];
+              if (selected && !importing) onDropImage(selected);
+            }}>
             <input ref={fieldRef} type="file" accept={imageTypes.join(',')} onChange={onFileChange} disabled={importing}
               aria-describedby={error ? 'posting-source-error' : undefined}/>
             <Upload size={20} aria-hidden="true"/>
             <span>{file ? '이미지 바꾸기' : '공고 이미지 선택'}</span>
-            <small>{file ? file.name : <>클릭하거나 <kbd>{pasteKey}</kbd><kbd>V</kbd>로 붙여넣기</>}</small>
+            <small>{file ? file.name : <>여기에 끌어 놓거나 <kbd>{pasteKey}</kbd><kbd>V</kbd>로 붙여넣기</>}</small>
             {!file && <small>JPG, PNG, WEBP · 최대 10MB</small>}
           </label>
           {preview && <img className="posting-source-thumbnail" src={preview} alt="선택한 공고 이미지"/>}
@@ -100,12 +112,7 @@ function PostingSource({type, onTypeChange, url, onUrlChange, file, onFileChange
           </div>
         </>}
         {error && <div id="posting-source-error"><Notice type="error">{error}</Notice></div>}
-        <div className="posting-source-alternatives">
-          <span>공고를 가져오기 어렵다면</span>
-          <button type="button" disabled={importing} onClick={onManualEntry}>
-            <PencilLine size={14} aria-hidden="true"/>직접 입력
-          </button>
-        </div>
+        <div className="posting-source-alternatives">공고를 가져오기 어렵다면 {manual}</div>
       </form>;
 
 }
@@ -296,10 +303,80 @@ function SharedQuestionReport({version, scopeKey, questions, onReported}) {
   </div>;
 }
 
+const reviewLinks = [
+  ['basics','기본 정보',BriefcaseBusiness],
+  ['sections','공고 내용',FileText],
+  ['stages','채용 절차',ListOrdered],
+  ['questions','자소서 문항',NotebookPen],
+];
+
+function OptionalGroup({id, title, compact, action, children}) {
+  const heading = 'posting-' + id + '-title';
+  const [foldable] = useState(()=>compact && globalThis.matchMedia?.('(max-width:560px)').matches);
+  const content = <>
+    <div className={'posting-group-heading'+(id==='questions'?' posting-questions-heading':'')}>
+      {!foldable && <h3 id={heading}>{title}</h3>}
+      {action}
+    </div>
+    {children}
+  </>;
+  return <section className="posting-review-group" aria-labelledby={heading}>
+    {foldable ? <details className="posting-optional">
+      <summary id={heading}>{title}<ChevronDown size={18}/></summary>
+      {content}
+    </details> : content}
+  </section>;
+}
+
+function ReviewNav({scrollRef}) {
+  const [active,setActive] = useState('basics');
+  useEffect(()=>{
+    const scroller = scrollRef.current;
+    const track = ()=>{
+      const sections = [...scroller.querySelectorAll('.posting-review-group')];
+      const top = scroller.getBoundingClientRect().top;
+      const focused = sections.findIndex(section=>section.contains(document.activeElement));
+      if (focused>=0) {
+        const bounds = document.activeElement.getBoundingClientRect();
+        if (bounds.top>=top && bounds.bottom<=top+scroller.clientHeight) {
+          setActive(reviewLinks[focused][0]);
+          return;
+        }
+      }
+      const atEnd = scroller.scrollTop>0 && scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-1;
+      const index = atEnd ? sections.length-1 : sections.findLastIndex(section=>section.getBoundingClientRect().top<=top+45);
+      setActive(reviewLinks[Math.max(0,index)][0]);
+    };
+    scroller.addEventListener('scroll',track);
+    scroller.addEventListener('focusin',track);
+    return ()=>{
+      scroller.removeEventListener('scroll',track);
+      scroller.removeEventListener('focusin',track);
+    };
+  },[scrollRef]);
+
+  function jump(id) {
+    const heading = scrollRef.current.querySelector('#posting-'+id+'-title');
+    const details = heading.closest('details');
+    if (details) details.open = true;
+    heading.closest('section').scrollIntoView({block:'start'});
+    if (!details) heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    setActive(id);
+  }
+  return <nav className="posting-review-nav" aria-label="공고 항목 이동">
+    {reviewLinks.map(([id,label,Icon])=>
+      <button type="button" key={id} aria-current={active===id?'location':undefined} onClick={()=>jump(id)}>
+        <Icon size={16} aria-hidden="true"/>{label}
+      </button>)}
+  </nav>;
+}
+
 export default function Posting({first, onRegistered, navigate, existing, profile, register, savePosting, reloadPosting, group, onClose}) {
   const [type, setType] = useState('link');
   const editingBase = useRef(existing);
   const formRef = useRef(null);
+  const reviewScroll = useRef(null);
   useLayoutEffect(() => {
     if (group) (formRef.current?.querySelector('input, textarea') ?? formRef.current?.querySelector('button'))?.focus();
   }, [group]);
@@ -706,7 +783,8 @@ export default function Posting({first, onRegistered, navigate, existing, profil
 
   const form = (
       <form ref={formRef} className={group ? "detail-inline-form" : "posting-review-form"} onSubmit={submit}>
-        <div className="posting-review-scroll">
+        {!existing && !needsPosition && <ReviewNav scrollRef={reviewScroll}/>}
+        <div className="posting-review-scroll" ref={reviewScroll}>
           {importNotice && <Notice>{importNotice}</Notice>}
           {reusedPosting && <div className="posting-reused">
             <p>이전에 가져온 공고예요</p>
@@ -727,10 +805,10 @@ export default function Posting({first, onRegistered, navigate, existing, profil
               <div className="posting-group-heading"><h3 id="posting-basics-title">기본 정보</h3></div>
               <div className="posting-basics-grid">
                 <Field label={<>회사 <span className="posting-required" aria-hidden="true">*</span></>}>
-                  <input value={data.company} onChange={event => change('company', event.target.value)} maxLength={100} required/>
+                  <input placeholder="회사명" value={data.company} onChange={event => change('company', event.target.value)} maxLength={100} required/>
                 </Field>
                 <Field label={<>직무 <span className="posting-required" aria-hidden="true">*</span></>}>
-                  <input value={data.role} onChange={event => change('role', event.target.value)} maxLength={150} required/>
+                  <input placeholder="지원하는 직무" value={data.role} onChange={event => change('role', event.target.value)} maxLength={150} required/>
                 </Field>
               </div>
               <div className="posting-deadline-grid">
@@ -751,18 +829,14 @@ export default function Posting({first, onRegistered, navigate, existing, profil
               <Field label="지원 링크"><input type="url" value={url} onChange={event => updateUrl(event.target.value)} placeholder="https://"/></Field>
             </section>}
             {show('sections') && <PostingSectionFields sections={data.sections} onChange={value => change('sections', value)}/>}
-            {show('stages') && <section className="posting-review-group" aria-labelledby="posting-stages-title">
-              <div className="posting-group-heading"><h3 id="posting-stages-title">채용 절차</h3></div>
+            {show('stages') && <OptionalGroup id="stages" title="채용 절차" compact={!existing && !importedPosting}>
               <StageFields stages={data.stages} onChange={value => change('stages', value)}/>
-            </section>}
-            {show('questions') && <section className="posting-review-group" aria-labelledby="posting-questions-title">
-              <div className="posting-group-heading posting-questions-heading">
-                <h3 id="posting-questions-title">자소서 문항</h3>
-                {canLoadTemplate && <button type="button" className="button small posting-question-template"
-                  disabled={templateStatus === 'loading'} onClick={loadEssayTemplate}>
-                  {templateStatus === 'loading' ? '불러오는 중…' : '내 공통 자소서 불러오기'}
-                </button>}
-              </div>
+            </OptionalGroup>}
+            {show('questions') && <OptionalGroup id="questions" title="자소서 문항" compact={!existing && !importedPosting && !sharedVersion} key={sharedVersion ? 'shared' : 'manual'}
+              action={canLoadTemplate && <button type="button" className="button small posting-question-template"
+                disabled={templateStatus === 'loading'} onClick={loadEssayTemplate}>
+                {templateStatus === 'loading' ? '불러오는 중…' : '내 공통 자소서 불러오기'}
+              </button>}>
               {!sharedQuestions.length && lookup?.available === false && <p className="posting-question-hint" role="status">
                 공통 문항을 불러오지 못했어요.
               </p>}
@@ -803,7 +877,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
               <button type="button" className="button posting-question-add" onClick={addQuestion}>
                 <Plus size={16} aria-hidden="true"/>문항 추가
               </button>
-            </section>}
+            </OptionalGroup>}
           </fieldset>}
         </div>
         <div className="posting-review-footer">
@@ -826,15 +900,15 @@ export default function Posting({first, onRegistered, navigate, existing, profil
   if (existing) return form;
   const source = <section className="posting-welcome" aria-label="공고 등록">
     <header>
-      <div className="posting-messages" aria-hidden="true">
+      {first ? <div className="posting-messages" aria-hidden="true">
         <span>이번 공고가<br/>마지막이길!</span>
         <span>오늘도 정말<br/>애썼어요.</span>
         <span>좋은 소식이<br/>찾아오길!</span>
-      </div>
+      </div> : <strong>오늘도 정말<br/>애썼어요.</strong>}
       <div className="posting-folder" aria-hidden="true"><i/><b/><span/></div>
     </header>
     <PostingSource type={type} onTypeChange={value => {setType(value);setError('');}}
-      url={url} onUrlChange={event => updateUrl(event.target.value)} file={file} onFileChange={selectImage}
+      url={url} onUrlChange={event => updateUrl(event.target.value)} file={file} onFileChange={selectImage} onDropImage={acceptImage}
       preview={preview} error={review ? '' : error} importing={importing} onPrepare={prepare} onManualEntry={startManualEntry}/>
   </section>;
   const stage = importing ? 'import' : review ? 'review' : 'source';

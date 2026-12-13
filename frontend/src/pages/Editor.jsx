@@ -28,6 +28,7 @@ import {canDeleteSnapshot,deleteSnapshot,deleteBranch} from '../history-actions.
 const EssayPdf = lazy(() => import('../components/EssayPdf.jsx'));
 const loadInlineDiffEditor=()=>import('../components/InlineDiffEditor.jsx');
 const InlineDiffEditor=lazy(loadInlineDiffEditor);
+const ContextImport = lazy(() => import('../components/ContextImport.jsx'));
 const DraftStarter = lazy(() => import('../components/ExperienceSelectionPreview.jsx'));
 const ExperienceDraftDialog = lazy(() => import('../components/ExperienceSelectionPreview.jsx').then(module => ({default:module.ExperienceDraftDialog})));
 const compactViews = [
@@ -507,7 +508,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    :{id:activeId,history:recordText(current.history,work.text,{at:Date.now(),kind:historyKind.current})});
   historyKind.current='typing';
  },[work.text,activeId]);
- const historyReady=mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
+ const[draftDialog,setDraftDialog]=useState(false);
+ const[importing,setImporting]=useState(false);
+ const historyReady=!importing&&!draftDialog&&mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
  const canUndo=historyReady&&textHistory.history.past.length>0,canRedo=historyReady&&textHistory.history.future.length>0;
  function stepHistory(step){
   if(!(step<0?canUndo:canRedo))return;
@@ -527,13 +530,12 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   document.addEventListener('keydown',listen);return()=>document.removeEventListener('keydown',listen);
  },[]);
  const mod=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
- const[draftDialog,setDraftDialog]=useState(false);
  const drafting=chat.pending?.kind==='draft';
  const draftFailure=chat.failure?.request.kind==='draft'&&chat.failure.request.source==='draft:'+activeId?chat.failure:null;
  const showStarter=!manualWriting&&!work.text.trim();
  const chatBusy=!!chat.pending||chat.query.isPending||chat.query.isError;
  const pendingCandidates=chat.query.data?.some(message=>message.candidatesStatus==='pending');
- const {query:contextQuery}=useExperiences({pickingExperience:(mode==='write'&&showStarter)||draftDialog||pendingCandidates});
+ const {query:contextQuery,importItems}=useExperiences({pickingExperience:importing||(mode==='write'&&showStarter)||draftDialog||pendingCandidates});
  async function copyBody(){try{await copyText(mode==='write'?work.text:comparing?source.text:record.text);setCopied(true);setTimeout(()=>setCopied(false),1500)}catch{setError('복사하지 못했어요. 브라우저 권한을 확인해 주세요.')}}
  const shown=mode==='write'?work:comparing?right:record;
  const comparisonInput={text:snapshotCompareText??right.text,label:right.kind==='snapshot'?'스냅샷 본문':'작성 중 본문',
@@ -679,7 +681,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        {sideBySide?(editingDraft?<>
         <div className="compare-tabs"><div role="tablist" aria-label="참고본 보기">{[['all','전체'],['part','부분']].map(([key,name])=><button key={key} type="button" role="tab" aria-selected={compareTab===key} onClick={()=>setCompareTab(key)}>{name}</button>)}</div><button type="button" className="text-button" disabled={!liveChanges.length} onClick={applyAll}>{allApplied?'일괄 취소':'일괄 반영'}</button></div>
         {compareTab==='all'?<div className="document-body version-text left">{source.text}</div>:<ChangeCards state={comparison} onToggle={toggleSentence}/>}
-       </>:<div className="document-body version-text left">{source.text}</div>):mode==='write'&&showStarter?<Suspense fallback={null}><DraftStarter contextQuery={contextQuery} application={a} question={q} busy={chatBusy} drafting={drafting}
+       </>:<div className="document-body version-text left">{source.text}</div>):mode==='write'&&showStarter?<Suspense fallback={null}><DraftStarter onImport={()=>setImporting(true)} contextQuery={contextQuery} application={a} question={q} busy={chatBusy} drafting={drafting}
         failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onWrite={()=>setManualWriting(true)}/></Suspense>:<>
         {mode==='write'&&insertedDraft?.id===activeId&&<div className="inserted-draft">
          {work.text===insertedDraft.text&&<p className="inserted-draft-note"><Sparkles size={14} aria-hidden="true"/>AI 초안을 넣었어요
@@ -711,7 +713,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    currentDrafts={new Map(q.branches.map(branch=>[versionIdOf(branch.id),branch.draft.text]))}
    initialKey={mode==='write'?'draft:'+activeId:comparing?basisKey:recordKey(record)}
    onClose={()=>setModal('')}/>}
-  {draftDialog&&<Suspense fallback={null}><ExperienceDraftDialog contextQuery={contextQuery} application={a} question={q}
+  {importing&&<Suspense fallback={null}><ContextImport existing={contextQuery.data??[]} importItems={importItems}
+   onClose={()=>setImporting(false)} onSaved={()=>setImporting(false)}/></Suspense>}
+  {draftDialog&&<Suspense fallback={null}><ExperienceDraftDialog importing={importing} onImport={()=>setImporting(true)} contextQuery={contextQuery} application={a} question={q}
    busy={chatBusy} failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onClose={()=>setDraftDialog(false)}/></Suspense>}
   {pendingLeave&&<Modal title="검토 중인 내용을 버릴까요?" onClose={()=>setPendingLeave(null)}>
    <p>반영하거나 그대로 두기로 고른 내용은 적용하지 않으면 사라져요.</p>

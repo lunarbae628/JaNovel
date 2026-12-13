@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 226 568 265"  fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="#edf5ff"/><stop offset="1" stop-color="#b0ccff"/></linearGradient>
+    <linearGradient id="far" x2=".07" y2="1"><stop stop-color="#d8e7ff"/><stop offset="1" stop-color="#abc8ff"/></linearGradient>
+    <linearGradient id="near" x2=".3" y2=".95"><stop stop-color="#9ebff9"/><stop offset="1" stop-color="#638ee8"/></linearGradient>
+    <linearGradient id="front" x2=".08" y2="1"><stop stop-color="#587fdd"/><stop offset="1" stop-color="#183d96"/></linearGradient>
+    <linearGradient id="fold" x2=".85" y2=".85"><stop stop-color="#d2e2ff"/><stop offset="1" stop-color="#6da1ff"/></linearGradient>
+    <linearGradient id="wing" x2=".75" y2=".95"><stop stop-color="#83afff"/><stop offset="1" stop-color="#2857c2"/></linearGradient>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".8" fill="#fff" opacity=".3"/></pattern>
+  </defs>
+  <path d="M-40 421C67 477 235 474 276 371C313 278 195 309 218 377S428 450 493 365" stroke="#779bdc" stroke-width="2" stroke-dasharray="5 9" stroke-linecap="round"/>
+  <g transform="translate(473 330) rotate(-11)">
+    <path d="M0 15 81 0 15 31Z" fill="url(#fold)"/><path d="M15 31 81 0 19 48Z" fill="#2f52a4"/>
+    <path d="M19 48 24 32 81 0Z" fill="#698fe5"/><path d="M24 32 81 0 47 53Z" fill="url(#wing)"/>
+  </g>
+</svg>
