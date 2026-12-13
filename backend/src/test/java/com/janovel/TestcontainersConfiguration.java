@@ -1,5 +1,6 @@
 package com.janovel;
 
+import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -19,7 +20,10 @@ public class TestcontainersConfiguration {
 
     @Bean
     MinIOContainer minioContainer() {
-        return new MinIOContainer(DockerImageName.parse("minio/minio:latest"));
+        var image = DockerImageName.parse(
+                "chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5")
+                .asCompatibleSubstituteFor("minio/minio");
+        return new MinIOContainer(image).withTmpFs(Map.of("/data", "rw,uid=65532,gid=65532,size=512m"));
     }
 
     @Bean

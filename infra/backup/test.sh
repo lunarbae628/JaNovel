@@ -22,7 +22,7 @@ docker run -d --name "$name-db" --network "$name" --network-alias postgres \
 for server in source repo; do
     docker run -d --name "$name-$server" --network "$name" --network-alias "$server" \
         -e MINIO_ROOT_USER="$server" -e MINIO_ROOT_PASSWORD=synthetic \
-        minio/minio:latest server /data >/dev/null
+        --tmpfs /data:rw,uid=65532,gid=65532,size=512m chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5 server /data >/dev/null
 done
 docker run --rm --network "$name" --read-only --tmpfs /tmp:size=64m --tmpfs /status:uid=1000 --tmpfs /cache:uid=1000 \
     -v "$release:/state/release:ro" \

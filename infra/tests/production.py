@@ -11,6 +11,14 @@ INFRA = ROOT / "infra"
 
 
 class Deployment(unittest.TestCase):
+    def test_isolated_storage_uses_same_pinned_image(self):
+        import re
+        files = (INFRA / "backup/test.sh", INFRA / "tests/smoke.sh",
+                 ROOT / "backend/src/test/java/com/janovel/TestcontainersConfiguration.java")
+        images = [re.findall(r"chainguard/minio@sha256:[a-f0-9]{64}", f.read_text()) for f in files]
+        self.assertEqual(1, len(images[0]))
+        self.assertEqual([images[0]] * 3, images)
+
     def test_runtime(self):
         dockerfile = ROOT / "backend/Dockerfile"
         self.assertTrue(dockerfile.is_file(), "운영 Dockerfile 누락")

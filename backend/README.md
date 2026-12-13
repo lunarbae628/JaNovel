@@ -66,7 +66,8 @@ O="$O" bash <<'JANOVEL_MCP'
   export POSTGRES_PASSWORD=$(openssl rand -hex 20)
   export MINIO_ROOT_USER=isolated MINIO_ROOT_PASSWORD="$POSTGRES_PASSWORD"
   pg=$(docker run -d --rm --log-driver=none -p 127.0.0.1::5432 -e POSTGRES_PASSWORD postgres:16-alpine)
-  s3=$(docker run -d --rm --log-driver=none -p 127.0.0.1::9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD minio/minio:latest server /data)
+  s3=$(docker run -d --rm --log-driver=none -p 127.0.0.1::9000 -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
+    --tmpfs /data:rw,uid=65532,gid=65532,size=512m chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5 server /data)
   dbport=$(docker port "$pg" 5432 | cut -d: -f2)
   storageport=$(docker port "$s3" 9000 | cut -d: -f2)
   env -i PATH="$PATH" HOME="$HOME" SPRING_PROFILES_ACTIVE=local SPRING_DOCKER_COMPOSE_ENABLED=false \
@@ -145,7 +146,7 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 버킷은 비공개이고 CORS를 두지 않는다. 객체 키는 `users/<사용자 id>/<용도>/<uuid>`이며 파일마다 `stored_files` 행이 있다. 녹음·공고 이미지를 교체·삭제하거나 질문·지원 건을 지우면 행에 삭제 요청만 남기고, 매분 도는 예약 작업이 저장소 객체와 행을 지운다. 1시간 넘게 올리는 중으로 남은 행도 같이 정리한다. [저장소](src/main/java/com/janovel/global/storage)
 
-개발 Compose의 `minio/minio:latest`는 로컬에서만 쓴다. 홈서버에서 [Cloudflare R2 Standard를 시험할 때](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-java/)는 비공개 버킷을 미리 만들고 `JANOVEL_STORAGE_BUCKET`과 해당 버킷용 키를 지정한다. `JANOVEL_STORAGE_ENDPOINT`에 R2의 S3 API 주소를, `JANOVEL_STORAGE_REGION`에 `auto`를 넣는다. `JANOVEL_STORAGE_PUBLICENDPOINT`를 비워 두면 같은 주소로 서명한다.
+격리 테스트는 Chainguard MinIO의 고정 이미지와 일회용 저장소를 쓴다. 기존 개발 Compose의 `minio/minio:latest`는 로컬 사본이 필요하다. 원격 이미지 조회가 거부되므로 기존 볼륨은 보존하고, 새 개발 환경은 볼륨 호환성을 확인한 뒤 전환한다. 홈서버에서 [Cloudflare R2 Standard를 시험할 때](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-java/)는 비공개 버킷을 미리 만들고 `JANOVEL_STORAGE_BUCKET`과 해당 버킷용 키를 지정한다. `JANOVEL_STORAGE_ENDPOINT`에 R2의 S3 API 주소를, `JANOVEL_STORAGE_REGION`에 `auto`를 넣는다. `JANOVEL_STORAGE_PUBLICENDPOINT`를 비워 두면 같은 주소로 서명한다.
 
 ## 지원 상태와 공고 이미지
 
