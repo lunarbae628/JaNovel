@@ -115,3 +115,33 @@ test('가져오기 행에서는 저장 선택과 상세 펼침이 독립적이�
   assert.match(html, /이미 있음/);
   assert.doesNotMatch(html, /<mark>|기간·수치 확인/);
 });
+
+test('문항에서 가져오기는 현재 자소서 화면을 유지하는 버튼이다', async () => {
+  const {default:DraftStarter} = await vite.ssrLoadModule('/src/components/ExperienceSelectionPreview.jsx');
+  const html = renderToStaticMarkup(React.createElement(DraftStarter, {contextQuery:{data:[]},onImport:()=>{}}));
+  assert.match(html, /<button[^>]*>경험 가져오기<\/button>/);
+  assert.doesNotMatch(html, /href="#\/experiences/);
+});
+
+test('소개에서 가입과 로그인으로 이동하고, 두 화면에서 구글 인증과 상대 경로를 제공한다', async () => {
+  const {default:Landing} = await vite.ssrLoadModule('/src/pages/Landing.jsx');
+  const {default:Auth} = await vite.ssrLoadModule('/src/pages/Auth.jsx');
+  const home = renderToStaticMarkup(React.createElement(Landing));
+  assert.match(home, /href="#\/login"/);
+  assert.match(home, /href="#\/signup"/);
+  for (const signup of [true,false]) {
+    const html = renderToStaticMarkup(React.createElement(Auth,{signup,query:new URLSearchParams(),returnPath:'/application/34'}));
+    assert.match(html, signup ? /<h1>회원가입/ : /<h1>로그인/);
+    assert.ok(html.includes((signup?'#/login':'#/signup')+'?return=%2Fapplication%2F34'));
+    assert.match(html,/Google로 계속하기/);
+  }
+});
+
+test('가져오기에서 프로젝트 결과는 제목과 같이 읽고 상세 내용을 열어서도 확인한다', async () => {
+  const {ExperiencePreviewRow} = await vite.ssrLoadModule('/src/components/ExperienceCandidates.jsx');
+  const html = renderToStaticMarkup(React.createElement(ExperiencePreviewRow, {
+    item:{category:'project',title:'검색 개선',result:'응답 시간 140ms'}, onChange:()=>{},
+  }));
+  assert.match(html, /<summary>.*검색 개선.*응답 시간 140ms.*<\/summary>/s);
+  assert.doesNotMatch(html, /<mark>/);
+});

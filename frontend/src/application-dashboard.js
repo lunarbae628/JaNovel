@@ -45,3 +45,8 @@ export function placeBoardCard(rows, id, targetId, after) {
   order.splice(target < 0 ? order.length : target + Number(after), 0, id);
   return order;
 }
+
+// 대시보드에는 오늘 이후의 일정만 들어온다. 현지 시각 대신 두 날짜를 같은 UTC 자정으로 비교한다.
+export function untilEvent(date, today) {
+  return date === today ? '오늘' : 'D-' + (Date.parse(date) - Date.parse(today)) / 86_400_000;
+}

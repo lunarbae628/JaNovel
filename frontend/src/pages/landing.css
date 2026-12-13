@@ -1,0 +1,223 @@
+.landing,.auth-page {--brand:#214dc0;--ink:#14234b;--quiet:#536480;letter-spacing:-.025em;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.landing {position:relative;isolation:isolate;overflow:hidden}
+.landing:before {content:"";position:absolute;z-index:-1;inset:0 0 auto;height:clamp(760px,62vw,920px);background:url(../assets/flight.svg) center bottom/100% 100% no-repeat;}
+.land-nav,.landing footer,.land-nav nav,.land-hero>div,.land-cta,.land-hero button,.tour-nav button,.tour-note,.tour-note button,.tour-title,.tour-list>div,.tour-document span,#faq summary {display:flex;align-items:center;gap:10px}
+.land-nav,.landing footer {width:min(1200px,90%);margin:auto;height:84px;gap:30px;font-weight:600;font-size:15px}
+.land-nav nav {margin-right:auto;gap:24px}
+.land-nav a:not(.land-cta),.land-nav button {color:inherit}
+.land-nav .land-logo,.auth-wordmark,.landing footer strong,.tour-nav>strong {letter-spacing:-.06em;font-size:26px;font-weight:800;color:#192956}
+.land-nav .land-logo {margin-right:24px}
+.land-cta {display:inline-flex;justify-content:center;background:var(--brand);color:#fff;font-weight:650;border-radius:12px;padding:17px 26px;font-size:17px;box-shadow:0 6px 16px #1848bb22}
+.land-cta svg,.tour-note button svg {transition:transform .2s}
+.land-cta:hover svg,.tour-note button:hover svg {transform:translateX(3px)}
+.land-nav .land-cta {padding:11px 19px;font-size:14px;border-radius:9px;box-shadow:none}
+.land-cta:hover {background:#183da3}
+.land-nav button:hover,.land-nav a:not(.land-cta):hover,.landing footer button:hover {color:var(--brand)}
+.land-hero:before,.auth-brand:after {content:"";position:absolute;pointer-events:none;background:url(../assets/plane.svg) left bottom/contain no-repeat;aspect-ratio:568/265}
+.land-hero:before {z-index:-1;right:calc(50% + max(340px,23vw));bottom:26%;width:clamp(280px,32vw,630px)}
+.land-hero {position:relative;text-align:center;padding:clamp(66px,6vw,110px) 16px clamp(34px,3vw,52px)}
+.land-hero h1 {font-size:clamp(50px,5vw,80px);line-height:1.16;letter-spacing:-.042em;word-spacing:.02em;font-weight:730;color:#13224a}
+.land-hero h1 em {color:var(--brand);font-style:normal}
+.land-hero p {font-size:clamp(17px,1.35vw,21px);line-height:1.6;color:#455677;margin:23px 0 32px}
+.land-hero>div {justify-content:center;gap:14px}
+.land-hero button {padding:16px 12px;font-weight:580;font-size:16px;color:#293e6b;gap:6px}
+.land-hero button:hover {color:var(--brand);text-decoration:underline;text-underline-offset:4px}
+.small-break {display:none}
+#tour,#versions,.land-writing,.land-agent,.product-tour,#faq,.land-end {width:min(1056px,88%);margin:auto;scroll-margin-top:32px}
+.tour-frame {background:#f6f8fd;display:grid;grid-template-columns:21% minmax(0,1fr);border-radius:21px;overflow:hidden;box-shadow:0 0 0 7px #ffffff6b,0 24px 74px #1c3e7f26,0 3px 10px #1532690a;border:1px solid #dfe7f6;min-height:435px}
+.tour-nav {background:white;padding:28px 15px;border-right:1px solid #e4e9f2}
+.tour-nav>strong {display:block;margin:0 12px 26px;font-size:23px}
+.tour-nav button {width:100%;padding:14px;gap:13px;border-radius:9px;margin-bottom:4px;font-weight:540;color:#51607b}
+.tour-nav button[aria-pressed=true],.tour-nav button:hover {background:#eaf1ff;color:#244cb2;font-weight:650}
+.tour-content {padding:32px 4.6%;animation:tour-in .26s ease-out}
+.tour-title {justify-content:space-between;margin-bottom:22px}
+.tour-title h2 {font-size:26px;letter-spacing:-.045em}
+.tour-list,.tour-document,.tour-experience article {background:#fff;border:1px solid #dfe6f1;box-shadow:0 2px 3px #10285304;border-radius:13px}
+.tour-list {padding:0 20px}
+.tour-list>div {min-height:68px;gap:12px}
+.tour-list>div+div {border-top:1px solid #ebeff6}
+.tour-list strong {width:23%}
+.tour-list .tour-date {margin-left:auto;color:var(--quiet);font-size:13px}
+.tour-list>div>span:not(.status-chip) {color:var(--quiet)}
+.tour-list .status-chip {width:78px}
+.tour-experience {display:grid;gap:14px}
+.tour-experience article,.tour-document {padding:28px;line-height:1.6}
+.tour-experience h4 {display:flex;align-items:center;gap:10px;margin:0}
+.tour-experience svg {color:#19846d}
+.tour-experience p {padding-left:29px}
+.tour-document span {font-weight:650;color:var(--brand);gap:7px}
+.tour-document h4,.tour-experience h4 {font-size:18px}
+.tour-document h4 {margin:34px 0 20px}
+.tour-document p,.tour-experience p,.tour-note p,.land-writing p,#faq p {font-size:16px;color:var(--quiet);line-height:1.7;margin-top:8px}
+.tour-document button {display:inline-flex;align-items:center;gap:7px;color:var(--brand);font-weight:610;padding:8px 0;margin-top:16px}
+.tour-document button:hover {text-decoration:underline;text-underline-offset:3px}
+.tour-note {justify-content:space-between;padding:20px 6px 0;gap:24px}
+.tour-note p {margin:0}
+.tour-note button {white-space:nowrap;color:var(--brand);font-size:15px;font-weight:650;min-height:44px}
+#versions {margin-top:120px}
+.versions-intro {text-align:center;margin-bottom:40px}
+.versions-intro p {font-size:17px;line-height:1.7;color:var(--quiet);text-wrap:balance}
+.versions-intro strong {font-weight:660;color:var(--ink)}
+.version-demo {
+  display:grid;grid-template-columns:40% minmax(0,1fr);border:1px solid #dae4f3;
+  border-radius:20px;box-shadow:0 18px 54px #1b3e7614;overflow:hidden;background:white;
+}
+.version-canvas {
+  display:grid;place-items:center;background:radial-gradient(#d8e2f4 1px,transparent 1px) 0 0 / 17px 17px,#f6f9ff;
+  border-right:1px solid #dfe7f4;padding:20px 10px;
+}
+.version-map {position:relative;width:min(100%,410px);height:296px}
+.version-root,.version-record span {
+  display:grid;place-items:center;border-radius:50%;background:white;
+  box-shadow:0 3px 8px #1d397610,0 1px 2px #1d39760a;
+}
+.version-root {
+  position:absolute;left:10%;top:50%;width:46px;height:46px;transform:translate(-50%,-50%);z-index:1;
+  border:1px solid #cedbf1;color:#304b80;
+}
+.version-lane {
+  --tone:#2555c9;--halo:#dfe9ff;position:relative;display:grid;grid-template-columns:1fr 1fr;
+  padding-left:28%;height:50%;justify-items:center;align-items:center;color:#546785;
+}
+.version-lane:last-child {--tone:#087a70;--halo:#d7f1ee}
+.version-path {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.version-lane:last-child .version-path {transform:scaleY(-1)}
+.version-path path {vector-effect:non-scaling-stroke;stroke-width:2;stroke-linecap:round;fill:none;stroke:var(--tone);opacity:.36}
+.version-lane[data-active=true] .version-path path {opacity:1}
+.version-name,.version-record,.version-reading button {display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600}
+.version-name {position:absolute;top:calc(50% - 68px);left:28%;width:72%;height:40px;font-size:16px}
+.version-name small {color:var(--tone);font-size:12px;font-weight:640}
+.version-name[aria-pressed=true],.version-name:hover {color:var(--ink)}
+.version-demo button {border-radius:8px}
+.version-record {position:relative;height:74px;min-width:76px;flex-direction:column;transform:translateY(12px);font-size:13px}
+.version-record span {width:38px;height:38px;border:1.5px solid var(--tone);color:var(--tone);transition:box-shadow .2s,background .2s}
+.version-record[aria-pressed=true] {color:var(--tone)}
+.version-record[aria-pressed=true] span {background:var(--tone);color:white;box-shadow:0 0 0 5px var(--halo)}
+.version-record:hover span,.version-name:hover~.version-record span {box-shadow:0 0 0 6px var(--halo),0 5px 14px #1b387d1a}
+.version-reading {padding:28px 6% 34px;min-height:360px}
+.version-reading header {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;font-weight:550;color:var(--quiet)}
+.version-reading button {min-height:44px;padding:0;font-size:14px;gap:6px}
+.version-reading button:is([aria-checked=true],:hover) {color:var(--brand)}
+.version-reading i {width:33px;padding:3px;border-radius:20px;background:#98a8bf}
+.version-reading i:after {content:"";display:block;width:13px;height:13px;border-radius:50%;background:white;transition:transform .2s}
+.version-reading [aria-checked=true] i {background:var(--brand)}
+.version-reading [aria-checked=true] i:after {transform:translateX(14px)}
+.version-reading h3 {font-size:20px;line-height:1.5;letter-spacing:-.035em;padding:10px 0 20px;border-bottom:1px solid #e4ebf5;margin-bottom:20px}
+.version-excerpt {font-size:16px;line-height:1.7;color:#304466;display:grid;gap:10px;animation:tour-in .23s ease-out}
+.version-excerpt del,.version-excerpt ins {position:relative;display:block;padding:5px 12px 5px 33px;border-radius:5px}
+.version-excerpt del {color:#914b50;background:#fff1f0;text-decoration-color:#b57176}
+.version-excerpt ins {color:#136552;background:#e8f7f2;text-decoration:none;margin-top:4px;font-weight:540}
+.version-excerpt del:before,.version-excerpt ins:before {position:absolute;left:11px;font-weight:650}
+.version-excerpt del:before {content:"−"}
+.version-excerpt ins:before {content:"+"}
+@media(prefers-reduced-motion:reduce) {.version-excerpt {animation:none}}
+.land-writing {display:grid;grid-template-columns:.95fr 1.15fr;align-items:center;gap:6%;margin-block:106px}
+.versions-intro h2,.land-writing h2,.land-agent h2,#faq h2,.land-end h2 {font-weight:720;font-size:clamp(29px,3vw,43px);letter-spacing:-.05em;line-height:1.27;margin:18px 0}
+.land-writing>div>p,.agent-copy p {max-width:385px;color:var(--quiet);line-height:1.7;text-wrap:pretty;font-size:17px}
+.land-agent {display:grid;grid-template-columns:1.1fr 1fr;gap:9%;align-items:center;margin-bottom:132px}
+.agent-copy {grid-column:2;grid-row:1}
+.agent-copy>span,.agent-paper>div {display:flex;gap:7px;align-items:center;color:#40577e;font-weight:590}
+.agent-copy>span b {font-size:12px;color:#2454b1;background:#eaf1ff;padding:4px 8px;border-radius:6px}
+.agent-copy strong {color:var(--ink);white-space:nowrap}
+.agent-paper {
+  position:relative;isolation:isolate;background:#fff;border-radius:16px;padding:30px 7%;
+  border:1px solid #dae4f3;box-shadow:0 20px 45px #24498214,0 4px 12px #26437407;
+}
+.agent-paper>div {font-size:14px;border-bottom:1px solid #e1e9f7;padding-bottom:20px}
+.agent-paper p {margin:22px 0 0;font-size:clamp(15px,1.34vw,19px);font-weight:540;line-height:2}
+.agent-paper del {color:#af5550;text-decoration-thickness:1.5px}
+.agent-paper ins {color:#153fa4;background:#e7efff;text-decoration:none;padding:3px 2px;border-radius:4px}
+.product-tour {margin-bottom:124px}
+#faq {max-width:824px}
+#faq h2 {text-align:center;margin:0 0 36px}
+#faq details {border-bottom:1px solid #dbe3ef}
+#faq summary {list-style:none;padding:24px 0;justify-content:space-between;cursor:pointer;font-size:18px;font-weight:620;line-height:1.5}
+#faq summary::-webkit-details-marker {display:none}
+#faq details[open] svg {transform:rotate(180deg)}
+#faq p {margin:0 0 24px}
+.land-end {text-align:center;padding:84px 20px;background:#1c3366;color:white;border-radius:16px;margin-block:120px 56px}
+.land-end h2 {margin:0 0 28px}
+.land-end .land-cta {background:white;color:var(--brand)}
+.landing footer {justify-content:space-between;color:#576986}
+@keyframes tour-in {from {opacity:.5;transform:translateY(4px)}}
+@media(min-width:801px) and (max-width:1180px) {
+  .version-reading {min-height:406px;padding:24px 5%}
+  .version-excerpt {font-size:15px}
+}
+@media(max-width:1020px) {
+  .landing:before {background-size:1200px 100%}
+  .tour-frame {grid-template-columns:175px minmax(0,1fr)}
+  .tour-content {padding:26px 20px}
+}
+@media(max-width:800px) {
+  .land-nav {height:70px;gap:18px;font-size:14px}
+  .land-nav nav {display:none}
+  .land-nav .land-logo {margin-right:auto;font-size:23px}
+  .land-nav .land-cta {padding:10px 14px}
+  .land-hero p {max-width:410px;margin-inline:auto}
+  .tour-frame {display:block;min-height:406px}
+  .tour-nav {display:flex;justify-content:space-between;padding:8px;border:0;border-bottom:1px solid #e1e9f6}
+  .tour-nav>strong {display:none}
+  .tour-nav button {justify-content:center;margin:0;padding:10px 4px;gap:5px;font-size:13px}
+  .product-tour {margin-bottom:84px}
+  #versions {margin-top:80px}
+  .versions-intro {text-align:left;margin-bottom:25px}
+  .versions-intro p {font-size:15px;text-wrap:pretty}
+  .version-demo {grid-template-columns:1fr}
+  .version-canvas {padding:6px 12px;border:0;border-bottom:1px solid #dfe7f4}
+  .version-map {height:254px}
+  .version-name {font-size:14px;top:calc(50% - 60px)}
+  .version-root {width:38px;height:38px}
+  .version-record span {width:34px;height:34px}
+  .version-record {font-size:12px}
+  .version-reading {padding:12px 20px 22px;min-height:312px}
+  .version-reading header,.version-reading button {font-size:13px}
+  .version-reading h3 {font-size:17px;padding:4px 0 13px;margin-bottom:14px}
+  .version-excerpt {font-size:14px}
+  .land-writing {margin-block:72px;grid-template-columns:1fr;gap:32px}
+  .land-writing>div>p,.agent-copy p {max-width:none}
+  .land-agent {grid-template-columns:1fr;gap:28px;margin-bottom:80px}
+  .agent-copy {grid-column:1}
+  .agent-paper {padding:24px 6%}
+  .tour-note {flex-direction:column;align-items:flex-start;gap:8px}
+}
+@media(max-width:600px) {
+  .landing:before {background-size:720px 620px;height:620px}
+  .land-hero:before {right:calc(50% + 70px);width:220px;bottom:auto;top:-24px}
+  .versions-intro h2 {text-wrap:balance}
+  .versions-intro p br {display:none}
+  .version-reading {min-height:330px}
+  .land-hero {padding:60px 12px 31px}
+  .land-hero h1 {font-size:clamp(32px,9.5vw,50px)}
+  .land-hero p {font-size:15px;max-width:350px;margin:18px auto 24px;text-wrap:balance}
+  .small-break {display:inline}
+  .land-hero>div {gap:9px}
+  .land-hero .land-cta,.land-hero button {font-size:14px;padding:13px 15px;gap:6px}
+  .land-hero button {padding-block:12px}
+  #tour,#versions,.land-writing,.land-agent,.product-tour,#faq,.land-end {width:91%}
+  .tour-frame {border-radius:14px;min-height:387px;box-shadow:0 0 0 4px #ffffff7a,0 16px 40px #1c3e7f20}
+  .tour-nav button {font-size:12px;flex-direction:column}
+  .tour-content {padding:18px 12px}
+  .tour-title {margin-bottom:12px}
+  .tour-title h2 {font-size:20px}
+  .tour-list {padding:0 12px;margin-top:10px}
+  .tour-list>div {gap:7px;font-size:12px;min-height:59px}
+  .tour-list strong {white-space:nowrap}
+  .tour-list .company-initial {display:none}
+  .tour-list .tour-date {font-size:11px;white-space:nowrap}
+  .tour-list .status-chip {width:72px;font-size:11px}
+  .agent-paper p {margin:18px 0 0;font-size:14px}
+  .tour-experience article,.tour-document {padding:18px}
+  .tour-document h4,.tour-experience h4 {font-size:16px}
+  .tour-document p,.tour-experience p {font-size:14px}
+  .tour-note p,.land-writing>div>p,.agent-copy p,#faq p {font-size:15px}
+  #faq summary {font-size:16px}
+  .land-end {margin-block:72px 24px;padding:52px 18px}
+  .land-end h2 {font-size:24px}
+}
+@media(max-width:379px) {
+  .version-reading {padding-inline:14px;min-height:426px}
+  .version-reading header,.version-reading button {font-size:12px}
+  .version-reading button svg {display:none}
+  .agent-paper p {font-size:13px}
+}

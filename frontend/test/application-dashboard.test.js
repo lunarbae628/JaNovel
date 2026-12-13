@@ -129,3 +129,10 @@ test('보드에서 숨겨진 카드를 포함해 다른 카드의 상대 순서�
   assert.equal(restored.at(-1).id, 6);
   assert.deepEqual(placeBoardCard(restored, 5, undefined, true), [3, 4, 2, 1, 6, 5]);
 });
+
+test('다가오는 일정은 자정과 연도 경계에서도 달력 날짜를 기준으로 남은 날을 표시한다', async () => {
+  const {untilEvent} = await import('../src/application-dashboard.js');
+  assert.equal(untilEvent('2026-12-31','2026-12-31'),'오늘');
+  assert.equal(untilEvent('2027-01-01','2026-12-31'),'D-1');
+  assert.equal(untilEvent('2028-03-01','2028-02-28'),'D-2');
+});

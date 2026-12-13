@@ -24,7 +24,7 @@
 .mcp-connect small, .mcp-connections small { display: block; margin-top: 5px; color: #586274; line-height: 1.65; }
 .mcp-connect .button { min-width: 96px; min-height: 44px; }
 .mcp-connections { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
-.mcp-connections h3 { margin-bottom: 10px; }
+.mcp-connections header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
 .mcp-connections article { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; font-size: 13px; overflow-wrap: anywhere; }
 .mcp-connections article + article { border-top: 1px solid var(--border); }
 .mcp-connections time { display: block; }

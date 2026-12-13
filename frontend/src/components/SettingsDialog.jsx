@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {connectionsKey, mcpApi, workScopes} from '../mcp-api.js';
 import '../pages/mcp.css';
@@ -7,7 +7,10 @@ import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {ServerState} from './ServerState.jsx';
 import {Field, Modal, Notice} from './UI.jsx';
 
+const ConnectionGuide = lazy(() => import('./ImportGuide.jsx').then(module => ({default:module.ConnectionGuide})));
+
 export default function SettingsDialog({onClose}) {
+  const [connecting, setConnecting] = useState(false);
   const {query, save} = useSettings();
   const [edited, setEdited] = useState(null);
   const firstField = useRef(null);
@@ -40,6 +43,11 @@ export default function SettingsDialog({onClose}) {
     if (!busy && !conflict) save.mutate(value, {onSuccess:onClose});
   }
 
+  if (connecting) return <Modal title="내 AI 연결" className="import-tutorial" onClose={() => setConnecting(false)}>
+    <Suspense fallback={<Notice>불러오는 중…</Notice>}>
+      <ConnectionGuide onClose={() => setConnecting(false)}/>
+    </Suspense>
+  </Modal>;
   return <Modal title="개인 설정" onClose={() => {if (!busy) onClose();}}>
     {value ? <form onSubmit={submit}>
       <Field label="희망 직무"><textarea ref={firstField} readOnly={busy} value={value.targetRole} rows={2} maxLength={1000}
@@ -53,17 +61,19 @@ export default function SettingsDialog({onClose}) {
         <button className="button primary" type="submit" disabled={busy || conflict}>{save.isPending ? '저장 중…' : '저장'}</button>
       </div>
     </form> : <ServerState query={query} onRetry={() => query.refetch()}/>}
-    <Connections/>
+    <Connections onAdd={() => setConnecting(true)} busy={busy}/>
   </Modal>;
 }
 
-function Connections() {
+function Connections({onAdd, busy}) {
   const client = useQueryClient();
   const [api] = useState(() => mcpApi());
   const query = useQuery({queryKey:connectionsKey, queryFn:({signal}) => api.fetchConnections(signal)});
   const disconnect = useMutation({mutationFn:id => api.disconnect(id, client)});
   return <section className="mcp-connections">
-    <h3>연결된 AI</h3>
+    <header><h3>연결된 AI</h3>
+      <button type="button" className="button small" disabled={busy || disconnect.isPending} onClick={onAdd}>내 AI 연결</button>
+    </header>
     <ServerState query={query} onRetry={() => query.refetch()}>
       {query.data?.length === 0 && <small>연결된 AI가 없어요.</small>}
       {query.data?.map(row => <article key={row.clientId}>

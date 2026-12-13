@@ -1,3 +1,4 @@
+import CompanyInitial from './CompanyInitial.jsx';
 import React, {useMemo, useRef, useState} from 'react';
 import {DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, pointerWithin, useDroppable,
   useSensor, useSensors} from '@dnd-kit/core';
@@ -22,7 +23,7 @@ const announcements = {
 
 function CardSummary({application, overlay}) {
   return <>
-    <strong>{application.company}</strong>{overlay && <GripVertical className="board-grip" size={15} aria-hidden="true"/>}
+    <CompanyInitial company={application.company}/><strong>{application.company}</strong>{overlay && <GripVertical className="board-grip" size={15} aria-hidden="true"/>}
     <span>{application.role}</span>
   </>;
 }
@@ -61,7 +62,7 @@ function BoardLane({status, items, children, emptyTarget, extraSpace = 0}) {
   const {setNodeRef} = useDroppable({id: 'status-' + status.id, data: {...status, statusId: status.id}});
   const sortableIds = useMemo(() => items.map(item => item.id), [items]);
   return <section className="application-lane" aria-label={status.name} ref={setNodeRef} style={{paddingBlockEnd: extraSpace || undefined}}>
-    <header><h2><StatusChip color={status.color}>{status.name}</StatusChip></h2></header>
+    <header><h2><StatusChip color={status.color}>{status.name}</StatusChip></h2><span>{items.length}개</span></header>
     {items.length ? <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
       {children}
     </SortableContext> : <p className="board-empty-slot" data-drop-ready={emptyTarget}>{emptyTarget ? '여기에 놓기' : '지원 건 없음'}</p>}

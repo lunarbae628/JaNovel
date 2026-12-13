@@ -1,0 +1,159 @@
+.import-tutorial .kicker,.import-tutorial .provider,.import-tutorial .back,.import-tutorial .copy-btn,.import-tutorial .paste-link,.import-tutorial .security,.import-tutorial .address,.import-tutorial .story-label,.import-tutorial .movie-controls,.import-tutorial .paper-head,.import-tutorial .picked,.import-tutorial .mini-choice,.import-tutorial .mini-line,.import-tutorial .paper-destination {display:flex;align-items:center;gap:8px}
+.import-tutorial .intro {display:grid;grid-template-columns:minmax(0,44%) minmax(0,1fr);overflow:hidden;width:min(900px,100%);min-height:502px}
+.import-tutorial .story {position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 115% 82%,#456798 0%,transparent 62%),linear-gradient(126deg,#1a254d,#21345f);color:white;padding:32px clamp(24px,3vw,46px) 22px;display:flex;flex-direction:column;align-items:center}
+.import-tutorial .story:before {content:"";position:absolute;z-index:-1;border-radius:50%;pointer-events:none;width:330px;height:330px;right:-168px;bottom:-145px;box-shadow:0 0 0 44px #bed8ff0b,0 0 0 90px #bed8ff0a,0 0 0 140px #bed8ff09;border:1px solid #bed8ff18}
+.import-tutorial .story-label {color:#dce8ff;font-weight:550;align-self:flex-start;font-size:13px}
+.import-tutorial .story-label:before {content:"";width:16px;height:2px;background:#91b7fa}
+.import-tutorial .stack {margin-block:auto;position:relative;width:min(100%,282px);padding-block:34px 17px}
+.import-tutorial .stack:before,.import-tutorial .stack:after {content:"";position:absolute;z-index:-1;inset:32px 6px 22px;background:#aec7ef;transform:rotate(-6deg);border-radius:15px}
+.import-tutorial .stack:before {transform:rotate(6deg);background:#5b81c599}
+.import-tutorial .paper {position:relative;display:flex;flex-direction:column;justify-content:center;gap:14px;min-height:185px;background:#fff;padding:20px;color:var(--ink);border-radius:14px;box-shadow:0 12px 22px #0b183733;animation:paper .42s cubic-bezier(.22,.8,.24,1)}
+.import-tutorial .bridge {display:flex;justify-content:center;align-items:center;color:#217467;gap:6px;margin:8px 0}
+.import-tutorial .bridge span {display:grid;place-items:center;width:50px;height:50px;border-radius:15px;border:1px solid var(--line);box-shadow:0 5px 12px #1021470c}
+.import-tutorial .bridge img {width:29px}
+.import-tutorial .bridge i {width:23px;height:1px;border-top:2px dotted #9eb8bd}
+.import-tutorial .bridge span:last-child {background:var(--ink);color:#fff;letter-spacing:-.05em;font-size:24px;font-weight:750}
+.import-tutorial .permission-art .picked svg:last-child {margin-left:auto;color:#217467}
+.import-tutorial .paper-head {color:var(--gray);font-size:12px;font-weight:600}
+.import-tutorial .paper-head svg,.import-tutorial .paper-head img {width:17px;height:17px;color:var(--primary)}
+.import-tutorial .paper-head :last-child:not(:only-child) {margin-left:auto}
+.import-tutorial .paper .bubble,.import-tutorial .picked,.import-tutorial .mini-choice {background:#eef3fc;color:#243961;border-radius:9px;padding:11px 13px;font-size:14px;line-height:1.65;font-weight:500}
+.import-tutorial .bubble b {color:var(--primary);font-weight:700}
+.import-tutorial .paper h3 {font-size:17px;line-height:1.5;letter-spacing:-.04em}
+.import-tutorial .picked,.import-tutorial .mini-choice,.import-tutorial .paper-destination {color:var(--primary);font-size:13px;font-weight:600}
+.import-tutorial .picked svg,.import-tutorial .mini-choice svg,.import-tutorial .copy-btn svg,.import-tutorial .kicker svg {width:16px;height:16px}
+.import-tutorial .story-caption {text-align:center;margin-top:16px}
+.import-tutorial .story-caption h2 {font-size:21px;letter-spacing:-.04em}
+.import-tutorial .story-caption p {font-size:13px;margin-top:5px;color:#d8e6ff}
+.import-tutorial .movie-controls {margin-top:13px;justify-content:center;gap:0}
+.import-tutorial .movie-controls button {width:34px;height:42px;display:grid;place-items:center;color:#e7edff;padding:0}
+.import-tutorial .movie-controls i {width:6px;height:6px;background:#ffffff55;border-radius:10px;transition:width .25s}
+.import-tutorial .movie-controls button[aria-pressed=true] i {width:22px;background:white}
+.import-tutorial .movie-controls .play {margin-left:10px;width:36px}
+.import-tutorial .mini-line {justify-content:space-between;font-weight:650}
+.import-tutorial .mini-choice {border:1px solid #93afe1;position:relative;justify-content:space-between}
+.import-tutorial .pointer {position:absolute;right:12px;bottom:-9px;fill:#244995;stroke:#fff;filter:drop-shadow(0 2px 2px #27469055);animation:cursor 1.6s ease-out both}
+.import-tutorial .mini-choice .url-in {overflow-wrap:anywhere;font-size:12px;animation:reveal .7s .35s both}
+.import-tutorial .instructions {min-width:0;display:flex;flex-direction:column;justify-content:center;padding:32px clamp(30px,4.1vw,62px);animation:guide-enter .25s ease-out}
+.import-tutorial .kicker {font-size:13px;font-weight:650;color:var(--primary)}
+.import-tutorial .connected {color:#147564}
+.import-tutorial .instructions h1 {color:var(--ink);font-size:clamp(23px,2vw,28px);line-height:1.4;letter-spacing:-.05em;margin:12px 0 10px}
+.import-tutorial .instructions>p {font-size:14px;color:var(--gray);line-height:1.7}
+.import-tutorial .provider-list {display:grid;margin:20px 0 7px;gap:10px}
+.import-tutorial .provider {min-height:68px;padding:9px 16px;color:var(--ink);text-decoration:none;gap:14px;border:1px solid #d6deea;border-radius:10px;font-weight:650;text-align:left;box-shadow:0 2px 4px #14264c04}
+.import-tutorial .provider:hover {border-color:#8ca6d3;box-shadow:0 3px 10px #2746900b;background:#f9fbff}
+.import-tutorial .provider:hover svg {transform:translateX(3px)}
+.import-tutorial .provider img {width:23px;height:23px}
+.import-tutorial .provider svg {transition:transform .2s ease;margin-left:auto;color:#7485a4}
+.import-tutorial .paste-link,.import-tutorial .defer {align-self:center;margin-top:6px}
+.import-tutorial .defer,.import-tutorial .back {color:var(--gray);font-size:13px}
+.import-tutorial .back {align-self:flex-start}
+.import-tutorial .directions {padding:0;display:grid;gap:8px;list-style:none;counter-reset:step;margin:16px 0}
+.import-tutorial .directions li {counter-increment:step}
+.import-tutorial .directions .step {width:100%;text-align:left;position:relative;padding:4px 0 4px 33px;line-height:1.65;font-size:13px;color:#495978}
+.import-tutorial .directions .step:before {content:counter(step);position:absolute;top:4px;left:0;font-size:12px;font-weight:650;border-radius:50%;color:#274690;background:#ebf0fb;display:grid;place-items:center;width:22px;height:22px;transition:background .2s,color .2s,box-shadow .2s}
+.import-tutorial .directions .step:is(:hover,[aria-pressed=true]) {color:var(--ink)}
+.import-tutorial .directions .step:hover:before {box-shadow:0 0 0 2px #d5e2f8}
+.import-tutorial .directions .step[aria-pressed=true]:before {color:white;background:var(--primary);box-shadow:0 0 0 4px #eff4fc}
+.import-tutorial .address {margin:5px 0 0;justify-content:space-between;padding:2px 11px;background:#f4f7fc;border-radius:7px;font-size:12px;flex-wrap:wrap;gap:2px 6px}
+.import-tutorial .copy-btn {white-space:nowrap;font-size:12px}
+.import-tutorial .request {border:1px solid var(--line);background:#f6f8fc;padding:16px;border-radius:10px;line-height:1.7;font-size:14px;margin:10px 0 18px}
+.import-tutorial .scope-list {margin:14px 0}
+.import-tutorial .permission {display:flex;gap:10px;align-items:flex-start;cursor:pointer;line-height:1.5;font-size:13px;padding:10px 0;border-top:1px solid var(--line)}
+.import-tutorial .permission b {display:block;font-size:14px;margin-bottom:4px}
+.import-tutorial .permission input {width:18px;height:18px;flex:none;accent-color:var(--primary)}
+.import-tutorial .request .copy-btn {margin:6px 0 -6px auto}
+.import-tutorial .security {color:var(--gray);font-size:13px;line-height:1.65;align-items:flex-start;margin:0 0 22px}
+.import-tutorial .spin {animation:spin 1s linear infinite}
+@keyframes paper{from{opacity:0;transform:translateY(13px) rotate(-2deg) scale(.97)}}
+@keyframes cursor{from{transform:translate(13px,20px);opacity:0}60%{transform:translate(0,0) scale(.82)}}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@media (max-width:1040px) and (min-width:761px) {
+  .import-tutorial .instructions,.import-tutorial .story {padding:24px}
+  .import-tutorial .paper {padding:14px}
+  .import-tutorial .desktop {display:none}
+}
+@media (max-width:900px) {
+  .import-tutorial .intro {max-width:580px;grid-template-columns:minmax(0,1fr);min-height:0}
+  .import-tutorial .story {padding:16px 24px;display:grid;grid-template-columns:minmax(0,55%) minmax(0,1fr);gap:8px 22px;align-content:center}
+  .import-tutorial .stack {grid-row:1/3;padding-block:14px}
+  .import-tutorial .story-label,.import-tutorial .desktop {display:none}
+  .import-tutorial .story-caption {text-align:left;margin-top:0}
+  .import-tutorial .story-caption h2 {font-size:17px}
+  .import-tutorial .story-caption p {font-size:12px}
+  .import-tutorial .movie-controls {justify-content:flex-start;margin:0}
+  .import-tutorial .instructions {padding:24px 34px}
+}
+@media (max-width:560px) {
+  .import-tutorial .story {display:flex;gap:0;padding:14px 20px 6px}
+  .import-tutorial .stack {width:min(95%,257px);padding:13px 0}
+  .import-tutorial .stack:before,.import-tutorial .stack:after {inset:14px 8px}
+  .import-tutorial .paper {padding:13px 16px;gap:8px;min-height:139px}
+  .import-tutorial .paper h3 {font-size:15px;line-height:1.4}
+  .import-tutorial .paper .bubble,.import-tutorial .mini-choice,.import-tutorial .picked {font-size:13px;line-height:1.5;padding:7px 9px}
+  .import-tutorial .story-caption {display:none}
+  .import-tutorial .movie-controls {height:34px}
+  .import-tutorial .instructions {padding:20px 22px}
+  .import-tutorial .instructions h1 {font-size:21px;margin:5px 0 7px}
+  .import-tutorial .instructions>p {font-size:13px}
+  .import-tutorial .provider-list {gap:9px;margin:18px 0 3px}
+  .import-tutorial .provider {min-height:56px;padding:9px 12px;gap:10px;font-size:14px}
+  .import-tutorial .provider img {width:21px;height:21px}
+  .import-tutorial .directions {gap:5px;margin:12px 0 16px}
+  .import-tutorial .address {padding:3px 8px;margin-left:0}
+  .import-tutorial .bridge {margin:4px 0}
+  .import-tutorial .paste-link,.import-tutorial .defer {margin:3px 0 0}
+  .import-tutorial .security {margin-bottom:12px}
+}
+@media (max-width:360px) {
+  .import-tutorial .address {font-size:11px;padding-inline:6px}
+  .import-tutorial .address .copy-btn {gap:4px}
+}
+.import-tutorial .guide-tools {margin-right:18px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.import-tutorial .guide-tools a {display:inline-flex;align-items:center;gap:6px;min-height:38px;font-size:13px;font-weight:600}
+.import-tutorial .guide-tools a:hover {text-decoration:underline;text-underline-offset:4px}
+.modal.import-tutorial {--ink:#1b264f;--gray:#536582;--line:#dfe5ef;position:relative;padding:0;border-radius:18px;width:min(900px,100%);max-height:calc(100dvh - 48px);word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.02em}
+.modal.import-tutorial .modal-heading {position:absolute;top:14px;right:14px;z-index:2}
+.modal.import-tutorial .modal-heading h2 {display:none}
+.modal.import-tutorial .icon-button {background:white;border-radius:50%}
+.import-tutorial .instructions h1:focus {outline:none}
+.import-tutorial .instructions .button {border-radius:9px;min-height:45px;font-size:14px;font-weight:610}
+.import-tutorial .instructions>p+.button {margin-top:18px}
+.import-tutorial .instructions .address {padding:3px 10px}
+.import-tutorial .address input {flex:1;min-width:110px;padding:7px 0;border:0;background:transparent;color:var(--ink);font-size:12px}
+.import-tutorial .copy-btn,.import-tutorial .paste-link {color:var(--primary);font-weight:600}
+.import-tutorial .paste-link,.import-tutorial .defer,.import-tutorial .back,.import-tutorial .copy-btn {padding:0;min-height:38px;font-size:13px}
+.import-tutorial .copy-btn {font-size:12px}
+.import-tutorial :is(.back,.paste-link,.copy-btn,.defer):hover {text-decoration:underline;text-underline-offset:4px}
+.import-tutorial .movie-controls button:focus-visible {outline-color:#fff}
+@media(max-width:900px) {
+ .modal.import-tutorial {width:min(580px,100%)}
+ .import-tutorial .setup .paper-head small {margin-right:21px}
+}
+@media(max-width:560px) {
+ .modal-backdrop:has(.import-tutorial) {padding:12px}
+ .modal.import-tutorial {max-height:calc(100dvh - 24px)}
+ .modal.import-tutorial .modal-heading {top:8px;right:8px}
+}
+@media(prefers-reduced-motion:reduce) {
+ .import-tutorial * {animation:none!important;transition:none!important}
+}
+@keyframes guide-enter {from {opacity:.4;transform:translateY(4px)}}
+
+.import-tutorial .provider small {display:block;font-weight:450;font-size:12px;color:var(--gray);margin-top:3px;line-height:1.5}
+.import-tutorial .instructions .manual-setup {margin:0 0 18px;font-size:13px;line-height:1.6;color:var(--gray)}
+.import-tutorial .manual-setup summary {cursor:pointer;padding:6px 0;color:var(--primary);font-weight:560}
+.import-tutorial .task-options {display:flex;flex-wrap:wrap;gap:0 18px;border-bottom:1px solid var(--line);margin-top:14px}
+.import-tutorial .task-options button {min-height:41px;font-size:14px;font-weight:560;color:var(--gray);border-bottom:2px solid transparent;padding:0;margin-bottom:-1px}
+.import-tutorial .task-options button[aria-pressed=true] {border-color:var(--primary);color:var(--primary);font-weight:650}
+.import-tutorial .story-caption p {min-height:3em;line-height:1.5}
+.import-tutorial .story .paper-destination {line-height:1.5}
+.import-tutorial .story .paper-destination svg {flex-shrink:0}
+.import-tutorial .instructions .notice {margin-bottom:10px}
+@media(max-width:560px) {
+  .import-tutorial .task-options {gap:0 12px}
+  .import-tutorial .task-options button {font-size:13px}
+  .import-tutorial .guide-tools {margin-right:0}
+  .import-tutorial .provider small {font-size:11px}
+  .import-tutorial .instructions .paste-link,.import-tutorial .instructions .defer {font-size:12px}
+}

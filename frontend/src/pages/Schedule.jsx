@@ -430,7 +430,7 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
                       }
                     }}
                     onClick={() => { setSelected(day); setWeekAnchor(day); }} onDoubleClick={() => add(day)}>
-                    {Number(day.slice(8))}
+                    <span>{Number(day.slice(8))}</span>
                   </button>
                   {day === selected && <button type="button" className="schedule-cell-add"
                     aria-label={formatDay(day) + ' 일정 추가'} onClick={() => add(day)}><Plus size={13}/></button>}

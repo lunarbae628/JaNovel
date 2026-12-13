@@ -1,6 +1,7 @@
 import React, {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {QueryClientProvider, useQuery, useQueryClient} from '@tanstack/react-query';
+import Landing from './pages/Landing.jsx';
 import Auth from './pages/Auth.jsx';
 import Schedule from './pages/Schedule.jsx';
 import {interviewFor} from './interview.js';
@@ -35,9 +36,10 @@ import {initialSocial} from './social-preview.js';
 import './styles.css';
 import './career.css';
 import './workspace.css';
+import './product.css';
 
 const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
-const ContextIntro = lazy(() => import('./components/ContextIntro.jsx'));
+const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
 const Experiences = lazy(() => import('./pages/Experiences.jsx'));
 const Interviews = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.Interviews})));
 const InterviewDetail = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.InterviewDetail})));
@@ -97,15 +99,28 @@ function App({user}) {
   const [path, search] = pageRoute.split('?');
   const [, kind, aid, qid] = path.split('/');
   const query = new URLSearchParams(search);
-  const experiences = useExperiences({section:kind, introClosed:Boolean(preferences.contextIntroClosed)});
+  const introPage = !kind || kind === 'applications' || kind === 'experiences';
+  const experiences = useExperiences({section:kind, introClosed:!introPage || Boolean(preferences.contextIntroClosed)});
   const experienceInbox = useExperienceInbox(kind === 'experiences');
   const importing = kind === 'experiences' && query.get('import') === '1';
   const organizing = kind === 'experiences' && query.get('chat') === '1';
-  const reviewingInbox = kind === 'experiences' && (experienceInbox.query.isPending || experienceInbox.query.data?.length);
-  const showContextIntro = !reviewingInbox && !importing && !organizing && shouldShowExperienceIntro({
+  const reviewingInbox = kind==='experiences' && (experienceInbox.query.isPending || experienceInbox.query.isError || experienceInbox.query.data?.length);
+  const [introOpen,setIntroOpen] = useState(false);
+  const [importedCount,setImportedCount] = useState(0);
+  useEffect(() => {if (kind !== 'experiences' || importing || organizing) setImportedCount(0);}, [kind,importing,organizing]);
+  const offerImport = introPage && !reviewingInbox && !importing && !organizing && shouldShowExperienceIntro({
     items:experiences.query.data, isPending:experiences.query.isPending, isError:experiences.query.isError,
   }, preferences);
-  const closeIntro = () => setPreferences(previous => ({...previous,contextIntroClosed:true}));
+  // 안내 중 새 경험이 도착해도 사용자가 검토를 마칠 때까지 창을 유지한다.
+  useEffect(() => {
+    if (offerImport) setIntroOpen(true);
+    if (!introPage || importing || organizing) setIntroOpen(false);
+    if (importing) setPreferences(previous => previous.contextIntroClosed ? previous : {...previous,contextIntroClosed:true});
+  }, [offerImport, introPage, importing, organizing]);
+  const closeIntro = () => {
+    setIntroOpen(false);
+    setPreferences(previous => ({...previous,contextIntroClosed:true}));
+  };
   const templateRoute = kind === 'essay-template' || (aid === ESSAY_TEMPLATE_ID && ['write', 'merge'].includes(kind));
   const queryClient = useQueryClient();
   const templateApi = useMemo(() => essayTemplateApi(serverRequest()), [user.id]);
@@ -194,7 +209,8 @@ function App({user}) {
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (careerPage) {
     content = <>
-      {careerSection === '/experiences' ? <Experiences experiences={experiences} inbox={experienceInbox} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+      {careerSection === '/experiences' ? <Experiences experiences={experiences} inbox={experienceInbox}
+        importedCount={importedCount} onDismiss={() => setImportedCount(0)} hasApplications={listing.applications.length>0} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?
@@ -285,8 +301,8 @@ function App({user}) {
     </div>}
     <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
       action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
-    {showContextIntro && <Suspense fallback={null}><ContextIntro onClose={closeIntro}
-      onStart={() => {closeIntro(); navigate('/experiences?import=1');}}/></Suspense>}
+    {introOpen && introPage && !importing && !organizing && <Suspense fallback={null}><ContextImport existing={experiences.query.data} importItems={experiences.importItems}
+      onClose={closeIntro} onSaved={({created}) => {closeIntro(); setImportedCount(created); navigate('/experiences');}}/></Suspense>}
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}
@@ -350,7 +366,13 @@ function Root() {
     };
   }, [attempt]);
 
-  const view = rootView({loading, user, error});
+  const view = rootView({loading, user, error, path});
+  useEffect(() => {
+    if (view === 'landing' || view === 'login') {
+      document.title = 'JaNovel · ' + (view === 'landing' ? '경험부터 자소서까지' : path === '/signup' ? '회원가입' : '로그인');
+      window.scrollTo(0,0);
+    }
+  }, [view, path]);
   useEffect(() => {
     if (view === 'login' && path === '/connect') {
       location.replace('#' + auth.loginForConnection(route));
@@ -359,6 +381,7 @@ function Root() {
   if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
     return <div className="page" role="status">불러오는 중</div>;
   }
+  if (view === 'landing') return <Landing/>;
   if (view === 'unreachable') {
     return <main className="page">
       <Notice type="error">서버에 연결하지 못했어요</Notice>
@@ -371,7 +394,7 @@ function Root() {
   }
   if (view === 'login') {
     const target = authPage ? query.get('return') ?? auth.connectionReturnPath() : route;
-    return <Auth key={route} query={query} returnPath={target} navigate={navigate}/>;
+    return <Auth key={route} signup={path === '/signup'} query={query} offline={Boolean(error)} returnPath={target} navigate={navigate}/>;
   }
   if (path === '/connect') {
     return <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>

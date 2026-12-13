@@ -94,3 +94,25 @@ test('MCP가 돌려준 공고 링크를 열면 해당 지원 건 상세 경로�
   location.hash = '#/applications';
   assert.equal(renderToStaticMarkup(createElement(Route)), '/applications');
 });
+
+test('연결 바로가기는 공개 서버 주소만 Claude에 전달하고 ChatGPT는 플러그인 설정을 연다', async () => {
+  const {installUrl} = await import('../src/mcp-guide.js');
+  const address='https://ja.example/mcp';
+  const url=new URL(installUrl('Claude',address));
+  assert.equal(url.origin+url.pathname,'https://claude.ai/customize/connectors');
+  assert.deepEqual(Object.fromEntries(url.searchParams),{modal:'add-custom-connector',connectorName:'JaNovel',connectorUrl:address});
+  assert.equal(installUrl('ChatGPT',address),'https://chatgpt.com/plugins');
+  assert.equal(installUrl('Claude','https://ja.example:8443/mcp'),null);
+  assert.equal(installUrl('ChatGPT','https://ja.example:8443/mcp'),'https://chatgpt.com/plugins');
+});
+
+test('로컬 주소, 잘못된 경로, 인증 정보나 검색어가 섞인 주소로는 외부 등록을 시작하지 않는다', async () => {
+  const {mcpAddress,installUrl} = await import('../src/mcp-guide.js');
+  assert.equal(mcpAddress('https://ja.example/mcp'),'https://ja.example/mcp');
+  for(const value of [undefined,'bad','http://ja.example/mcp','https://localhost/mcp','https://127.0.0.1/mcp','https://[::1]/mcp',
+    'https://ja.example/','https://ja.example/mcp?data=abc','https://ja.example/mcp#info','https://user@ja.example/mcp']){
+    assert.equal(mcpAddress(value),null);
+    assert.equal(installUrl('Claude',value),null);
+    assert.equal(installUrl('ChatGPT',value),null);
+  }
+});

@@ -1,10 +1,10 @@
 import React, {useState} from 'react';
-import {Inbox} from 'lucide-react';
+import {Inbox, Trash2} from 'lucide-react';
 import {inboxSelection} from '../use-experience-inbox.js';
 import {isDuplicate} from '../experience-import.js';
 import {serverErrorMessage} from '../server-errors.js';
 import {Modal, Notice} from './UI.jsx';
-import {PreviewItems} from './ContextImport.jsx';
+import {PreviewItems} from './ImportPreview.jsx';
 
 export function InboxPreview({items, existing, inbox, onSaved, onClose, busy, setBusy}) {
   const [choices, setSelected] = useState(() => items.filter(item => !isDuplicate(item, existing)).map(item => item.id));
@@ -34,11 +34,12 @@ export function InboxPreview({items, existing, inbox, onSaved, onClose, busy, se
   }
 
   return <>
+    <p className="import-hint">선택하지 않은 항목은 받은 경험에 남아요.</p>
     <PreviewItems items={items} existing={existing} selected={selected} setSelected={setSelected} busy={busy} idKey="id"/>
     {error && <Notice type="error">{error}</Notice>}
     <div className="context-actions import-footer">
-      <button className="button danger" disabled={busy || !remaining.length} onClick={() => resolve(false)}>
-        나머지 지우기 ({remaining.length}개)</button>
+      {remaining.length > 0 && <button className="import-discard" disabled={busy} onClick={() => resolve(false)}>
+        <Trash2 size={15} aria-hidden="true"/>나머지 지우기 ({remaining.length}개)</button>}
       <button className="button primary" disabled={busy || !selected.length} onClick={() => resolve(true)}>
         선택한 {selected.length}개 저장</button>
     </div>
