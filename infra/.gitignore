@@ -1,0 +1,4 @@
+secrets/
+state/
+backup-status/
+*.env

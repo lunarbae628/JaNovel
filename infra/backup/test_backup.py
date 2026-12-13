@@ -22,6 +22,13 @@ def cli(*args):
 
 
 class BackupTests(unittest.TestCase):
+    def test_empty_database_still_requires_source_read_access(self):
+        from unittest.mock import Mock
+        source = Mock()
+        source.head_bucket.side_effect = PermissionError("source")
+        with self.assertRaises(PermissionError):
+            backup.capture_objects(source, Path("/tmp"), {}, {})
+
     def test_timeout_removes_partial_dump(self):
         before = set(Path("/tmp").iterdir())
         with self.assertRaises(subprocess.TimeoutExpired):
@@ -70,6 +77,7 @@ class BackupTests(unittest.TestCase):
         source.create_bucket(Bucket="live")
         source.create_bucket(Bucket="restored")
         self.addCleanup(source.close)
+        backup.capture_objects(source, Path("/tmp"), {}, {})
         repo = boto3.client("s3", endpoint_url="http://repo:9000")
         self.addCleanup(repo.close)
         repo.create_bucket(Bucket="snapshots")
@@ -97,12 +105,16 @@ class BackupTests(unittest.TestCase):
         backup.once(source)
         source.meta.events.unregister("before-call.s3.GetObject", replace)
         marker = Path("/status/backup.ok")
-        epoch = int(marker.read_text())
+        receipt = json.loads(marker.read_text())
+        self.assertEqual(receipt["release"], "janovel:trial")
+        self.assertEqual(receipt["source_bucket"], "live")
+        self.assertRegex(receipt["database"], r"^[0-9]+:[0-9]+$")
+        epoch = receipt["source_epoch"]
         self.assertLessEqual(epoch, time.time())
         [first] = json.loads(cli("list"))
         with self.assertRaises(subprocess.CalledProcessError):
             cli("once")  # 교체한 객체가 없음
-        self.assertEqual(int(marker.read_text()), epoch)
+        self.assertEqual(json.loads(marker.read_text())["source_epoch"], epoch)
         self.assertEqual(json.loads(cli("list")), [first])
         source.put_object(Bucket="live", Key=prefix + new, Body=b"def")
         cli("once")

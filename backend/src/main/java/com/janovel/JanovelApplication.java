@@ -9,6 +9,16 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class JanovelApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(JanovelApplication.class, args);
+        if (args.length == 1 && "--migrate".equals(args[0])) {
+            Production.migrate();
+            return;
+        }
+        if (args.length == 1 && "--verify-storage".equals(args[0])) {
+            Production.verifyStorage();
+            return;
+        }
+        var application = new SpringApplication(JanovelApplication.class);
+        application.addInitializers(context -> Production.check(context.getEnvironment()));
+        application.run(args);
     }
 }

@@ -1,0 +1,5 @@
+**
+!build/
+!build/libs/
+!build/libs/janovel-*.jar
+build/libs/*-plain.jar

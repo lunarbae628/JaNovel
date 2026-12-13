@@ -89,6 +89,14 @@ def digest(path):
 
 
 def capture_objects(source, folder, files, previous):
+    if not files:
+        # 빈 버킷도 버킷 조회와 객체 읽기 권한을 확인한다. 403과 연결 실패는 전파한다.
+        bucket = ENV["SOURCE_BUCKET"]
+        source.head_bucket(Bucket=bucket)
+        try:
+            source.get_object(Bucket=bucket, Key="checks/" + os.urandom(24).hex())["Body"].close()
+        except source.exceptions.NoSuchKey:
+            pass
     key = hashlib.scrypt(ENV["RESTIC_PASSWORD"].encode(), salt=b"janovel-cache-v1",
                          n=16384, r=8, p=1, dklen=32)
     cipher = AESGCM(key)
@@ -134,7 +142,10 @@ def capture(source, folder, previous):
         release = (STATE / "release").read_text().strip()
         if not release:
             raise ValueError("릴리스 미지정")
-        info.update(source_epoch=epoch, postgres=version, release=release, source_bucket=ENV["SOURCE_BUCKET"])
+        cur.execute("""SELECT system_identifier::text || ':' || oid::text
+                       FROM pg_control_system(), pg_database WHERE datname=current_database()""")
+        info.update(source_epoch=epoch, postgres=version, release=release, source_bucket=ENV["SOURCE_BUCKET"],
+                    database=cur.fetchone()[0], endpoint_hash=hashlib.sha256(ENV["SOURCE_ENDPOINT"].encode()).hexdigest())
         run("pg_dump", "-Fc", "--exclude-table=public.janovel_verified_restore", "--snapshot=" + snapshot, "-f", "db.dump", cwd=folder)
         capture_objects(source, folder, info["files"], previous)
         # 연결 단절로 잠금이 이미 풀렸다면 이번 복구 지점을 폐기한다.
@@ -177,8 +188,9 @@ def once(source):
                 raise ValueError("백업 목록 불일치")
         restic("tag", "--set", "verified", snapshot)
         tmp = MARKER.with_suffix(".tmp")
-        tmp.write_text(str(info["source_epoch"]) + "\n")
-        tmp.chmod(0o644)  # 원본 시각만 공유한다.
+        fields = ("source_epoch", "database", "source_bucket", "endpoint_hash", "release")
+        tmp.write_text(json.dumps({k: info[k] for k in fields}) + "\n")
+        tmp.chmod(0o644)
         tmp.replace(MARKER)
 
 
@@ -249,7 +261,7 @@ def status(epoch, now):
 
 
 def notify(failed):
-    epoch = int(MARKER.read_text()) if MARKER.exists() else None
+    epoch = json.loads(MARKER.read_text())["source_epoch"] if MARKER.exists() else None
     payload = json.dumps({"status": "failed" if failed else status(epoch, time.time()), "source_epoch": epoch})
     print(payload)
     url = ENV.get("BACKUP_MONITOR_URL")

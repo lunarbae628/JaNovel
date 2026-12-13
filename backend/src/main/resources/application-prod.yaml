@@ -1,0 +1,47 @@
+server:
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
+  error:
+    include-message: never
+    include-stacktrace: never
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 90s
+  docker:
+    compose:
+      enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: false
+  datasource:
+    hikari:
+      maximum-pool-size: 12
+      connection-timeout: 5000
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health:
+    probes.enabled: true
+    show-details: never
+    group.readiness.include: readinessState,db
+springdoc:
+  api-docs.enabled: false
+  swagger-ui.enabled: false
+janovel:
+  auth:
+    secure-cookie: true
+    allowed-origins: ${FRONTEND_ORIGIN}
+    frontend-url: ${FRONTEND_ORIGIN}/
+    allowed-email: ${JANOVEL_ALLOWED_EMAIL}
+  mcp:
+    public-url: ${API_ORIGIN}
+  storage:
+    endpoint: ${JANOVEL_STORAGE_ENDPOINT}
+    region: auto
+    bucket: ${JANOVEL_STORAGE_BUCKET}
