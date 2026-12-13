@@ -510,3 +510,39 @@ Ref: "users"."id" < "experiences"."user_id" [delete: cascade]
 Ref: "users"."id" - "user_settings"."user_id" [delete: cascade]
 Ref: "users"."id" < "chat_messages"."user_id" [delete: cascade]
 Ref: "essay_questions"."id" < "chat_messages"."question_id" [delete: cascade]
+
+Table posting_import_jobs {
+  id uuid [pk]
+  user_id bigint [not null, ref: > users.id]
+  deadline timestamptz [not null, default: `clock_timestamp() + interval '23 seconds'`]
+  expires_at timestamptz [not null, default: `clock_timestamp() + interval '143 seconds'`]
+  processing boolean [not null, default: false]
+  result text
+  indexes { expires_at }
+}
+
+Table request_windows {
+  subject varchar(128) [not null]
+  accepted_at bigint [not null]
+  indexes {
+    (subject, accepted_at)
+    accepted_at
+  }
+}
+
+Table janovel_oauth_pending {
+  browser_hash bytea [not null]
+  state text [not null]
+  payload text [not null]
+  expires_at timestamptz [not null]
+  indexes {
+    (browser_hash, state) [pk]
+    expires_at
+  }
+}
+
+Table operation_leases {
+  lease_key varchar(64) [pk]
+  holder uuid [not null]
+  expires_at timestamptz [not null]
+}

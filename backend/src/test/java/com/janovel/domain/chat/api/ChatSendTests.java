@@ -136,28 +136,28 @@ class ChatSendTests {
     }
 
     @Test
-    @DisplayName("동시에 같은 키를 보내면 두 요청에 같은 메시지 쌍을 반환한다")
+    @DisplayName("동시에 같은 키를 보내면 모델을 한 번만 호출하고 두 요청에 같은 메시지 쌍을 반환한다")
     void concurrentRequestsReturnOneSavedPair() throws Exception {
         long userId = createUser();
         String key = users.bearerFor(userId);
-        var bothCalled = new CountDownLatch(2);
+        var started = new CountDownLatch(1);
         when(model.responder()).thenReturn("janovel");
         when(model.reply(any())).thenAnswer(invocation -> {
-            bothCalled.countDown();
-            if (!bothCalled.await(10, TimeUnit.SECONDS)) {
-                throw new AssertionError("두 모델 호출이 동시에 시작되지 않았어요.");
-            }
+            started.countDown();
+            Thread.sleep(500);
             return new ModelReply(Thread.currentThread().getName(), "", List.of());
         });
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var first = pool.submit(() -> send("/api/experience-chat", key, EXPERIENCE)
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            org.junit.jupiter.api.Assertions.assertTrue(started.await(5, TimeUnit.SECONDS));
             var second = pool.submit(() -> send("/api/experience-chat", key, EXPERIENCE)
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
 
             assertEquals(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
         }
+        verify(model, times(1)).reply(any());
         assertEquals(2, messageCount(userId));
     }
 

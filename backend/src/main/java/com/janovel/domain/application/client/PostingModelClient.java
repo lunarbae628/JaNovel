@@ -1,5 +1,6 @@
 package com.janovel.domain.application.client;
 
+import com.janovel.global.jobs.OperationLeases;
 import com.janovel.domain.application.dto.ImportedPosting;
 import com.janovel.domain.application.dto.ImportedPosting.Position;
 import com.janovel.domain.application.dto.ImportedPosting.Question;
@@ -107,6 +108,13 @@ public class PostingModelClient {
     /** 슬롯을 기다리는 링크 요청. 요청 스레드를 붙잡으므로 서버 전체에서 이 수까지만 기다리고 넘으면 바로 503이다. */
     private final Semaphore waitingLinks = new Semaphore(MAX_WAITING_LINKS);
 
+    private OperationLeases leases;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void useSharedLeases(OperationLeases leases) {
+        this.leases = leases;
+    }
+
     public PostingModelClient(JsonMapper json,
             @Value("${janovel.postings.model-endpoint:https://api.openai.com/v1/responses}") URI endpoint,
             @Value("${OPENAI_API_KEY:}") String apiKey,
@@ -174,7 +182,8 @@ public class PostingModelClient {
                                      boolean link) {
         requireConfigured();
         acquire(deadline, link);
-        try {
+        try (var slot = leases == null ? null : leases.acquire("model:posting", 4, Duration.ZERO,
+                PostingErrorCode.POSTING_IMPORT_BUSY)) {
             var body = Map.of(
                     "model", model, "store", false,
                     "reasoning", Map.of("effort", "none"), "max_output_tokens", 9_000,

@@ -1,5 +1,6 @@
 package com.janovel.domain.chat.app;
 
+import com.janovel.global.jobs.OperationLeases;
 import com.janovel.domain.chat.client.ChatModel;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ChatExchange;
@@ -36,9 +37,12 @@ public class ChatSender {
     private final ChatMessages messages;
     private final ChatMaterials materials;
     private final ChatModel model;
+    private final OperationLeases leases;
 
     public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
-                      EssayQuestionRepository questions, ChatMessages messages, ChatMaterials materials, ChatModel model) {
+                      EssayQuestionRepository questions, ChatMessages messages, ChatMaterials materials, ChatModel model,
+                      OperationLeases leases) {
+        this.leases = leases;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
         this.json = json;
@@ -58,8 +62,20 @@ public class ChatSender {
             return previous.get();
         }
 
+        try (var requestLease = leases.acquire("chat:" + userId + ":" + send.clientId(), 1,
+                java.time.Duration.ofSeconds(57), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
+            return storedExchange(userId, questionId, send.clientId())
+                    .orElseGet(() -> complete(userId, questionId, send));
+        }
+    }
+
+    private ChatExchange complete(long userId, Long questionId, ChatSend send) {
         var prepared = materials.prepare(userId, questionId, send);
-        var response = model.reply(prepared.prompt());
+        ModelReply response;
+        try (var slot = leases.acquire("model:chat", 4, java.time.Duration.ZERO,
+                ChatErrorCode.WRITING_CHAT_UNAVAILABLE)) {
+            response = model.reply(prepared.prompt());
+        }
         var reply = new ModelReply(withoutNul(response.reply()), questionId == null ? "" : withoutNul(response.candidate()),
                 sanitizeCandidates(response.candidates()));
         boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();

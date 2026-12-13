@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -68,6 +69,19 @@ class AuthControllerTests {
     private OAuthAuthorizationRequests authorizations;
 
     @Test
+    @DisplayName("Google 로그인 기본 상한은 대기 브라우저 1,000개다")
+    void limitsPendingBrowsers(@Autowired JdbcClient jdbc) throws Exception {
+        jdbc.sql("""
+                INSERT INTO janovel_oauth_pending (browser_hash, state, payload, expires_at)
+                SELECT sha256(convert_to(i::text, 'UTF8')), 'pending', '{}', now() + interval '5 minutes'
+                FROM generate_series(1, 999) i
+                """).update();
+        mvc.perform(get("/oauth2/authorization/google")).andExpect(status().isFound());
+        mvc.perform(get("/oauth2/authorization/google")).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("AUTH_BUSY")).andExpect(header().doesNotExist(SET_COOKIE));
+    }
+
+    @Test
     @DisplayName("이전 쿠키의 갱신 실패는 다른 요청이 발급한 새 쿠키에 영향을 주지 않는다")
     void preservesCookieReplacedByAnotherRequest() throws Exception {
         var old = cookie(tokens.issue(users.create()));
@@ -82,32 +96,44 @@ class AuthControllerTests {
     @Test
     @DisplayName("한 탭에서 취소해도 다른 탭의 Google 로그인 요청은 남는다")
     void keepsOtherTabAuthorization() throws Exception {
-        var session = new MockHttpSession();
-        String first = startGoogleLogin(session);
-        String second = startGoogleLogin(session);
+        var start = mvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse();
+        var browser = start.getCookie("__Host-janovel_login");
+        assertThat(browser).isNotNull();
+        String first = state(start);
+        var next = mvc.perform(get("/oauth2/authorization/google").cookie(browser))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse();
+        String second = state(next);
         assertThat(first).isNotEqualTo(second);
+        assertThat(next.getCookie(browser.getName()).getValue()).isEqualTo(browser.getValue());
 
-        cancelGoogleLogin(session, first);
-        assertThat(session.isInvalid()).isFalse();
+        cancelGoogleLogin(browser, first);
         var lookup = new MockHttpServletRequest();
-        lookup.setSession(session);
+        lookup.setCookies(browser);
+        lookup.setParameter("state", first);
+        assertThat(authorizations.loadAuthorizationRequest(lookup)).isNull();
         lookup.setParameter("state", second);
-        assertThat(authorizations.loadAuthorizationRequest(lookup)).isNotNull();
-        cancelGoogleLogin(session, second);
-        assertThat(session.isInvalid()).isTrue();
+        var pending = authorizations.loadAuthorizationRequest(lookup);
+        assertThat(pending.getAttributes()).containsEntry("registration_id", "google").containsKey("nonce");
+        assertThat(pending.getAuthorizationRequestUri()).isEqualTo(next.getRedirectedUrl());
+        cancelGoogleLogin(browser, second);
+        assertThat(authorizations.loadAuthorizationRequest(lookup)).isNull();
+        var restarted = mvc.perform(get("/oauth2/authorization/google").cookie(browser))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse();
+        assertThat(restarted.getCookie(browser.getName()).getValue()).isNotEqualTo(browser.getValue());
     }
 
-    private String startGoogleLogin(MockHttpSession session) throws Exception {
-        String redirect = mvc.perform(get("/oauth2/authorization/google").session(session))
-                .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+    private String state(MockHttpServletResponse response) {
+        String redirect = response.getRedirectedUrl();
         String state = UriComponentsBuilder.fromUriString(redirect).build().getQueryParams().getFirst("state");
         return UriUtils.decode(state, StandardCharsets.UTF_8);
     }
 
-    private void cancelGoogleLogin(MockHttpSession session, String state) throws Exception {
-        mvc.perform(get("/login/oauth2/code/google").session(session).param("error", "access_denied")
+    private void cancelGoogleLogin(Cookie browser, String state) throws Exception {
+        mvc.perform(get("/login/oauth2/code/google").cookie(browser).param("error", "access_denied")
                         .param("state", state))
-                .andExpect(redirectedUrl("/#/login?error=oauth"));
+                .andExpect(redirectedUrl("/#/login?error=oauth"))
+                .andExpect(header().doesNotExist(SET_COOKIE));
     }
 
     @Test
@@ -172,7 +198,7 @@ class AuthControllerTests {
     }
 
     @Test
-    @DisplayName("Google 로그인은 세션에 state를 보관하고 일치하지 않는 콜백은 로그인 화면으로 보낸다")
+    @DisplayName("Google 로그인은 호스트 전용 쿠키를 발급하고 잘못된 state로는 요청을 소비하지 않는다")
     void redirectsFailedGoogleCallback() throws Exception {
         var start = mvc.perform(get("http://localhost:5173/oauth2/authorization/google"))
                 .andExpect(status().is3xxRedirection()).andReturn();
@@ -180,13 +206,23 @@ class AuthControllerTests {
         assertThat(location).startsWith("https://accounts.google.com/");
         assertThat(URI.create(location).getQuery())
                 .contains("state=", "nonce=", "redirect_uri=http://localhost:5173/login/oauth2/code/google");
-        var session = (MockHttpSession) start.getRequest().getSession(false);
-        assertThat(session).isNotNull();
-        mvc.perform(get("/login/oauth2/code/google").session(session).param("code", "unused")
+        assertThat(start.getRequest().getSession(false)).isNull();
+        var browser = start.getResponse().getCookie("__Host-janovel_login");
+        assertThat(browser).isNotNull();
+        assertThat(browser.getSecure()).isTrue();
+        assertThat(browser.isHttpOnly()).isTrue();
+        assertThat(browser.getDomain()).isNull();
+        assertThat(browser.getPath()).isEqualTo("/");
+        assertThat(browser.getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(browser.getMaxAge()).isEqualTo(300);
+        mvc.perform(get("/login/oauth2/code/google").cookie(browser).param("code", "unused")
                         .param("state", "wrong"))
                 .andExpect(redirectedUrl("/#/login?error=oauth"))
                 .andExpect(header().doesNotExist(SET_COOKIE));
-        assertThat(session.isInvalid()).isFalse();
+        var lookup = new MockHttpServletRequest();
+        lookup.setCookies(browser);
+        lookup.setParameter("state", state(start.getResponse()));
+        assertThat(authorizations.loadAuthorizationRequest(lookup)).isNotNull();
     }
 
     @Test

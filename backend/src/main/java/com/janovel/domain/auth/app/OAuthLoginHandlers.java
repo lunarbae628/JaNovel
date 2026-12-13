@@ -17,15 +17,12 @@ public class OAuthLoginHandlers {
     private final RefreshTokens refresh;
     private final AuthCookies cookies;
     private final AuthProperties properties;
-    private final OAuthAuthorizationRequests authorizationRequests;
 
-    public OAuthLoginHandlers(OAuthUsers users, RefreshTokens refresh, AuthCookies cookies, AuthProperties properties,
-            OAuthAuthorizationRequests authorizationRequests) {
+    public OAuthLoginHandlers(OAuthUsers users, RefreshTokens refresh, AuthCookies cookies, AuthProperties properties) {
         this.users = users;
         this.refresh = refresh;
         this.cookies = cookies;
         this.properties = properties;
-        this.authorizationRequests = authorizationRequests;
     }
 
     public void success(HttpServletRequest request, HttpServletResponse response, Authentication authentication)
@@ -34,7 +31,8 @@ public class OAuthLoginHandlers {
             new HttpSessionOAuth2AuthorizedClientRepository().removeAuthorizedClient(
                     token.getAuthorizedClientRegistrationId(), authentication, request, response);
         }
-        authorizationRequests.closeIfIdle(request);
+        var session = request.getSession(false);
+        if (session != null) session.invalidate();
         if (!(authentication instanceof OAuth2AuthenticationToken token)
                 || !"google".equals(token.getAuthorizedClientRegistrationId())
                 || !(token.getPrincipal() instanceof OidcUser user)
@@ -62,7 +60,6 @@ public class OAuthLoginHandlers {
     }
 
     public void failure(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        authorizationRequests.closeIfIdle(request);
         redirectFailure(response);
     }
 

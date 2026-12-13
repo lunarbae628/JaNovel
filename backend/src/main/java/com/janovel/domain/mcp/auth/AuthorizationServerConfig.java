@@ -1,6 +1,7 @@
 package com.janovel.domain.mcp.auth;
 
 import com.janovel.domain.auth.app.AuthProperties;
+import com.janovel.global.security.RequestRateLimiter;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.List;
@@ -58,11 +59,12 @@ class AuthorizationServerConfig {
     @Bean
     @Order(0)
     SecurityFilterChain authorizationServer(HttpSecurity http, RegisteredClientRepository clients,
-            McpProperties properties, AuthProperties auth, LockedTokenExchange exchange) {
+            McpProperties properties, AuthProperties auth, LockedTokenExchange exchange,
+            RequestRateLimiter limits) {
         var refresh = new PublicClientRefresh(clients);
         return http.securityMatcher("/.well-known/oauth-authorization-server", "/oauth2/register",
                         "/oauth2/authorize", "/oauth2/token")
-                .addFilterBefore(new RegistrationRateLimitFilter(), SecurityContextHolderFilter.class)
+                .addFilterBefore(new RegistrationRateLimitFilter(limits), SecurityContextHolderFilter.class)
                 .addFilterAfter(McpApprovalValidator.newConnection(), SecurityContextHolderFilter.class)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(rules -> rules.requestMatchers("/oauth2/authorize").authenticated()

@@ -1,5 +1,7 @@
 package com.janovel.domain.application.app;
 
+import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.global.jobs.OperationLeases;
 import com.janovel.domain.application.app.PostingCache.Cached;
 import com.janovel.domain.application.client.PostingModelClient;
 import com.janovel.domain.application.dto.ImportedPosting;
@@ -39,6 +41,13 @@ public class PostingImports {
     private final Clock clock;
     private final ConcurrentHashMap<String, CompletableFuture<Result>> inFlight = new ConcurrentHashMap<>();
 
+    private OperationLeases leases;
+
+    @Autowired
+    void useSharedLeases(OperationLeases leases) {
+        this.leases = leases;
+    }
+
     @Autowired
     public PostingImports(PostingImportService service, PostingCache cache, PostingModelClient model) {
         this(service, cache, model, Clock.systemUTC());
@@ -75,8 +84,13 @@ public class PostingImports {
             return refresh && joined.reused() ? importLink(url, true) : joined;
         }
         Result result;
-        try {
-            result = extract(url, key, version, refresh ? Optional.empty() : stored);
+        try (var lease = leases == null ? null : leases.acquire("posting:" + version + ":" + key, 1,
+                Duration.ofSeconds(23), PostingErrorCode.POSTING_IMPORT_BUSY)) {
+            Optional<Cached> shared = leases == null ? stored
+                    : cache.find(key).filter(cached -> cached.extractorVersion().equals(version));
+            result = shared.isPresent() && !shared.equals(stored) && clock.instant().isBefore(shared.get().refreshAfter())
+                    ? new Result(shared.get().payload(), true)
+                    : extract(url, key, version, refresh ? Optional.empty() : stored);
         } catch (RuntimeException exception) {
             inFlight.remove(key, mine);
             mine.completeExceptionally(exception);
