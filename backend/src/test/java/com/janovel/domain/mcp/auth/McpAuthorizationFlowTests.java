@@ -108,7 +108,7 @@ class McpAuthorizationFlowTests extends McpFlowSupport {
         var start = start(client);
         var location = mvc.perform(get(start.url())).andExpect(status().is3xxRedirection()).andReturn()
                 .getResponse().getRedirectedUrl();
-        assertTrue(location.contains("#/connect?continue="));
+        assertTrue(location.startsWith("/connect?continue="));
         var approved = approve(start);
         URI otherClient = URI.create(approved.url().toString().replace(client, register()));
         assertEquals("access_denied", query(authorize(otherClient, approved.cookie()), "error"));
@@ -124,7 +124,7 @@ class McpAuthorizationFlowTests extends McpFlowSupport {
         var client = register();
         var approved = approve(start(client));
         assertNotNull(query(authorize(approved), "code"));
-        assertTrue(authorize(start(client).url(), approved.cookie()).contains("#/connect?continue="));
+        assertTrue(authorize(start(client).url(), approved.cookie()).startsWith("/connect?continue="));
     }
 
     @Test

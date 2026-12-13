@@ -8,11 +8,12 @@ let browser, server, url;
 before(async () => {
   const {preview} = await import('vite');
   server = await preview({root:resolve(__dirname,'..'),configFile:false,preview:{host:'127.0.0.1',port:0}});
-  url = 'http://127.0.0.1:' + server.httpServer.address().port + '/#';
+  url = 'http://127.0.0.1:' + server.httpServer.address().port;
   browser = await chromium.launch({channel:'chrome'});
 });
 after(async () => {await browser?.close(); await server?.close();});
 
+const session={accessToken:'test',expiresIn:3600,user:{id:1,name:'테스트',email:'user@example.com',accountId:'00000000-0000-4000-8000-000000000001'}};
 const received = {id:21, category:'project', title:'축제 대기 시간 단축'};
 const saved = {clientId:'club', category:'experience', title:'동아리 신입 모집', version:1};
 const writing = {id:1,company:'소담식품',role:'마케팅',stages:[],questions:[{id:2,prompt:'지원 동기'}]};
@@ -28,7 +29,7 @@ async function open(t,path,responses={}) {
   page.setDefaultTimeout(3500);
   await page.route('**/.well-known/**',route=>route.fulfill({json:{resource:'https://ja.example/mcp'}}));
   const defaults = {
-    '/auth/refresh':{accessToken:'test',expiresIn:3600,user:{id:1,name:'테스트',email:'user@example.com',accountId:'00000000-0000-4000-8000-000000000001'}},
+    '/auth/refresh':session,
     '/applications':[writing], '/applications/1':writing, '/questions/2/writing':history,
     '/experience-inbox':[received],
   };
@@ -41,6 +42,54 @@ async function open(t,path,responses={}) {
   await page.goto(url+path);
   return page;
 }
+
+test('면접 주소를 직접 열고 새로고침하거나 뒤로 가도 같은 탭을 표시한다',async t=>{
+  const page=await open(t,'/interviews');
+  const heading=page.getByRole('heading',{name:'면접 준비',exact:true});
+  await heading.waitFor();
+  const records=page.getByRole('link',{name:'연습 기록',exact:true});
+  const path=await records.getAttribute('href');
+  assert.match(path,/^\/interviews\?tab=records/);
+  const time=await page.evaluate(()=>performance.timeOrigin);
+  await records.click();
+  await page.waitForURL(url+path);
+  assert.equal(await page.evaluate(()=>performance.timeOrigin),time);
+  await page.goBack();
+  await page.waitForURL(url+'/interviews');
+  await page.goForward();
+  await page.waitForURL(url+path);
+  await page.reload();
+  await heading.waitFor();
+  assert.equal(await records.getAttribute('aria-current'),'page');
+});
+
+test('로그인 뒤 원래 열었던 면접 기록 탭으로 돌아온다',async t=>{
+  let signedIn=false;
+  const path='/interviews?tab=records';
+  const page=await open(t,path,{
+    '/auth/refresh':route=>route.fulfill(signedIn ? {json:session} : {status:401}),
+  });
+  await page.route('**/oauth2/authorization/google',route=>{
+    signedIn=true;
+    return route.fulfill({status:302,headers:{location:url+'/'}});
+  });
+  await button(page,'Google로 계속하기').click();
+  await page.waitForURL(url+path);
+  const records=page.getByRole('link',{name:'연습 기록',exact:true});
+  await records.waitFor();
+  assert.equal(await records.getAttribute('aria-current'),'page');
+  assert.equal(page.url(),url+path);
+});
+
+test('예전 면접 즐겨찾기는 쿼리를 보존하고 뒤로가기 기록을 늘리지 않는다',async t=>{
+  const page=await open(t,'/schedule');
+  await page.getByRole('heading',{name:'일정',exact:true}).waitFor();
+  await page.goto(url+'/#/interviews?tab=records');
+  await page.waitForURL(url+'/interviews?tab=records');
+  await page.getByRole('link',{name:'연습 기록',exact:true}).waitFor();
+  await page.goBack();
+  await page.waitForURL(url+'/schedule');
+});
 
 test('받은 경험 창 전환 후 초점은 창 안에 남고 실행 취소와 다시 실행이 본문을 바꾸지 않는다',async t=>{
   const writes=[];
@@ -131,7 +180,7 @@ for (const leave of [false,true]) {
     await refresh.promise;
     await frames(page);
     if (leave) {
-      await page.evaluate(()=>location.hash='/schedule');
+      await page.evaluate(()=>document.querySelector('a[href="/schedule"]').click());
       await page.getByRole('heading',{name:'일정',exact:true}).waitFor();
       await page.getByRole('dialog').waitFor({state:'detached'});
     } else {
@@ -148,7 +197,7 @@ for (const leave of [false,true]) {
       await frames(page);
       assert.equal(page.url(),url+'/schedule');
     } else {
-      await page.waitForURL('**/#/experiences');
+      await page.waitForURL('**/experiences');
     }
   });
 }
@@ -195,7 +244,7 @@ test('알림이 끝나도 뒤로가기로 다시 연 공고 입력 창과 내용
   assert.equal(await page.getByRole('dialog').count(),1);
   assert.equal(await company.inputValue(),'다음 회사');
   await page.keyboard.press('Escape');
-  await page.waitForURL('**/#/applications');
+  await page.waitForURL('**/applications');
   await page.getByRole('dialog').waitFor({state:'detached'});
 });
 

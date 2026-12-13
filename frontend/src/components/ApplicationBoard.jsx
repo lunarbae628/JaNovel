@@ -40,7 +40,7 @@ function BoardCard({application, options, onEdit, onSave, onRemove, openSchedule
   return <article ref={drag.setNodeRef} className="application-board-card" aria-busy={pending} data-lifted={lifted || undefined}
     style={{transform: shift ? `translate3d(0, ${shift}px, 0)` : CSS.Transform.toString(drag.transform),
       transition: drag.transition ?? slide}}>
-    <a href={'#/application/' + application.id} draggable={false} {...drag.listeners} className="board-card-link"
+    <a href={'/application/' + application.id} draggable={false} {...drag.listeners} className="board-card-link"
       title="공고 상세 보기 · 다른 칸으로 끌어 상태 변경">
       <CardSummary application={application}/>
     </a>

@@ -8,7 +8,7 @@ export default function Auth({query, returnPath, navigate, signup, offline}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const target = /^\/(?![/\\])/.test(returnPath ?? '') ? returnPath : '/applications';
-  const switchPath = (signup ? '#/login' : '#/signup') + (returnPath && target !== '/applications' ? '?return=' + encodeURIComponent(target) : '');
+  const switchPath = (signup ? '/login' : '/signup') + (returnPath && target !== '/applications' ? '?return=' + encodeURIComponent(target) : '');
   const message = offline ? '서버에 연결할 수 없어요. 잠시 후 새로고침해 주세요.'
     : error || (query.get('error') === 'oauth' ? 'Google 로그인에 실패했어요.'
     : query.get('expired') === '1' ? '다시 로그인해 주세요.' : '');
@@ -42,7 +42,7 @@ export default function Auth({query, returnPath, navigate, signup, offline}) {
 export function AccountPage({signup, switchPath, children}) {
   return <div className="auth-page">
     <aside className="auth-brand">
-      <a className="auth-wordmark" href="#/">JaNovel.</a>
+      <a className="auth-wordmark" href="/">JaNovel.</a>
       <div className="auth-story">
         <p>{signup?'첫 문장을 쓰기 전에':'다시, 나의 이야기로'}</p>
         <h2>{signup?<>작은 경험도<br/>좋은 글의 시작이에요.</>:<>고쳐 쓴 과정까지,<br/>나의 이야기로.</>}</h2>

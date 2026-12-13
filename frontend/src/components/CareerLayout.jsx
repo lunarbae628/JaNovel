@@ -51,7 +51,7 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
       }
     }}>
       <div className="career-brand">
-        <a className="career-wordmark" href="#/applications" aria-label="JaNovel 지원 현황" onClick={() => setMenuOpen(false)}>JaNovel.</a>
+        <a className="career-wordmark" href="/applications" aria-label="JaNovel 지원 현황" onClick={() => setMenuOpen(false)}>JaNovel.</a>
         <button type="button" className="sidebar-toggle" aria-label={sidebarLabel} title={sidebarLabel}
           aria-expanded={!collapsed} aria-controls="career-menu" onClick={onToggleSidebar}>
           {collapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}
@@ -63,14 +63,14 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
       </div>
       <div id="career-menu" className={'career-menu' + (menuOpen ? ' is-open' : '')}>
         <nav aria-label="전역 메뉴">
-          {links.map(([path, label, Icon]) => <a key={path} href={'#' + path} aria-label={label} title={label} onClick={() => setMenuOpen(false)}
+          {links.map(([path, label, Icon]) => <a key={path} href={path} aria-label={label} title={label} onClick={() => setMenuOpen(false)}
             aria-current={section === path ? 'page' : undefined}>
             <Icon size={18} strokeWidth={1.5}/><span>{label}</span>
           </a>)}
         </nav>
         {recent.length > 0 && <section className="career-recent" aria-label="최근 작성">
           <h2>최근 작성</h2>
-          {recent.map(application => <a key={application.id} href={'#/write/' + application.id} title={application.company + ' · ' + application.role} aria-label={application.company + ' · ' + application.role}>
+          {recent.map(application => <a key={application.id} href={'/write/' + application.id} title={application.company + ' · ' + application.role} aria-label={application.company + ' · ' + application.role}>
             <b className="recent-initial" aria-hidden="true">{application.company.slice(0, 1)}</b>
             <strong>{application.company}</strong><span>{application.role}</span>
           </a>)}
@@ -89,7 +89,7 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
               <button type="button" disabled={signingOut} onClick={logout}>로그아웃</button>
               {logoutError && <p role="alert">{logoutError}</p>}
             </div>
-          </details> : <a href={'#/login?return=' + encodeURIComponent(section)}>로그인</a>}
+          </details> : <a href={'/login?return=' + encodeURIComponent(section)}>로그인</a>}
         </footer>
       </div>
     </aside>

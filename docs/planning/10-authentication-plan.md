@@ -53,7 +53,7 @@
 
 1. 로그인 화면의 **Google로 계속하기**는 돌아올 화면 주소를 sessionStorage에 적고 `/oauth2/authorization/google`로 이동한다. 로컬은 Vite 프록시로 두 경로를 처리한다. 운영에서는 `api.janovel.o-r.kr`에서 로그인을 시작하고 콜백을 받은 뒤 `janovel.o-r.kr`로 돌아온다.
 2. Google에서 돌아오면(`/login/oauth2/code/google`) 서버가 `oauth_accounts`에서 `('google', sub)`를 찾는다. 없으면 `users`와 `oauth_accounts`를 한 트랜잭션에서 만든다. Google이 검증한 이메일을 쓰고, 이름은 Google `name`이며 비어 있으면 이메일 앞부분이다. 이미 있는 사용자의 이메일·이름은 바꾸지 않는다.
-3. 서버가 5분짜리 임시 로그인 쿠키 `janovel_oauth`를 주고 프론트 `/`로 돌려보낸다. 로그인 취소나 실패는 `/#/login?error=oauth`로 보낸다.
+3. 서버가 5분짜리 임시 로그인 쿠키 `janovel_oauth`를 주고 프론트 `/`로 돌려보낸다. 로그인 취소나 실패는 `/login?error=oauth`로 보낸다.
 4. 프론트가 시작할 때 `POST /api/auth/refresh`를 부른다. 임시 로그인 쿠키가 있으면 기존 쿠키에 우선해 정식 리프레시 쿠키로 교체한다. 성공하면 액세스 토큰과 사용자 정보를 메모리에 두고 sessionStorage에 적어 둔 화면으로 간다.
 
 Google 콜백은 기존 리프레시 쿠키를 건드리지 않는다. 계정 전환과 토큰 갱신이 겹치면 프론트의 쿠키 갱신 잠금 안에서 새 계정을 적용한다. Google 요청은 PostgreSQL에 두고 API 호스트의 HttpOnly 쿠키로 브라우저를 확인한다. 운영 쿠키 `__Host-janovel_login`은 Secure, SameSite=Lax로 설정한다. 전체 기본 1,000개 브라우저가 각각 최근 4개 요청을 5분간 유지한다. 콜백의 브라우저와 `state`가 일치할 때 그 요청만 한 번 소비한다. API는 세션 없이 JWT를 검증한다.
@@ -103,7 +103,7 @@ Google Cloud Console에서 OAuth 클라이언트(웹 애플리케이션)를 만�
 ## JaNovel MCP 커넥터
 
 1. **발견과 등록.** `/mcp`의 401 응답은 `WWW-Authenticate`로 보호 리소스 메타데이터 위치를 알린다. `POST /oauth2/register`는 인증 없이 IP별 한 시간에 20회까지 받는다. 모든 콜백이 허용 목록과 정확히 일치해야 한다. [주소와 기본값](../../backend/README.md#janovel-mcp)
-2. **승인.** `/oauth2/authorize`에서 프론트의 `#/connect`로 이동한다. 로그인 전이면 탭에 복귀 경로만 보관한다. 웹 JWT로 앱과 콜백을 확인한 뒤 사용자가 선택한 작업을 `POST /api/mcp/approvals`에 보낸다. 대기 승인은 PostgreSQL에 저장하고 5분간 전용 브라우저 쿠키와 연결한다. 계정과 앱별로 승인 소비와 코드 발급, 연결 해제의 순서를 보장한다. 앱에서는 승인 쿠키를 받는 동안 로그아웃이 기다린다. 사용자·앱·콜백·state·PKCE(S256)·범위가 일치할 때 한 번만 소비한다.
+2. **승인.** `/oauth2/authorize`에서 프론트의 `/connect`로 이동한다. 로그인 전이면 탭에 복귀 경로만 보관한다. 웹 JWT로 앱과 콜백을 확인한 뒤 사용자가 선택한 작업을 `POST /api/mcp/approvals`에 보낸다. 대기 승인은 PostgreSQL에 저장하고 5분간 전용 브라우저 쿠키와 연결한다. 계정과 앱별로 승인 소비와 코드 발급, 연결 해제의 순서를 보장한다. 앱에서는 승인 쿠키를 받는 동안 로그아웃이 기다린다. 사용자·앱·콜백·state·PKCE(S256)·범위가 일치할 때 한 번만 소비한다.
 3. **발급과 갱신.** `/oauth2/token`은 인가 코드와 PKCE 검증값을 확인한다. MCP 액세스 토큰은 1시간 유효하다. 최초 승인에 `offline_access`가 있으면 공개 클라이언트에도 30일짜리 리프레시 토큰을 발급한다. 갱신마다 인가 행을 잠그고 토큰을 교체한다. 이번 액세스 토큰의 범위를 줄여도 최초 승인 범위를 넘을 수 없다.
 4. **사용과 해제.** 웹 JWT와 MCP 토큰은 서로의 API에서 401이다. MCP 요청마다 JDBC 인가 저장소에서 유효성을 확인한다. 연결된 AI에는 유효한 토큰이 있는 앱별로 허용한 작업과 최초 연결일을 보여 준다. 연결을 끊으면 같은 계정과 앱에 대해 다른 브라우저에서 코드 발급을 기다리는 승인도 취소하고 인가를 모두 삭제한다. 코드 발급이 진행 중이면 저장을 마친 뒤 삭제한다. 다음 호출은 401, 갱신은 `invalid_grant`다. [도구와 범위](05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)
 

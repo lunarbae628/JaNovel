@@ -169,7 +169,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
         </details>}
       </> : <div className="career-content">
         <p>연습할 질문을 먼저 추가해 주세요.</p>
-        <a className="career-button" href={'#' + root + '?tab=practice'}>모의면접 설정</a>
+        <a className="career-button" href={root + '?tab=practice'}>모의면접 설정</a>
       </div>}
     </div>
     {ending && <Modal title="모의면접을 종료할까요?" className="interview-modal" onClose={() => setEnding(false)}>

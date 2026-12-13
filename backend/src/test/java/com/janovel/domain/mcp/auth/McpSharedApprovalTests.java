@@ -48,7 +48,7 @@ class McpSharedApprovalTests extends McpFlowSupport {
         assertEquals(300, granted.cookie().getMaxAge());
         var missingCookie = mvc.perform(get(granted.url()).session(session)).andExpect(status().is3xxRedirection())
                 .andReturn().getResponse().getRedirectedUrl();
-        assertTrue(missingCookie.contains("#/connect?continue="));
+        assertTrue(missingCookie.startsWith("/connect?continue="));
         var next = approve(start(client), users.bearerFor(user), List.of(SCOPE), session, granted.cookie());
         assertNotEquals(granted.cookie().getValue(), next.cookie().getValue());
         assertNull(query(authorize(granted), "code"));

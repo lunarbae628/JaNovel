@@ -1,5 +1,7 @@
 # Google 로그인 구현 계획
 
+> 당시 구현 계획의 기록이다. 웹 화면 주소는 [프론트 가이드](../../../frontend/README.md#화면-주소)를 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 미리보기 접근 키를 없애고, Google 로그인으로 사용자를 식별한다. JaNovel이 직접 발급한 JWT로 모든 `/api`를 보호한다.

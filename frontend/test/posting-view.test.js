@@ -22,8 +22,8 @@ test('첫 공고는 응원 문구 옆에서 링크나 이미지를 받고 입력
 
 test('공고를 등록한 뒤 알림에서 등록한 공고를 열거나 알림을 닫을 수 있다', async t=>{
   const {Toast} = await page(t,'/src/components/UI.jsx');
-  const html = renderToStaticMarkup(createElement(Toast,{onClose:()=>{}},'공고를 등록했어요.',createElement('a',{href:'#/application/3'},'공고 보기')));
-  assert.match(html,/role="status"[^]*공고를 등록했어요.[^]*href="#\/application\/3"/);
+  const html = renderToStaticMarkup(createElement(Toast,{onClose:()=>{}},'공고를 등록했어요.',createElement('a',{href:'/application/3'},'공고 보기')));
+  assert.match(html,/role="status"[^]*공고를 등록했어요.[^]*href="\/application\/3"/);
   assert.match(html,/aria-label="알림 닫기"/);
 });
 

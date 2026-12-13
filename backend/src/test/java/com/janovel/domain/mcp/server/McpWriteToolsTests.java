@@ -93,7 +93,7 @@ class McpWriteToolsTests extends McpRpcSupport {
         var args = Map.of("company","a","role","b","sourceUrl","https://example.org/post",
                 "questions",List.of(Map.of("prompt","q")));
         var first = success(token,"add_posting",args);
-        assertEquals("https://ja.example/#/applications/"+first.get("id").asLong(),first.get("url").asString());
+        assertEquals("https://ja.example/application/"+first.get("id").asLong(),first.get("url").asString());
         assertEquals(first,success(token,"add_posting",args));
         assertEquals(1,count("applications",user));
     }
@@ -259,7 +259,7 @@ class McpWriteToolsTests extends McpRpcSupport {
         var result = call(token,"import_experiences",Map.of("items",List.of(item,item,bad)));
         var detail = json.readTree(text(result));
         assertEquals(1,detail.get("received").asInt());
-        assertTrue(detail.get("message").asString().contains("https://ja.example/#/experiences"));
+        assertTrue(detail.get("message").asString().contains("https://ja.example/experiences"));
         assertEquals(1,detail.get("skipped").asInt());
         assertTrue(detail.get("errors").toString().contains("items[2]"));
         assertEquals(1,count("experience_inbox",user));

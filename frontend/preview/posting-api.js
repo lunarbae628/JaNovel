@@ -39,4 +39,5 @@ export async function authorizedFetch(path,{signal,method='GET',body}={}) {
   if (path==='/api/me/essay-template') return Response.json({questions:[{prompt:'협업을 통해 목표를 달성한 경험을 적어 주세요.',limit:700}]});
   return new Response(null,{status:204});
 }
+export const apiOrigin = '';
 export const auth = {bindFetch:()=>authorizedFetch};

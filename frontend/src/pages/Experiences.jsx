@@ -160,7 +160,7 @@ export default function Experiences({experiences, inbox, importing, organizing, 
     <div className="experience-workspace"><div className="experience-library">
       {importedCount > 0 && <div className="experience-receipt" role="status">
         <CircleCheck size={17}/><span>내 경험에 {importedCount}개를 저장했어요.</span>
-        <a href={hasApplications?'#/applications':'#/posting'}>{hasApplications?'지원 현황 보기':'공고 등록하기'}<ChevronRight size={15}/></a>
+        <a href={hasApplications?'/applications':'/posting'}>{hasApplications?'지원 현황 보기':'공고 등록하기'}<ChevronRight size={15}/></a>
         <IconButton label="저장 알림 닫기" onClick={onDismiss}><X size={16}/></IconButton>
       </div>}
       {inbox && query.data && <ExperienceInbox inbox={inbox} existing={items} onSaved={count => {

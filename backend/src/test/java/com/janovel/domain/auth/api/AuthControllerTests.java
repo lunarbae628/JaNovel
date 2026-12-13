@@ -132,7 +132,7 @@ class AuthControllerTests {
     private void cancelGoogleLogin(Cookie browser, String state) throws Exception {
         mvc.perform(get("/login/oauth2/code/google").cookie(browser).param("error", "access_denied")
                         .param("state", state))
-                .andExpect(redirectedUrl("/#/login?error=oauth"))
+                .andExpect(redirectedUrl("/login?error=oauth"))
                 .andExpect(header().doesNotExist(SET_COOKIE));
     }
 
@@ -217,7 +217,7 @@ class AuthControllerTests {
         assertThat(browser.getMaxAge()).isEqualTo(300);
         mvc.perform(get("/login/oauth2/code/google").cookie(browser).param("code", "unused")
                         .param("state", "wrong"))
-                .andExpect(redirectedUrl("/#/login?error=oauth"))
+                .andExpect(redirectedUrl("/login?error=oauth"))
                 .andExpect(header().doesNotExist(SET_COOKIE));
         var lookup = new MockHttpServletRequest();
         lookup.setCookies(browser);
@@ -257,7 +257,7 @@ class AuthControllerTests {
         var response = new MockHttpServletResponse();
         google.success(new MockHttpServletRequest(), response, googleAccount("unverified@example.test", false));
 
-        assertThat(response.getRedirectedUrl()).isEqualTo("/#/login?error=oauth");
+        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth");
         assertThat(response.getCookie("janovel_refresh")).isNull();
     }
 

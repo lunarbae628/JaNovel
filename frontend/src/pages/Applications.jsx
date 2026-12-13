@@ -86,9 +86,9 @@ function ApplicationSchedule({application, onSave, onClose, onReload, reloadAppl
 function UpcomingApplications({events, today}) {
   return <section className="application-upcoming" aria-labelledby="upcoming-title">
     <header><h2 id="upcoming-title">다가오는 일정</h2>
-      <a href="#/schedule">전체 일정<ChevronRight size={14}/></a></header>
+      <a href="/schedule">전체 일정<ChevronRight size={14}/></a></header>
     {events.length ? <ul>{events.slice(0, 3).map(event => <li key={event.applicationId + '/' + event.id}>
-      <a href={event.type === '면접' ? '#/interviews/' + event.applicationId : '#/schedule?date=' + event.date}>
+      <a href={event.type === '면접' ? '/interviews/' + event.applicationId : '/schedule?date=' + event.date}>
         <time dateTime={event.date}><small>{Number(event.date.slice(5, 7))}월</small><b>{event.date.slice(8)}</b></time>
         <span><strong>{event.company} · {event.title}</strong>
           <small>{weekdayLabel.format(new Date(event.date))}요일{event.time && ' · ' + event.time}</small></span>
@@ -103,7 +103,7 @@ function ApplicationRow({application, statusOptions, onStatusChange, onEdit, onC
   return <tr>
     <td className="application-company">
       <div className="company-identity"><CompanyInitial company={application.company}/><div>
-      <a href={'#/application/' + application.id} className="application-name">{application.company}</a>
+      <a href={'/application/' + application.id} className="application-name">{application.company}</a>
       <EditableRole value={application.role} version={application.version}
         onSave={(role, expectedVersion) => onChange(application.id, {role}, {expectedVersion})}/></div></div>
     </td>
@@ -121,7 +121,7 @@ function ApplicationRow({application, statusOptions, onStatusChange, onEdit, onC
     </td>
     <td className="application-writing">
       <div className="application-row-actions">
-        <a href={'#' + (application.questionCount ? '/write/' + application.id : editQuestionsPath(application.id))}
+        <a href={application.questionCount ? '/write/' + application.id : editQuestionsPath(application.id)}
           aria-label={application.company + ' ' + writingLabel}>{writingLabel}<ChevronRight size={14}/></a>
         <Dropdown className="application-row-menu" label={application.company + ' 더보기'}
           actionIcon={<Ellipsis size={18} aria-hidden="true"/>}
@@ -199,7 +199,7 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
     <div className={'career-content applications-dashboard' + (applications.length ? '' : ' is-empty')}>
       <header className="application-page-heading">
         {applications.length > 0 && <h1>지원 현황</h1>}
-        <div><a className="career-button" href="#/essay-template"><FileText size={15} aria-hidden="true"/>내 공통 자소서</a>
+        <div><a className="career-button" href="/essay-template"><FileText size={15} aria-hidden="true"/>내 공통 자소서</a>
           {applications.length > 0 && <button ref={addButton} className="career-button primary" aria-haspopup="dialog"
             onClick={() => {setRegistered(null); setAdding(true);}}><Plus size={16}/>공고 추가</button>}</div>
       </header>
@@ -209,7 +209,7 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
           return register(input, file);
         }} onRegistered={created => {setRegistered(created); closePosting();}}/>}
       {registered && applications.some(item => item.id === registered.id) && <Toast key={'registered-'+registered.id} onClose={()=>setRegistered(null)}>
-        <span>{registered.company} 공고를 등록했어요.</span><a href={'#/application/' + registered.id}>공고 보기</a>
+        <span>{registered.company} 공고를 등록했어요.</span><a href={'/application/' + registered.id}>공고 보기</a>
       </Toast>}
       {applications.length > 0 && <>
       <UpcomingApplications events={events} today={now.toLocaleDateString('sv-SE')}/>
@@ -416,8 +416,7 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
     setEditing(null);
     if (query.has('edit')) {
       const path = '/application/' + a.id;
-      history.replaceState(history.state, '', '#' + path);
-      navigate(path);
+      navigate(path, {replace:true});
     }
   }
   const editor = group => <Posting key={group} existing={a} group={group} onClose={closeEditor}
