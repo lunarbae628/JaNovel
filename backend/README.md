@@ -6,7 +6,7 @@ Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고
 
 [설치와 전환](../infra/README.md) · [백업과 복구](../infra/backup/README.md)
 
-홈서버의 `prod`는 HTTPS로 `https://janovel.o-r.kr` 한 출처와 Google 인증 이메일 한 개만 허용한다. Google에 등록할 URI는 `https://api.janovel.o-r.kr/login/oauth2/code/google`이다. 개발 로그인, 시드, Swagger는 운영에서 꺼진다. MCP는 앱에 등록돼 있지만 외부 프록시에서 닫아 둔다. 운영의 Google·R2·서명 키는 백엔드 전용 파일로 전달한다. AI 키는 기본으로 설치하지 않는다.
+홈서버의 `prod`는 HTTPS로 `https://janovel.o-r.kr` 한 출처만 허용한다. 이메일 인증이 완료된 Google 계정으로 로그인하면 첫 방문 때 해당 계정의 사용자를 만든다. Google에 등록할 URI는 `https://api.janovel.o-r.kr/login/oauth2/code/google`이다. 개발 로그인, 시드, Swagger는 운영에서 꺼진다. MCP는 앱에 등록돼 있지만 외부 프록시에서 닫아 둔다. 운영의 Google·R2·서명 키는 백엔드 전용 파일로 전달한다. AI 키는 기본으로 설치하지 않는다.
 
 공유 PostgreSQL에 두 서버의 로그인 대기, MCP 승인, 공고 이미지 작업의 요청자와 결과, 호출 횟수, 중복 실행 방지 기록을 둔다. 서버 교체 중에도 기존 서명 키와 데이터베이스를 유지한다. 외부 호출을 시작한 프로세스가 사라지면 처리 자체를 다른 서버가 이어받지는 않는다. 90초짜리 잠금이 풀린 뒤 재시도할 수 있다.
 

@@ -1,12 +1,12 @@
 # JaNovel 홈서버 배포와 클라우드 이전 계획
 
-작성일 2026-12-13 · 수정일 2026-12-13 · v0.2 · Cloudflare Pages와 홈서버 API 분리
+작성일 2026-12-13 · 수정일 2026-12-14 · v0.3 · Cloudflare Pages와 홈서버 API 분리
 
 [제품 기획](../../planning/01-product-plan.md) · [백엔드 실행 가이드](../../../backend/README.md) · [인증 설계](../../planning/10-authentication-plan.md) · [파일 저장소](../../planning/14-schedule-interview-sync.md#3-파일-저장소와-녹음)
 
 ## 1. 어디까지 보장할 것인가
 
-프론트는 Cloudflare Pages에 배포하고 백엔드와 PostgreSQL은 홈서버에서 시작한다. 녹음과 공고 이미지는 Cloudflare R2 Standard를 먼저 시험한다. 초기에는 본인 계정으로 검증한다. 아래의 운영 방식과 수치는 제안이며 실제 훈련 결과와 구분한다.
+프론트는 Cloudflare Pages에 배포하고 백엔드와 PostgreSQL은 홈서버에서 시작한다. 녹음과 공고 이미지는 Cloudflare R2 Standard를 먼저 시험한다. 첫 운영 로그인과 갱신을 확인한 뒤 이메일이 검증된 Google 계정으로 가입을 받는다. 아래의 운영 방식과 수치는 제안이며 실제 훈련 결과와 구분한다.
 
 | 상황 | 목표 | 지키는 방법 |
 |---|---|---|
@@ -59,7 +59,7 @@ janovel-proxy (전용 Nginx, API 슬롯 전환)
 1. 공용 게이트웨이의 운영 기준 커밋과 로컬 변경을 먼저 대조한다. `home-gateway`의 Compose, Nginx 설정, 인증서 갱신·만료 확인과 계약 테스트에 JaNovel 호스트만 추가한다. 기존 80의 ACME 검증 경로로 인증서를 먼저 발급한다. 네트워크 연결을 영구 설정에도 반영하고 공용 프록시 재생성이 필요하면 최초 연결을 별도 작업 시간에 한다. 두 서비스의 기존 HTTPS 응답과 헬스가 달라지면 직전 설정을 복원하고 전환을 중지한다. 공용 설정 반영은 기존 서비스 배포와 인증서 갱신이 겹치지 않게 조율한다.
 2. 공용 진입점에서 허용한 Host만 받는다. 외부가 보낸 `Forwarded`와 `X-Forwarded-*`를 지우고 실제 요청의 주소·호스트·HTTPS 여부로 다시 설정한다. 전용 Nginx는 신뢰한 첫 프록시의 값만 전달한다. Spring이 보는 클라이언트 IP와 Google 리디렉션이 맞는지 검사한다. [Spring 프록시 설정](https://docs.spring.io/spring-security/reference/servlet/appendix/proxy-server.html)
 3. API 호스트에서 `/api/`, `/oauth2/authorization/google`, `/login/oauth2/code/google`를 백엔드로 전달한다. MCP는 검증 기간에 필요한 `/mcp`, `/oauth2/{register,authorize,token}`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`, `/api/mcp/`만 별도로 허용한다. ACME와 경로를 분리한다. 꺼 둔 API는 SPA 첫 화면으로 넘기지 않는다. MCP 일반 공개는 [A4·A5 검증](../../planning/05-local-agent-chat-review.md#실험-목록) 뒤에 한다.
-4. `prod`에서는 `local`·`test` 혼용, 개발 로그인·시드, Swagger와 외부 Actuator 접근을 차단한다. HTTPS 전용 쿠키, 허용 출처와 운영용 RSA 서명 키를 검사한다. 초기에는 검증된 Google 계정만 가입·로그인할 수 있도록 사용자 생성과 토큰 발급 전에 서버에서 제한한다. 계정 간 자료 접근 차단은 처음부터 검증한다. 내보내기·탈퇴·개인정보 삭제·토큰 재사용 대응은 별도 제품 작업으로 두고, 검증이 끝날 때까지 공개 가입은 닫아 둔다.
+4. `prod`에서는 `local`·`test` 혼용, 개발 로그인·시드, Swagger와 외부 Actuator 접근을 차단한다. HTTPS 전용 쿠키, 허용 출처와 운영용 RSA 서명 키를 검사한다. 사용자 생성과 토큰 발급 전에 Google이 이메일을 검증했는지 확인한다. 계정 간 자료 접근을 차단한다. 내보내기·탈퇴·개인정보 삭제·토큰 재사용 대응과 개인정보 처리 안내를 별도로 검증한다.
 5. 두 프록시 모두 업로드 경로는 요청 11 MiB를 통과시키고 앱에서 파일당 10 MiB를 검사한다. 일반 요청은 기존 2 MiB 정책을 유지한다. 프록시 두 곳과 앱의 로그에 URL 쿼리, Referer, 인증 헤더·쿠키, 서명 주소, 자소서·녹음·공고 본문을 남기지 않는다. 가짜 인가 코드로 로그 미노출을 검사한다.
 
 ### 격리와 공급망

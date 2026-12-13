@@ -95,14 +95,14 @@ class Deployment(unittest.TestCase):
         sys.path.insert(0, str(INFRA))
         self.assertTrue((INFRA / 'setup.py').is_file(), "서버 비밀값 설치 도구 누락")
         from setup import build_secrets
-        sample = dict(email="test@example.com", google_id="id.apps.googleusercontent.com",
+        sample = dict(google_id="id.apps.googleusercontent.com",
                       google_secret="fake", access="access", secret="secret",
                       endpoint="https://"+"a"*32+".r2.cloudflarestorage.com", bucket="janovel-prod")
         files = build_secrets(**sample)
         self.assertNotIn("POSTGRES_PASSWORD", files["api.env"])
         self.assertNotIn("GOOGLE_CLIENT_SECRET", files["db.env"])
         self.assertNotIn("GOOGLE_CLIENT_SECRET", files["migration.env"])
-        for field, invalid in [("email", ""), ("google_secret", "a\nOPENAI_API_KEY=b"),
+        for field, invalid in [("google_secret", "a\nOPENAI_API_KEY=b"),
                                ("endpoint","https://other.example.com"), ("bucket","../a")]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 build_secrets(**{**sample, field: invalid})
