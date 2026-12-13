@@ -29,7 +29,7 @@
 .copy-block summary,.library-item summary {cursor:pointer;color:var(--primary)}
 .copy-block p {white-space:pre-wrap;max-height:160px;overflow:auto}
 .paste textarea {font-size:14px;border-radius:9px}
-.demo .career-main>.career-content {max-width:1140px;padding-block:34px}
+.demo .career-main>.career-content {padding-block:34px}
 .demo .career-content h1 {font-size:clamp(26px,2.6vw,34px);letter-spacing:-.05em;color:var(--ink)}
 .welcome,.job {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:22px;padding:30px 34px;margin-top:22px}
 .welcome {position:relative;overflow:hidden;isolation:isolate;color:white;background:radial-gradient(circle at 55% 170%,#3e5c90,transparent 60%),var(--ink)}
@@ -136,4 +136,5 @@
 .posting-preview {min-height:100dvh;display:grid;justify-items:center;align-content:center;padding:22px 4%;background:#f3f7fe;word-break:keep-all;overflow-wrap:anywhere}
 .posting-preview .land-logo {color:#172b55;font-size:25px;font-weight:810;letter-spacing:-.06em}
 .posting-preview>p {text-wrap:balance;color:#526587;margin:8px 0 28px;text-align:center;font-size:13px}
+.posting-preview>.text-button {margin-top:16px}
 .posting-preview .posting-welcome {box-shadow:0 20px 60px -20px #344e7e30}

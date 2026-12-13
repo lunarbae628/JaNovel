@@ -136,3 +136,8 @@ test('다가오는 일정은 자정과 연도 경계에서도 달력 날짜를 �
   assert.equal(untilEvent('2027-01-01','2026-12-31'),'D-1');
   assert.equal(untilEvent('2028-03-01','2028-02-28'),'D-2');
 });
+
+test('보드는 열에 적힌 지원 상태를 카드마다 반복하지 않는다', async t=>{
+  const render = await dashboard(t);
+  assert.doesNotMatch(render([{status:'지원 전'}],'board'), /지원 전/);
+});

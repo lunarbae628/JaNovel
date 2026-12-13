@@ -203,12 +203,12 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
           {applications.length > 0 && <button ref={addButton} className="career-button primary" aria-haspopup="dialog"
             onClick={() => {setRegistered(null); setAdding(true);}}><Plus size={16}/>공고 추가</button>}</div>
       </header>
-      {(!applications.length || adding || postingEntry) && <Posting key={registered?.id ?? 'new'} first={!applications.length} profile={profile}
+      {(!applications.length || adding || postingEntry) && <Posting first={!applications.length} profile={profile}
         navigate={navigate} onClose={closePosting} register={(input, file) => {
           setAdding(true);
           return register(input, file);
         }} onRegistered={created => {setRegistered(created); closePosting();}}/>}
-      {registered && applications.some(item => item.id === registered.id) && <Toast key={registered.id} onClose={()=>setRegistered(null)}>
+      {registered && applications.some(item => item.id === registered.id) && <Toast key={'registered-'+registered.id} onClose={()=>setRegistered(null)}>
         <span>{registered.company} 공고를 등록했어요.</span><a href={'#/application/' + registered.id}>공고 보기</a>
       </Toast>}
       {applications.length > 0 && <>

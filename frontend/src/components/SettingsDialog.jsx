@@ -7,7 +7,7 @@ import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {ServerState} from './ServerState.jsx';
 import {Field, Modal, Notice} from './UI.jsx';
 
-const ConnectionGuide = lazy(() => import('./ImportGuide.jsx').then(module => ({default:module.ConnectionGuide})));
+const ConnectionGuide = lazy(() => import('./ImportGuide.jsx').then(module => ({default:module.LiveConnectionGuide})));
 
 export default function SettingsDialog({onClose}) {
   const [connecting, setConnecting] = useState(false);

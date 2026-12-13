@@ -7,41 +7,113 @@ import chatGPT from '../assets/openai.svg';
 import claude from '../assets/claude-color.svg';
 import './landing-demos.css';
 
-// 화면에 보이는 동안만 진행한다. 다시 재생하기 전에는 마지막 장면을 유지한다.
-function useScene(last, delay, timedSteps = last) {
+const stepHeight = .32;
+
+// 한 장면이 화면에 전부 들어올 때만 짧게 고정한다. 휠과 터치 스크롤은 가로채지 않는다.
+function useScrollTrack({track, last, reduce, manual, visible, setStep}) {
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    if (!track || reduce) return;
+    const section = track.current;
+    const panel = section.firstElementChild;
+    function measure() {
+      const space = innerHeight - panel.offsetHeight;
+      const fits = innerWidth > 800 && space >= 32;
+      setPinned(fits);
+      section.style.setProperty('--pin-top', fits ? space / 2 + 'px' : '');
+      section.style.setProperty('--travel', fits ? (last + .35) * stepHeight * innerHeight + 'px' : '');
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      section.style.removeProperty('--pin-top');
+      section.style.removeProperty('--travel');
+    };
+  }, [track, last, reduce]);
+
+  useEffect(() => {
+    if (!pinned || reduce) return;
+    const section = track.current;
+    const panel = section.firstElementChild;
+    const distance = () => panel.offsetTop - parseFloat(getComputedStyle(section).paddingTop);
+    // 직접 고른 순간의 위치를 유지하고 남은 스크롤 여백은 바로 걷어낸다.
+    if (manual) {
+      section.style.setProperty('--stop', Math.max(0,distance()) + 'px');
+      return () => section.style.removeProperty('--stop');
+    }
+    if (!visible) return;
+    let frame = 0;
+    function advance() {
+      frame = 0;
+      const next = Math.floor(distance() / (innerHeight * stepHeight) + .25);
+      setStep(Math.min(last, Math.max(0, next)));
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(advance);
+    }
+    window.addEventListener('scroll', schedule, {passive:true});
+    advance();
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [track, last, pinned, manual, visible, reduce, setStep]);
+  return pinned && !reduce;
+}
+
+// 자동 재생은 화면에 보일 때만 진행한다. 직접 선택하면 스크롤보다 해당 장면을 우선한다.
+export function useScene(last, delay, {timedSteps = last, firstScreen = false, reducedStep = last, track} = {}) {
   const ref = useRef(null);
-  const [step, setStep] = useState(0);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(firstScreen);
   const [paused, setPaused] = useState(false);
+  const [manual, setManual] = useState(false);
   const [reduce, setReduce] = useState(() => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true);
+  // 직접 고른 장면이 없으면 지금 선택한 작업의 길이에 맞춰 결과를 표시한다.
+  const [currentStep, setStep] = useState(reduce ? null : 0);
+  const step = currentStep ?? reducedStep;
+  const done = step >= last;
+  const pinned = useScrollTrack({track, last, reduce, manual, visible, setStep});
+  const scrolling = pinned && !manual;
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const onMotion = () => setReduce(motion.matches);
+    const onMotion = () => {if (motion.matches) setStep(null); setReduce(motion.matches);};
     motion.addEventListener('change', onMotion);
-    const threshold = Math.min(.8, window.innerHeight * .75 / ref.current.offsetHeight);
-    // 처음에는 장면이 충분히 보일 때 시작하고, 재생 중에는 화면을 완전히 벗어날 때만 멈춘다.
-    let started = false;
+    const threshold = firstScreen ? 0 : Math.min(.4, innerHeight * .4 / ref.current.offsetHeight);
+    let started = firstScreen;
+    let inView = firstScreen;
+    const update = () => setVisible(inView && !document.hidden);
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.intersectionRatio >= threshold) started = true;
-      setVisible(started && entry.isIntersecting);
+      inView = started && entry.isIntersecting;
+      update();
     }, {threshold:[0,threshold]});
     observer.observe(ref.current);
-    return () => {observer.disconnect(); motion.removeEventListener('change', onMotion);};
-  }, []);
-  const done = step >= last;
-  const running = visible && !reduce && !paused && step < timedSteps;
+    document.addEventListener('visibilitychange',update);
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener('change', onMotion);
+      document.removeEventListener('visibilitychange',update);
+    };
+  }, [firstScreen]);
+  const running = visible && !reduce && !paused && !scrolling && step < timedSteps;
   useEffect(() => {
     if (!running || !delay) return;
-    const timer = setInterval(() => setStep(value => value + 1), delay);
+    const timer = setInterval(() => setStep(value => (value ?? reducedStep) + 1), delay);
     return () => clearInterval(timer);
-  }, [running,delay]);
-  function replay() {setStep(0); setPaused(false);}
+  }, [running,delay,reducedStep]);
+  function seek(index) {setStep(index); setPaused(true); setManual(true);}
+  function replay() {setStep(reduce ? null : 0); setPaused(false); setManual(true);}
   function finish() {setStep(last); setPaused(false);}
-  const label = done ? '다시 재생' : paused ? '재생' : '일시정지';
-  const Icon = done ? RotateCcw : paused ? Play : Pause;
+  const canPlay = paused || scrolling || !visible;
+  const label = done ? '다시 재생' : canPlay ? '재생' : '일시정지';
+  const Icon = done ? RotateCcw : canPlay ? Play : Pause;
   const control = !reduce && <button type="button" className="scene-control" aria-label={label}
-    title={label} onClick={done ? replay : () => setPaused(!paused)}><Icon size={16}/></button>;
-  return {ref,step:reduce?last:step,control,replay,finish,paused:!visible || paused};
+    title={label} onClick={done ? replay : () => {setManual(true);setPaused(!canPlay);}}><Icon size={16}/></button>;
+  return {ref,step,control,replay,finish,seek,visible,paused:!visible || paused || reduce};
 }
 
 const services = {ChatGPT:chatGPT, Claude:claude};
@@ -55,8 +127,8 @@ const scenarios = {
     request:'맞아. 이대로 JaNovel에 등록해 줘.', reply:'지원 목록에 공고를 등록했어요.',
   },
   'experiences.import': {
-    icon:Inbox, title:'축제 대기 시간 단축', detail:'20분에서 5분으로 단축', start:'줄을 둘로 나눠서 대기 시간을 15분이나 줄였네요.',
-    request:'그 축제 부스 경험을 JaNovel로 보내 줘.', reply:'축제 부스에서 일한 경험을 보냈어요.',
+    icon:Inbox, title:'축제 대기 시간 단축', detail:'주문·수령 줄 분리  ·  20분에서 5분으로', start:'줄을 둘로 나눠서 대기 시간을 15분이나 줄였네요.',
+    request:'그 축제 부스 경험을 JaNovel로 보내 줘.', reply:'JaNovel에 축제 부스 경험을 보냈어요.',
   },
 };
 
@@ -87,7 +159,7 @@ export function ChatTransfer() {
   const [task, setTask] = useState(tasks[0]);
   const {start, request, reply} = scenarios[task.scope];
   const takeoff = request.length + 8;
-  const scene = useScene(takeoff + 1, 86, takeoff);
+  const scene = useScene(takeoff + 1, 72, {timedSteps:takeoff, firstScreen:true});
   const sent = scene.step >= request.length + 3;
   const flying = scene.step === takeoff;
   const arrived = scene.step > takeoff;
@@ -98,7 +170,7 @@ export function ChatTransfer() {
       {scene.control}
     </div>
     <div className="transfer-panels">
-      <div className="provider-chat" data-service={service} role="group" aria-label="외부 AI 대화 예시">
+      <div className="provider-chat" data-sent={sent} data-service={service} role="group" aria-label="외부 AI 대화 예시">
         <header role="group" aria-label="대화할 AI 선택">{Object.entries(services).map(([name,icon])=>
           <button key={name} aria-pressed={name===service} onClick={()=>{setService(name);scene.replay();}}>
             <img src={icon} alt=""/>{name}</button>)}</header>

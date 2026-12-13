@@ -9,8 +9,9 @@ export default function Auth({query, returnPath, navigate, signup, offline}) {
   const [error, setError] = useState('');
   const target = /^\/(?![/\\])/.test(returnPath ?? '') ? returnPath : '/applications';
   const switchPath = (signup ? '#/login' : '#/signup') + (returnPath && target !== '/applications' ? '?return=' + encodeURIComponent(target) : '');
-  const message = error || (query.get('error') === 'oauth' ? 'Google 로그인에 실패했어요.'
-    : query.get('expired') === '1' ? '다시 로그인해 주세요.' : offline ? '서버에 연결할 수 없어요. 잠시 후 새로고침해 주세요.' : '');
+  const message = offline ? '서버에 연결할 수 없어요. 잠시 후 새로고침해 주세요.'
+    : error || (query.get('error') === 'oauth' ? 'Google 로그인에 실패했어요.'
+    : query.get('expired') === '1' ? '다시 로그인해 주세요.' : '');
 
   async function devLogin() {
     setPending(true);

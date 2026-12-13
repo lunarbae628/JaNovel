@@ -98,15 +98,14 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
             permit(scopes);setScope(scopes[0]);showResult(false);
             go(known?'request':'connect');
           }}/>
-          {pasteLink}
-          <button className="defer" onClick={onClose}>나중에</button>
+          <div className="guide-alternatives">{pasteLink}<button className="defer" onClick={onClose}>나중에</button></div>
         </GuideIntro>}
         {stage==='connect'&&<>
           {back('choose')}
           <h1>{name}에 JaNovel 추가</h1>
           <p>{name==='Claude'?'이름과 주소가 입력된 추가 화면을 열어요.':'주소를 복사하고 플러그인 설정을 열어요.'} 지금은 예시로 진행해요.</p>
           <SetupSteps name={name} frame={frame} selectFrame={selectFrame}/>
-          <button className="button primary" onClick={()=>go('consent')}>연결 화면 보기<ArrowRight size={16}/></button>
+          <button className="button primary" onClick={()=>go('consent')}>허용할 작업 고르기<ArrowRight size={16}/></button>
           {pasteLink}
         </>}
         {stage==='consent'&&<>
@@ -125,7 +124,7 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
         </>}
         {stage==='request'&&<>
           <div className="kicker connected"><CircleCheck/>{name} 연결 예시</div>
-          <h1>내 AI에 이렇게 부탁하세요</h1>
+          <h1>{name}에 보낼 첫 요청</h1>
           <p>허용한 작업을 골라 예시를 보내 보세요.</p>
           <TaskExamples task={task} scopes={permitted} disabled={sending}
             onChange={item=>{setScope(item.scope);showResult(false);}}>

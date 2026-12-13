@@ -116,3 +116,19 @@ test('로컬 주소, 잘못된 경로, 인증 정보나 검색어가 섞인 주�
     assert.equal(installUrl('ChatGPT',value),null);
   }
 });
+
+test('사설망·링크 로컬·로컬 전용 이름은 복사하거나 외부 연결 주소로 넘기지 않는다', async () => {
+  const {mcpAddress,installUrl} = await import('../src/mcp-guide.js');
+  for (const host of ['192.168.0.10','10.0.0.1','172.16.0.1','172.31.255.254','169.254.1.1','100.64.0.1',
+    '0x7f000001','[::]','[::ffff:192.168.0.10]','[fc00::1]','[fd12::1]','[fe80::2]','[febf::1]',
+    'localhost.','api.localhost','server','janovel.LOCAL.','api.lan','db.internal','office.home.arpa']) {
+    const address='https://'+host+'/mcp';
+    assert.equal(mcpAddress(address),null,host);
+    assert.equal(installUrl('Claude',address),null,host);
+    assert.equal(installUrl('ChatGPT',address),null,host);
+  }
+  for (const host of ['ja.example','172.15.0.1','172.32.0.1','[2606:4700:4700::1111]']) {
+    const address='https://'+host+'/mcp';
+    assert.equal(mcpAddress(address),address);
+  }
+});

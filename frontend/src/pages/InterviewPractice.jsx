@@ -119,7 +119,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
   }
 
   const status = paused ? '일시정지' : {
-    idle: '질문을 듣거나 화면에서 확인하세요',
+    idle: '소리 내어 답해 보세요',
     loading: '음성 준비 중',
     reading: '면접관이 질문을 읽고 있어요',
     answer: '답변할 차례예요',
@@ -134,7 +134,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
           <span className="practice-clock"><Clock3 size={16} aria-hidden="true"/>진행 시간 <b>{timecode(elapsed)}</b></span>
         </header>
         <section className="practice-question" aria-label="현재 질문">
-          <div className="practice-visual">
+          <div className="practice-visual" data-paused={paused}>
             <InterviewOrb speaking={speech === 'reading'}/>
             <p role="status">{status}</p>
           </div>

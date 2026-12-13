@@ -508,7 +508,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    :{id:activeId,history:recordText(current.history,work.text,{at:Date.now(),kind:historyKind.current})});
   historyKind.current='typing';
  },[work.text,activeId]);
- const historyReady=mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
+ const[draftDialog,setDraftDialog]=useState(false);
+ const[importing,setImporting]=useState(false);
+ const historyReady=!importing&&!draftDialog&&mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
  const canUndo=historyReady&&textHistory.history.past.length>0,canRedo=historyReady&&textHistory.history.future.length>0;
  function stepHistory(step){
   if(!(step<0?canUndo:canRedo))return;
@@ -528,8 +530,6 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   document.addEventListener('keydown',listen);return()=>document.removeEventListener('keydown',listen);
  },[]);
  const mod=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
- const[draftDialog,setDraftDialog]=useState(false);
- const[importing,setImporting]=useState(false);
  const drafting=chat.pending?.kind==='draft';
  const draftFailure=chat.failure?.request.kind==='draft'&&chat.failure.request.source==='draft:'+activeId?chat.failure:null;
  const showStarter=!manualWriting&&!work.text.trim();
@@ -715,7 +715,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    onClose={()=>setModal('')}/>}
   {importing&&<Suspense fallback={null}><ContextImport existing={contextQuery.data??[]} importItems={importItems}
    onClose={()=>setImporting(false)} onSaved={()=>setImporting(false)}/></Suspense>}
-  {draftDialog&&!importing&&<Suspense fallback={null}><ExperienceDraftDialog onImport={()=>setImporting(true)} contextQuery={contextQuery} application={a} question={q}
+  {draftDialog&&<Suspense fallback={null}><ExperienceDraftDialog importing={importing} onImport={()=>setImporting(true)} contextQuery={contextQuery} application={a} question={q}
    busy={chatBusy} failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onClose={()=>setDraftDialog(false)}/></Suspense>}
   {pendingLeave&&<Modal title="검토 중인 내용을 버릴까요?" onClose={()=>setPendingLeave(null)}>
    <p>반영하거나 그대로 두기로 고른 내용은 적용하지 않으면 사라져요.</p>

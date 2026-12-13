@@ -153,7 +153,7 @@ test('랜딩은 외부 대화와 JaNovel 도착 화면을 구분하고 경험 �
 test('랜딩은 전송이 끝난 뒤 채팅 답변과 등록 결과만 남긴다', async t => {
   const {ChatTransfer} = await load(t, '/src/pages/LandingDemos.jsx');
   const demo = renderToStaticMarkup(createElement(ChatTransfer));
-  assert.match(demo, /JaNovel에 면접 일정을 추가했어요[^]*data-arrived="true"/);
+  assert.match(demo, /aria-pressed="true">경험 가져오기[^]*축제[^]*data-arrived="true"[^]*20분에서 5분/);
   assert.ok(!demo.includes('class="delivery"'), '완료 화면에 비행기를 남기지 않는다');
   assert.ok(!demo.includes('연동 예시'));
 });
@@ -181,9 +181,10 @@ test('랜딩의 버전 관리 예시는 선택한 버전의 스냅샷과 작성 
   const html = renderToStaticMarkup(createElement(Landing));
   const demo = html.split('id="versions"')[1]?.split('</section>')[0];
   assert.ok(demo, '버전 관리를 독립된 기능으로 소개한다');
-  for (const label of ['자소서 버전 관리','축제 부스 운영','동아리 신입 모집','스냅샷','작성 중','비교']) assert.ok(demo.includes(label),label);
+  for (const label of ['자소서 버전 관리','축제 부스 운영','동아리 신입 모집','스냅샷','작성 중','수정 전후']) assert.ok(demo.includes(label),label);
   assert.ok(!demo.includes('제출본'), '버전을 고른 뒤 제출본으로 전환하는 동작은 제공하지 않는다');
-  assert.match(demo, /<del>[^<]+<\/del>[^]*<ins>[^<]+<\/ins>/);
+  assert.match(demo, /<header>[^]*축제 부스 운영[^]*수정 전후 보기/);
+  assert.match(demo, /스냅샷<\/small>[^]*<del>[^<]+<\/del>[^]*작성 중<\/small>[^]*<ins>20분에서 5분으로<\/ins>/);
 });
 
 test('버전 그래프의 두 갈래에서 각각 스냅샷과 작성 중인 글을 열 수 있다', async t => {
@@ -195,5 +196,19 @@ test('버전 그래프의 두 갈래에서 각각 스냅샷과 작성 중인 글
     assert.match(branch, /<button[^>]*aria-pressed[^>]*>[^]*스냅샷<\/button>/);
     assert.match(branch, /<button[^>]*aria-pressed[^>]*>[^]*작성 중<\/button>/);
   }
-  assert.match(html, /role="switch" aria-checked="true"[^>]*>[^]*비교하기/);
+  assert.match(html, /role="switch" aria-checked="true"[^>]*>[^]*수정 전후 보기/);
+});
+
+test('처음 연결할 때는 건너뛰기와 붙여넣기를 남기고 연결된 AI가 있으면 허용한 작업으로 바로 간다',async t=>{
+  const {ConnectionGuide} = await load(t, '/src/components/ImportGuide.jsx');
+  const show = connections => renderToStaticMarkup(createElement(ConnectionGuide,{connections,onPaste:()=>{}}));
+  assert.doesNotMatch(show([]), /이미 연결|요청 예시 보기/);
+  assert.match(show([{clientId:'1',name:'내 비서',scopes:['schedule.add']}]), /내 비서로 일정 추가/);
+});
+
+test('이미 받은 경험이 있을 때는 다시 연결하는 대신 받은 항목부터 열 수 있다',async t=>{
+  const {ConnectionGuide} = await load(t, '/src/components/ImportGuide.jsx');
+  const html = renderToStaticMarkup(createElement(ConnectionGuide,{inbox:{query:{data:items}}}));
+  assert.match(html,/받은 경험 2개 보기/);
+  assert.doesNotMatch(html,/어떤 AI를 쓰고 있나요/);
 });

@@ -1,22 +1,24 @@
 export const posting = {
-  company:'모노랩', role:'백엔드 엔지니어',
-  sections:[{title:'주요 업무', body:'백엔드 API 개발, 성능 최적화 및 팀 간 협업'}],
+  company:'소담식품', role:'마케팅',
+  sections:[{title:'주요 업무', body:'신제품 체험 행사를 기획하고 고객 설문 결과를 정리합니다.'}],
   questions:[
-    {prompt:'서비스 응답 시간을 개선한 경험과 결과를 설명해 주세요.', limit:700},
-    {prompt:'코드 리뷰 과정에서 동료와 협업한 경험을 적어 주세요.', limit:600},
+    {prompt:'고객의 불편 사항을 찾아 해결한 경험을 들려주세요.', limit:500},
+    {prompt:'참여자 모집 과정에서 새로운 방법을 시도한 경험을 적어 주세요.', limit:600},
   ],
 };
 
 export const samples = [
-  {category:'project', title:'상품 검색 속도 개선', organization:'모노마켓', period:'2026.03 – 05',
-    situation:'상품이 늘면서 검색 요청이 느려졌습니다.', task:'검색 API의 응답 시간을 줄이는 일을 맡았습니다.',
-    action:'실행 계획을 살펴보고 자주 쓰는 검색 조건에 복합 인덱스를 적용했습니다.',
-    result:'같은 조건에서 검색 응답 시간이 820ms에서 140ms로 줄었습니다.'},
-  {category:'experience', title:'팀 코드 리뷰 방식 개선', organization:'개발 동아리', period:'2025.09 – 12',
-    situation:'팀원마다 코드 리뷰 기준이 달라 같은 수정 요청이 반복됐습니다.',
-    action:'동료들과 협업해 자주 나오는 의견을 정리하고 공통 체크리스트를 만들었습니다.',
-    result:'리뷰 전에 각자 확인할 항목을 공유해 반복되는 수정 요청을 줄였습니다.'},
-  {category:'skill', title:'Java · Spring Boot', content:'Spring Boot로 상품 검색 API와 통합 테스트를 작성했습니다.'},
+  {category:'experience', title:'축제 대기 시간 단축', organization:'대학 축제', period:'2026.05',
+    situation:'축제 부스에서 주문할 손님과 음식을 받을 손님이 한 줄에 섞여 기다렸습니다.',
+    task:'주문을 마친 손님들이 겪는 불편을 줄이기로 했습니다.',
+    action:'주문대 옆에 수령대를 따로 마련하고 두 줄 앞에 안내판을 세웠습니다.',
+    result:'평균 대기 시간이 20분에서 5분으로 줄었습니다.'},
+  {category:'experience', title:'동아리 신입 모집', organization:'사진 동아리', period:'2026.03',
+    situation:'신입생들은 동아리 활동을 해 보고 싶어도 가입부터 해야 해서 망설였습니다.',
+    action:'가입 전에 수업을 한 번 들어 볼 수 있도록 무료 체험 수업을 열었습니다.',
+    result:'체험에 참여한 20명 중 15명이 새 회원이 됐습니다.'},
+  {category:'project', title:'봉사 일정 조율', organization:'도서관', period:'2025.09 – 12',
+    action:'봉사자마다 가능한 요일을 한 표에 모았습니다.',result:'빈 시간대에 일할 사람을 미리 정할 수 있었습니다.'},
 ];
 
 export function nextStep(inbox, provider) {

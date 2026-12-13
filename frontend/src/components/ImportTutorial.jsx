@@ -28,11 +28,11 @@ export function ProviderChoices({address, onChoose, preview, loading}) {
   })}</div>;
 }
 
-export function GuideIntro({heading, children}) {
+export function GuideIntro({heading, children, connected}) {
   return <>
-    <div className="kicker">내 AI 연결 · MCP</div>
-    <h1 tabIndex={-1} ref={heading}>어떤 AI를 쓰고 있나요?</h1>
-    <p>공고 등록, 일정 추가, 경험 가져오기를 대화로 부탁하세요. 허용할 작업은 직접 고를 수 있어요.</p>
+    <div className="kicker">내 AI 연결</div>
+    <h1 tabIndex={-1} ref={heading}>{connected?'연결한 AI로 시작하세요':'어떤 AI를 쓰고 있나요?'}</h1>
+    {!connected && <p>경험 가져오기부터 공고 등록, 일정 추가까지 대화로 부탁하세요. 허용할 작업은 직접 고를 수 있어요.</p>}
     {children}
   </>;
 }

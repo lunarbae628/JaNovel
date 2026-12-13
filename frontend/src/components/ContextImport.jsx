@@ -1,17 +1,22 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Check, Copy} from 'lucide-react';
 import {useExperienceInbox} from '../use-experience-inbox.js';
-import {InboxPreview} from './ExperienceInbox.jsx';
+import {InboxPreview, useInboxPreview} from './ExperienceInbox.jsx';
 import {PreviewItems} from './ImportPreview.jsx';
 import {importPrompt, isDuplicate, parseImport} from '../experience-import.js';
 import {serverErrorMessage} from '../server-errors.js';
 import {copyText, Field, Modal, Notice} from './UI.jsx';
-import ImportGuide, {ConnectionGuide} from './ImportGuide.jsx';
+import ImportGuide, {LiveConnectionGuide} from './ImportGuide.jsx';
 
 const steps = ['프롬프트 복사','답변 붙여넣기','미리보기'];
 export default function ContextImport({existing, importItems, onClose, onSaved}) {
   const inbox = useExperienceInbox(true);
-  const [opened,setOpened] = useState(null);
+  const review = useInboxPreview(inbox.query.data, existing);
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {active.current = false;};
+  }, []);
   const [step, setStep] = useState(-1);
   const [text, setText] = useState('');
   const [preview, setPreview] = useState(null);
@@ -37,24 +42,23 @@ export default function ContextImport({existing, importItems, onClose, onSaved})
     setBusy(true); setError('');
     try {
       const result = await importItems(preview.items.filter(item => selected.includes(item.clientId)));
-      onSaved(result);
+      if (active.current) onSaved(result);
     } catch (cause) {setError(serverErrorMessage(cause)); setBusy(false);}
   }
   async function copy() {
     try {await copyText(importPrompt); setCopied(true); setError('');}
     catch {setError('아래 요청 문구를 선택해 직접 복사해 주세요.');}
   }
-  const received = opened && inbox.query.data?.filter(item => opened.has(item.id));
-  if (received?.length) return <Modal title="받은 경험" className="context-dialog import-preview" showClose={!busy}
-    onClose={() => {if (!busy) setOpened(null);}}>
-    <InboxPreview items={received} existing={existing} inbox={inbox} busy={busy} setBusy={setBusy}
-      onSaved={created => onSaved({created, skipped:0})} onClose={() => setOpened(null)}/>
+  if (review.items?.length) return <Modal key="inbox" title="받은 경험" className="context-dialog import-preview" showClose={!review.busy}
+    onClose={() => {if (!review.busy) review.close();}}>
+    <InboxPreview items={review.items} existing={review.existing} inbox={inbox} busy={review.busy} setBusy={review.setBusy}
+      onSaved={created => {if (active.current) onSaved({created, skipped:0});}} onClose={review.close}/>
   </Modal>;
   if (step === -1) return <Modal title="내 AI 연결" className="import-tutorial" onClose={onClose}>
-    <ConnectionGuide onPaste={() => go(0)} onClose={onClose} inbox={inbox}
-      onReview={items => setOpened(new Set(items.map(item => item.id)))}/>
+    <LiveConnectionGuide onPaste={() => go(0)} onClose={onClose} inbox={inbox}
+      onReview={review.open}/>
   </Modal>;
-  return <Modal title="내 경험 가져오기" className={'context-dialog'+(step === 2 ? ' import-preview' : '')} onClose={() => {if (!busy) onClose();}} showClose={!busy}>
+  return <Modal key={step} title="내 경험 가져오기" className={'context-dialog'+(step === 2 ? ' import-preview' : '')} onClose={() => {if (!busy) onClose();}} showClose={!busy}>
     <ol className="import-steps">{steps.map((label,i) => <li key={label} aria-current={i===step ? 'step' : undefined}><span aria-hidden="true">{i<step ? <Check size={12}/> : i+1}</span>{label}</li>)}</ol>
     {step === 0 && <>
       <ImportGuide/>

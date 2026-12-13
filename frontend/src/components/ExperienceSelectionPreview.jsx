@@ -46,11 +46,13 @@ function DraftError({failure, onRetry, busy}) {
   </div>;
 }
 
-function ExperiencePicker({experiences, application, question, recommended, selectedIds, onDraft, onClose, busy, failure, onRetry}) {
+function ExperiencePicker({experiences, application, question, recommended, selectedIds, onDraft, onClose, busy, failure, onRetry, onImport, importing}) {
   const [query, setQuery] = useState('');
   const [reviewedId, setReviewedId] = useState(selectedIds[0] ?? recommended[0]?.experience.id);
   const [pendingIds, setPendingIds] = useState(selectedIds);
   const [category, setCategory] = useState('');
+  // 가져오기 창만 표시하되 기존 검색어와 선택은 유지한다.
+  if (importing) return null;
   const reasonsById = new Map(recommended.map(({experience, reasons}) => [experience.id, reasons]));
   const sections = pickerSections(experiences, recommended, category, query);
   const visible = sections.flatMap(([,items]) => items);
@@ -74,7 +76,9 @@ function ExperiencePicker({experiences, application, question, recommended, sele
         <div className="experience-picker-filter"><select aria-label="경험 분류" value={category} onChange={event => setCategory(event.target.value)}>
           <option value="">전체 분류 ({experiences.length})</option>
           {groupExperiences(experiences).map(group => <option key={group.category} value={group.category}>{group.label} ({group.items.length})</option>)}
-        </select></div>
+        </select>
+          {onImport && <button type="button" className="text-button" onClick={onImport} disabled={busy}>경험 가져오기</button>}
+        </div>
         <div className="experience-picker-list">
           {sections.length ? sections.map(([label, items]) => <div key={label} className="experience-picker-section">
             <p className="experience-picker-list-label">{label} <span>{items.length}</span></p>
@@ -114,12 +118,12 @@ function ExperiencePicker({experiences, application, question, recommended, sele
 }
 
 // 본문을 쓰기 시작한 뒤 경험으로 다시 초안을 받을 때 여는 창.
-export function ExperienceDraftDialog({contextQuery, onImport, application, question, onDraft, onClose, busy, failure, onRetry}) {
+export function ExperienceDraftDialog({contextQuery, importing, onImport, application, question, onDraft, onClose, busy, failure, onRetry}) {
   const experiences = library(contextQuery);
-  if (!experiences.length || contextQuery.isError) return <Modal title="경험 고르기" onClose={onClose}>
+  if (!experiences.length || contextQuery.isError) return importing ? null : <Modal title="경험 고르기" onClose={onClose}>
     <LibraryState query={contextQuery} onImport={onImport} onWrite={onClose}/></Modal>;
   const recommended = relatedExperiences(experiences, application, question);
-  return <ExperiencePicker experiences={experiences} application={application} question={question} recommended={recommended} selectedIds={failure?.request.experienceIds ?? []}
+  return <ExperiencePicker importing={importing} onImport={onImport} experiences={experiences} application={application} question={question} recommended={recommended} selectedIds={failure?.request.experienceIds ?? []}
     busy={busy} failure={failure} onRetry={onRetry} onDraft={onDraft} onClose={onClose}/>;
 }
 

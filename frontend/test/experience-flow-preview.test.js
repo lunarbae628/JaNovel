@@ -35,9 +35,9 @@ test('다른 경험을 붙여넣으면 예시 인물의 수치나 활동을 끼�
   assert.doesNotMatch(draft, /820ms|140ms|인덱스/);
 });
 
-test('예시 공고의 성능 문항은 검색 개선을, 협업 문항은 팀 리뷰를 먼저 추천한다', () => {
+test('예시 공고의 첫 문항은 축제 경험을, 둘째 문항은 동아리 경험을 먼저 추천한다', () => {
   const best = posting.questions.map(q => relatedExperiences(samples.map(asExperience),posting,q)[0]);
-  assert.deepEqual(best.map(item => item.experience.title), ['상품 검색 속도 개선','팀 코드 리뷰 방식 개선']);
-  assert.ok(best[0].reasons.includes('응답 시간'));
-  assert.ok(best[1].reasons.includes('리뷰'));
+  assert.deepEqual(best.map(item => item.experience.title), ['축제 대기 시간 단축','동아리 신입 모집']);
+  assert.ok(best[0].reasons.includes('불편'));
+  assert.ok(best[1].reasons.includes('모집'));
 });

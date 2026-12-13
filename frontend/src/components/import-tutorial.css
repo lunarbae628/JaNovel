@@ -46,6 +46,10 @@
 .import-tutorial .provider img {width:23px;height:23px}
 .import-tutorial .provider svg {transition:transform .2s ease;margin-left:auto;color:#7485a4}
 .import-tutorial .paste-link,.import-tutorial .defer {align-self:center;margin-top:6px}
+.import-tutorial .guide-alternatives {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.import-tutorial .guide-alternatives button {min-height:42px;font-size:13px}
+.import-tutorial .guide-alternatives .defer {margin-left:auto}
+.import-tutorial .instructions p[role=status] {display:flex;gap:6px;align-items:center;color:#0a7361}
 .import-tutorial .defer,.import-tutorial .back {color:var(--gray);font-size:13px}
 .import-tutorial .back {align-self:flex-start}
 .import-tutorial .directions {padding:0;display:grid;gap:8px;list-style:none;counter-reset:step;margin:16px 0}

@@ -46,22 +46,32 @@ export function InboxPreview({items, existing, inbox, onSaved, onClose, busy, se
   </>;
 }
 
+// 저장·삭제가 끝나기 전에 재조회로 캐시가 비어도 처리 중인 목록은 그대로 둔다.
+export function useInboxPreview(data, existing) {
+  const [opened,setOpened] = useState(null);
+  const [pending,setPending] = useState(null);
+  const items = pending?.items ?? (opened && data?.filter(item => opened.has(item.id)));
+  return {
+    items, existing:pending?.existing ?? existing, busy:Boolean(pending),
+    open:rows => setOpened(new Set(rows.map(item => item.id))),
+    close:() => setOpened(null),
+    setBusy:value => setPending(value ? {items,existing} : null),
+  };
+}
+
 export default function ExperienceInbox({inbox, existing, onSaved}) {
-  const [busy, setBusy] = useState(false);
-  const [opened, setOpened] = useState(null);
   const {query} = inbox;
-  if (!query.data && query.isError) return <Notice type="error">받은 경험을 불러오지 못했어요.{' '}
+  const {items, existing:prior, busy, setBusy, open, close} = useInboxPreview(query.data, existing);
+  if (!query.data && query.isError && !busy) return <Notice type="error">받은 경험을 불러오지 못했어요.{' '}
     <button className="text-button" onClick={() => query.refetch()}>다시 시도</button></Notice>;
-  if (!query.data?.length) return null;
-  // 미리보기를 연 뒤 새로 도착한 항목은 다음에 열 때 보여 준다.
-  const items = opened && query.data.filter(item => opened.has(item.id));
+  if (!query.data?.length && !busy) return null;
   return <>
-    <button className="experience-inbox" disabled={busy} onClick={() => setOpened(new Set(query.data.map(item => item.id)))}>
-      <Inbox size={17} aria-hidden="true"/>받은 경험 {query.data.length}개<span>열기</span>
+    <button className="experience-inbox" disabled={busy} onClick={() => open(query.data)}>
+      <Inbox size={17} aria-hidden="true"/>받은 경험 {query.data?.length || items.length}개<span>열기</span>
     </button>
     {!!items?.length && <Modal title="받은 경험" className="context-dialog import-preview" showClose={!busy}
-      onClose={() => {if (!busy) setOpened(null);}}>
-      <InboxPreview items={items} existing={existing} busy={busy} setBusy={setBusy} inbox={inbox} onSaved={onSaved} onClose={() => setOpened(null)}/>
+      onClose={() => {if (!busy) close();}}>
+      <InboxPreview items={items} existing={prior} busy={busy} setBusy={setBusy} inbox={inbox} onSaved={onSaved} onClose={close}/>
     </Modal>}
   </>;
 }

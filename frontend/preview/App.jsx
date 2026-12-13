@@ -14,6 +14,7 @@ import '../src/components/import-tutorial.css';
 import {useHashRoute} from '../src/components/UI.jsx';
 import {AccountPage} from '../src/pages/Auth.jsx';
 import PostingPreview from './PostingPreview.jsx';
+import InterviewPreview from './InterviewPreview.jsx';
 import Landing from '../src/pages/Landing.jsx';
 import '../src/product.css';
 import './preview.css';
@@ -25,7 +26,7 @@ function Home({saved, drafts, open, start, pending}) {
     ['자소서 작성',count>0],['스냅샷 남기기',drafts.some(d=>d.snapshots.length)],
   ];
   return <>
-    <div className="row"><h1>지원 현황</h1><a className="button" href="#/posting" target="_blank" rel="noopener noreferrer">공고 추가</a></div>
+    <div className="row"><h1>지원 현황</h1><div className="row"><a className="button" href="#/interviews" target="_blank" rel="noopener noreferrer">면접 준비</a><a className="button" href="#/posting" target="_blank" rel="noopener noreferrer">공고 추가</a></div></div>
     <section className="welcome box">
       <div><div className="kicker"><BookOpen/>JaNovel 시작하기</div>
         <h2>{steps.every(([,done])=>done)?'첫 작성 기록을 남겼어요.':!saved.length?'첫 자소서에 쓸 경험을 준비하세요.':!count?'가져온 경험으로 자소서를 써 보세요.':'지금 쓴 글을 스냅샷으로 남겨 보세요.'}</h2>
@@ -34,7 +35,7 @@ function Home({saved, drafts, open, start, pending}) {
       <ol>{steps.map(([label,done])=><li key={label} className={done?'done':''}>
         {done?<CircleCheck size={18}/>:<Circle size={18}/>} {label}</li>)}</ol>
     </section>
-    <section className="job box"><div className="company"><span>모</span><div><h2>{posting.company}</h2>{posting.role}</div></div>
+    <section className="job box"><div className="company"><span>소</span><div><h2>{posting.company}</h2>{posting.role}</div></div>
       <div><b>작성한 문항 {count} / 2</b><div className="progress">{drafts.map((d,i)=><i key={i} className={d.text.trim()?'done':''}/>)}</div></div>
       <button className="text-button" onClick={()=>open('write')}>자소서 열기<ChevronRight size={16}/></button>
     </section>
@@ -163,7 +164,10 @@ function App(){
 function Preview() {
   const [route,navigate] = useHashRoute();
   React.useEffect(() => {window.scrollTo(0,0);}, [route]);
-  if (route === '/posting' || (!location.hash && document.body.hasAttribute('data-posting'))) return <PostingPreview/>;
+  if (route === '/posting' || (!location.hash && document.body.hasAttribute('data-posting'))) return <PostingPreview key={route} first={route!=='/posting'}/>;
+  if (route.startsWith('/interviews') || /^\/(application|write)\//.test(route) || (!location.hash && document.body.hasAttribute('data-interview'))) {
+    return <InterviewPreview route={route} navigate={navigate}/>;
+  }
   if (route === '/demo') return <App/>;
   if (route === '/login' || route === '/signup') {
     const signup = route === '/signup';

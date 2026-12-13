@@ -113,7 +113,8 @@ main.mcp-connect {margin:clamp(24px,10vh,100px) auto;width:min(94%,520px);paddin
 .editor-page textarea.body-editor,.editor-page .document-body {line-height:1.95}
 .merge-page .merge-title-row h1 {color:var(--ink)}
 .career-layout .career-main:has(>.community-content) {background:var(--surface)}
-.career-main>.community-content {--career-content-max:932px}
+.career-main>.community-content {--career-content-max:none}
+.community-content .board-reader p {max-width:var(--workspace-reading)}
 .community-content .community-board>h1 {margin:0 0 22px}
 .community-board .board-posts,.community-content .board-reader {background:white;padding:0 clamp(18px,2vw,28px);border-radius:15px;border:1px solid var(--line);margin-top:12px;box-shadow:var(--lift)}
 .community-board .board-toolbar {border-bottom:0}

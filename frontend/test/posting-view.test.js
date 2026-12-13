@@ -12,13 +12,12 @@ async function page(t,path) {
   return vite.ssrLoadModule(path);
 }
 
-test('첫 공고는 링크와 이미지, 직접 입력을 한 화면에서 안내한다', async t=>{
+test('첫 공고는 응원 문구 옆에서 링크나 이미지를 받고 입력칸 아래에 직접 입력을 둔다', async t=>{
   const {default:Posting} = await page(t,'/src/pages/Posting.jsx');
   const html = renderToStaticMarkup(createElement(Posting,{first:true}));
-  assert.match(html,/<h[12]>[^<]*공고[^<]*<\/h[12]>/);
-  assert.match(html,/공고를 가져올 방법[^]*링크[^]*이미지[^]*직접 입력/);
-  assert.match(html,/type="url"/);
-  assert.doesNotMatch(html,/공고 본문 붙여넣기|posting-messages/);
+  assert.match(html,/이번 공고가[^]*마지막이길![^]*오늘도 정말[^]*좋은 소식이/);
+  assert.match(html,/공고를 가져올 방법[^]*링크[^]*이미지[^]*채용공고 링크[^]*type="url"[^]*직접 입력/);
+  assert.doesNotMatch(html,/공고 본문 붙여넣기/);
 });
 
 test('공고를 등록한 뒤 알림에서 등록한 공고를 열거나 알림을 닫을 수 있다', async t=>{

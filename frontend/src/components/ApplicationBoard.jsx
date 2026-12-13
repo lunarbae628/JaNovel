@@ -4,7 +4,7 @@ import {DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, close
   useSensor, useSensors} from '@dnd-kit/core';
 import {SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
-import {CalendarDays, GripVertical, Trash2} from 'lucide-react';
+import {CalendarDays, Ellipsis, GripVertical} from 'lucide-react';
 import {IconButton} from './UI.jsx';
 import NextSchedule from './NextSchedule.jsx';
 import StatusChip from './StatusChip.jsx';
@@ -50,9 +50,9 @@ function BoardCard({application, options, onEdit, onSave, onRemove, openSchedule
       onClick={() => openSchedule(application)}><CardSchedule application={application}/></button>
     <div className="board-card-actions">
       <StatusPicker application={application} options={options} onEdit={onEdit} disabled={pending}
-      label={application.company + ' 상태 수정'} className="dashboard-status-field"
+      label={application.company + ' 더보기 · 상태 변경 및 삭제'} className="board-card-menu"
+      actionIcon={<Ellipsis size={18} aria-hidden="true"/>} onRemove={onRemove}
       onSave={(statusId, version) => onSave(application.id, statusId, version)}/>
-      <IconButton label={application.company + ' 지원 기록 삭제'} disabled={pending} onClick={() => onRemove(application)}><Trash2 size={15}/></IconButton>
     </div>
     {slotEdge && <span className="board-insertion-slot" data-edge={slotEdge} aria-hidden="true">여기에 놓기</span>}
   </article>;
@@ -214,7 +214,7 @@ export default function ApplicationBoard({rows, statuses, statusOptions, onEdit,
     <DragOverlay dropAnimation={animateDrop && !matchMedia('(prefers-reduced-motion: reduce)').matches ? sortMotion : null}>{dragging && <div aria-hidden="true" className="application-board-card board-preview">
       <div className="board-card-link"><CardSummary application={dragging} overlay/></div>
       <span className="board-card-schedule"><CardSchedule application={dragging}/></span>
-      <div className="board-card-actions"><StatusChip color={dragging.statusColor}>{dragging.status}</StatusChip><Trash2 size={15}/></div>
+      <div className="board-card-actions"><Ellipsis size={18}/></div>
     </div>}</DragOverlay>
   </DndContext>;
 }

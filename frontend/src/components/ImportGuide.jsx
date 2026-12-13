@@ -1,3 +1,5 @@
+import {useQuery} from '@tanstack/react-query';
+import {connectionsKey, mcpApi} from '../mcp-api.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {ArrowDownToLine, ArrowLeft, ArrowRight, Check, ClipboardPaste, Copy, ExternalLink, Inbox, Pause, Play, Send} from 'lucide-react';
 import {importGuideSteps} from '../experience-import.js';
@@ -10,18 +12,18 @@ import './import-tutorial.css';
 export default function ImportGuide() {
   const [paused, setPaused] = useState(false);
   const scenes = [
-    ['JaNovel','조회 개선 경험을 정리해 줘',Copy],
-    ['쓰던 AI','조회 개선 경험을 정리해 줘',Send],
-    ['쓰던 AI','응답 시간 820ms → 140ms',Copy],
-    ['내 경험','응답 시간 820ms → 140ms',Check],
+    ['JaNovel','축제 부스 경험을 정리해 줘',Copy],
+    ['쓰던 AI','축제 부스 경험을 정리해 줘',Send],
+    ['쓰던 AI','대기 시간 20분 → 5분',Copy],
+    ['내 경험','대기 시간 20분 → 5분',Check],
   ];
   return <div className={'import-guide' + (paused ? ' paused' : '')}>
     <ol>{scenes.map(([name,text,Icon],index) => <li key={name + index} style={{'--scene':index}}>
       <div className="guide-art" aria-hidden="true"><div className="guide-window">
         <div className="guide-window-bar"><i/><i/><i/><b>{name}</b></div>
         <div className="guide-fragment"><span>{text}</span><Icon size={17}/></div>
-        {index===1 && <small>응답 시간 820ms → 140ms</small>}
-        {index===3 && <small><ArrowDownToLine size={12}/>프로젝트 · 조회 개선</small>}
+        {index===1 && <small>대기 시간 20분 → 5분</small>}
+        {index===3 && <small><ArrowDownToLine size={12}/>경험 · 축제 부스 운영</small>}
       </div></div>
       <span className="guide-caption"><b>{index+1}/4</b>{importGuideSteps[index]}</span>
     </li>)}</ol>
@@ -72,10 +74,22 @@ function useServerAddress() {
   return address;
 }
 
-export function ConnectionGuide({onPaste, onClose, inbox, onReview}) {
+export function LiveConnectionGuide(props) {
+  const [api] = useState(() => mcpApi());
+  const connections = useQuery({queryKey:connectionsKey, queryFn:({signal})=>api.fetchConnections(signal),
+    refetchOnWindowFocus:'always'});
+  return <ConnectionGuide {...props} connections={connections.data}/>;
+}
+
+export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=[]}) {
   const [name,setName] = useState('');
   const [stage,go] = useState('choose');
-  const [task,setTask] = useState(() => inbox ? tasks.find(item=>item.scope==='experiences.import') : tasks[0]);
+  const [selected,setSelected] = useState(tasks[0]);
+  const [clientId,setClientId] = useState(null);
+  const connected = clientId ? connections.find(row=>row.clientId===clientId)
+    : name && connections.find(row=>row.name===name);
+  const task = connected && !connected.scopes.includes(selected.scope)
+    ? tasks.find(item=>connected.scopes.includes(item.scope)) || selected : selected;
   const [status,setStatus] = useState('');
   const [copyState,setCopyState] = useState('');
   const address = useServerAddress();
@@ -87,12 +101,22 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview}) {
     heading.current?.closest('.modal')?.scrollTo(0,0);
   },[stage]);
   function start(provider) {
+    setClientId(null);
+    setSelected(tasks[0]);
+    setStatus('');
     setName(provider);
     setCopyState('');
     if (provider==='ChatGPT' && address) {
       copyText(address).then(()=>setCopyState('copied'),()=>setCopyState('failed'));
     }
     go('connect');
+  }
+  function requestWith(row,first) {
+    setClientId(row.clientId);
+    setName('');
+    setSelected(first);
+    setStatus('');
+    go('request');
   }
   async function check() {
     setStatus('');
@@ -106,16 +130,44 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview}) {
     <Inbox size={16}/>{pending ? '받은 경험 '+pending+'개 보기' : inbox?.query.isFetching ? '확인 중…' : '받은 경험 확인'}
   </button>;
   const paste = onPaste && <button className="paste-link" onClick={onPaste}><ClipboardPaste size={16}/>연결 없이 답변 붙여넣기</button>;
+  const alternatives = <div className="guide-alternatives">
+    {paste}<button className="defer" onClick={onClose}>나중에</button>
+  </div>;
   const experience = task.scope==='experiences.import';
-  return <Tutorial key={stage} stage={stage} name={name} address={address} task={task}>
+  const refetch = inbox?.query.refetch;
+  useEffect(()=>{
+    if (!refetch || stage!=='request' || !experience || pending) return;
+    const refresh = () => void refetch();
+    window.addEventListener('focus',refresh);
+    return ()=>window.removeEventListener('focus',refresh);
+  },[stage,experience,refetch,pending]);
+  // 연결을 해제하면 권한이 없는 요청 예시가 그려지기 전에 선택 화면으로 돌아간다.
+  if (clientId && !connected) {
+    setClientId(null);
+    go('choose');
+  }
+  const shortcuts = connections.map(row=>{
+    const first = tasks.find(item=>row.scopes.includes(item.scope));
+    return first && <button key={row.clientId} className="button primary" onClick={()=>requestWith(row,first)}>
+      {row.name}로 {first.label}<ArrowRight size={16}/>
+    </button>;
+  }).filter(Boolean);
+  const scene = stage==='choose' && pending ? 'received' : stage;
+  return <Tutorial key={scene} stage={scene} name={name} address={address} task={task}>
     {(frame,selectFrame) => <>
-      {stage==='choose' && <GuideIntro heading={heading}>
-        {!!pending && review}
-        <ProviderChoices address={address} loading={address===undefined} onChoose={start}/>
-        <button className="paste-link" onClick={()=>{setName('');go('request');}}>이미 연결했어요 · 요청 예시 보기</button>
-        {paste}
-        <button className="defer" onClick={onClose}>나중에</button>
-      </GuideIntro>}
+      {stage==='choose' && (pending ? <>
+        <h1 ref={heading} tabIndex={-1}>경험이 도착했어요</h1>
+        <p>저장할 경험을 골라 자소서에 활용하세요.</p>
+        {review}
+        {alternatives}
+      </> : <GuideIntro heading={heading} connected={shortcuts.length>0}>
+        {shortcuts}
+        {shortcuts.length ? <details className="manual-setup">
+          <summary>다른 AI 연결하기</summary>
+          <ProviderChoices address={address} loading={address===undefined} onChoose={start}/>
+        </details> : <ProviderChoices address={address} loading={address===undefined} onChoose={start}/>}
+        {alternatives}
+      </GuideIntro>)}
       {stage==='connect' && <>
         <div className="guide-tools">{back('choose')}
           {url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={()=>start(name)}>
@@ -134,20 +186,19 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview}) {
             <CopyButton text={address} label="서버 주소 복사"/>
           </div>
         </details>}
-        <button className="button primary" onClick={() => go('request')}>작업별 요청 예시 보기<ArrowRight size={16}/></button>
+        <button className="button primary" onClick={() => go('request')}>첫 요청 준비하기<ArrowRight size={16}/></button>
         {paste}
       </>}
       {stage==='request' && <>
         {back(name?'connect':'choose')}
-        <h1 tabIndex={-1} ref={heading}>내 AI에 이렇게 부탁하세요</h1>
-        <p>연결할 때 허용한 작업을 골라 {experience?'경험을 이야기한 대화에':task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
-        <TaskExamples task={task} onChange={setTask}>
+        <h1 tabIndex={-1} ref={heading}>{connected?.name || name || '내 AI'}에 보낼 첫 요청</h1>
+        <p>{connected?'아래 요청을 복사해 ':'허용한 작업을 골라 '}{experience?'경험을 이야기한 대화에':task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
+        <TaskExamples task={task} scopes={connected?.scopes} onChange={item=>{setSelected(item);setStatus('');}}>
           <CopyButton text={task.prompt} label="요청 문구 복사"/>
         </TaskExamples>
         {experience && inbox ? <>
-          {status && !pending && <Notice>{status}</Notice>}
+          {pending ? <p role="status"><Check size={16}/> 경험이 도착했어요.</p> : status && <Notice>{status}</Notice>}
           {review}
-          {paste}
         </> : <>
           <p>처리 결과는 JaNovel의 <b>{task.destination}</b>에서 확인하세요.</p>
           <button className="button primary" onClick={onClose}>{inbox?'닫기':'설정으로 돌아가기'}</button>
