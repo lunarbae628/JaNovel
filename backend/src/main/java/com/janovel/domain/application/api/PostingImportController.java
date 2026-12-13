@@ -1,5 +1,6 @@
 package com.janovel.domain.application.api;
 
+import com.janovel.global.security.LoginUser;
 import com.janovel.domain.application.app.PostingImportJobs;
 import com.janovel.domain.application.app.PostingImports;
 import com.janovel.domain.application.dto.PostingImportJobStatus;
@@ -65,19 +66,19 @@ public class PostingImportController {
             headers = @Header(name = "Retry-After", description = "다시 시도할 때까지 기다릴 초"))
     @ApiResponse(responseCode = "503", description = "`POSTING_IMPORT_BUSY`: 접수 한도를 넘었다.")
     @PostMapping(path = "/import-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<PostingImportJobStatus> importImage(@RequestPart("image") MultipartFile image)
+    public ResponseEntity<PostingImportJobStatus> importImage(@LoginUser long userId, @RequestPart("image") MultipartFile image)
             throws IOException {
-        return accepted(jobs.submitImage(image.getBytes(), image.getContentType()));
+        return accepted(jobs.submitImage(userId, image.getBytes(), image.getContentType()));
     }
 
     @Operation(summary = "이미지 가져오기 작업 조회",
             description = "`QUEUED`, `PROCESSING`이면 `Retry-After: 1`에 따라 다시 조회한다. `COMPLETED`면 `result`에 구조화한 항목이 있고 `FAILED`면 `error`가 있다. 완료·실패 결과는 최대 2분간 조회할 수 있다.")
     @ApiResponse(responseCode = "200", description = "현재 작업 상태",
             headers = @Header(name = "Retry-After", description = "작업이 진행 중일 때만 있다. 다시 조회할 때까지 기다릴 초"))
-    @ApiResponse(responseCode = "404", description = "`POSTING_IMPORT_JOB_NOT_FOUND`: 작업이 없거나 조회 기간이 지났다.")
+    @ApiResponse(responseCode = "404", description = "`POSTING_IMPORT_JOB_NOT_FOUND`: 작업이 없거나 다른 사용자의 작업이거나 조회 기간이 지났다.")
     @GetMapping("/import-jobs/{jobId}")
-    public ResponseEntity<PostingImportJobStatus> getJob(@PathVariable("jobId") UUID jobId) {
-        PostingImportJobStatus job = jobs.find(jobId);
+    public ResponseEntity<PostingImportJobStatus> getJob(@LoginUser long userId, @PathVariable("jobId") UUID jobId) {
+        PostingImportJobStatus job = jobs.find(userId, jobId);
         var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
         if (job.pending()) {
             response.header(HttpHeaders.RETRY_AFTER, "1");

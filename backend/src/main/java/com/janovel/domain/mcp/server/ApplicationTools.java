@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.janovel.domain.application.app.ApplicationService;
 import com.janovel.domain.application.dto.ApplicationRegistration;
 import com.janovel.domain.application.dto.Deadline;
+import com.janovel.domain.auth.app.AuthProperties;
 import com.janovel.domain.mcp.auth.McpProperties;
 import com.janovel.domain.mcp.auth.McpScopes;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -23,11 +24,12 @@ public class ApplicationTools {
     private final JdbcClient jdbc;
 
     private final ApplicationService applications;
-    private final McpProperties properties;
+    private final String frontendUrl;
 
-    ApplicationTools(McpToolGuard guard, JdbcClient jdbc, ApplicationService applications, McpProperties properties) {
+    ApplicationTools(McpToolGuard guard, JdbcClient jdbc, ApplicationService applications,
+            McpProperties properties, AuthProperties auth) {
         this.applications = applications;
-        this.properties = properties;
+        this.frontendUrl = properties.frontendUrl(auth);
         this.guard = guard;
         this.jdbc = jdbc;
     }
@@ -74,7 +76,7 @@ public class ApplicationTools {
                             new ApplicationRegistration.Question(q.prompt(), q.limit(), null)).toList());
             guard.validate(request);
             long id = applications.register(user, request, McpRequestKeys.sha256(request));
-            return Map.of("id", id, "url", properties.publicUrl() + "/#/applications/" + id);
+            return Map.of("id", id, "url", frontendUrl + "#/applications/" + id);
         }, McpScopes.POSTINGS_ADD);
     }
 

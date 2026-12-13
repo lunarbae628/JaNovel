@@ -5,6 +5,7 @@ import com.janovel.domain.auth.app.AuthSessions;
 import com.janovel.domain.auth.app.DevAccount;
 import com.janovel.domain.auth.app.RefreshTokens;
 import com.janovel.domain.auth.dto.AuthSession;
+import com.janovel.domain.mcp.auth.McpPendingApprovals;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -26,8 +27,11 @@ public class DevLoginController {
     private final AuthSessions sessions;
     private final AuthCookies cookies;
     private final RefreshTokens refreshTokens;
+    private final McpPendingApprovals approvals;
 
-    public DevLoginController(DevAccount devAccount, AuthSessions sessions, AuthCookies cookies, RefreshTokens refreshTokens) {
+    public DevLoginController(DevAccount devAccount, AuthSessions sessions, AuthCookies cookies, RefreshTokens refreshTokens,
+            McpPendingApprovals approvals) {
+        this.approvals = approvals;
         this.devAccount = devAccount;
         this.sessions = sessions;
         this.cookies = cookies;
@@ -41,6 +45,7 @@ public class DevLoginController {
     public AuthSession login(@CookieValue(name = AuthCookies.PENDING_NAME, required = false) String pendingToken,
             HttpServletRequest request, HttpServletResponse response) {
         cookies.requireAllowedOrigin(request);
+        approvals.clearBrowser(request, response);
         long userId = devAccount.findOrCreate();
         var session = sessions.start(userId);
         if (pendingToken != null) {

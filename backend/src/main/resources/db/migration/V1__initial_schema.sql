@@ -448,3 +448,49 @@ CREATE TABLE oauth2_authorization (
     device_code_metadata text DEFAULT NULL,
     PRIMARY KEY (id)
 );
+
+CREATE TABLE posting_import_jobs (
+    id uuid PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    deadline timestamptz NOT NULL DEFAULT clock_timestamp() + interval '23 seconds',
+    expires_at timestamptz NOT NULL DEFAULT clock_timestamp() + interval '143 seconds',
+    processing boolean NOT NULL DEFAULT false,
+    result text
+);
+CREATE INDEX posting_jobs_expiry_idx ON posting_import_jobs(expires_at);
+
+CREATE TABLE request_windows (
+    subject varchar(128) NOT NULL,
+    accepted_at bigint NOT NULL
+);
+CREATE INDEX request_windows_subject_idx ON request_windows(subject, accepted_at);
+CREATE INDEX request_windows_expiry_idx ON request_windows(accepted_at);
+
+CREATE TABLE janovel_oauth_pending (
+    browser_hash bytea NOT NULL,
+    state text NOT NULL,
+    payload text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (browser_hash, state)
+);
+CREATE INDEX janovel_oauth_pending_expiry_idx ON janovel_oauth_pending(expires_at);
+
+CREATE TABLE operation_leases (
+    lease_key varchar(64) PRIMARY KEY,
+    holder uuid NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+
+CREATE TABLE janovel_mcp_pending (
+    browser_hash bytea PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id varchar(100) NOT NULL,
+    redirect_uri text NOT NULL,
+    state text NOT NULL,
+    code_challenge varchar(43) NOT NULL,
+    scopes text NOT NULL,
+    used boolean NOT NULL DEFAULT false,
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX janovel_mcp_pending_connection_idx ON janovel_mcp_pending(user_id, client_id);
+CREATE INDEX janovel_mcp_pending_expiry_idx ON janovel_mcp_pending(expires_at);

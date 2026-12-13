@@ -1,4 +1,5 @@
 import {useQuery} from '@tanstack/react-query';
+import {apiOrigin} from '../auth.js';
 import {connectionsKey, mcpApi} from '../mcp-api.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {ArrowDownToLine, ArrowLeft, ArrowRight, Check, ClipboardPaste, Copy, ExternalLink, Inbox, Pause, Play, Send} from 'lucide-react';
@@ -59,7 +60,7 @@ function useServerAddress() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch('/.well-known/oauth-protected-resource/mcp', {
+        const response = await fetch(apiOrigin + '/.well-known/oauth-protected-resource/mcp', {
           signal:AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
         });
         const url = response.ok && mcpAddress((await response.json()).resource);

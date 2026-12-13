@@ -1,6 +1,6 @@
 # 인증과 계정 기획
 
-2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-13 수정
+2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-14 수정 · 운영 출처와 서버 간 인증 공유
 
 현재 화면과 실행 방법은 [제품 기획](01-product-plan.md#현재-구현)과 [프론트 가이드](../../frontend/README.md#실행)를 본다.
 
@@ -51,12 +51,12 @@
 
 ### 로그인 흐름
 
-1. 로그인 화면의 **Google로 계속하기**는 돌아올 화면 주소를 sessionStorage에 적고 `/oauth2/authorization/google`로 이동한다. Vite 프록시에 `/oauth2`, `/login/oauth2`를 더해 같은 주소(`localhost:5173`)에서 처리한다.
+1. 로그인 화면의 **Google로 계속하기**는 돌아올 화면 주소를 sessionStorage에 적고 `/oauth2/authorization/google`로 이동한다. 로컬은 Vite 프록시로 두 경로를 처리한다. 운영에서는 `api.janovel.o-r.kr`에서 로그인을 시작하고 콜백을 받은 뒤 `janovel.o-r.kr`로 돌아온다.
 2. Google에서 돌아오면(`/login/oauth2/code/google`) 서버가 `oauth_accounts`에서 `('google', sub)`를 찾는다. 없으면 `users`와 `oauth_accounts`를 한 트랜잭션에서 만든다. Google이 검증한 이메일을 쓰고, 이름은 Google `name`이며 비어 있으면 이메일 앞부분이다. 이미 있는 사용자의 이메일·이름은 바꾸지 않는다.
 3. 서버가 5분짜리 임시 로그인 쿠키 `janovel_oauth`를 주고 프론트 `/`로 돌려보낸다. 로그인 취소나 실패는 `/#/login?error=oauth`로 보낸다.
 4. 프론트가 시작할 때 `POST /api/auth/refresh`를 부른다. 임시 로그인 쿠키가 있으면 기존 쿠키에 우선해 정식 리프레시 쿠키로 교체한다. 성공하면 액세스 토큰과 사용자 정보를 메모리에 두고 sessionStorage에 적어 둔 화면으로 간다.
 
-Google 콜백은 기존 리프레시 쿠키를 건드리지 않는다. 계정 전환과 토큰 갱신이 겹치면 프론트의 쿠키 갱신 잠금 안에서 새 계정을 적용한다. OAuth 왕복에서만 서버 세션을 쓴다. 기본 상한은 인스턴스당 1,000개이고 유휴 만료는 5분이다. 한 세션은 Google 로그인용 `state`별 요청을 최대 4개, 각각 5분 동안 담는다. 해당 콜백만 소비하고 남은 요청이 없을 때 세션을 닫는다. API는 세션 없이 JWT를 검증한다.
+Google 콜백은 기존 리프레시 쿠키를 건드리지 않는다. 계정 전환과 토큰 갱신이 겹치면 프론트의 쿠키 갱신 잠금 안에서 새 계정을 적용한다. Google 요청은 PostgreSQL에 두고 API 호스트의 HttpOnly 쿠키로 브라우저를 확인한다. 운영 쿠키 `__Host-janovel_login`은 Secure, SameSite=Lax로 설정한다. 전체 기본 1,000개 브라우저가 각각 최근 4개 요청을 5분간 유지한다. 콜백의 브라우저와 `state`가 일치할 때 그 요청만 한 번 소비한다. API는 세션 없이 JWT를 검증한다.
 
 ### 웹 로그인 토큰
 
@@ -64,13 +64,13 @@ Google 콜백은 기존 리프레시 쿠키를 건드리지 않는다. 계정 �
 - **리프레시 토큰.** 임의 32바이트를 쿠키 `janovel_refresh`(HttpOnly, SameSite=Strict, 경로 `/api/auth`, `local` 밖에서는 Secure)로 준다. 서버는 SHA-256 해시, 사용자, 만료·폐기 시각을 `refresh_tokens`에 저장한다.
 - **갱신.** `POST /api/auth/refresh`는 쿠키의 토큰이 유효하면 그 토큰을 폐기하고 새 토큰을 쿠키로 준다. 응답은 `{accessToken, expiresIn, user: {id, accountId, name, email}}`이다. 폐기·만료된 토큰이나 없는 토큰은 `401 AUTH_REQUIRED`가 되고 쿠키는 유지한다. 늦은 실패 응답이 다른 탭에서 받은 새 쿠키를 지울 수 있기 때문이다. 만료 행은 인덱스를 사용해 매분 최대 500개씩 삭제한다.
 - **로그아웃.** `POST /api/auth/logout`은 쿠키의 토큰을 폐기하고 쿠키를 지운다. 같은 브라우저의 다른 탭에는 로그아웃 사실을 알려 화면과 메모리 토큰을 닫는다. 다른 기기의 로그인은 유지한다.
-- **CSRF.** API는 `Authorization` 헤더로 인증하므로 CSRF 토큰을 쓰지 않는다. 쿠키로 동작하는 갱신·로그아웃은 SameSite=Strict 쿠키와 `Origin` 헤더 허용 목록으로 막는다. 프론트와 API가 같은 주소라 CORS는 열지 않는다.
+- **CSRF.** API는 `Authorization` 헤더로 인증하므로 CSRF 토큰을 쓰지 않는다. 쿠키로 동작하는 갱신·로그아웃은 SameSite=Strict 쿠키와 `Origin` 헤더 허용 목록으로 막는다. 로컬은 같은 출처를 쓴다. [운영 배포](../superpowers/specs/2026-12-13-janovel-deployment-design.md#주소-분리-전에-바꿀-부분)에서는 API가 `https://janovel.o-r.kr`에만 쿠키를 포함한 교차 출처 요청을 허용한다.
 
 ### 서버 구조
 
 - 웹 업무 API와 MCP는 별도 인증 체인으로 보호한다. OAuth 진입·메타데이터·등록 경로, `/api/auth/refresh`, `/api/auth/logout`, 로컬 개발 로그인 경로, Swagger, `actuator/health`는 웹 JWT 없이 접근한다. 웹 업무 API 인증 실패는 기존 `ErrorResponse` 형식의 `401 AUTH_REQUIRED`다.
 - 컨트롤러는 `PreviewUsers.requireUserId(authorization)` 대신 검증된 JWT에서 사용자 ID를 꺼내는 공통 인자 해석기(`@LoginUser`)를 쓴다. 서비스 메서드는 지금처럼 `userId`를 받는다. 다른 사용자의 자료는 없는 것으로 처리한다. 받은 경험의 선택 저장과 삭제는 해당 번호를 무시한다.
-- 필터 오류는 `ApiSecurityErrors`가, 컨트롤러 오류는 `GlobalExceptionHandler`가 공통 `ErrorResponse`를 만든다. Google 왕복에서 일반 로그인 실패는 화면으로 리디렉션하고, 세션 상한 초과는 `503 AUTH_BUSY`를 돌려준다.
+- 필터 오류는 `ApiSecurityErrors`가, 컨트롤러 오류는 `GlobalExceptionHandler`가 공통 `ErrorResponse`를 만든다. Google 왕복에서 일반 로그인 실패는 화면으로 리디렉션하고, 로그인 대기 상한 초과는 `503 AUTH_BUSY`를 돌려준다.
 - OpenAPI 보안 정의는 접근 키 대신 Bearer JWT로 바꾸고, 401 설명을 `AUTH_REQUIRED`로 고친다.
 - `refresh_tokens` 테이블을 V1에 직접 더하고 [DBML](posting-reference-proposal.dbml)도 맞춘다. 배포 전이라 새 마이그레이션을 만들지 않는다. 스키마 변경 시 [마이그레이션 안내](../../backend/README.md)를 따른다.
 - Google 클라이언트 ID와 비밀값은 백엔드 `.env`에서 읽고 저장소에 넣지 않는다.
@@ -103,9 +103,9 @@ Google Cloud Console에서 OAuth 클라이언트(웹 애플리케이션)를 만�
 ## JaNovel MCP 커넥터
 
 1. **발견과 등록.** `/mcp`의 401 응답은 `WWW-Authenticate`로 보호 리소스 메타데이터 위치를 알린다. `POST /oauth2/register`는 인증 없이 IP별 한 시간에 20회까지 받는다. 모든 콜백이 허용 목록과 정확히 일치해야 한다. [주소와 기본값](../../backend/README.md#janovel-mcp)
-2. **승인.** `/oauth2/authorize`에서 프론트의 `#/connect`로 이동한다. 로그인 전이면 탭에 복귀 경로만 보관한다. 웹 JWT로 앱과 콜백을 확인한 뒤 사용자가 선택한 작업을 `POST /api/mcp/approvals`에 보낸다. 세션 승인은 5분간 유효하다. 사용자·앱·콜백·state·PKCE(S256)·범위가 일치할 때 한 번만 소비한다.
+2. **승인.** `/oauth2/authorize`에서 프론트의 `#/connect`로 이동한다. 로그인 전이면 탭에 복귀 경로만 보관한다. 웹 JWT로 앱과 콜백을 확인한 뒤 사용자가 선택한 작업을 `POST /api/mcp/approvals`에 보낸다. 대기 승인은 PostgreSQL에 저장하고 5분간 전용 브라우저 쿠키와 연결한다. 계정과 앱별로 승인 소비와 코드 발급, 연결 해제의 순서를 보장한다. 앱에서는 승인 쿠키를 받는 동안 로그아웃이 기다린다. 사용자·앱·콜백·state·PKCE(S256)·범위가 일치할 때 한 번만 소비한다.
 3. **발급과 갱신.** `/oauth2/token`은 인가 코드와 PKCE 검증값을 확인한다. MCP 액세스 토큰은 1시간 유효하다. 최초 승인에 `offline_access`가 있으면 공개 클라이언트에도 30일짜리 리프레시 토큰을 발급한다. 갱신마다 인가 행을 잠그고 토큰을 교체한다. 이번 액세스 토큰의 범위를 줄여도 최초 승인 범위를 넘을 수 없다.
-4. **사용과 해제.** 웹 JWT와 MCP 토큰은 서로의 API에서 401이다. MCP 요청마다 JDBC 인가 저장소에서 유효성을 확인한다. 연결된 AI에는 유효한 토큰이 있는 앱별로 허용한 작업과 최초 연결일을 보여 준다. 연결을 끊으면 같은 계정과 앱에 대해 다른 세션에서 코드 발급을 기다리는 승인도 취소하고 인가를 모두 삭제한다. 코드 발급이 진행 중이면 저장을 마친 뒤 삭제한다. 다음 호출은 401, 갱신은 `invalid_grant`다. [도구와 범위](05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)
+4. **사용과 해제.** 웹 JWT와 MCP 토큰은 서로의 API에서 401이다. MCP 요청마다 JDBC 인가 저장소에서 유효성을 확인한다. 연결된 AI에는 유효한 토큰이 있는 앱별로 허용한 작업과 최초 연결일을 보여 준다. 연결을 끊으면 같은 계정과 앱에 대해 다른 브라우저에서 코드 발급을 기다리는 승인도 취소하고 인가를 모두 삭제한다. 코드 발급이 진행 중이면 저장을 마친 뒤 삭제한다. 다음 호출은 401, 갱신은 `invalid_grant`다. [도구와 범위](05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)
 
 ## 나중에 할 일
 

@@ -1,12 +1,12 @@
 # JaNovel 홈서버 배포와 클라우드 이전 계획
 
-작성일 2026-12-13 · 수정일 2026-12-13 · v0.1 · 검토용 제안
+작성일 2026-12-13 · 수정일 2026-12-13 · v0.2 · Cloudflare Pages와 홈서버 API 분리
 
 [제품 기획](../../planning/01-product-plan.md) · [백엔드 실행 가이드](../../../backend/README.md) · [인증 설계](../../planning/10-authentication-plan.md) · [파일 저장소](../../planning/14-schedule-interview-sync.md#3-파일-저장소와-녹음)
 
 ## 1. 어디까지 보장할 것인가
 
-홈서버에서 시작하고 녹음과 공고 이미지는 Cloudflare R2 Standard를 먼저 시험한다. 초기에는 본인 계정으로 검증한다. 아래의 운영 방식과 수치는 제안이며 실제 훈련 결과와 구분한다.
+프론트는 Cloudflare Pages에 배포하고 백엔드와 PostgreSQL은 홈서버에서 시작한다. 녹음과 공고 이미지는 Cloudflare R2 Standard를 먼저 시험한다. 초기에는 본인 계정으로 검증한다. 아래의 운영 방식과 수치는 제안이며 실제 훈련 결과와 구분한다.
 
 | 상황 | 목표 | 지키는 방법 |
 |---|---|---|
@@ -22,11 +22,13 @@
 ## 2. 옮길 때 유지할 경계
 
 ```text
+브라우저 ── janovel.o-r.kr ── Cloudflare Pages (React)
+
 브라우저 · Google · MCP 클라이언트
-        │ HTTPS, 고정 서비스 도메인 하나
+        │ https://api.janovel.o-r.kr
 공용 gateway-nginx + Certbot ─── 기존 Docsa · DevChat 경로 유지
         │ janovel_proxy_net
-janovel-web (전용 Nginx, React 정적 파일과 API 전환)
+janovel-proxy (전용 Nginx, API 슬롯 전환)
         │ janovel_app_net
         ├── janovel-api-blue    ─┐
         └── janovel-api-green   ─┴── PostgreSQL 한 곳 (전용 비공개 네트워크)
@@ -37,11 +39,18 @@ janovel-web (전용 Nginx, React 정적 파일과 API 전환)
 별도 백업 작업 ── DB 사본 + R2 객체 + 검증 목록 ── 암호화한 외부 백업
 ```
 
-- 공용 게이트웨이는 JaNovel의 고정 진입점만 안다. 앱을 바꿀 때마다 공용 Nginx를 다시 읽거나 DevChat의 활성 설정을 바꾸지 않는다. 전용 Nginx 한 단계를 더 운영하는 비용으로 다른 두 서비스와 배포 권한을 분리한다.
+- 내도메인.한국의 `janovel.o-r.kr` 관리 화면에서 A 레코드의 호스트는 `api`, 값은 홈서버 공인 IPv4로 둔다. 프론트는 [Pages에 사용자 지정 도메인을 먼저 추가](https://developers.cloudflare.com/pages/configuration/custom-domains/)한 뒤 호스트를 비운 CNAME에 JaNovel 프로젝트가 발급받은 실제 `*.pages.dev` 주소를 넣는다. 같은 이름에 A와 CNAME을 함께 두지 않는다. 프론트 TLS는 Pages, API TLS는 공용 게이트웨이가 맡는다.
+- 공용 게이트웨이는 JaNovel의 고정 API 진입점만 안다. 앱을 바꿀 때마다 공용 Nginx를 다시 읽거나 DevChat의 활성 설정을 바꾸지 않는다. 전용 Nginx 한 단계를 더 운영하는 비용으로 다른 두 서비스와 배포 권한을 분리한다.
 - JaNovel 전용 Compose와 파일은 `/srv/janovel` 아래에 둔다. 호스트에는 DB, 관리 포트, Docker 소켓, 개발 서버를 공개하지 않는다. 공용 게이트웨이는 JaNovel의 DB 네트워크에 가입하지 않는다. 앱의 외부 통신은 별도 경로로 제한한다.
-- 백엔드는 Java 21과 Playwright 버전에 맞는 Chromium을 묶은 OCI 이미지다. 프론트는 Vite 빌드 결과물이다. 같은 커밋의 두 산출물 다이제스트, DB 호환 범위와 설정 버전을 한 릴리스 목록에 묶는다. 새 환경에서도 재빌드 없이 그 목록을 사용한다.
-- PostgreSQL은 이전 대상에서도 지원하는 같은 메이저 버전으로 고정한다. 서버의 영속 데이터는 DB와 R2에 둔다. 앱의 로컬 파일은 다시 만들 수 있는 정적 파일과 임시 작업물로 한정한다. 환경별로 바꿀 값은 DB 접속 정보, 저장소 주소·버킷·리전, 비밀값의 공급 경로와 신뢰할 프록시 범위다.
-- 도메인 소유권과 DNS 변경 권한을 먼저 확인한다. 실제 주소를 `O=https://<호스트>`로 두면 허용 Origin과 MCP 발급자는 `O`, 프론트 복귀는 `O/`, Google 콜백은 `O/login/oauth2/code/google`이다. 이전 후에도 주소와 쿠키 범위를 유지한다. [Google 콜백 규칙](https://developers.google.com/identity/protocols/oauth2/web-server)
+- 백엔드는 Java 21과 Playwright 버전에 맞는 Chromium을 묶은 OCI 이미지다. 프론트는 `frontend/`에서 빌드한 `dist/`를 Pages에 배포한다. 릴리스 목록에는 프론트 배포 ID와 백엔드 이미지 다이제스트, 각 커밋과 호환 범위를 기록한다. 클라우드 이전 때는 프론트와 API 주소를 유지하고 백엔드 이미지를 재사용한다.
+- PostgreSQL은 이전 대상에서도 지원하는 같은 메이저 버전으로 고정한다. 서버의 영속 데이터는 DB와 R2에 둔다. 백엔드의 로컬 파일은 임시 작업물로 한정한다. 환경별로 바꿀 값은 DB 접속 정보, 저장소 주소·버킷·리전, 비밀값의 공급 경로와 신뢰할 프록시 범위다.
+- 프론트 주소를 `F=https://janovel.o-r.kr`, API 주소를 `A=https://api.janovel.o-r.kr`로 둔다. 허용 Origin은 `F`, 프론트 복귀는 `F/`, 로그인 시작은 `A/oauth2/authorization/google`, [Google 콜백](https://developers.google.com/identity/protocols/oauth2/web-server)은 `A/login/oauth2/code/google`이다. MCP 발급자는 `A`, 연결 주소는 `A/mcp`다.
+
+### 주소 분리 전에 바꿀 부분
+
+- [인증 요청](../../../frontend/src/auth.js)은 검증한 API 상대 경로에 고정된 API 주소만 붙인다. 로컬에서는 기존 Vite 프록시를 유지한다. 갱신·로그아웃과 MCP 승인 등 쿠키가 필요한 요청에 [credentials 옵션](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#including_credentials)을 `include`로 지정한다. 쿠키는 API 호스트에만 두고 프론트 빌드에는 공개 주소만 넣는다.
+- [Spring Security의 CORS 처리](https://docs.spring.io/spring-security/reference/servlet/integrations/cors.html)는 인증 전 사전 요청을 처리하고 프론트의 정확한 출처만 허용한다. `/api/` 아래 필요한 메서드와 `Authorization`, `Content-Type`, `If-Match`를 허용한다. [버전 저장](../../../frontend/src/server-api.js)과 공고 조회에 필요한 `ETag`, `Retry-After`, `X-Posting-Reused`를 노출한다. Pages 미리보기와 다른 무료 하위 도메인은 운영 허용 목록에 넣지 않는다.
+- MCP 안내의 메타데이터 조회는 API 호스트에서 읽고 해당 GET의 CORS도 허용한다. [연결 화면](../../../frontend/src/pages/McpConnect.jsx)은 인가 요청이 API의 `/oauth2/authorize`로만 향하는지 검사한다. [공고](../../../backend/src/main/java/com/janovel/domain/mcp/server/ApplicationTools.java)와 [받은 경험](../../../backend/src/main/java/com/janovel/domain/mcp/server/ExperienceTools.java)의 도구 결과에 넣는 화면 링크는 프론트 주소로 만든다.
 
 ## 3. 외부에 열기 전 보안 조건
 
@@ -49,7 +58,7 @@ janovel-web (전용 Nginx, React 정적 파일과 API 전환)
 
 1. 공용 게이트웨이의 운영 기준 커밋과 로컬 변경을 먼저 대조한다. `home-gateway`의 Compose, Nginx 설정, 인증서 갱신·만료 확인과 계약 테스트에 JaNovel 호스트만 추가한다. 기존 80의 ACME 검증 경로로 인증서를 먼저 발급한다. 네트워크 연결을 영구 설정에도 반영하고 공용 프록시 재생성이 필요하면 최초 연결을 별도 작업 시간에 한다. 두 서비스의 기존 HTTPS 응답과 헬스가 달라지면 직전 설정을 복원하고 전환을 중지한다. 공용 설정 반영은 기존 서비스 배포와 인증서 갱신이 겹치지 않게 조율한다.
 2. 공용 진입점에서 허용한 Host만 받는다. 외부가 보낸 `Forwarded`와 `X-Forwarded-*`를 지우고 실제 요청의 주소·호스트·HTTPS 여부로 다시 설정한다. 전용 Nginx는 신뢰한 첫 프록시의 값만 전달한다. Spring이 보는 클라이언트 IP와 Google 리디렉션이 맞는지 검사한다. [Spring 프록시 설정](https://docs.spring.io/spring-security/reference/servlet/appendix/proxy-server.html)
-3. 정적 화면과 `/api/`, `/oauth2/authorization/google`, `/login/oauth2/code/google`를 같은 출처로 제공한다. MCP는 검증 기간에 필요한 `/mcp`, `/oauth2/{register,authorize,token}`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`, `/api/mcp/`만 별도로 허용한다. ACME와 경로를 분리한다. 꺼 둔 API는 SPA 첫 화면으로 넘기지 않는다. MCP 일반 공개는 [A4·A5 검증](../../planning/05-local-agent-chat-review.md#실험-목록) 뒤에 한다.
+3. API 호스트에서 `/api/`, `/oauth2/authorization/google`, `/login/oauth2/code/google`를 백엔드로 전달한다. MCP는 검증 기간에 필요한 `/mcp`, `/oauth2/{register,authorize,token}`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`, `/api/mcp/`만 별도로 허용한다. ACME와 경로를 분리한다. 꺼 둔 API는 SPA 첫 화면으로 넘기지 않는다. MCP 일반 공개는 [A4·A5 검증](../../planning/05-local-agent-chat-review.md#실험-목록) 뒤에 한다.
 4. `prod`에서는 `local`·`test` 혼용, 개발 로그인·시드, Swagger와 외부 Actuator 접근을 차단한다. HTTPS 전용 쿠키, 허용 출처와 운영용 RSA 서명 키를 검사한다. 초기에는 검증된 Google 계정만 가입·로그인할 수 있도록 사용자 생성과 토큰 발급 전에 서버에서 제한한다. 계정 간 자료 접근 차단은 처음부터 검증한다. 내보내기·탈퇴·개인정보 삭제·토큰 재사용 대응은 별도 제품 작업으로 두고, 검증이 끝날 때까지 공개 가입은 닫아 둔다.
 5. 두 프록시 모두 업로드 경로는 요청 11 MiB를 통과시키고 앱에서 파일당 10 MiB를 검사한다. 일반 요청은 기존 2 MiB 정책을 유지한다. 프록시 두 곳과 앱의 로그에 URL 쿼리, Referer, 인증 헤더·쿠키, 서명 주소, 자소서·녹음·공고 본문을 남기지 않는다. 가짜 인가 코드로 로그 미노출을 검사한다.
 
@@ -82,10 +91,10 @@ janovel-web (전용 Nginx, React 정적 파일과 API 전환)
 
 1. **사전 점검.** 서버 단위 배포 잠금을 잡는다. 활성 버전, 이전 릴리스, 처리 단계와 설정의 체크섬을 디스크에 원자적으로 기록한다. 백업이 목표보다 오래됐거나 두 버전을 함께 띄울 메모리·디스크·DB 연결 여유가 없으면 중지한다. Chromium 워커는 슬롯당 1개로 시작하고 JVM 외부 메모리도 포함해 제한한다. 부하 시험 중 Docsa·DevChat의 지연과 오류도 측정한다.
 2. **DB부터 호환되게 확장.** 첫 배포 전에는 프로젝트 규칙대로 V1과 DBML을 맞춘다. 첫 배포한 V1부터 동결하고 V2 이후 파일을 추가한다. 전용 Flyway 작업이 한 번만 마이그레이션하고 앱은 검증만 한다. 예를 들어 열 이름 변경은 새 열 추가 → 두 열 쓰기 → 과거 데이터 분할 이관·대조 → 읽기 전환 → 이전 버전 복귀 기간 종료 뒤 별도 배포에서 옛 열 제거 순이다. 잠금 기한 초과 또는 구버전 쓰기 실패 시 중단한다. 호환 불가능한 DDL과 메이저 DB 업그레이드는 점검 창을 둔다.
-3. **후보 검증.** 빈 슬롯에 새 이미지를 띄우고 정적 파일도 새 디렉터리에 준비한다. 내부 생존 검사는 프로세스, 준비 검사는 실제 서비스 포트·DB·스키마를 확인한다. 외부 AI 장애로 앱을 재시작하지 않는다. 별도 시험 계정으로 인증, 저장·읽기, 파일 왕복, JS 로딩을 확인한다. 실제 AI는 모의 응답으로 대체한다. 준비 검사가 연속 3회 성공해야 전환한다.
-4. **요청 전환.** 전용 Nginx 설정 하나에서 첫 HTML 경로와 API 슬롯을 함께 바꾼다. 임시 파일 검사 → 같은 파일시스템에서 원자적 교체 → `nginx -t` → reload 순이다. 새 연결로 외부 HTTPS를 거쳐 HTML과 API 양쪽의 릴리스 ID가 일치하는지 본다. HTML은 재검증하고 해시가 붙은 정적 파일은 이전 버전도 최소 24시간 제공한다. 그 기간에 배포한 모든 화면이 읽고 쓰는 API 계약을 유지한다.
+3. **후보 검증.** 빈 슬롯에 새 이미지를 띄운다. Pages 미리보기는 격리된 시험 API와 연결한다. 내부 생존 검사는 프로세스, 준비 검사는 실제 서비스 포트·DB·스키마를 확인한다. 외부 AI 장애로 앱을 재시작하지 않는다. 별도 시험 계정으로 인증, 저장·읽기, 파일 왕복, JS 로딩을 확인한다. 실제 AI는 모의 응답으로 대체한다. 준비 검사가 연속 3회 성공해야 전환한다.
+4. **요청 전환.** 양쪽이 바뀌면 기존 화면과 호환되는 백엔드부터 전환한다. 전용 Nginx의 API 슬롯 설정을 원자적으로 교체하고 `nginx -t`를 통과하면 reload한다. 외부에서 기존 화면의 로그인과 저장을 확인한 뒤 새 프론트를 Pages에 배포한다. 프론트 단독 변경은 백엔드 전환을 생략한다. 두 배포 ID를 릴리스 목록과 대조한다. 최근 24시간 동안 배포한 화면에 필요한 해시 파일을 새 배포물에 포함하고 API 계약도 유지한다.
 5. **처리 중인 요청 마무리.** 이전 버전의 신규 유입이 끝나고 HTTP·백그라운드 작업 수가 모두 0인지 확인한다. AI 채팅 호출 제한 55초와 프론트 대기 65초를 고려해 프록시 읽기 90초, Spring 종료 대기 90초, 컨테이너 종료 유예 120초부터 시험한다. 단순 타이머로 처리 중인 작업을 죽이지 않는다. 전환 후 10분간 이전 버전을 대기시킨다. 관찰 중 이상이 생기면 복귀 확인까지 종료를 보류한다. 10분 뒤에도 잔여 작업이 있으면 두 버전을 유지한 채 경보를 낸다. [Nginx reload](https://nginx.org/en/docs/control.html) · [Spring 종료](https://docs.spring.io/spring-boot/reference/web/graceful-shutdown.html) · [준비 검사](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html)
-6. **실패 대응.** 전환 전 실패하면 현재 경로를 유지한다. 전환 후 새 버전의 준비 검사 연속 실패, 정적 파일 누락, 자동 저장 오류나 인증 회귀가 나타나면 정상인 이전 버전으로 되돌린 뒤 외부에서 재검증한다. 이미 성공한 쓰기는 보존한다. 공통 DB 장애나 데이터 훼손이면 쓰기를 멈추고 복구 절차로 넘어간다. 스크립트 중단 시 기록과 실제 응답 버전을 대조한다. 일치하지 않으면 어느 슬롯도 정리하지 않는다.
+6. **실패 대응.** 전환 전 실패하면 현재 경로를 유지한다. 화면 문제는 [Pages의 직전 운영 배포](https://developers.cloudflare.com/pages/configuration/rollbacks/)로 복귀한다. API 문제는 이전 슬롯으로 복귀한다. 둘 다 바뀌었으면 이전 화면부터 복원하고 열린 탭의 저장 호환성을 확인한 뒤 API를 되돌린다. 로그인과 자동 저장을 외부에서 다시 검증한다. 이미 성공한 쓰기는 보존한다. 공통 DB 장애나 데이터 훼손이면 쓰기를 멈추고 복구 절차로 넘어간다. 스크립트 중단 시 기록과 실제 응답 버전을 대조한다. 일치하지 않으면 어느 슬롯도 정리하지 않는다.
 
 **호환 기간.** 전환 10분 이후의 복귀에는 이전 이미지를 다시 기동할 시간이 필요하다. 5분 목표를 똑같이 적용하지 않는다. 옛 화면에 대한 저장 호환 기간은 교체 후 최소 24시간으로 제안한다. 그보다 오래 열린 탭은 화면 버전을 확인하고, 전송하지 못한 글을 보존한 뒤 새로고침을 안내한다. 충돌과 미저장 상태에서는 강제로 새로고침하지 않는다. 오래된 화면에서 입력한 글을 새 버전에서 확인할 수 있는지 시험한 후에만 구 API와 DB 열을 별도 릴리스에서 제거한다.
 
@@ -129,8 +138,8 @@ RPO는 잃을 수 있는 최근 변경의 시간 범위다. RTO는 장애 발생
 1. **이전 시점 정하기.** 두 슬롯을 함께 실행할 여유가 없거나, 정전·회선 장애가 반복되거나, 복구 훈련이 목표를 넘으면 이전을 앞당긴다. VM·관리형 PostgreSQL·디스크·공인 주소·네트워크·백업·로그의 월 비용을 합쳐 비교한다. 첫 목적지는 같은 Compose를 돌릴 Linux VM과 비공개 관리형 PostgreSQL을 제안한다. AWS라면 EC2와 RDS가 예시다. R2와 공개 도메인은 유지한다.
 2. **빈 환경에서 연습하기.** 네트워크·방화벽·VM·DB·비밀값 참조·모니터링을 인프라 코드로 재현한다. 저장소에 실제 비밀값과 상태 파일을 넣지 않는다. 같은 PostgreSQL 메이저 버전, 확장, 정렬 규칙, 시간대, TLS, 연결 한도와 필요한 권한을 확인한다. 같은 다이제스트로 배포하고 격리한 사본으로 복구 시간을 잰다. 대상 인증서와 외부 진입 경로, 고정 Host를 통한 리디렉션과 MCP 발급자도 미리 점검한다.
 3. **전송 방식 고르기.** 쓰기 차단부터 전체 덤프·전송·복원·검증까지 두 차례 모두 10분 안에 끝나면 이 방법을 쓴다. 넘으면 사설 연결로 논리 복제를 먼저 붙인다. 복제 중 DDL 변경을 멈추고 스키마와 시퀀스, 갱신·삭제에 필요한 키와 복제 슬롯의 WAL 보관량을 별도로 확인한다. 인터넷에 5432를 열지 않는다. [PostgreSQL 논리 복제의 제약](https://www.postgresql.org/docs/current/logical-replication-restrictions.html)
-4. **한 곳만 쓰게 전환하기.** DNS TTL은 기존 TTL이 한 번 이상 지날 만큼 일찍 낮춘다. 새 환경의 쓰기와 예약 작업을 막아 둔다. 전환 시 홈서버에서 새 쓰기·토큰 발급·MCP·예약 작업을 멈추고 진행 중인 요청과 업로드를 비운다. 읽기 경로에도 부수 효과가 있으면 점검 응답을 준다. 기존 앱의 DB 쓰기 권한과 연결, R2 쓰기 경로를 차단한다. 최종 덤프 또는 마지막 트랜잭션의 대상 반영을 확인한다. 논리 복제는 마지막 변경 적용을 확인한 뒤 중지하고 시퀀스를 맞춘다.
-5. **비교 후 개방하기.** 행 수, 주요 키와 버전, 시퀀스의 다음 값, Flyway 이력, 파일 목록·소유자, 마지막 저장 기록을 대조한다. 불일치가 없을 때 새 환경만 쓰기를 허용한다. 전환 전에 준비한 전용 원본 주소로 기존 게이트웨이의 JaNovel 요청을 넘기고 DNS를 바꾼다. 원본 인증서 검증과 Host 전달을 확인하고 서비스 도메인을 다시 조회해 프록시가 자신으로 돌아오지 않게 한다. 이전 IP로 온 요청도 같은 새 DB에만 도달해야 한다. 로그인·토큰 갱신·저장·녹음·MCP·기존 두 서비스와 새 백업의 복원을 확인한다.
+4. **한 곳만 쓰게 전환하기.** 프론트 CNAME은 유지하고 API 레코드의 TTL만 기존 TTL이 한 번 이상 지날 만큼 일찍 낮춘다. 새 환경의 쓰기와 예약 작업을 막아 둔다. 전환 시 홈서버에서 새 쓰기·토큰 발급·MCP·예약 작업을 멈추고 진행 중인 요청과 업로드를 비운다. 읽기 경로에도 부수 효과가 있으면 점검 응답을 준다. 기존 앱의 DB 쓰기 권한과 연결, R2 쓰기 경로를 차단한다. 최종 덤프 또는 마지막 트랜잭션의 대상 반영을 확인한다. 논리 복제는 마지막 변경 적용을 확인한 뒤 중지하고 시퀀스를 맞춘다.
+5. **비교 후 개방하기.** 행 수, 주요 키와 버전, 시퀀스의 다음 값, Flyway 이력, 파일 목록·소유자, 마지막 저장 기록을 대조한다. 불일치가 없을 때 새 환경만 쓰기를 허용한다. 전환 전에 준비한 전용 원본 주소로 기존 게이트웨이의 JaNovel API 요청을 넘기고 API 레코드만 바꾼다. 원본 인증서 검증과 Host 전달을 확인하고 서비스 도메인을 다시 조회해 프록시가 자신으로 돌아오지 않게 한다. 이전 IP로 온 요청도 같은 새 DB에만 도달해야 한다. 로그인·토큰 갱신·저장·녹음·MCP·기존 두 서비스와 새 백업의 복원을 확인한다.
 6. **되돌리기 경계.** 대상에서 첫 쓰기 전이면 대상 연결을 막고 기존 환경만 다시 연다. 대상에서 쓰기 시작 후에는 새 DB를 원본으로 유지해 앱만 이전 버전으로 바꾼다. DB까지 되돌려야 하면 쓰기를 다시 차단하고 변경분 또는 최신 전체 사본을 역이관·대조한 뒤 연다. DNS만 원복하면 새 글이 사라질 수 있다. 구 DB는 쓰기 차단 상태로 7일 보존 후 백업·삭제 정책에 따라 폐기한다. 이전 경로와 불필요한 키도 회수한다.
 
 ## 7. 실행 순서와 합격 기준
@@ -143,7 +152,7 @@ RPO는 잃을 수 있는 최근 변경의 시간 범위다. RTO는 장애 발생
 | 2. 복구 기반 | `infra/backup/`, `global/storage/StoredFileCleanup`, 복구 절차서 | 백업 도중 녹음 교체, R2 읽기 실패, 디스크 부족을 재현한다. 불완전한 사본을 거절하고 이전 정상본에서 복구한다. **개인 실데이터 저장 전 필수**다. |
 | 3. 전환 안전성 | `domain/auth`, `domain/mcp`, `domain/application`, `domain/chat`, `global/security`, Flyway와 DBML | 두 JVM에 요청을 교대로 보내 4절의 모든 조건을 시험한다. 기존 계정별 한도와 권한을 유지한다. 출시 이력에 맞춰 마이그레이션 규칙을 적용한다. |
 | 4. 빌드와 배포 자동화 | `.github/workflows/`, `infra/deploy.sh`, `infra/tests/` | 정상 전환, 후보 시작 실패, 설정 오류, 전환 도중 스크립트 종료, 느린 AI 응답과 자동 복귀를 시험한다. 이전 버전으로 돌아간 뒤에도 새 버전에서 저장한 글이 남는다. |
-| 5. 최초 연결과 개인 사용 | 별도 `home-gateway` 저장소, DNS·TLS, Google OAuth, 외부 상태 감시 | 외부 HTTPS로 Google 로그인부터 작성·녹음·재생까지 확인한다. 기존 두 서비스의 인증서와 헬스, DevChat 경로가 유지된다. 백업 신호 누락과 인증서 만료 임박 경보를 시험한다. |
+| 5. 최초 연결과 개인 사용 | Cloudflare Pages, 별도 `home-gateway` 저장소, DNS·TLS, Google OAuth | 실제 두 주소에서 로그인·쿠키 갱신·ETag 저장·녹음·재생·MCP 승인을 확인한다. 다른 출처의 요청은 차단한다. 기존 두 서비스의 인증서와 헬스, DevChat 경로가 유지된다. 백업 신호 누락과 인증서 만료 임박 경보를 시험한다. |
 | 6. 공개 전 검증 | 배포 시험과 복구 훈련 기록, [제품 공개 조건](../../planning/01-product-plan.md#개발-순서와-완료-확인) | 전환 3회와 복귀 1회 동안 1초 간격으로 새 연결을 열어 검사한다. 배포로 인한 5xx·정적 파일 404·저장 누락·중복 쓰기 0건, 권한 우회 0건, 복구 목표 충족을 확인한다. MCP는 A4·A5를 별도 판정한다. |
 | 7. 이전 리허설 | `infra/cloud/`와 이전 절차서 | 빈 환경 재현, 이전 시간 측정, 전환 전·후 실패 시나리오와 한 곳만 쓰기 검증을 마친 뒤 실제 이전 일정을 정한다. |
 

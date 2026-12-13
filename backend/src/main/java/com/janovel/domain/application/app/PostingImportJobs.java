@@ -37,34 +37,31 @@ public class PostingImportJobs {
     private final PostingImportService imports;
     private final ThreadPoolExecutor executor;
     private final int capacity;
+    private final PostingJobRecords records;
 
-    public PostingImportJobs(PostingImportService imports,
+    public PostingImportJobs(PostingImportService imports, PostingJobRecords records,
                              @Value("${janovel.postings.image-workers:2}") int capacity) {
         if (capacity < 1 || capacity > 3) {
             throw new IllegalArgumentException("공고 이미지 실행 슬롯은 1개에서 3개까지 지정할 수 있습니다.");
         }
         this.imports = imports;
+        this.records = records;
         this.capacity = capacity;
         this.executor = new ThreadPoolExecutor(capacity, capacity, 0, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(QUEUE_CAPACITY), Thread.ofPlatform().daemon().name("posting-image-", 1).factory());
     }
 
-    public PostingImportJobStatus submitImage(byte[] image, String contentType) {
+    public PostingImportJobStatus submitImage(long userId, byte[] image, String contentType) {
         PostingModelClient.validateImage(image, contentType);
         imports.requireModel();
-        return submit(IMAGE_ESTIMATE, deadline -> imports.importImage(image, contentType, deadline));
+        return submit(userId, IMAGE_ESTIMATE, deadline -> imports.importImage(image, contentType, deadline));
     }
 
-    public synchronized PostingImportJobStatus find(UUID jobId) {
-        expire(System.nanoTime());
-        var job = jobs.get(jobId);
-        if (job == null) {
-            throw new CustomException(PostingErrorCode.POSTING_IMPORT_JOB_NOT_FOUND);
-        }
-        return new PostingImportJobStatus(job.id, job.status, job.result, job.error);
+    public PostingImportJobStatus find(long userId, UUID jobId) {
+        return records.find(jobId, userId);
     }
 
-    private synchronized PostingImportJobStatus submit(long estimate, LongFunction<ImportedPosting> operation) {
+    private synchronized PostingImportJobStatus submit(long userId, long estimate, LongFunction<ImportedPosting> operation) {
         long now = System.nanoTime();
         expire(now);
         if (earliestStart(now) - now + estimate > DEADLINE) {
@@ -75,11 +72,13 @@ public class PostingImportJobs {
                     .ifPresent(job -> jobs.remove(job.id));
         }
         var job = new Job(now + DEADLINE, estimate, operation);
+        records.accept(job.id, userId);
         jobs.put(job.id, job);
         try {
             executor.execute(job);
         } catch (RejectedExecutionException exception) {
             jobs.remove(job.id);
+            records.cancel(job.id);
             throw new CustomException(PostingErrorCode.POSTING_IMPORT_BUSY, exception);
         }
         return new PostingImportJobStatus(job.id, Status.QUEUED, null, null);
@@ -158,7 +157,7 @@ public class PostingImportJobs {
             ImportedPosting completed = null;
             ErrorResponse failure = null;
             try {
-                completed = work.apply(deadline);
+                if (records.start(id)) completed = work.apply(deadline);
             } catch (CustomException exception) {
                 failure = ErrorResponse.from(exception.getErrorCode());
             } catch (RuntimeException exception) {
@@ -181,6 +180,7 @@ public class PostingImportJobs {
                         }
                     }
                 }
+                records.finish(new PostingImportJobStatus(id, status, result, error));
             }
         }
 

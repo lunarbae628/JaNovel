@@ -1,6 +1,7 @@
 package com.janovel.domain.mcp.auth;
 
 import com.janovel.domain.auth.app.AuthProperties;
+import com.janovel.global.security.RequestRateLimiter;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.List;
@@ -18,7 +19,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeAuthenticationProvider;
-import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationValidator;
@@ -33,6 +34,7 @@ import org.springframework.security.oauth2.server.authorization.settings.OAuth2T
 import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2AccessTokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.util.UriUtils;
 
@@ -58,12 +60,14 @@ class AuthorizationServerConfig {
     @Bean
     @Order(0)
     SecurityFilterChain authorizationServer(HttpSecurity http, RegisteredClientRepository clients,
-            McpProperties properties, AuthProperties auth, LockedTokenExchange exchange) {
+            McpProperties properties, AuthProperties auth, LockedTokenExchange exchange,
+            RequestRateLimiter limits, McpApprovalValidator approvals) {
         var refresh = new PublicClientRefresh(clients);
         return http.securityMatcher("/.well-known/oauth-authorization-server", "/oauth2/register",
                         "/oauth2/authorize", "/oauth2/token")
-                .addFilterBefore(new RegistrationRateLimitFilter(), SecurityContextHolderFilter.class)
-                .addFilterAfter(McpApprovalValidator.newConnection(), SecurityContextHolderFilter.class)
+                .addFilterBefore(new RegistrationRateLimitFilter(limits), SecurityContextHolderFilter.class)
+                .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+                .addFilterAfter(approvals.newConnection(), SecurityContextHolderFilter.class)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(rules -> rules.requestMatchers("/oauth2/authorize").authenticated()
                         .anyRequest().permitAll())
@@ -93,8 +97,13 @@ class AuthorizationServerConfig {
                                         configureRegistration(registration, properties);
                                     }
                                 })))
-                        .authorizationEndpoint(endpoint -> endpoint.authorizationCodeRequestAuthenticationValidator(
-                                new OAuth2AuthorizationCodeRequestAuthenticationValidator().andThen(McpApprovalValidator::validate)))
+                        .authorizationEndpoint(endpoint -> endpoint.authenticationProviders(providers -> providers.replaceAll(provider -> {
+                            if (!(provider instanceof OAuth2AuthorizationCodeRequestAuthenticationProvider)) return provider;
+                            return new AuthenticationProvider() {
+                                public boolean supports(Class<?> type) { return provider.supports(type); }
+                                public Authentication authenticate(Authentication request) { return approvals.authorize(provider, request); }
+                            };
+                        })))
                         .clientAuthentication(client -> client.authenticationConverter(PublicClientRefresh::convert)
                                 .authenticationProvider(refresh))
                         .tokenGenerator(new DelegatingOAuth2TokenGenerator(new OAuth2AccessTokenGenerator(), refresh::generate))

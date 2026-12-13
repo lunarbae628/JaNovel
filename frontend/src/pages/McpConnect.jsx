@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from 'react';
+import {apiOrigin} from '../auth.js';
 import {connectionRequest, mcpApi, workScopes} from '../mcp-api.js';
 import {Notice} from '../components/UI.jsx';
 import './mcp.css';
@@ -25,7 +26,7 @@ export function ConsentForm({client, scopes, selected, onSelect, onConnect, onCa
 }
 
 export default function McpConnect({route, user}) {
-  const [request] = useState(() => connectionRequest(route, location.origin));
+  const [request] = useState(() => connectionRequest(route, apiOrigin || location.origin));
   const [api] = useState(() => mcpApi());
   const [client, setClient] = useState(null);
   const [selected, setSelected] = useState(request?.scopes ?? []);

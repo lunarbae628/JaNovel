@@ -1,0 +1,99 @@
+name: janovel
+x-api: &api
+  restart: unless-stopped
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+    - seccomp=./chromium-seccomp.json
+  tmpfs:
+    - /tmp:rw,exec,nosuid,nodev,size=768m,mode=1777
+  shm_size: 256m
+  mem_limit: 2g
+  pids_limit: 384
+  stop_grace_period: 120s
+  networks: [db, app]
+  env_file:
+    - path: ./secrets/api.env
+      format: raw
+  environment:
+    SPRING_PROFILES_ACTIVE: prod
+    JANOVEL_POSTINGS_BROWSER_WORKERS: "1"
+    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/janovel
+    FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-https://janovel.o-r.kr}
+    API_ORIGIN: ${API_ORIGIN:-https://api.janovel.o-r.kr}
+  healthcheck:
+    test: [CMD, wget, -q, --timeout=3, --tries=1, -O, /dev/null, http://127.0.0.1:8080/actuator/health/readiness]
+    start_period: 60s
+    interval: 5s
+    timeout: 4s
+    retries: 3
+  logging: &logging
+    driver: local
+    options: {max-size: 10m, max-file: "3"}
+
+services:
+  postgres:
+    image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: janovel
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    env_file: ./secrets/db.env
+    networks: [db]
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, janovel]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    logging: *logging
+
+  migrate:
+    profiles: [migration]
+    image: ${RELEASE_IMAGE:-janovel:unassigned}
+    command: ["--migrate"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/janovel
+    env_file: ./secrets/migration.env
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [db]
+    read_only: true
+    tmpfs: [/tmp]
+    logging: *logging
+
+  blue:
+    <<: *api
+    profiles: [blue]
+    image: ${BLUE_IMAGE:-janovel:unassigned}
+  green:
+    <<: *api
+    profiles: [green]
+    image: ${GREEN_IMAGE:-janovel:unassigned}
+
+  proxy:
+    image: nginx:stable-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+    restart: unless-stopped
+    networks:
+      app: {}
+      gateway:
+        aliases: [janovel-proxy]
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./state:/etc/nginx/release:ro
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+networks:
+  app: {}
+  db:
+    internal: true
+  gateway:
+    external: true
+    name: ${JANOVEL_GATEWAY_NETWORK:-janovel_proxy_net}
+volumes:
+  db_data:

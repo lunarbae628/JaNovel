@@ -7,29 +7,24 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.web.util.WebUtils;
 
 @RestController
 @RequestMapping("/api/mcp")
@@ -65,14 +60,14 @@ class McpConnectController {
         return new McpClientView(client.getClientName(), URI.create(uri).getHost());
     }
 
-    @Operation(summary = "MCP 작업 승인", description = "로그인한 사용자의 선택을 세션에 5분 동안 보관하고 한 번 사용한다.")
+    @Operation(summary = "MCP 작업 승인", description = "로그인한 사용자의 선택을 5분 동안 보관하고 승인한 브라우저에서 한 번 사용한다.")
     @ApiResponse(responseCode = "200", description = "승인 뒤 이동할 인가 요청 주소")
     @ApiResponse(responseCode = "400", description = "잘못된 인가 요청이나 범위")
     @ApiResponse(responseCode = "401", description = "웹 로그인 필요")
     @ApiResponse(responseCode = "404", description = "등록되지 않은 앱")
     @PostMapping("/approvals")
     McpApprovalResult approve(@LoginUser long userId, @Valid @RequestBody McpApprovalRequest input,
-            HttpServletRequest request) {
+            HttpServletRequest request, HttpServletResponse response) {
         var params = parameters(input.authorizeUrl());
         var client = find(required(params, "client_id"));
         String redirect = required(params, "redirect_uri");
@@ -88,16 +83,9 @@ class McpConnectController {
         if (requested.contains(McpScopes.OFFLINE_ACCESS)) scopes.add(McpScopes.OFFLINE_ACCESS);
         var url = UriComponentsBuilder.fromUri(URI.create(input.authorizeUrl()))
                 .replaceQueryParam("scope", String.join("%20", scopes)).build(true).toUriString();
-        var session = request.getSession();
-        request.changeSessionId();
-        var user = Long.toString(userId);
-        var context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
-        synchronized (WebUtils.getSessionMutex(session)) {
-            session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
-            pending.remember(session, new McpApproval(user, client.getClientId(), redirect,
-                    state, challenge, Set.copyOf(scopes), Instant.now().plusSeconds(300)));
-        }
+        if (request.getSession(false) != null) request.changeSessionId();
+        pending.remember(request, response, new McpApproval(userId, client.getClientId(), redirect,
+                state, challenge, scopes));
         return new McpApprovalResult(url);
     }
 

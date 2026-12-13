@@ -92,6 +92,20 @@ class PostingImportRateLimitTests {
     }
 
     @Test
+    @DisplayName("공고 이미지 결과는 다른 슬롯에서도 소유자만 조회하고, 만료되면 소유자도 볼 수 없다")
+    void protectsImageResult(@Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc) throws Exception {
+        when(model.classifyImage(any(), eq("image/png"), anyLong())).thenReturn(POSTING);
+        String owner = users.bearer();
+        String location = importImageAndWait(owner);
+        mvc.perform(get(location).header(AUTHORIZATION, users.bearer())).andExpect(status().isNotFound());
+        var id = java.util.UUID.fromString(location.substring(location.lastIndexOf('/') + 1));
+        assertTrue(jdbc.sql("SELECT EXISTS (SELECT 1 FROM posting_import_jobs WHERE id=? AND result IS NOT NULL)")
+                .param(id).query(Boolean.class).single());
+        jdbc.sql("UPDATE posting_import_jobs SET expires_at=now() WHERE id=?").param(id).update();
+        mvc.perform(get(location).header(AUTHORIZATION, owner)).andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("이미지 요청은 11번째부터 거절하고 작업 상태 조회와 다른 사용자의 요청은 허용한다")
     void limitsImageImportsWithoutCountingPolls() throws Exception {
         String authorization = users.bearer();

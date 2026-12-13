@@ -1,0 +1,31 @@
+# infra/에서 -f compose.yaml -f backup/compose.yaml로 합친다.
+services:
+  backup:
+    build: ./backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: ./secrets/reader.env
+        format: raw
+      - path: ./secrets/backup.env
+        format: raw
+    volumes:
+      - ./state:/state:ro
+      - ./backup-status:/status
+      - backup_cache:/cache
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=2g,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    networks: [db, backup_egress]
+    logging:
+      driver: local
+      options: {max-size: 10m, max-file: "3"}
+networks:
+  backup_egress: {}
+volumes:
+  backup_cache:

@@ -59,9 +59,5 @@ class McpConnectionController {
     @ApiResponse(responseCode = "204", description = "연결 해제 완료. 다음 MCP 호출과 토큰 갱신부터 거절된다.")
     void disconnect(@LoginUser long userId, @PathVariable String clientId) {
         pending.cancel(userId, clientId);
-        jdbc.sql("""
-                DELETE FROM oauth2_authorization a USING oauth2_registered_client c
-                WHERE a.registered_client_id = c.id AND c.client_id = ? AND a.principal_name = ?
-                """).params(clientId, Long.toString(userId)).update();
     }
 }
