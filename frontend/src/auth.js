@@ -3,6 +3,11 @@ const LOGOUT_EVENT = 'janovel.auth.logout';
 const RETURN_PATH = 'janovel.auth.return';
 const REFRESH_MARGIN_MS = 60_000;
 
+export const apiOrigin = (import.meta.env?.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+if (apiOrigin && (!apiOrigin.startsWith('https://') || new URL(apiOrigin).origin !== apiOrigin)) {
+  throw new TypeError('API 주소는 경로 없는 HTTPS 출처여야 해요.');
+}
+
 const defaultLock = (name, run) => globalThis.navigator?.locks
   ? globalThis.navigator.locks.request(name, run) : run();
 
@@ -67,7 +72,7 @@ export function createAuth({
   }
 
   function cookieRequest(action) {
-    return send('/api/auth/' + action, {method: 'POST', credentials: 'same-origin',
+    return send(apiOrigin + '/api/auth/' + action, {method: 'POST', credentials: 'include',
       cache: 'no-store', signal: AbortSignal.timeout(10_000)});
   }
 
@@ -98,8 +103,9 @@ export function createAuth({
   }
 
   async function request(expectedGeneration, path, init = {}, {allowRefresh = !init.keepalive} = {}) {
-    if (typeof path !== 'string' || !path.startsWith('/api/')) {
-      throw new TypeError('같은 사이트의 API 경로가 필요해요.');
+    if (typeof path !== 'string' || !path.startsWith('/api/')
+        || !new URL(path, apiOrigin || 'http://localhost').pathname.startsWith('/api/')) {
+      throw new TypeError('API 상대 경로가 필요해요.');
     }
     if (!session || expectedGeneration !== generation) return signInRequired();
     init.signal?.throwIfAborted();
@@ -110,7 +116,7 @@ export function createAuth({
       init.signal?.throwIfAborted();
       const headers = new Headers(init.headers);
       headers.set('Authorization', 'Bearer ' + current.token);
-      return send(path, {...init, headers});
+      return send(apiOrigin + path, {...init, headers, credentials: 'include'});
     }
 
     const firstSession = session;
@@ -173,7 +179,7 @@ export function createAuth({
       } catch {
         // 저장소가 막혀 있어도 Google 로그인은 시작할 수 있다.
       }
-      navigate('/oauth2/authorization/google');
+      navigate(apiOrigin + '/oauth2/authorization/google');
     },
     takeReturnPath(currentRoute) {
       try {

@@ -233,7 +233,7 @@ class AuthControllerTests {
                 .andExpect(jsonPath("$.paths['/api/auth/logout'].post.responses['401']").doesNotExist());
     }
 
-    private static OAuth2AuthenticationToken googleAccount(String email, boolean verified) {
+    static OAuth2AuthenticationToken googleAccount(String email, boolean verified) {
         Instant now = Instant.now();
         var idToken = OidcIdToken.withTokenValue("test-token").issuedAt(now).expiresAt(now.plusSeconds(300))
                 .subject(UUID.randomUUID().toString())

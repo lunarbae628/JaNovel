@@ -1,5 +1,6 @@
 package com.janovel.domain.mcp.server;
 
+import com.janovel.domain.auth.app.AuthProperties;
 import com.janovel.domain.experience.app.ExperienceInbox;
 import com.janovel.domain.experience.dto.ExperienceFields;
 import com.janovel.domain.mcp.auth.McpProperties;
@@ -14,12 +15,12 @@ import org.springframework.stereotype.Component;
 public class ExperienceTools {
     private final ExperienceInbox inbox;
     private final McpToolGuard guard;
-    private final McpProperties properties;
+    private final String frontendUrl;
 
-    ExperienceTools(ExperienceInbox inbox, McpToolGuard guard, McpProperties properties) {
+    ExperienceTools(ExperienceInbox inbox, McpToolGuard guard, McpProperties properties, AuthProperties auth) {
         this.inbox = inbox;
         this.guard = guard;
-        this.properties = properties;
+        this.frontendUrl = properties.frontendUrl(auth);
     }
 
     record Receipt(int received, int skipped, List<String> errors, String message) {}
@@ -43,7 +44,7 @@ public class ExperienceTools {
             }
             int received = inbox.receive(user, valid);
             var receipt = new Receipt(received, valid.size() - received, errors,
-                    properties.publicUrl() + "/#/experiences 에서 저장할 경험을 골라 주세요.");
+                    frontendUrl + "#/experiences 에서 저장할 경험을 골라 주세요.");
             return new McpToolGuard.Batch(receipt, received, !errors.isEmpty());
         }, McpScopes.EXPERIENCES_IMPORT);
     }

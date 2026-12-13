@@ -1,7 +1,9 @@
 package com.janovel.domain.mcp.server;
 
+import com.janovel.domain.auth.app.AuthProperties;
 import com.janovel.domain.mcp.auth.McpProperties;
 import com.janovel.domain.mcp.auth.McpScopes;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -11,6 +13,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 class McpEndpointSecurity {
@@ -18,12 +22,19 @@ class McpEndpointSecurity {
 
     @Bean
     @Order(-1)
-    SecurityFilterChain mcpSecurity(HttpSecurity http, OAuth2AuthorizationService authorizations, McpProperties properties) {
+    SecurityFilterChain mcpSecurity(HttpSecurity http, OAuth2AuthorizationService authorizations,
+            McpProperties properties, AuthProperties auth) {
+        var metadataCors = new CorsConfiguration();
+        metadataCors.setAllowedOrigins(auth.allowedOrigins());
+        metadataCors.setAllowedMethods(List.of("GET"));
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration(METADATA, metadataCors);
         AuthenticationEntryPoint unauthorized = (request, response, failure) -> {
             response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + properties.publicUrl() + METADATA + "\"");
             response.setStatus(401);
         };
         return http.securityMatcher("/mcp", METADATA)
+                .cors(cors -> cors.configurationSource(source))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
