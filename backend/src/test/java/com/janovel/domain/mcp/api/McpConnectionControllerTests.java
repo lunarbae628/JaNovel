@@ -36,19 +36,17 @@ class McpConnectionControllerTests extends McpFlowSupport {
         long user = users.create();
         var client = register();
         connectClient(client, user, SCOPE);
-        var session = new MockHttpSession();
-        var pending = approve(start(client), session, users.bearerFor(user), List.of(SCOPE));
-        var other = new MockHttpSession();
-        var unaffected = approve(start(client), other, users.bearer(), List.of(SCOPE));
+        var pending = approve(start(client), users.bearerFor(user), List.of(SCOPE));
+        var unaffected = approve(start(client), users.bearer(), List.of(SCOPE));
         var expired = new MockHttpSession();
-        approve(start(client), expired, users.bearerFor(user), List.of(SCOPE));
+        approve(start(client), users.bearerFor(user), List.of(SCOPE), expired);
         expired.invalidate();
         mvc.perform(delete(CONNECTIONS + "/{clientId}", client).header("Authorization", users.bearerFor(user)))
                 .andExpect(status().isNoContent());
-        var result = authorize(pending, session);
+        var result = authorize(pending);
         assertEquals("access_denied", query(result, "error"));
         assertTrue(query(result, "code") == null);
-        assertTrue(query(authorize(unaffected, other), "code") != null);
+        assertTrue(query(authorize(unaffected), "code") != null);
         connectClient(client, user, SCOPE);
     }
 
@@ -58,9 +56,8 @@ class McpConnectionControllerTests extends McpFlowSupport {
         long user = users.create();
         var client = register();
         var start = start(client);
-        var session = new MockHttpSession();
-        var approved = approve(start, session, users.bearerFor(user), List.of(SCOPE));
-        var code = query(authorize(approved, session), "code");
+        var approved = approve(start, users.bearerFor(user), List.of(SCOPE));
+        var code = query(authorize(approved), "code");
         var exchange = post("/oauth2/token").contentType("application/x-www-form-urlencoded")
                 .param("grant_type", "authorization_code").param("client_id", client).param("code", code)
                 .param("redirect_uri", CALLBACK).param("code_verifier", start.verifier());

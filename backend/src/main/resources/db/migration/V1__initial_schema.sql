@@ -480,3 +480,17 @@ CREATE TABLE operation_leases (
     holder uuid NOT NULL,
     expires_at timestamptz NOT NULL
 );
+
+CREATE TABLE janovel_mcp_pending (
+    browser_hash bytea PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id varchar(100) NOT NULL,
+    redirect_uri text NOT NULL,
+    state text NOT NULL,
+    code_challenge varchar(43) NOT NULL,
+    scopes text NOT NULL,
+    used boolean NOT NULL DEFAULT false,
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX janovel_mcp_pending_connection_idx ON janovel_mcp_pending(user_id, client_id);
+CREATE INDEX janovel_mcp_pending_expiry_idx ON janovel_mcp_pending(expires_at);

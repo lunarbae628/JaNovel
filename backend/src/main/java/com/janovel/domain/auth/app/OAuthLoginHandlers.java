@@ -1,5 +1,6 @@
 package com.janovel.domain.auth.app;
 
+import com.janovel.domain.mcp.auth.McpPendingApprovals;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -17,8 +18,11 @@ public class OAuthLoginHandlers {
     private final RefreshTokens refresh;
     private final AuthCookies cookies;
     private final AuthProperties properties;
+    private final McpPendingApprovals approvals;
 
-    public OAuthLoginHandlers(OAuthUsers users, RefreshTokens refresh, AuthCookies cookies, AuthProperties properties) {
+    public OAuthLoginHandlers(OAuthUsers users, RefreshTokens refresh, AuthCookies cookies, AuthProperties properties,
+            McpPendingApprovals approvals) {
+        this.approvals = approvals;
         this.users = users;
         this.refresh = refresh;
         this.cookies = cookies;
@@ -54,6 +58,7 @@ public class OAuthLoginHandlers {
             redirectFailure(response);
             return;
         }
+        approvals.clearBrowser(request, response);
         // 진행 중인 갱신 응답과 이름이 같은 쿠키를 쓰면 새 로그인이 덮일 수 있다.
         cookies.setPending(response, refresh.issue(userId, AuthCookies.PENDING_TTL));
         response.sendRedirect(properties.frontendUrl());

@@ -546,3 +546,20 @@ Table operation_leases {
   holder uuid [not null]
   expires_at timestamptz [not null]
 }
+
+Table janovel_mcp_pending {
+  browser_hash bytea [pk]
+  user_id bigint [not null]
+  client_id varchar(100) [not null]
+  redirect_uri text [not null]
+  state text [not null]
+  code_challenge varchar(43) [not null]
+  scopes text [not null]
+  used boolean [not null, default: false]
+  expires_at timestamptz [not null]
+  indexes {
+    (user_id, client_id)
+    expires_at
+  }
+}
+Ref: "users"."id" < "janovel_mcp_pending"."user_id" [delete: cascade]

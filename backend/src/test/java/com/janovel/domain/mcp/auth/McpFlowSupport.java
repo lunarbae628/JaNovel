@@ -1,6 +1,7 @@
 package com.janovel.domain.mcp.auth;
 
 import com.janovel.TestUsers;
+import jakarta.servlet.http.Cookie;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -48,14 +49,26 @@ public abstract class McpFlowSupport {
         return new Start(url, verifier);
     }
 
-    protected URI approve(Start start, MockHttpSession session) throws Exception {
-        return approve(start, session, users.bearer(), List.of(SCOPE));
+    protected record Approval(URI url, Cookie cookie) {}
+
+    protected Approval approve(Start start) throws Exception {
+        return approve(start, users.bearer(), List.of(SCOPE));
     }
 
-    protected URI approve(Start start, MockHttpSession session, String bearer, List<String> scopes) throws Exception {
-        return URI.create(body(mvc.perform(post("/api/mcp/approvals").session(session).header("Authorization",bearer)
-                .contentType("application/json").content(json.writeValueAsBytes(Map.of("authorizeUrl",start.url(),"scopes",scopes))))
-                .andExpect(status().isOk()).andReturn()).get("authorizeUrl").asString());
+    protected Approval approve(Start start, String bearer, List<String> scopes) throws Exception {
+        return approve(start, bearer, scopes, new MockHttpSession());
+    }
+
+    protected Approval approve(Start start, String bearer, List<String> scopes,
+            MockHttpSession session, Cookie... previous) throws Exception {
+        var request = post("/api/mcp/approvals").session(session).header("Authorization", bearer)
+                .contentType("application/json").content(json.writeValueAsBytes(Map.of(
+                        "authorizeUrl", start.url(), "scopes", scopes)));
+        if (previous.length > 0) request.cookie(previous);
+        var result = mvc.perform(request).andExpect(status().isOk()).andReturn();
+        var cookie = result.getResponse().getCookie("__Host-janovel_mcp");
+        assertNotNull(cookie);
+        return new Approval(URI.create(body(result).get("authorizeUrl").asString()), cookie);
     }
 
     protected record Connection(String client, String access, String refresh) {}
@@ -65,9 +78,8 @@ public abstract class McpFlowSupport {
 
     protected Connection connectClient(String client, long user, String... scopes) throws Exception {
         var start = start(client);
-        var session = new MockHttpSession();
-        URI approved = approve(start, session, users.bearerFor(user), List.of(scopes));
-        String code = query(authorize(approved, session), "code");
+        var approved = approve(start, users.bearerFor(user), List.of(scopes));
+        String code = query(authorize(approved), "code");
         var tokens = body(mvc.perform(post("/oauth2/token").contentType("application/x-www-form-urlencoded")
                 .param("grant_type", "authorization_code").param("client_id", client).param("code", code)
                 .param("redirect_uri", CALLBACK).param("code_verifier", start.verifier()))
@@ -75,8 +87,12 @@ public abstract class McpFlowSupport {
         return new Connection(client, tokens.get("access_token").asString(), tokens.get("refresh_token").asString());
     }
 
-    protected String authorize(URI uri, MockHttpSession session) throws Exception {
-        return mvc.perform(get(uri).session(session)).andExpect(status().is3xxRedirection())
+    protected String authorize(Approval approval) throws Exception {
+        return authorize(approval.url(), approval.cookie());
+    }
+
+    protected String authorize(URI uri, Cookie cookie) throws Exception {
+        return mvc.perform(get(uri).cookie(cookie)).andExpect(status().is3xxRedirection())
                 .andReturn().getResponse().getRedirectedUrl();
     }
 

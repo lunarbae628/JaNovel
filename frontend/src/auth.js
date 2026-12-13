@@ -113,6 +113,14 @@ export function createAuth({
     if (!session || expectedGeneration !== generation) return signInRequired();
 
     function sendWith(current) {
+      // 401 이후 갱신은 잠금을 다시 얻으므로 실제 승인 요청 동안만 잡는다.
+      if (path === '/api/mcp/approvals') {
+        return withCookieLock(() => expectedGeneration === generation ? sendToken(current) : signInRequired());
+      }
+      return sendToken(current);
+    }
+
+    function sendToken(current) {
       init.signal?.throwIfAborted();
       const headers = new Headers(init.headers);
       headers.set('Authorization', 'Bearer ' + current.token);

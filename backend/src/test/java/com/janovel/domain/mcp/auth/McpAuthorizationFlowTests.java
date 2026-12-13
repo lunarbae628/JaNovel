@@ -12,7 +12,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.util.UriComponentsBuilder;
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,9 +38,8 @@ class McpAuthorizationFlowTests extends McpFlowSupport {
         String client = register();
         var start = start(client);
         var limited = UriComponentsBuilder.fromUri(start.url()).replaceQueryParam("scope", SCOPE).build(true).toUri();
-        var session = new MockHttpSession();
-        var approved = approve(new Start(limited, start.verifier()), session);
-        String code = query(authorize(approved, session), "code");
+        var approved = approve(new Start(limited, start.verifier()));
+        String code = query(authorize(approved), "code");
         mvc.perform(post("/oauth2/token").contentType("application/x-www-form-urlencoded")
                 .param("grant_type", "authorization_code").param("client_id", client).param("code", code)
                 .param("redirect_uri", CALLBACK).param("code_verifier", start.verifier()))
@@ -72,9 +70,8 @@ class McpAuthorizationFlowTests extends McpFlowSupport {
     void grantsAndRotates() throws Exception {
         String client = register();
         var start = start(client);
-        var session = new MockHttpSession();
-        URI approved = approve(start, session);
-        String code = query(authorize(approved, session), "code");
+        var approved = approve(start);
+        String code = query(authorize(approved), "code");
         assertTrue(code != null && !code.isBlank());
         var tokens = body(mvc.perform(post("/oauth2/token").contentType("application/x-www-form-urlencoded")
                 .param("grant_type","authorization_code").param("client_id",client).param("code",code)
@@ -109,27 +106,25 @@ class McpAuthorizationFlowTests extends McpFlowSupport {
     void bindsApproval() throws Exception {
         String client = register();
         var start = start(client);
-        var session = new MockHttpSession();
         var location = mvc.perform(get(start.url())).andExpect(status().is3xxRedirection()).andReturn()
                 .getResponse().getRedirectedUrl();
         assertTrue(location.contains("#/connect?continue="));
-        URI approved = approve(start, session);
-        URI otherClient = URI.create(approved.toString().replace(client, register()));
-        assertEquals("access_denied", query(authorize(otherClient, session), "error"));
-        URI wider = UriComponentsBuilder.fromUri(approved).replaceQueryParam("scope", SCOPE+"%20postings.add%20offline_access").build(true).toUri();
-        assertEquals("access_denied", query(authorize(wider, session), "error"));
-        assertNotNull(query(authorize(approved, session), "code"));
-        assertEquals("access_denied", query(authorize(approved, session), "error"));
+        var approved = approve(start);
+        URI otherClient = URI.create(approved.url().toString().replace(client, register()));
+        assertEquals("access_denied", query(authorize(otherClient, approved.cookie()), "error"));
+        URI wider = UriComponentsBuilder.fromUri(approved.url()).replaceQueryParam("scope", SCOPE+"%20postings.add%20offline_access").build(true).toUri();
+        assertEquals("access_denied", query(authorize(wider, approved.cookie()), "error"));
+        assertNotNull(query(authorize(approved), "code"));
+        assertEquals("access_denied", query(authorize(approved), "error"));
     }
 
     @Test
     @DisplayName("한 브라우저에서 승인한 뒤 새 연결을 시작하면 연결 화면으로 돌아간다")
     void startsAnotherConnectionInSameBrowser() throws Exception {
         var client = register();
-        var session = new MockHttpSession();
-        var approved = approve(start(client), session);
-        assertNotNull(query(authorize(approved, session), "code"));
-        assertTrue(authorize(start(client).url(), session).contains("#/connect?continue="));
+        var approved = approve(start(client));
+        assertNotNull(query(authorize(approved), "code"));
+        assertTrue(authorize(start(client).url(), approved.cookie()).contains("#/connect?continue="));
     }
 
     @Test

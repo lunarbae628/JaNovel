@@ -215,3 +215,28 @@ test('다른 탭의 로그아웃은 진행 중이던 갱신으로 되돌릴 수 
   assert.equal(await pending, null);
   assert.equal(second.user(), null);
 });
+
+test('다른 탭의 로그아웃은 MCP 승인 쿠키가 도착한 뒤 요청한다', async () => {
+  let tail = Promise.resolve();
+  const withLock = (name, run) => tail = tail.then(run);
+  const order = [];
+  let release;
+  const delay = new Promise(resolve => { release = resolve; });
+  const fetch = async path => {
+    if (path === refreshPath) return session('jwt');
+    if (path === '/api/mcp/approvals') {
+      await delay;
+      order.push('승인 쿠키');
+    } else if (path === '/api/auth/logout') order.push('로그아웃');
+    return new Response(null, {status: 204});
+  };
+  const first = createAuth({fetch, withLock});
+  const second = createAuth({fetch, withLock});
+  await Promise.all([first.refresh(), second.refresh()]);
+  const approve = first.bindFetch()('/api/mcp/approvals', {method: 'POST'});
+  const logout = second.logout();
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  await Promise.all([approve, logout]);
+  assert.deepEqual(order, ['승인 쿠키', '로그아웃']);
+});

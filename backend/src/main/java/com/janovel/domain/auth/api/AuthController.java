@@ -6,6 +6,7 @@ import com.janovel.domain.auth.app.RefreshTokens;
 import com.janovel.domain.auth.dto.AuthSession;
 import com.janovel.domain.auth.exception.AuthErrorCode;
 import com.janovel.global.exception.CustomException;
+import com.janovel.domain.mcp.auth.McpPendingApprovals;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -28,8 +29,11 @@ public class AuthController {
     private final AuthSessions sessions;
     private final RefreshTokens refreshTokens;
     private final AuthCookies cookies;
+    private final McpPendingApprovals approvals;
 
-    public AuthController(AuthSessions sessions, RefreshTokens refreshTokens, AuthCookies cookies) {
+    public AuthController(AuthSessions sessions, RefreshTokens refreshTokens, AuthCookies cookies,
+            McpPendingApprovals approvals) {
+        this.approvals = approvals;
         this.sessions = sessions;
         this.refreshTokens = refreshTokens;
         this.cookies = cookies;
@@ -62,6 +66,7 @@ public class AuthController {
             @CookieValue(name = AuthCookies.PENDING_NAME, required = false) String pendingToken,
             HttpServletRequest request, HttpServletResponse response) {
         cookies.requireAllowedOrigin(request);
+        approvals.clearBrowser(request, response);
         refreshTokens.revoke(token);
         refreshTokens.revoke(pendingToken);
         cookies.clear(response);
