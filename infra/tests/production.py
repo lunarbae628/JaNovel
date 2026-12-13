@@ -42,6 +42,7 @@ class Deployment(unittest.TestCase):
             app = services[slot]
             self.assertEqual({"db", "app"}, set(app["networks"]))
             self.assertTrue(app["read_only"])
+            self.assertEqual("1", app["environment"].get("JANOVEL_POSTINGS_BROWSER_WORKERS"))
             self.assertEqual(["ALL"], app["cap_drop"])
             self.assertIn("no-new-privileges:true", app["security_opt"])
             self.assertEqual("prod", app["environment"]["SPRING_PROFILES_ACTIVE"])

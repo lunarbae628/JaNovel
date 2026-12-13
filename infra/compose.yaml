@@ -19,6 +19,7 @@ x-api: &api
       format: raw
   environment:
     SPRING_PROFILES_ACTIVE: prod
+    JANOVEL_POSTINGS_BROWSER_WORKERS: "1"
     SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/janovel
     FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-https://janovel.o-r.kr}
     API_ORIGIN: ${API_ORIGIN:-https://api.janovel.o-r.kr}
