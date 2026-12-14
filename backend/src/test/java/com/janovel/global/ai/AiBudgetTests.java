@@ -54,6 +54,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_POSTING_MODEL=",
+        "janovel.ai.prices[partial].input=1",
         "janovel.ai.daily-budget-usd=1", "server.address=127.0.0.1"})
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
@@ -314,6 +315,42 @@ class AiBudgetTests {
         assertThatThrownBy(() -> recorder.reserve(owner, "chat", "미등록", 100, 8_000))
                 .isInstanceOfSatisfying(CustomException.class,
                         failure -> assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.AI_BUDGET_EXCEEDED));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"272000,38000,272000,27216", "272001,74001,272001,54422", "272001,74001,272000,27216"})
+    @DisplayName("장문 여부는 예약 때 추정 입력으로, 정산 때 실제 입력으로 판단해 캐시와 출력에도 적용한다")
+    void longContext(int estimate, long amount, int actual, long expectedCost) {
+        var reservation = recorder.reserve(owner, "chat", "gpt-6-luna", estimate, 8_000);
+        assertThat(held()).isEqualTo(amount);
+        var usage = json.readTree("""
+                {"input_tokens":%d,"input_tokens_details":{"cached_tokens":100,"cache_write_tokens":200},"output_tokens":40}
+                """.formatted(actual));
+        recorder.record(owner, "chat", "gpt-6-luna", "medium", "completed",
+                reservation.calledAt(), 20, usage, reservation, false);
+        assertThat(held()).isZero();
+        assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage").query(Long.class).single()).isEqualTo(expectedCost);
+    }
+
+    @Test
+    @DisplayName("단가 일부가 빠진 모델은 비용을 확보할 수 없으므로 호출을 차단한다")
+    void incompleteRate() {
+        assertThatThrownBy(() -> recorder.reserve(owner, "chat", "partial", 100, 8000))
+                .isInstanceOfSatisfying(CustomException.class,
+                        failure -> assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.AI_BUDGET_EXCEEDED));
+        assertThat(held()).isZero();
+    }
+
+    @Test
+    @DisplayName("예약한 계정을 응답 전에 삭제해도 전체 비용을 익명으로 정산하고 예약을 해제한다")
+    void deletedAccount() {
+        var reservation = recorder.reserve(owner, "chat", "gpt-6-luna", 100, 8000);
+        jdbc.sql("DELETE FROM users WHERE id = ?").param(owner).update();
+        recorder.record(owner, "chat", "gpt-6-luna", "medium", "completed", reservation.calledAt(),
+                20, json.readTree(CHAT).path("usage"), reservation, false);
+        assertThat(held()).isZero();
+        assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage WHERE user_id IS NULL")
+                .query(Long.class).single()).isEqualTo(25);
     }
 
     @Test

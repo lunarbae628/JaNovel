@@ -39,20 +39,36 @@ public class OpenAiUsageRecorder {
 
     public record Reservation(long id, OffsetDateTime calledAt) {}
 
-    record Rate(BigDecimal input, BigDecimal cached, BigDecimal write, BigDecimal output) {
+    record LongContext(Integer threshold, BigDecimal inputMultiplier, BigDecimal outputMultiplier) {}
+
+    record Rate(BigDecimal input, BigDecimal cached, BigDecimal write, BigDecimal output, LongContext longContext) {
+        boolean complete() {
+            return input != null && cached != null && write != null && output != null
+                    && (longContext == null || (longContext.threshold() != null
+                    && longContext.inputMultiplier() != null && longContext.outputMultiplier() != null));
+        }
+
         long maximum(long inputs, int outputs) {
-            return input.max(cached).max(write).multiply(BigDecimal.valueOf(inputs))
-                    .add(output.multiply(BigDecimal.valueOf(outputs)))
-                    .setScale(0, RoundingMode.CEILING).longValueExact();
+            var inputCost = input.max(cached).max(write).multiply(BigDecimal.valueOf(inputs));
+            return total(inputs, inputCost, outputs, RoundingMode.CEILING);
         }
 
         // USD / 100만 토큰은 토큰당 마이크로달러와 같다. 추론은 이미 출력에 포함된다.
         long cost(int inputs, int reads, int writes, int outputs) {
-            return input.multiply(BigDecimal.valueOf(inputs - reads - writes))
+            var inputCost = input.multiply(BigDecimal.valueOf(inputs - reads - writes))
                     .add(cached.multiply(BigDecimal.valueOf(reads)))
-                    .add(write.multiply(BigDecimal.valueOf(writes)))
-                    .add(output.multiply(BigDecimal.valueOf(outputs)))
-                    .setScale(0, RoundingMode.HALF_UP).longValueExact();
+                    .add(write.multiply(BigDecimal.valueOf(writes)));
+            return total(inputs, inputCost, outputs, RoundingMode.HALF_UP);
+        }
+
+        private long total(long inputs, BigDecimal inputCost, int outputs, RoundingMode rounding) {
+            var outputCost = output.multiply(BigDecimal.valueOf(outputs));
+            // 장문 단가는 기준을 넘긴 토큰뿐 아니라 전체 요청에 적용된다.
+            if (longContext != null && inputs > longContext.threshold()) {
+                inputCost = inputCost.multiply(longContext.inputMultiplier());
+                outputCost = outputCost.multiply(longContext.outputMultiplier());
+            }
+            return inputCost.add(outputCost).setScale(0, rounding).longValueExact();
         }
     }
 
@@ -61,7 +77,7 @@ public class OpenAiUsageRecorder {
         BigDecimal budget = pricing.dailyBudgetUsd();
         if (budget == null && !production) return null;
         Rate rate = pricing.prices().get(model);
-        if (budget == null || budget.signum() <= 0 || rate == null) {
+        if (budget == null || budget.signum() <= 0 || rate == null || !rate.complete()) {
             throw new CustomException(CommonErrorCode.AI_BUDGET_EXCEEDED);
         }
 
@@ -100,16 +116,17 @@ public class OpenAiUsageRecorder {
         Long cost = null;
         if (input != null && output != null) {
             Rate rate = pricing.prices().get(model);
-            if (rate != null) {
+            if (rate != null && rate.complete()) {
                 cost = rate.cost(input, cached == null ? 0 : cached, write == null ? 0 : write, output);
             } else {
-                LOG.warn("OpenAI 모델 단가가 없어 원가를 제외하고 사용량만 기록합니다.");
+                LOG.warn("OpenAI 모델 단가가 불완전해 원가를 제외하고 사용량만 기록합니다.");
             }
         }
         long usageId = jdbc.sql("""
                 INSERT INTO ai_usage (user_id, feature, model, effort, status, called_at, duration_ms,
                     input_tokens, cached_tokens, cache_write_tokens, output_tokens, reasoning_tokens, cost_microusd)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                VALUES ((SELECT id FROM users WHERE id = ? FOR KEY SHARE), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id
                 """).params(userId, feature, model, effort, status, calledAt, durationMs,
                 input, cached, write, output, reasoning, cost).query(Long.class).single();
         if (reservation == null) return;
