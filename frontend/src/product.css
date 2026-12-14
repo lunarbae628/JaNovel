@@ -5,6 +5,11 @@
   --lift:0 2px 5px #19366c04,0 5px 20px #15326a04;
 }
 body {letter-spacing:-.015em}
+.land-logo,.auth-wordmark,.career-wordmark {display:inline-flex;align-items:center;gap:.18em}
+:is(.land-logo,.auth-wordmark,.career-wordmark)::before {
+  content:"";width:1.05em;aspect-ratio:1;flex:none;
+  background:center/contain no-repeat url(./assets/janovel.svg)
+}
 button {letter-spacing:inherit}
 button:focus-visible,a:focus-visible,summary:focus-visible {outline:2px solid #3867c8;outline-offset:3px}
 :is(.button,.career-button,.dropdown-trigger,.icon-button,.career-sidebar a,.text-button,.land-cta) {transition:color .16s,background-color .16s,border-color .16s,box-shadow .16s}

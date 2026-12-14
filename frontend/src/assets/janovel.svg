@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>JaNovel</title>
+  <defs>
+    <linearGradient id="sky" x1="5%" y1="40%" x2="95%" y2="65%">
+      <stop stop-color="#49daf7"/>
+      <stop offset="1" stop-color="#3694ff"/>
+    </linearGradient>
+    <linearGradient id="top" x1="90%" y1="0%" x2="56%" y2="95%">
+      <stop stop-color="#35bfff"/>
+      <stop offset=".5" stop-color="#3469ff"/>
+      <stop offset="1" stop-color="#1a2bae"/>
+    </linearGradient>
+    <linearGradient id="roll" x1="96%" y1="3%" x2="15%" y2="94%">
+      <stop stop-color="#171e77"/>
+      <stop offset=".5" stop-color="#4048e0"/>
+      <stop offset="1" stop-color="#7969ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M2 15 15 2v8a5 5 0 0 1-5 5Z"/>
+  <path fill="url(#top)" d="M18 2h10v14a14 14 0 0 1-14 14A12 12 0 0 1 2 18h11a5 5 0 0 0 5-5Z"/>
+  <path fill="url(#roll)" d="M2 18H13C20.5 18 23.65 24.55 21.1 28.07A14 14 0 0 1 14 30A12 12 0 0 1 2 18Z"/>
+</svg>
