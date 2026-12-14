@@ -12,7 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
+import com.janovel.domain.application.client.PostingModelClient;
 import com.janovel.domain.application.client.PostingPageClient;
+import com.janovel.domain.application.exception.PostingErrorCode;
 import com.janovel.global.exception.CommonErrorCode;
 import com.janovel.global.exception.CustomException;
 import com.sun.net.httpserver.HttpServer;
@@ -45,6 +47,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -275,6 +278,30 @@ class AiBudgetTests {
             for (var result : attempts) if (result.get(5, TimeUnit.SECONDS)) accepted++;
             assertThat(accepted).isOne();
             assertThat(held()).isEqualTo(321_000);
+        }
+    }
+
+    @Test
+    @DisplayName("예산 확보를 기다리다 공고 기한이 지나면 모델에 전송하지 않고 예약을 반환한다")
+    void deadlineWhileReserving(@Autowired PostingModelClient posting, @Autowired TransactionTemplate transactions) {
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var result = transactions.execute(tx -> {
+                jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('ai:daily-budget', 17))")
+                        .query((rs, i) -> 1).single();
+                var task = pool.submit(() -> posting.classifyText(owner, "개발자 채용",
+                        System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(800)));
+                await().atMost(2, TimeUnit.SECONDS).until(() ->
+                        jdbc.sql("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+                                .query(Integer.class).single() > 0);
+                jdbc.sql("SELECT pg_sleep(0.8)").query((rs, i) -> 1).single();
+                return task;
+            });
+            assertThatThrownBy(() -> result.get(3, TimeUnit.SECONDS)).cause()
+                    .isInstanceOfSatisfying(CustomException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(PostingErrorCode.POSTING_TIMEOUT));
+            assertThat(calls.get()).isZero();
+            assertThat(held()).isZero();
+            assertThat(jdbc.sql("SELECT count(*) FROM ai_usage").query(Integer.class).single()).isZero();
         }
     }
 

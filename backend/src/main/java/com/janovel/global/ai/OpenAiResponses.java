@@ -36,11 +36,18 @@ public class OpenAiResponses {
     public Result send(HttpClient client, HttpRequest request, long userId, String feature, String model, String effort,
                        long inputEstimate, int maxOutputTokens)
             throws InterruptedException, ExecutionException, TimeoutException {
+        long deadline = System.nanoTime() + request.timeout().orElseThrow().toNanos();
         var reservation = recorder.reserve(userId, feature, model, inputEstimate, maxOutputTokens);
+        // DB 선점을 기다린 시간도 모델 호출 기한에 포함한다. 전송 전 취소에는 사용량이 없다.
+        boolean interrupted = Thread.interrupted();
+        if (interrupted || deadline - System.nanoTime() <= 0) {
+            if (reservation != null) recorder.release(reservation);
+            if (interrupted) throw new InterruptedException();
+            throw new TimeoutException();
+        }
         var calledAt = reservation == null ? OffsetDateTime.now(ZoneOffset.UTC) : reservation.calledAt();
         boolean rejected = false;
         long start = System.nanoTime();
-        long deadline = start + request.timeout().orElseThrow().toNanos();
         String status = "failed";
         JsonNode body = MissingNode.getInstance();
         try {

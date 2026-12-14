@@ -114,11 +114,15 @@ public class OpenAiUsageRecorder {
                 input, cached, write, output, reasoning, cost).query(Long.class).single();
         if (reservation == null) return;
         if (cost != null || rejected) {
-            jdbc.sql("DELETE FROM ai_cost_reservations WHERE id = ?").param(reservation.id()).update();
+            release(reservation);
         } else {
             jdbc.sql("UPDATE ai_cost_reservations SET usage_id = ? WHERE id = ?")
                     .params(usageId, reservation.id()).update();
         }
+    }
+
+    public void release(Reservation reservation) {
+        jdbc.sql("DELETE FROM ai_cost_reservations WHERE id = ?").param(reservation.id()).update();
     }
 
     private static Integer tokens(JsonNode node, String name) {
