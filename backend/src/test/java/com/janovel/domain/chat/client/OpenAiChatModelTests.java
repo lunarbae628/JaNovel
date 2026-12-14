@@ -51,6 +51,8 @@ class OpenAiChatModelTests {
         assertThat(sent.path("input").get(1).path("content").asString()).contains("공고와 경험", "다듬어 줘");
         assertThat(sent.path("instructions").asString()).contains("STAR", "되묻", "하위 질문", "최대 두 가지", "같은 제목");
         assertThat(sent.path("instructions").asString()).doesNotContain("연락처");
+        assertThat(sent.path("instructions").asString())
+                .contains("자기소개서 작성과 첨삭 원칙", "settings.writingStyle", "약 60%", "선택한 경험으로 제한");
         var format = sent.path("text").path("format");
         assertThat(format.path("strict").asBoolean()).isTrue();
         var item = format.path("schema").path("properties").path("experienceCandidates").path("items");
@@ -58,6 +60,22 @@ class OpenAiChatModelTests {
                 .containsExactlyInAnyOrder("key", "category", "title", "organization", "period",
                         "situation", "task", "action", "result", "content");
         assertThat(item.path("properties").path("result").path("type").asString()).isEqualTo("string");
+    }
+
+    @Test
+    @DisplayName("문항 대화에는 자소서 원칙을 붙이고 경험 정리 대화에는 붙이지 않는다")
+    void sendsEssayGuideOnlyForEssayRequests() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"좋아요.","candidate":"","experienceCandidates":[]}
+                """));
+
+        model.reply(PROMPT);
+        assertThat(request.get().path("instructions").asString())
+                .contains("자기소개서 작성과 첨삭 원칙", "첨삭 원칙").doesNotContain("선택한 경험으로 제한");
+
+        model.reply(new ChatPrompt("experience", PROMPT.materials(), PROMPT.request(), PROMPT.history()));
+        assertThat(request.get().path("instructions").asString())
+                .contains("경험 정리 대화").doesNotContain("자기소개서 작성과 첨삭 원칙");
     }
 
     @Test

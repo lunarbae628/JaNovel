@@ -3,11 +3,14 @@ package com.janovel.domain.chat.client;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.exception.ChatErrorCode;
 import com.janovel.global.exception.CustomException;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +41,7 @@ public class OpenAiChatModel implements ChatModel {
             experience와 project는 STAR 칸을 쓰고 content를 비운다. 다른 분류는 content를 쓰고 STAR 칸을 비운다.
             후보 key는 빈 문자열로 두고, 후보가 없으면 빈 배열을 반환한다.
             """;
+    private static final String ESSAY_GUIDE = readGuide("/prompts/essay-guide.md");
     private static final String SCHEMA = """
             {
               "type":"object","additionalProperties":false,
@@ -74,6 +78,17 @@ public class OpenAiChatModel implements ChatModel {
         this.schema = json.readTree(SCHEMA);
     }
 
+    private static String readGuide(String path) {
+        try (var stream = OpenAiChatModel.class.getResourceAsStream(path)) {
+            if (stream == null) {
+                throw new IllegalStateException(path + " 안내문이 없습니다.");
+            }
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
     @Override
     public ModelReply reply(ChatPrompt request) {
         if (key.isEmpty() || !activeRequests.tryAcquire()) {
@@ -85,7 +100,7 @@ public class OpenAiChatModel implements ChatModel {
             request.history().forEach(turn -> input.add(Map.of("role", turn.role(), "content", turn.text())));
             input.add(Map.of("role", "user", "content",
                     "현재 대화 자료:\n" + request.materials() + "\n\n새 요청:\n" + request.request()));
-            String task = draft ? "\n이번 초안에 쓸 지원자 경험의 근거는 현재 자료에 있는 선택한 경험으로 제한한다. 초안 본문을 candidate에 담는다." : "";
+            String task = ESSAY_GUIDE + (draft ? "\n이번 초안에 쓸 지원자 경험의 근거는 현재 자료에 있는 선택한 경험으로 제한한다. 초안 본문을 candidate에 담는다." : "");
             if (request.kind().equals("experience")) {
                 task = "\n이번 요청은 내 경험 정리 대화다. 자소서를 작성하지 않고 candidate는 비운다.";
             }
