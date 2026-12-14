@@ -3,12 +3,15 @@ package com.janovel.global.ai;
 import com.janovel.domain.auth.exception.AuthErrorCode;
 import com.janovel.global.exception.CommonErrorCode;
 import com.janovel.global.exception.CustomException;
+import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
@@ -19,8 +22,10 @@ import org.springframework.core.env.Environment;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @Component
@@ -29,14 +34,35 @@ public class OpenAiUsageRecorder {
 
     private static final Logger LOG = LoggerFactory.getLogger(OpenAiUsageRecorder.class);
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
+    static final int QUEUE_CAPACITY = 128;
     private final JdbcClient jdbc;
     private final Pricing pricing;
     private final boolean production;
+    private final TransactionTemplate transactions;
+    private final ThreadPoolExecutor writes = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(QUEUE_CAPACITY),
+            Thread.ofPlatform().daemon().inheritInheritableThreadLocals(false).name("ai-usage").factory());
 
-    public OpenAiUsageRecorder(JdbcClient jdbc, Pricing pricing, Environment environment) {
+    public OpenAiUsageRecorder(JdbcClient jdbc, Pricing pricing, Environment environment,
+                               PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.pricing = pricing;
         this.production = environment.matchesProfiles("prod");
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    @PreDestroy
+    void close() {
+        writes.shutdown();
+        try {
+            if (writes.awaitTermination(5, TimeUnit.SECONDS)) {
+                return;
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
+        int dropped = writes.shutdownNow().size();
+        LOG.warn("종료 중 OpenAI 사용량 기록을 중단합니다. 대기 {}건", dropped);
     }
 
     @ConfigurationProperties("janovel.ai")
@@ -139,7 +165,6 @@ public class OpenAiUsageRecorder {
                 .param(remaining + "ms").query(String.class).single();
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(long userId, String feature, String model, String effort, String status,
                        OffsetDateTime calledAt, long durationMs, JsonNode usage, Reservation reservation, boolean rejected) {
         var details = usage.path("input_tokens_details");
@@ -148,29 +173,51 @@ public class OpenAiUsageRecorder {
         Integer write = tokens(details, "cache_write_tokens");
         Integer output = tokens(usage, "output_tokens");
         Integer reasoning = tokens(usage.path("output_tokens_details"), "reasoning_tokens");
-        Long cost = null;
-        if (input != null && output != null) {
-            Rate rate = pricing.prices().get(model);
-            if (rate != null && rate.complete()) {
-                cost = rate.cost(input, cached == null ? 0 : cached, write == null ? 0 : write, output);
+        Long cost = cost(model, input, cached, write, output);
+
+        // 사용량과 예약을 한 트랜잭션에서 바꾼다. 대기 중이거나 쓰기에 실패하면 DB에 예약이 남는다.
+        enqueue(() -> {
+            long usageId = jdbc.sql("""
+                    INSERT INTO ai_usage (user_id, feature, model, effort, status, called_at, duration_ms,
+                        input_tokens, cached_tokens, cache_write_tokens, output_tokens, reasoning_tokens, cost_microusd)
+                    VALUES ((SELECT id FROM users WHERE id = ? FOR KEY SHARE), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    RETURNING id
+                    """).params(userId, feature, model, effort, status, calledAt, durationMs,
+                    input, cached, write, output, reasoning, cost).query(Long.class).single();
+            if (reservation == null) return;
+            if (cost != null || rejected) {
+                release(reservation);
             } else {
-                LOG.warn("OpenAI 모델 단가가 불완전해 원가를 제외하고 사용량만 기록합니다.");
+                jdbc.sql("UPDATE ai_cost_reservations SET usage_id = ? WHERE id = ?")
+                        .params(usageId, reservation.id()).update();
             }
+        });
+    }
+
+    // 큐에는 호출 정보와 숫자만 넘긴다. 포화 시 거절 예외는 호출부에서 경고로 처리한다.
+    private void enqueue(Runnable settlement) {
+        writes.execute(() -> {
+            try {
+                transactions.executeWithoutResult(tx -> {
+                    jdbc.sql("SET LOCAL statement_timeout = '2s'").update();
+                    settlement.run();
+                });
+            } catch (RuntimeException exception) {
+                LOG.warn("OpenAI 사용량을 기록하지 못했습니다. ({})", exception.getClass().getSimpleName());
+            }
+        });
+    }
+
+    private Long cost(String model, Integer input, Integer cached, Integer write, Integer output) {
+        if (input == null || output == null) {
+            return null;
         }
-        long usageId = jdbc.sql("""
-                INSERT INTO ai_usage (user_id, feature, model, effort, status, called_at, duration_ms,
-                    input_tokens, cached_tokens, cache_write_tokens, output_tokens, reasoning_tokens, cost_microusd)
-                VALUES ((SELECT id FROM users WHERE id = ? FOR KEY SHARE), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id
-                """).params(userId, feature, model, effort, status, calledAt, durationMs,
-                input, cached, write, output, reasoning, cost).query(Long.class).single();
-        if (reservation == null) return;
-        if (cost != null || rejected) {
-            release(reservation);
-        } else {
-            jdbc.sql("UPDATE ai_cost_reservations SET usage_id = ? WHERE id = ?")
-                    .params(usageId, reservation.id()).update();
+        Rate rate = pricing.prices().get(model);
+        if (rate == null || !rate.complete()) {
+            LOG.warn("OpenAI 모델 단가가 불완전해 원가를 제외하고 사용량만 기록합니다.");
+            return null;
         }
+        return rate.cost(input, cached == null ? 0 : cached, write == null ? 0 : write, output);
     }
 
     public void release(Reservation reservation) {

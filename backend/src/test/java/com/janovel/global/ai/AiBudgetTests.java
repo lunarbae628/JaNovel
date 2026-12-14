@@ -36,11 +36,14 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
@@ -168,9 +171,9 @@ class AiBudgetTests {
                 .andExpect(jsonPath("$[1].model").value(model));
         assertThat(calls.get()).isOne();
         assertThat(json.readTree(sent).path("model").asString()).isEqualTo(model);
+        awaitSettlement();
         assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage WHERE model = ? AND feature = ?")
                 .params(model, kind).query(Long.class).single()).isEqualTo(cost);
-        assertThat(held()).isZero();
         assertThat(quota()).isOne();
     }
 
@@ -190,7 +193,7 @@ class AiBudgetTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.assistant.model").value("gpt-6-luna"));
         assertThat(calls.get()).isOne();
         assertThat(quota()).isOne();
-        assertThat(held()).isZero();
+        awaitSettlement();
     }
 
     @Test
@@ -236,11 +239,12 @@ class AiBudgetTests {
             }
             first.get().andExpect(status().isOk());
         }
-        assertThat(held()).isZero();
+        awaitSettlement();
         assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage WHERE user_id = ?").param(owner)
                 .query(Long.class).single()).isEqualTo(500);
         jdbc.sql("UPDATE ai_usage SET cost_microusd = cost_microusd - 500 WHERE feature = 'posting'").update();
         chat(users.create(), "c").andExpect(status().isOk());
+        awaitSettlement();
     }
 
     @Test
@@ -250,7 +254,7 @@ class AiBudgetTests {
                 {"status":"incomplete","usage":{"input_tokens":100,"output_tokens":10}}
                 """;
         chat(owner, "a").andExpect(status().isBadGateway());
-        assertThat(held()).isZero();
+        awaitSettlement();
         assertThat(quota()).isZero();
         assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage").query(Long.class).single()).isEqualTo(300);
     }
@@ -261,7 +265,7 @@ class AiBudgetTests {
         code = 429;
         body = "{}";
         chat(owner, "a").andExpect(status().isServiceUnavailable());
-        assertThat(held()).isZero();
+        awaitSettlement();
         code = 504;
         chat(owner, "a").andExpect(status().isGatewayTimeout());
         long held = held();
@@ -270,6 +274,8 @@ class AiBudgetTests {
         body = CHAT.replace("\"usage\"", "\"missing\"");
         code = 200;
         chat(owner, "b").andExpect(status().isOk());
+        await().until(() -> jdbc.sql("SELECT count(usage_id) FROM ai_cost_reservations")
+                .query(Integer.class).single() == 2);
         assertThat(held()).isGreaterThan(held);
         assertThat(quota()).isOne();
         assertThat(calls.get()).isEqualTo(3);
@@ -331,7 +337,7 @@ class AiBudgetTests {
                 """.formatted(actual));
         recorder.record(owner, "chat", "gpt-6-luna", "medium", "completed",
                 reservation.calledAt(), 20, usage, reservation, false);
-        assertThat(held()).isZero();
+        awaitSettlement();
         assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage").query(Long.class).single()).isEqualTo(expectedCost);
     }
 
@@ -351,18 +357,50 @@ class AiBudgetTests {
         jdbc.sql("DELETE FROM users WHERE id = ?").param(owner).update();
         recorder.record(owner, "chat", "gpt-6-luna", "medium", "completed", reservation.calledAt(),
                 20, json.readTree(CHAT).path("usage"), reservation, false);
-        assertThat(held()).isZero();
+        awaitSettlement();
         assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage WHERE user_id IS NULL")
                 .query(Long.class).single()).isEqualTo(25);
     }
 
     @Test
+    @DisplayName("정산이 예약 삭제에서 대기해도 답변은 먼저 저장하고 원가 반영과 예약 해제는 함께 끝낸다")
+    void settlementDoesNotBlockReply(@Autowired TransactionTemplate transactions) throws Exception {
+        release = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var reply = pool.submit(() -> chat(owner, "delayed").andExpect(status().isOk()));
+            try {
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                long reserved = held();
+                assertThat(reserved).isPositive();
+                transactions.executeWithoutResult(tx -> {
+                    jdbc.sql("LOCK TABLE ai_cost_reservations IN SHARE MODE").update();
+                    release.countDown();
+                    awaitBlockedRequest();
+                    await().pollInSameThread().atMost(1, TimeUnit.SECONDS).until(reply::isDone);
+                    reply.resultNow();
+                    assertThat(quota()).isOne();
+                    assertThat(held()).isEqualTo(reserved);
+                    assertThat(jdbc.sql("SELECT count(*) FROM ai_usage").query(Integer.class).single()).isZero();
+                });
+            } finally {
+                release.countDown();
+            }
+        }
+        awaitSettlement();
+        assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage").query(Long.class).single()).isEqualTo(500);
+        assertThat(calls.get()).isOne();
+    }
+
+    @Test
     @DisplayName("정산 기록이 실패해도 답변은 한 번만 저장하고 미확정 비용을 대조할 수 있게 남긴다")
-    void settlementFailure() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void settlementFailure(CapturedOutput log) throws Exception {
         jdbc.sql("ALTER TABLE ai_usage ADD CONSTRAINT reject_usage CHECK (user_id <> " + owner + ")").update();
         try {
             chat(owner, "saved").andExpect(status().isOk());
             chat(owner, "saved").andExpect(status().isOk());
+            await().until(() -> log.getAll().contains("사용량을 기록하지 못했습니다"));
+            assertThat(jdbc.sql("SELECT count(*) FROM ai_usage").query(Integer.class).single()).isZero();
             assertThat(held()).isPositive();
             assertThat(quota()).isOne();
             assertThat(calls.get()).isOne();
@@ -419,7 +457,7 @@ class AiBudgetTests {
             });
             assertThat(first.get(3, TimeUnit.SECONDS).company()).isEqualTo("예시");
             assertThat(calls.get()).isEqualTo(2);
-            assertThat(held()).isZero();
+            awaitSettlement();
         }
     }
 
@@ -471,6 +509,11 @@ class AiBudgetTests {
                 INSERT INTO ai_usage(feature,model,effort,status,called_at,duration_ms,cost_microusd)
                 VALUES ('posting','test','none','completed',now(),10,?)
                 """).param(cost).update();
+    }
+
+    private void awaitSettlement() {
+        await().pollInterval(20, TimeUnit.MILLISECONDS).atMost(3, TimeUnit.SECONDS)
+                .untilAsserted(() -> assertThat(held()).isZero());
     }
 
     private long held() {
