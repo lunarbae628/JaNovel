@@ -142,15 +142,34 @@ test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표
   assert.ok(await loading.getByText('JaNovel.',{exact:true}).isVisible());
   const writer=loading.locator('i');
   assert.ok(await writer.isVisible());
+  assert.equal(await loading.evaluate(el=>getComputedStyle(el,'::after').content),'none');
+  // 햄스터 위 말풍선만 캡처해 펜이 움직이는 것과 별도로 확인한다.
+  const {x,y,width,height}=await writer.boundingBox();
+  const bubble=()=>page.screenshot({clip:{x:x+width*.75,y:y-height*.24,width:width*.4,height:height*.31}});
+  assert.notEqual(await writer.evaluate(el=>getComputedStyle(el,'::after').backgroundImage),'none');
   assert.equal(await loading.evaluate(el=>el.getAnimations({subtree:true}).length),0);
-  // SVG 내부의 애니메이션은 부모 문서의 getAnimations()에 포함되지 않는다.
+  // SVG 내부 동작은 getAnimations()에 잡히지 않는다. 가장자리의 미세한 색상 반올림은 무시한다.
+  const changed=(before,after)=>page.evaluate(async frames=>{
+    const [a,b]=await Promise.all(frames.map(async bytes=>{
+      const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+      const ctx=new OffscreenCanvas(image.width,image.height).getContext('2d');
+      ctx.drawImage(image,0,0);
+      return ctx.getImageData(0,0,image.width,image.height).data;
+    }));
+    return a.some((value,i)=>Math.abs(value-b[i])>8);
+  },[Array.from(before),Array.from(after)]);
   const still=await writer.screenshot();
+  const quiet=await bubble();
   await page.waitForTimeout(180);
-  assert.ok(still.equals(await writer.screenshot()));
+  assert.equal(await changed(still,await writer.screenshot()),false);
+  assert.equal(await changed(quiet,await bubble()),false);
   await page.emulateMedia({reducedMotion:'no-preference'});
   const start=await writer.screenshot();
+  const first=await bubble();
   await page.waitForTimeout(180);
-  assert.ok(!start.equals(await writer.screenshot()));
+  assert.equal(await changed(start,await writer.screenshot()),true);
+  await page.waitForTimeout(450);
+  assert.equal(await changed(first,await bubble()),true);
   refresh.resolve();
   await page.getByRole('status',{name:'작성 이력을 불러오는 중이에요.'}).waitFor();
   writingReady.resolve();
@@ -176,6 +195,7 @@ test('지원 현황에서 면접을 열면 사이드바가 유지되고 목록 �
   const loading=page.locator('.career-main').getByRole('status',{name:'불러오는 중'});
   assert.ok(await loading.locator('i').evaluate(el=>getComputedStyle(el).backgroundImage!=='none'));
   assert.ok(!(await loading.getByText('JaNovel.',{exact:true}).isVisible()));
+  assert.notEqual(await loading.locator('i').evaluate(el=>getComputedStyle(el,'::after').backgroundImage),'none');
   await menu('내 경험').click();
   await page.getByRole('heading',{name:'내 경험',exact:true}).waitFor();
   const response=page.waitForResponse('**/api/interviews');

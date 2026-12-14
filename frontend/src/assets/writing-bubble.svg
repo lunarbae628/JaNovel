@@ -1,0 +1,33 @@
+<svg id="still" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 31">
+  <style>
+    /* writing-hamster.svg의 펜이 종이에 닿는 박자에 맞추고 펜을 들면 함께 지운다. */
+    @media (prefers-reduced-motion:no-preference) {
+      circle {transform-box:fill-box;transform-origin:center;animation:first 1.8s ease-out infinite}
+      circle:nth-child(2) {animation-name:second}
+      circle:nth-child(3) {animation-name:third}
+    }
+    #still:target * {animation:none}
+    @keyframes first {
+      0%,9%,96%,100% {transform:scale(.72);opacity:.27}
+      15% {transform:scale(1.2);opacity:1}
+      21%,78% {transform:scale(1);opacity:1}
+    }
+    @keyframes second {
+      0%,29%,96%,100% {transform:scale(.72);opacity:.27}
+      35% {transform:scale(1.2);opacity:1}
+      41%,78% {transform:scale(1);opacity:1}
+    }
+    @keyframes third {
+      0%,53%,96%,100% {transform:scale(.72);opacity:.27}
+      59% {transform:scale(1.2);opacity:1}
+      65%,78% {transform:scale(1);opacity:1}
+    }
+  </style>
+  <path d="M11 22C-1 21-2 3 13 2L31 1.5C46 1 46 22 32 22L21 22Q18 26 9 29Q12 26 11 22Z"
+    fill="white" stroke="#30313b" stroke-width="2.2" stroke-linejoin="round"/>
+  <g fill="#3d5695">
+    <circle cx="14" cy="12" r="2.3"/>
+    <circle cx="22" cy="11.7" r="2.3"/>
+    <circle cx="30" cy="11.5" r="2.3"/>
+  </g>
+</svg>

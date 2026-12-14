@@ -5,8 +5,13 @@ body:has(#root>.app-loading) {margin:0}
 #root>.app-loading {min-height:100dvh;background:white;flex-direction:column;gap:10px}
 .career-main>.app-loading {flex:1;min-height:160px}
 :is(#root,.career-main)>.app-loading i {
-  width:88px;aspect-ratio:5/4;
+  position:relative;width:88px;aspect-ratio:5/4;
   background:center/contain no-repeat url(./assets/writing-hamster.svg);
+}
+:is(#root,.career-main)>.app-loading i::after {
+  content:"";position:absolute;left:74%;top:-22%;width:40%;aspect-ratio:44/31;
+  background:center/contain no-repeat url(./assets/writing-bubble.svg);
+  transform:rotate(6deg);
 }
 #root>.app-loading i {width:112px}
 .app-loading strong {display:none}
@@ -17,6 +22,7 @@ body:has(#root>.app-loading) {margin:0}
 .app-loading strong span {color:#3564d5}
 @media (prefers-reduced-motion:reduce) {
   :is(#root,.career-main)>.app-loading i {background-image:url(./assets/writing-hamster.svg#still)}
+  :is(#root,.career-main)>.app-loading i::after {background-image:url(./assets/writing-bubble.svg#still)}
 }
 
 /* 패널 안의 작은 로딩 표시는 점 세 개로 유지한다. */
