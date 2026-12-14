@@ -72,6 +72,8 @@ NODE_PATH="$PWD/_workspace/checks/node_modules" node --test --test-concurrency=1
 
 저장한 경험이 없으면 지원 현황이나 내 경험에서 가져오기를 안내한다. **나중에**로 닫은 기록은 이 브라우저에 계정별로 남긴다. 내 경험의 **가져오기**나 자소서 문항의 **경험 가져오기**에서 다시 시작할 수 있다. 작성 중인 문항에서는 **경험으로 초안 받기 → 경험 가져오기**를 누른다. 새 경험을 저장하면 기존 선택과 검색어를 유지한 채 같은 문항의 경험 목록으로 돌아온다.
 
+**경험 고르기**에서 제목을 누르면 선택이 바뀐다. 화살표를 누르면 선택은 그대로 두고 오른쪽에서 내용을 읽을 수 있다. 좁은 화면에서는 해당 경험 아래에 내용이 펼쳐진다. 검색이나 분류를 바꿔도 고른 경험은 창 아래에 남고, 이름 옆 ×로 뺄 수 있다.
+
 **개인 설정 → 연결된 AI → 내 AI 연결**에서도 안내를 연다. 첫 안내와 내 경험에서는 **연결 없이 답변 붙여넣기**도 제공한다. Vite는 `/.well-known`·`/oauth2`·`/mcp`와 웹 API를 8080으로 전달한다. 연결에 쓸 주소는 `/.well-known/oauth-protected-resource/mcp`의 `resource`에서 읽는다. 공개 HTTPS 주소가 없거나 사설 IP·링크 로컬 IP·로컬 전용 호스트인 경우 주소를 복사하거나 외부 설정을 열지 않고 등록 방법만 보여 준다. [임시 터널과 실행 설정](../backend/README.md#임시-터널로-점검하기)
 
 - **Claude 연결하기**를 누르면 [JaNovel 이름과 주소를 채운 추가 화면](https://github.com/anthropics/claude-ai-mcp/issues/74)을 새 탭으로 연다. Claude는 표준 HTTPS 포트가 필요하다. 로그인 뒤 추가 화면이 사라지면 다시 연다. 자동 입력이 되지 않으면 [Claude 가이드](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)에 따라 Customize → Connectors에서 웹 커넥터를 추가하고 안내에 있는 주소를 복사한다.
