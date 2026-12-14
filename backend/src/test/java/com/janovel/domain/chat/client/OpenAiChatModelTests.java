@@ -36,7 +36,7 @@ class OpenAiChatModelTests {
     }
 
     @Test
-    @DisplayName("되묻기 지시와 strict 후보 스키마를 보내고 모델의 초안을 읽는다")
+    @DisplayName("초안은 초안 모델로 보내고 고정 지시를 첫 developer 메시지에 담아 캐시되게 한다")
     void sendsInstructionsAndReadsDraft() throws IOException {
         var model = startModel(200, modelResponse("""
                 {"reply":"","candidate":" 지원서 초안입니다. ","experienceCandidates":[]}
@@ -45,14 +45,18 @@ class OpenAiChatModelTests {
 
         assertThat(model.reply(draft).candidate()).isEqualTo("지원서 초안입니다.");
         var sent = request.get();
-        assertThat(sent.path("model").asString()).isEqualTo("test-model");
+        assertThat(sent.path("model").asString()).isEqualTo("test-draft-model");
         assertThat(sent.path("store").asBoolean()).isFalse();
-        assertThat(sent.path("input").get(0).path("content").asString()).isEqualTo("이전 대화");
-        assertThat(sent.path("input").get(1).path("content").asString()).contains("공고와 경험", "다듬어 줘");
-        assertThat(sent.path("instructions").asString()).contains("STAR", "되묻", "하위 질문", "최대 두 가지", "같은 제목");
-        assertThat(sent.path("instructions").asString()).doesNotContain("연락처");
-        assertThat(sent.path("instructions").asString())
+        assertThat(sent.has("instructions")).isFalse();
+        assertThat(sent.path("input").get(0).path("role").asString()).isEqualTo("developer");
+        assertThat(sent.path("input").get(1).path("content").asString()).isEqualTo("이전 대화");
+        assertThat(sent.path("input").get(2).path("content").asString()).contains("공고와 경험", "다듬어 줘");
+        assertThat(developer(sent)).contains("STAR", "되묻", "하위 질문", "최대 두 가지", "같은 제목");
+        assertThat(developer(sent)).doesNotContain("연락처");
+        assertThat(developer(sent))
                 .contains("자기소개서 작성과 첨삭 원칙", "settings.writingStyle", "약 60%", "선택한 경험으로 제한");
+        assertThat(sent.path("reasoning").path("effort").asString()).isEqualTo("medium");
+        assertThat(sent.path("max_output_tokens").asInt()).isEqualTo(8_000);
         var format = sent.path("text").path("format");
         assertThat(format.path("strict").asBoolean()).isTrue();
         var item = format.path("schema").path("properties").path("experienceCandidates").path("items");
@@ -63,18 +67,20 @@ class OpenAiChatModelTests {
     }
 
     @Test
-    @DisplayName("문항 대화에는 자소서 원칙을 붙이고 경험 정리 대화에는 붙이지 않는다")
+    @DisplayName("문항 대화에는 자소서 원칙을 붙이고 경험 정리 대화에는 붙이지 않으며 둘 다 기본 모델을 쓴다")
     void sendsEssayGuideOnlyForEssayRequests() throws IOException {
         var model = startModel(200, modelResponse("""
                 {"reply":"좋아요.","candidate":"","experienceCandidates":[]}
                 """));
 
         model.reply(PROMPT);
-        assertThat(request.get().path("instructions").asString())
-                .contains("자기소개서 작성과 첨삭 원칙", "첨삭 원칙").doesNotContain("선택한 경험으로 제한");
+        assertThat(request.get().path("model").asString()).isEqualTo("test-model");
+        assertThat(developer(request.get()))
+                .startsWith("JaNovel에서").contains("자기소개서 작성과 첨삭 원칙").doesNotContain("선택한 경험으로 제한");
 
         model.reply(new ChatPrompt("experience", PROMPT.materials(), PROMPT.request(), PROMPT.history()));
-        assertThat(request.get().path("instructions").asString())
+        assertThat(request.get().path("model").asString()).isEqualTo("test-model");
+        assertThat(developer(request.get()))
                 .contains("경험 정리 대화").doesNotContain("자기소개서 작성과 첨삭 원칙");
     }
 
@@ -144,7 +150,11 @@ class OpenAiChatModelTests {
         });
         server.start();
         return new OpenAiChatModel(json, URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"),
-                "test-key", "test-model");
+                "test-key", "test-model", "test-draft-model");
+    }
+
+    private static String developer(JsonNode sent) {
+        return sent.path("input").get(0).path("content").asString();
     }
 
     private static void assertError(OpenAiChatModel model, ChatErrorCode expected) {

@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class OpenAiChatModel implements ChatModel {
 
     private static final String DEFAULT_MODEL = "gpt-6.2-sol";
+    private static final String DEFAULT_DRAFT_MODEL = "gpt-6.3-astra";
     private static final Duration TIMEOUT = Duration.ofSeconds(55);
     private static final String INSTRUCTIONS = """
             JaNovel에서 한국어 자기소개서 작성과 지원자가 말한 경험 정리를 돕는다.
@@ -66,15 +67,17 @@ public class OpenAiChatModel implements ChatModel {
     private final URI endpoint;
     private final String key;
     private final String model;
+    private final String draftModel;
     private final JsonNode schema;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final Semaphore activeRequests = new Semaphore(4);
 
-    public OpenAiChatModel(JsonMapper json, URI endpoint, String key, String model) {
+    public OpenAiChatModel(JsonMapper json, URI endpoint, String key, String model, String draftModel) {
         this.json = json;
         this.endpoint = endpoint;
         this.key = key.strip();
         this.model = model.isBlank() ? DEFAULT_MODEL : model.strip();
+        this.draftModel = draftModel.isBlank() ? DEFAULT_DRAFT_MODEL : draftModel.strip();
         this.schema = json.readTree(SCHEMA);
     }
 
@@ -96,16 +99,18 @@ public class OpenAiChatModel implements ChatModel {
         }
         try {
             boolean draft = request.kind().equals("draft");
-            var input = new ArrayList<Map<String, String>>();
-            request.history().forEach(turn -> input.add(Map.of("role", turn.role(), "content", turn.text())));
-            input.add(Map.of("role", "user", "content",
-                    "현재 대화 자료:\n" + request.materials() + "\n\n새 요청:\n" + request.request()));
             String task = ESSAY_GUIDE + (draft ? "\n이번 초안에 쓸 지원자 경험의 근거는 현재 자료에 있는 선택한 경험으로 제한한다. 초안 본문을 candidate에 담는다." : "");
             if (request.kind().equals("experience")) {
                 task = "\n이번 요청은 내 경험 정리 대화다. 자소서를 작성하지 않고 candidate는 비운다.";
             }
-            var body = Map.of("model", model, "store", false, "input", input, "instructions", INSTRUCTIONS + task,
-                    "reasoning", Map.of("effort", "low"), "max_output_tokens", 3_500,
+            // GPT-6.2 이후 최상위 instructions는 캐시되지 않아, 고정 지시를 input 첫 developer 메시지로 보낸다.
+            var input = new ArrayList<Map<String, String>>();
+            input.add(Map.of("role", "developer", "content", INSTRUCTIONS + task));
+            request.history().forEach(turn -> input.add(Map.of("role", turn.role(), "content", turn.text())));
+            input.add(Map.of("role", "user", "content",
+                    "현재 대화 자료:\n" + request.materials() + "\n\n새 요청:\n" + request.request()));
+            var body = Map.of("model", draft ? draftModel : model, "store", false, "input", input,
+                    "reasoning", Map.of("effort", "medium"), "max_output_tokens", 8_000,
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "writing_chat",
                             "strict", true, "schema", schema)));
             return readReply(requestModel(json.writeValueAsString(body)));

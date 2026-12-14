@@ -16,9 +16,10 @@ class ChatModelConfiguration {
     @Bean
     ChatModel chatModel(JsonMapper json, Environment environment,
             @Value("${janovel.writing.model-endpoint:https://api.openai.com/v1/responses}") URI endpoint,
-            @Value("${OPENAI_API_KEY:}") String key, @Value("${OPENAI_WRITING_MODEL:}") String model) {
+            @Value("${OPENAI_API_KEY:}") String key, @Value("${OPENAI_WRITING_MODEL:}") String model,
+            @Value("${OPENAI_DRAFT_MODEL:}") String draftModel) {
         if (!key.isBlank()) {
-            return new OpenAiChatModel(json, endpoint, key, model);
+            return new OpenAiChatModel(json, endpoint, key, model, draftModel);
         }
         if (environment.acceptsProfiles(Profiles.of("local"))) {
             return new PreviewChatModel(json);
