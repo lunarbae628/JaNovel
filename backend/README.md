@@ -240,7 +240,7 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 #### 서비스 일일 예산
 
-두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 초기 시험 권장값은 `5`(하루 5달러)다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V3와 V4를 먼저 적용하고 두 서버가 모두 비용 예약과 모델 선택을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
+두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V3와 V4를 먼저 적용하고 두 서버가 모두 비용 예약과 모델 선택을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
 
 - `prod`에서는 미설정 시 전송을 차단한다. 다른 프로필은 비워 두면 비용을 기록만 한다. 0 이하는 모든 프로필에서 차단한다. 상한을 적용할 때 단가가 없거나 일부만 설정된 모델도 차단한다.
 - 한국 자정부터의 `ai_usage.cost_microusd` 합계에 그날의 `ai_cost_reservations.amount_microusd` 합계와 새 호출의 예상 최대 비용을 더해 판단한다. 운영자와 이벤트, 링크·이미지 추출도 포함한다. 초과하면 채팅·링크는 `503 AI_BUDGET_EXCEEDED`를 반환한다. 이미지 작업은 202 접수 뒤 조회에서 같은 503을 반환한다. 직접 작성·저장과 공고 저장본 재사용은 가능하다.
