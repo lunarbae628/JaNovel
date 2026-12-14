@@ -189,6 +189,68 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 문항 대화와 초안 요청에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙이고, 경험 정리 대화에는 붙이지 않는다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
+### AI 요금제와 비용 상한
+
+운영자는 PostgreSQL에서 요금제와 이벤트를 관리한다. 지정하지 않은 사용자와 기간이 끝난 사용자는 `free`를 쓴다. 결제는 연결하지 않았고 `monthly_price_krw`는 임시 월 가격이다. 플랜별 모델은 같다.
+
+| 시드 | 월 가격 | 하루 초안 | 하루 문항 대화·첨삭 | 하루 경험 정리 |
+| --- | ---: | ---: | ---: | ---: |
+| free | 0원 | 3 | 10 | 10 |
+| light | 9,900원 | 7 | 30 | 30 |
+| pro | 16,900원 | 15 | 70 | 70 |
+| operator | 내부용 | 무제한 | 무제한 | 무제한 |
+
+- 월 전체(`monthly_limit`), 월 초안(`monthly_draft_limit`), 하루 전체(`daily_limit`)는 처음에 모두 비워 둔다. 전체 한도에는 초안·문항 대화·경험 정리가 모두 들어간다. 각 기능의 하루 한도는 서로 독립적이다. 한도 열의 `NULL`은 무제한, 0은 사용 불가다.
+- 적용 시각은 시작 포함, 종료 제외다. 지정이 겹치면 유효한 행 중 가장 늦게 시작한 요금제를 쓴다. 각 열에서 그 요금제와 진행 중인 모든 이벤트 중 가장 넉넉한 값을 적용한다. 이벤트에서 생략한 한도도 무제한이므로 일부만 늘릴 때는 나머지 한도에 0을 넣는다. 한도 변경과 이벤트 추가·삭제는 다음 요청에 반영된다. 이미 쓴 횟수는 유지된다.
+- 한국 시간으로 요청을 확보한 날짜와 달에 집계한다. 서버가 정상 답변을 저장할 때만 횟수를 확정한다. 대화 삭제, 저장된 답변 재전송, 로컬 예시 응답으로 사용량이 바뀌지 않는다. 이전 버전의 호출 기록은 답변 저장 여부와 요청 키가 없어 개인 횟수로 소급하지 않는다.
+- `429`는 월 전체 `AI_MONTHLY_LIMIT_EXCEEDED`, 월·하루 초안 `AI_DRAFT_LIMIT_EXCEEDED`, 하루 전체·첨삭·경험 정리 `AI_DAILY_LIMIT_EXCEEDED`로 구분한다. 분당 제한 `TOO_MANY_REQUESTS`는 별개다.
+
+다음 SQL의 이메일을 로그인한 계정으로 바꾼다. 반환된 행이 한 개인지 확인한다. 운영자 지정은 AI 횟수에만 영향을 준다.
+
+```sql
+INSERT INTO user_ai_plans (user_id, plan)
+SELECT id, 'operator' FROM users WHERE email = 'me@example.com'
+RETURNING user_id, plan, starts_at;
+```
+
+새 요금제를 만들거나 한도를 바꾸는 예다. 결제를 연결할 때 결제 완료를 검증한 서버가 해당 사용자의 `user_ai_plans` 행에 요금제 이름과 시작·종료 시각을 기록하면 된다.
+
+```sql
+INSERT INTO ai_plans (name, monthly_price_krw, monthly_limit, monthly_draft_limit,
+                      daily_limit, daily_draft_limit, daily_chat_limit, daily_experience_limit)
+VALUES ('season', 12900, 300, 60, 40, 8, 25, 20);
+
+UPDATE ai_plans SET daily_chat_limit = 35 WHERE name = 'light';
+```
+
+아래 이벤트는 7일간 모든 개인 횟수 제한을 푼다. 조기 종료할 때는 삽입 결과의 번호로 해당 행만 지운다.
+
+```sql
+INSERT INTO ai_events (name, starts_at, ends_at)
+VALUES ('모두 무제한', now(), now() + interval '168 hours')
+RETURNING id, ends_at;
+
+-- 위에서 받은 id가 123인 경우
+DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
+```
+
+#### 서비스 일일 예산
+
+두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 초기 시험 권장값은 `5`(하루 5달러)다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V3를 먼저 적용하고 두 서버가 모두 비용 예약을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
+
+- `prod`에서는 미설정 시 전송을 차단한다. 다른 프로필은 비워 두면 비용을 기록만 한다. 0 이하는 모든 프로필에서 차단한다. 상한을 적용할 때 단가가 없는 모델도 차단한다.
+- 한국 자정부터의 `ai_usage.cost_microusd` 합계에 그날의 `ai_cost_reservations.amount_microusd` 합계와 새 호출의 예상 최대 비용을 더해 판단한다. 운영자와 이벤트, 링크·이미지 추출도 포함한다. 초과하면 채팅·링크는 `503 AI_BUDGET_EXCEEDED`를 반환한다. 이미지 작업은 202 접수 뒤 조회에서 같은 503을 반환한다. 직접 작성·저장과 공고 저장본 재사용은 가능하다.
+- 텍스트·지시·스키마 등 요청 JSON의 UTF-8 바이트마다 입력 한 토큰을 잡고 이미지 데이터 URL은 장당 16,384토큰으로 대체한다. 입력은 캐시 쓰기를 포함한 가장 높은 단가, 출력은 요청의 최대 토큰 수(채팅 8,000, 공고 9,000)를 적용해 마이크로달러 단위로 올림한다. 입력은 추정치이므로 모델 변경 시 이미지 단가와 실제 사용량을 대조한다. 공급자 청구액 자체를 보증하는 한도는 아니다.
+- 정산과 예약 삭제를 함께 커밋한다. 연결 거절과 명확한 요청 거절은 예약을 해제한다. 시간 초과, 전송 중 연결 종료, 사용량이 없는 서버 오류, 정산 실패 때는 자동 재호출이나 예약 만료 없이 보류한다. 이전 날짜의 보류액은 새 날짜 예산에서 빼지 않는다.
+
+미확정 건은 다음 쿼리로 확인한다. 모델 응답 대기 중인 행도 포함된다. 호출 종료를 확인하고 공급자의 시간대·모델·사용량과 대조한 뒤, 한 트랜잭션에서 대상 예약을 잠그고 실제 비용을 사용량 행에 반영한 다음 예약을 삭제한다. `usage_id`가 없으면 기록 실패나 프로세스 종료 가능성이 있으므로 실제 청구가 확인된 경우 누락된 기록도 먼저 복구한다. 대조할 수 없는 행은 유지한다.
+
+```sql
+SELECT r.id, r.called_at, r.feature, r.model, r.amount_microusd, r.usage_id, u.status
+FROM ai_cost_reservations r LEFT JOIN ai_usage u ON u.id = r.usage_id
+ORDER BY r.called_at;
+```
+
 ### OpenAI 사용량과 원가
 
 문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 공고 추출(`posting`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
@@ -200,7 +262,7 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)와 [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql)을 순서대로 적용한다. V1이 있는 DB에는 V2만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql), [V3 요금제·한도·예약](src/main/resources/db/migration/V3__ai_limits.sql)을 순서대로 적용한다. 기존 DB에는 적용하지 않은 버전만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. V2는 새 테이블과 그 인덱스만 추가하므로 기존 서버와 새 서버가 같은 DB를 쓸 수 있다. 이전 서버로 복귀해도 V2는 유지한다.
 
