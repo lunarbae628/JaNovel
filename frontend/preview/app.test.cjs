@@ -541,6 +541,39 @@ for (const leave of [false,true]) {
   });
 }
 
+test('연결한 AI는 처음 연결 안내를 생략하고 앱마다 허용한 작업만 보여 준다',async t=>{
+  const page=await open(t,'/applications',{'/experience-inbox':[], '/mcp/connections':[
+    {clientId:'a',name:'Claude',scopes:['experiences.import','schedule.add']},
+    {clientId:'b',name:'ChatGPT',scopes:['postings.add']},
+  ]});
+  const group=page.getByRole('group',{name:'연결한 AI'});
+  const rows=group.getByRole('button');
+  await rows.last().waitFor();
+  assert.equal(await page.getByText('내 AI로 취업 준비하기').count(),0);
+  assert.deepEqual(await rows.locator('small').allTextContents(),['경험 가져오기 · 일정 추가','공고 등록']);
+  const [a,b]=await rows.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect()));
+  assert.ok(b.top>a.bottom);
+  await rows.last().click();
+  assert.deepEqual(await page.getByRole('group',{name:'요청할 작업'}).getByRole('button').allTextContents(),['공고 등록']);
+  await button(page,'이전').click();
+  await page.setViewportSize({width:375,height:667});
+  await rows.first().click();
+  const check=button(page,'받은 경험 확인');
+  await check.waitFor();
+  assert.equal(await page.getByRole('complementary',{name:'내 AI 활용 예시'}).count(),0);
+  assert.ok(await check.evaluate(node=>node.getBoundingClientRect().bottom<=innerHeight));
+  await page.evaluate(()=>{navigator.clipboard.writeText=async value=>{window.copied=value;};});
+  await button(page,'요청 문구 복사').click();
+  await button(page,'전체 보기').click();
+  const prompt=page.getByRole('dialog').locator('.request p');
+  assert.equal(await prompt.textContent(),await page.evaluate(()=>window.copied));
+  assert.ok(await prompt.evaluate(node=>node.scrollHeight<=node.clientHeight));
+  await button(page,'접기').click();
+  await button(page,'이전').click();
+  await page.getByText('다른 AI 연결하기').click();
+  assert.ok(await page.getByRole('link',{name:/Claude 연결하기/}).isVisible());
+});
+
 test('연결이 해제된 AI의 요청 목록은 재조회 후 닫힌다',async t=>{
   let connections=[{clientId:'only-schedule',name:'내 비서',scopes:['schedule.add']}];
   const page=await open(t,'/applications',{

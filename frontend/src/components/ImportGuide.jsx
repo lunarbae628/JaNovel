@@ -2,10 +2,10 @@ import {useQuery} from '@tanstack/react-query';
 import {apiOrigin} from '../auth.js';
 import {connectionsKey, mcpApi} from '../mcp-api.js';
 import React, {useEffect, useRef, useState} from 'react';
-import {ArrowDownToLine, ArrowLeft, ArrowRight, Check, ClipboardPaste, Copy, ExternalLink, Inbox, Pause, Play, Send} from 'lucide-react';
+import {ArrowDownToLine, ArrowLeft, ArrowRight, Bot, Check, ChevronRight, ClipboardPaste, Copy, ExternalLink, Inbox, Pause, Play, Plus, Send} from 'lucide-react';
 import {importGuideSteps} from '../experience-import.js';
 import {copyText, IconButton, Notice} from './UI.jsx';
-import {GuideIntro, ProviderChoices, SetupSteps, TaskExamples, Tutorial} from './ImportTutorial.jsx';
+import {GuideIntro, ProviderChoices, providers, SetupSteps, TaskExamples, Tutorial} from './ImportTutorial.jsx';
 import {installUrl, mcpAddress, tasks} from '../mcp-guide.js';
 import '../pages/context.css';
 import './import-tutorial.css';
@@ -79,10 +79,10 @@ export function LiveConnectionGuide(props) {
   const [api] = useState(() => mcpApi());
   const connections = useQuery({queryKey:connectionsKey, queryFn:({signal})=>api.fetchConnections(signal),
     refetchOnWindowFocus:'always'});
-  return <ConnectionGuide {...props} connections={connections.data}/>;
+  return <ConnectionGuide {...props} connections={connections.data} loading={connections.isPending}/>;
 }
 
-export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=[]}) {
+export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=[], loading}) {
   const [name,setName] = useState('');
   const [stage,go] = useState('choose');
   const [selected,setSelected] = useState(tasks[0]);
@@ -97,10 +97,18 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
   const heading = useRef(null);
   const url = installUrl(name,address);
   const pending = inbox?.query.data?.length;
+  const linked = connections.map(row=>({...row, allowed:tasks.filter(item=>row.scopes.includes(item.scope))}))
+    .filter(row=>row.allowed.length);
+  let scene = stage;
+  if (stage==='choose') {
+    if (pending) scene = 'received';
+    else if (loading) scene = 'checking';
+    else if (linked.length) scene = 'linked';
+  }
   useEffect(() => {
     heading.current?.focus({preventScroll:true});
     heading.current?.closest('.modal')?.scrollTo(0,0);
-  },[stage]);
+  },[scene]);
   function start(provider) {
     setClientId(null);
     setSelected(tasks[0]);
@@ -147,13 +155,51 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
     setClientId(null);
     go('choose');
   }
-  const shortcuts = connections.map(row=>{
-    const first = tasks.find(item=>row.scopes.includes(item.scope));
-    return first && <button key={row.clientId} className="button primary" onClick={()=>requestWith(row,first)}>
-      {row.name}로 {first.label}<ArrowRight size={16}/>
-    </button>;
-  }).filter(Boolean);
-  const scene = stage==='choose' && pending ? 'received' : stage;
+  const choices = <ProviderChoices address={address} loading={address===undefined} onChoose={start}/>;
+  if (scene==='checking') return <div className="instructions linked-chooser">
+    <h1 ref={heading} tabIndex={-1}>내 AI 연결</h1>
+    <div className="checking" role="status">연결한 AI 확인 중…</div>
+    {alternatives}
+  </div>;
+  if (scene==='add') return <div className="instructions linked-chooser">
+    {back('choose')}
+    <h1 ref={heading} tabIndex={-1}>다른 AI 연결하기</h1>
+    {choices}
+  </div>;
+  if (scene==='linked') return <div className="instructions linked-chooser">
+    <h1 ref={heading} tabIndex={-1}>어떤 AI에 부탁할까요?</h1>
+    <div className="provider-list" role="group" aria-label="연결한 AI">
+      {linked.map(row=>{
+        const icon = providers[row.name]?.icon;
+        const labels = row.allowed.map(item=>item.label).join(' · ');
+        return <button key={row.clientId} className="provider" aria-label={row.name+'로 '+labels}
+          onClick={()=>requestWith(row,row.allowed[0])}>
+          {icon ? <img src={icon} alt=""/> : <Bot size={24}/>}
+          <span>{row.name}<small>{labels}</small></span>
+          <ChevronRight size={18}/>
+        </button>;
+      })}
+    </div>
+    <button className="add-provider" onClick={()=>go('add')}><Plus size={16}/>다른 AI 연결하기</button>
+    {alternatives}
+  </div>;
+  const request = stage==='request' && <>
+    {back(name?'connect':'choose')}
+    <h1 tabIndex={-1} ref={heading}>{connected?.name || name || '내 AI'}에 보낼 {clientId ? '요청' : '첫 요청'}</h1>
+    <p>{connected?'아래 요청을 복사해 ':'허용한 작업을 골라 '}{experience?'경험을 이야기한 대화에':task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
+    <TaskExamples task={task} scopes={connected?.scopes} foldPrompt={clientId && experience}
+      onChange={item=>{setSelected(item);setStatus('');}}>
+      <CopyButton text={task.prompt} label="요청 문구 복사"/>
+    </TaskExamples>
+    {experience && inbox ? <>
+      {pending ? <p role="status"><Check size={16}/> 경험이 도착했어요.</p> : status && <Notice>{status}</Notice>}
+      {review}
+    </> : <>
+      <p>처리 결과는 JaNovel의 <b>{task.destination}</b>에서 확인하세요.</p>
+      <button className="button primary" onClick={onClose}>{inbox?'닫기':'설정으로 돌아가기'}</button>
+    </>}
+  </>;
+  if (clientId && request) return <div className="instructions linked-chooser">{request}</div>;
   return <Tutorial key={scene} stage={scene} name={name} address={address} task={task}>
     {(frame,selectFrame) => <>
       {stage==='choose' && (pending ? <>
@@ -161,16 +207,12 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
         <p>저장할 경험을 골라 자소서에 활용하세요.</p>
         {review}
         {alternatives}
-      </> : <GuideIntro heading={heading} connected={shortcuts.length>0}>
-        {shortcuts}
-        {shortcuts.length ? <details className="manual-setup">
-          <summary>다른 AI 연결하기</summary>
-          <ProviderChoices address={address} loading={address===undefined} onChoose={start}/>
-        </details> : <ProviderChoices address={address} loading={address===undefined} onChoose={start}/>}
+      </> : <GuideIntro heading={heading}>
+        {choices}
         {alternatives}
       </GuideIntro>)}
       {stage==='connect' && <>
-        <div className="guide-tools">{back('choose')}
+        <div className="guide-tools">{back(linked.length?'add':'choose')}
           {url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={()=>start(name)}>
             {name==='Claude'?'추가 화면 다시 열기':'주소 복사하고 다시 열기'}<ExternalLink size={14}/></a>}</div>
         <h1 tabIndex={-1} ref={heading}>{name}에 JaNovel 추가</h1>
@@ -190,21 +232,7 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
         <button className="button primary" onClick={() => go('request')}>첫 요청 준비하기<ArrowRight size={16}/></button>
         {paste}
       </>}
-      {stage==='request' && <>
-        {back(name?'connect':'choose')}
-        <h1 tabIndex={-1} ref={heading}>{connected?.name || name || '내 AI'}에 보낼 첫 요청</h1>
-        <p>{connected?'아래 요청을 복사해 ':'허용한 작업을 골라 '}{experience?'경험을 이야기한 대화에':task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
-        <TaskExamples task={task} scopes={connected?.scopes} onChange={item=>{setSelected(item);setStatus('');}}>
-          <CopyButton text={task.prompt} label="요청 문구 복사"/>
-        </TaskExamples>
-        {experience && inbox ? <>
-          {pending ? <p role="status"><Check size={16}/> 경험이 도착했어요.</p> : status && <Notice>{status}</Notice>}
-          {review}
-        </> : <>
-          <p>처리 결과는 JaNovel의 <b>{task.destination}</b>에서 확인하세요.</p>
-          <button className="button primary" onClick={onClose}>{inbox?'닫기':'설정으로 돌아가기'}</button>
-        </>}
-      </>}
+      {request}
     </>}
   </Tutorial>;
 }
