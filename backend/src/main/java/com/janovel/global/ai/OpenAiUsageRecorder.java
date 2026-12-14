@@ -30,14 +30,29 @@ public class OpenAiUsageRecorder {
     @ConfigurationProperties("janovel.ai")
     record Pricing(Map<String, Rate> prices) {}
 
-    record Rate(BigDecimal input, BigDecimal cached, BigDecimal write, BigDecimal output) {
+    record LongContext(Integer threshold, BigDecimal inputMultiplier, BigDecimal outputMultiplier) {}
+
+    record Rate(BigDecimal input, BigDecimal cached, BigDecimal write, BigDecimal output, LongContext longContext) {
         // USD / 100만 토큰은 토큰당 마이크로달러와 같다. 추론은 이미 출력에 포함된다.
-        long cost(int inputs, int reads, int writes, int outputs) {
-            return input.multiply(BigDecimal.valueOf(inputs - reads - writes))
+        Long cost(int inputs, int reads, int writes, int outputs) {
+            if (input == null || cached == null || write == null || output == null) {
+                return null;
+            }
+            var inputCost = input.multiply(BigDecimal.valueOf(inputs - reads - writes))
                     .add(cached.multiply(BigDecimal.valueOf(reads)))
-                    .add(write.multiply(BigDecimal.valueOf(writes)))
-                    .add(output.multiply(BigDecimal.valueOf(outputs)))
-                    .setScale(0, RoundingMode.HALF_UP).longValueExact();
+                    .add(write.multiply(BigDecimal.valueOf(writes)));
+            var outputCost = output.multiply(BigDecimal.valueOf(outputs));
+            if (longContext != null) {
+                if (longContext.threshold() == null || longContext.inputMultiplier() == null
+                        || longContext.outputMultiplier() == null) {
+                    return null;
+                }
+                if (inputs > longContext.threshold()) {
+                    inputCost = inputCost.multiply(longContext.inputMultiplier());
+                    outputCost = outputCost.multiply(longContext.outputMultiplier());
+                }
+            }
+            return inputCost.add(outputCost).setScale(0, RoundingMode.HALF_UP).longValueExact();
         }
     }
 
@@ -55,8 +70,9 @@ public class OpenAiUsageRecorder {
             Rate rate = pricing.prices().get(model);
             if (rate != null) {
                 cost = rate.cost(input, cached == null ? 0 : cached, write == null ? 0 : write, output);
-            } else {
-                LOG.warn("OpenAI 모델 단가가 없어 원가를 제외하고 사용량만 기록합니다.");
+            }
+            if (cost == null) {
+                LOG.warn("OpenAI 모델 단가가 불완전해 원가를 제외하고 사용량만 기록합니다.");
             }
         }
         jdbc.sql("""

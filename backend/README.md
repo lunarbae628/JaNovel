@@ -194,7 +194,8 @@ JANOVEL_STORAGE_SECRET_KEY=
 문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 공고 추출(`posting`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
 
 - 요청한 모델·추론 강도, 사용자 번호, 기능, 호출 시작 시각(`called_at`), 소요 시간(`duration_ms`)과 API 상태를 기록한다. `completed`와 `incomplete` 모두 출력 검증 전에 집계한다. 연결 실패는 `failed`, 시간 초과는 `timeout`으로 남긴다. 응답에서 받지 못한 토큰 수는 `NULL`이다.
-- [단가 설정](src/main/resources/application.yaml)의 `janovel.ai.prices`에 모델 ID별로 100만 토큰당 달러를 적는다. [표준 단가](https://developers.openai.com/api/docs/pricing)와 [공고 모델 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 쓴다. 모델을 바꿀 때 단가도 등록한다. 입력이나 출력 토큰 수가 없거나 단가를 모르면 원가를 `NULL`로 둔다.
+- [단가 설정](src/main/resources/application.yaml)의 `janovel.ai.prices`에 모델 ID별로 100만 토큰당 달러를 적는다. [표준 단가](https://developers.openai.com/api/docs/pricing)와 [공고 모델 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 쓴다. 모델을 바꿀 때 단가도 등록한다. 입력이나 출력 토큰 수가 없거나 등록한 단가 중 일부라도 빠졌으면 원가만 `NULL`로 두고 받은 토큰 수는 기록한다.
+- [Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra), [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)는 입력이 272,000토큰을 초과하면 전체 요청의 입력·캐시 읽기·쓰기 단가에 2배, 출력 단가에 1.5배를 적용한다. 기준과 배율은 모델별 `long-context`에 둔다.
 - 입력 중 [캐시 읽기와 쓰기](https://developers.openai.com/api/docs/guides/prompt-caching)에 각각 해당 단가를 적용하고 나머지만 일반 입력으로 계산한다. GPT-6의 쓰기는 기본 30분 기준이다. 출력은 추론을 포함한 총량을 한 번만 계산한다. 호출별로 합산한 뒤 가장 가까운 정수 마이크로달러(`cost_microusd`, 1달러 = 100만 마이크로달러)로 반올림한다.
 - 사용량 테이블과 로그에 요청·응답 본문, 공고·경험 내용을 남기지 않는다. 별도 트랜잭션으로 기록하며 저장 실패 시 경고만 남기고 원래 결과를 돌려준다. 사용자 삭제 시 사용자 번호만 비워 전체 비용 합계는 유지한다. [문항당 원가 측정](../docs/planning/05-local-agent-chat-review.md#실사용-전-확인)
 

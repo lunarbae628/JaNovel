@@ -52,7 +52,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = {"OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_DRAFT_MODEL=", "OPENAI_POSTING_MODEL="})
+@SpringBootTest(properties = {"OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_DRAFT_MODEL=", "OPENAI_POSTING_MODEL=",
+        "janovel.ai.prices[partial].input=2", "janovel.ai.prices[partial].cached=0.1", "janovel.ai.prices[partial].output=10"})
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ExtendWith(OutputCaptureExtension.class)
@@ -230,12 +231,50 @@ class OpenAiUsageTests {
     @CsvSource({"gpt-6.1-terra,1085", "unpriced,"})
     @DisplayName("지정한 모델의 단가를 적용하고 미등록 모델이면 토큰을 보존하고 원가만 비운다")
     void configuredModel(String model, Long cost) {
+        configuredReply(model);
+        assertThat(onlyCall()).containsEntry("model", model).containsEntry("feature", "experience")
+                .containsEntry("input_tokens", 1000).containsEntry("cost_microusd", cost);
+    }
+
+    private void configuredReply(String model) {
         var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses");
         var client = new OpenAiChatModel(json, endpoint, "fake-key", model, "", responses);
         var reply = client.reply(new ChatPrompt(owner, "experience", "{}", "비공개질문", List.of()));
         assertThat(reply.reply()).isEqualTo("비공개답변");
-        assertThat(onlyCall()).containsEntry("model", model).containsEntry("feature", "experience")
-                .containsEntry("input_tokens", 1000).containsEntry("cost_microusd", cost);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "gpt-6.3-astra,272000,2176680", "gpt-6.3-astra,272001,4352376",
+            "gpt-6.2-sol,272000,544170", "gpt-6.2-sol,272001,1088094",
+            "gpt-6.1-terra,272000,272085", "gpt-6.1-terra,272001,544047",
+            "gpt-5.4-mini-2026-03-17,272001,204091"
+    })
+    @DisplayName("GPT-6만 입력 27만 2천 토큰 초과 시 캐시 읽기와 쓰기를 포함한 전체 요청에 장문 단가를 적용한다")
+    void longContext(String model, int input, long expected) {
+        body = CHAT.replace("1000", Integer.toString(input));
+        configuredReply(model);
+        assertThat(onlyCall()).containsEntry("cost_microusd", expected);
+    }
+
+    @Test
+    @DisplayName("캐시 정보가 없는 Sol의 입력 30만 토큰과 출력 50토큰에도 장문 단가를 적용한다")
+    void longContextWithoutCache() {
+        body = """
+                {"status":"incomplete","usage":{"input_tokens":300000,"output_tokens":50}}
+                """;
+        assertChatError(ChatErrorCode.WRITING_CHAT_FAILED);
+        assertThat(onlyCall()).containsEntry("cost_microusd", 1200750L);
+    }
+
+    @Test
+    @DisplayName("캐시 쓰기 단가가 빠진 모델은 쓰기 토큰이 없어도 사용량을 남기고 원가만 비운다")
+    void missingWritePrice() {
+        body = CHAT.replace(",\"cache_write_tokens\":100", "");
+        configuredReply("partial");
+        assertThat(onlyCall()).containsEntry("input_tokens", 1000).containsEntry("cached_tokens", 200)
+                .containsEntry("output_tokens", 50).containsEntry("cache_write_tokens", null)
+                .containsEntry("cost_microusd", null);
     }
 
     @Test
