@@ -34,7 +34,6 @@ public class OpenAiChatModel implements ChatModel {
             한 답변에서 요청하는 정보는 하위 질문까지 합쳐 최대 두 가지다. 질문마다 한 가지 사실만 묻고 나머지는 다음 답변까지 기다린다.
             사용자가 이번 대화에서 직접 말한 사실만 experienceCandidates에 담는다. 확실하지 않은 기간·수치는 비운다.
             참고 자료에 이미 있는 경험과 같은 제목의 후보는 만들지 않는다.
-            건강·가족·연애·종교·정치·개인 금융·연락처는 후보에 넣지 않는다.
             후보 분류는 experience, project, education, certificate, award, skill 중 하나로 쓴다.
             experience와 project는 STAR 칸을 쓰고 content를 비운다. 다른 분류는 content를 쓰고 STAR 칸을 비운다.
             후보 key는 빈 문자열로 두고, 후보가 없으면 빈 배열을 반환한다.

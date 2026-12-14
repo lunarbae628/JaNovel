@@ -1,6 +1,13 @@
 # JaNovel 의사결정 로그
 
 ---
+### [2026-12-14] AI 제안 조정 · 경험 수집 지시에서 민감 주제 제외 문장 삭제
+
+- **문제** [AI 대화 계획](superpowers/plans/2026-12-08-janovel-ai-chat.md)과 [개인 맥락 계획](superpowers/plans/2026-12-08-personal-context.md)에 따라 JaNovel AI 지시와 붙여넣기 요청 문구에 건강·가족·연애·종교·정치·금융·연락처를, MCP 요청 예시에 연락처와 민감한 개인정보를 넣지 말라는 문장이 있었다.
+- **결정과 이유** 사용자는 세 문장을 모두 빼도록 정했다. 경험 가져오기에서 경험을 최대한 많이 받기 위해서다.
+- **결과와 한계** [OpenAI 대화 모델](../backend/src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java), [붙여넣기 요청 문구](../frontend/src/experience-import.js), [MCP 요청 예시](../frontend/src/mcp-guide.js)에서 지웠고 [테스트](../backend/src/test/java/com/janovel/domain/chat/client/OpenAiChatModelTests.java)는 대화 지시에 문장이 없음을 확인한다. 민감한 내용은 분류 제한과 저장 전 미리보기로만 거른다.
+
+---
 ### [2026-12-14] 화면 주소에서 해시 제거와 기존 링크 호환
 
 - **배경 및 문제점** 사용자가 면접 주소에서 `#`를 빼기로 했다. 기존 코드는 `location.hash`만 읽었다. Pages가 `/interviews`에 정상 HTML을 보내도 면접 화면을 찾지 못하는 상황을 Chrome에서 재현했다. 공고 링크와 Google 로그인 실패, MCP 승인 주소도 서버에서 해시 경로로 만들었다.
