@@ -1,17 +1,22 @@
 package com.janovel.global.ai;
 
+import com.janovel.domain.auth.exception.AuthErrorCode;
 import com.janovel.global.exception.CommonErrorCode;
 import com.janovel.global.exception.CustomException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.env.Environment;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -72,8 +77,9 @@ public class OpenAiUsageRecorder {
         }
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Reservation reserve(long userId, String feature, String model, long inputEstimate, int maxOutputTokens) {
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = TimeoutException.class)
+    public Reservation reserve(long userId, String feature, String model, long inputEstimate, int maxOutputTokens,
+                               long deadline) throws TimeoutException {
         BigDecimal budget = pricing.dailyBudgetUsd();
         if (budget == null && !production) return null;
         Rate rate = pricing.prices().get(model);
@@ -83,10 +89,31 @@ public class OpenAiUsageRecorder {
 
         // 직렬화한 UTF-8 바이트마다 입력 한 토큰을 잡고 캐시 쓰기를 포함한 가장 비싼 단가를 쓴다.
         long amount = rate.maximum(inputEstimate, maxOutputTokens);
+        try {
+            return reserveWithinDeadline(userId, feature, model, amount, budget, deadline);
+        } catch (DataAccessException exception) {
+            if (exception.getMostSpecificCause() instanceof SQLException sql
+                    && ("57014".equals(sql.getSQLState()) || "55P03".equals(sql.getSQLState()))) {
+                var timeout = new TimeoutException("AI 비용 예약 기한 초과");
+                timeout.initCause(exception);
+                throw timeout;
+            }
+            throw exception;
+        }
+    }
+
+    private Reservation reserveWithinDeadline(long userId, String feature, String model, long amount,
+                                              BigDecimal budget, long deadline) throws TimeoutException {
+        // 예약 INSERT의 외래 키 검사가 다른 사용자의 예산까지 붙잡지 않게 사용자부터 잠근다.
+        limitStatement(deadline);
+        jdbc.sql("SELECT id FROM users WHERE id = ? FOR KEY SHARE").param(userId)
+                .query(Long.class).optional().orElseThrow(() -> new CustomException(AuthErrorCode.AUTH_REQUIRED));
+        limitStatement(deadline);
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('ai:daily-budget', 17))")
                 .query((rs, i) -> 1).single();
         var now = jdbc.sql("SELECT clock_timestamp()").query(OffsetDateTime.class).single();
         var start = now.atZoneSameInstant(KOREA).toLocalDate().atStartOfDay(KOREA).toOffsetDateTime();
+        limitStatement(deadline);
         // 정산 중에는 예약 또는 확정액 중 하나만 보도록 한 SQL 문에서 읽는다.
         return jdbc.sql("""
                 INSERT INTO ai_cost_reservations(user_id,feature,model,called_at,amount_microusd)
@@ -102,6 +129,14 @@ public class OpenAiUsageRecorder {
                 .param("amount", amount).param("cap", budget.movePointRight(6))
                 .query(Reservation.class).optional()
                 .orElseThrow(() -> new CustomException(CommonErrorCode.AI_BUDGET_EXCEEDED));
+    }
+
+    private void limitStatement(long deadline) throws TimeoutException {
+        // statement_timeout은 문장마다 새로 시작한다. 0은 무제한이므로 1ms 미만이면 전송하지 않는다.
+        long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+        if (remaining <= 0) throw new TimeoutException();
+        jdbc.sql("SELECT set_config('statement_timeout', ?, true)")
+                .param(remaining + "ms").query(String.class).single();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

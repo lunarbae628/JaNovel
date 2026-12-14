@@ -37,7 +37,7 @@ public class OpenAiResponses {
                        long inputEstimate, int maxOutputTokens)
             throws InterruptedException, ExecutionException, TimeoutException {
         long deadline = System.nanoTime() + request.timeout().orElseThrow().toNanos();
-        var reservation = recorder.reserve(userId, feature, model, inputEstimate, maxOutputTokens);
+        var reservation = recorder.reserve(userId, feature, model, inputEstimate, maxOutputTokens, deadline);
         // DB 선점을 기다린 시간도 모델 호출 기한에 포함한다. 전송 전 취소에는 사용량이 없다.
         boolean interrupted = Thread.interrupted();
         if (interrupted || deadline - System.nanoTime() <= 0) {

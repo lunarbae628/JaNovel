@@ -26,8 +26,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterAll;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -302,17 +305,17 @@ class AiBudgetTests {
 
     @Test
     @DisplayName("한국 자정 전 사용액은 빼고 모델별 최대 입력 단가와 출력 상한을 올림해 예약한다")
-    void reservesMaximum() {
+    void reservesMaximum() throws TimeoutException {
         charge(1_000_000);
         jdbc.sql("""
                 UPDATE ai_usage SET called_at =
                     (date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') - interval '1 second'
                 """).update();
-        recorder.reserve(owner, "draft", "gpt-6.3-astra", 100, 8_000);
+        recorder.reserve(owner, "draft", "gpt-6.3-astra", 100, 8_000, deadline());
         assertThat(held()).isEqualTo(321_000);
-        recorder.reserve(owner, "chat", "gpt-6.2-sol", 101, 8_000);
+        recorder.reserve(owner, "chat", "gpt-6.2-sol", 101, 8_000, deadline());
         assertThat(held()).isEqualTo(401_253);
-        assertThatThrownBy(() -> recorder.reserve(owner, "chat", "미등록", 100, 8_000))
+        assertThatThrownBy(() -> recorder.reserve(owner, "chat", "미등록", 100, 8_000, deadline()))
                 .isInstanceOfSatisfying(CustomException.class,
                         failure -> assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.AI_BUDGET_EXCEEDED));
     }
@@ -320,8 +323,8 @@ class AiBudgetTests {
     @ParameterizedTest
     @CsvSource({"272000,38000,272000,27216", "272001,74001,272001,54422", "272001,74001,272000,27216"})
     @DisplayName("장문 여부는 예약 때 추정 입력으로, 정산 때 실제 입력으로 판단해 캐시와 출력에도 적용한다")
-    void longContext(int estimate, long amount, int actual, long expectedCost) {
-        var reservation = recorder.reserve(owner, "chat", "gpt-6-luna", estimate, 8_000);
+    void longContext(int estimate, long amount, int actual, long expectedCost) throws TimeoutException {
+        var reservation = recorder.reserve(owner, "chat", "gpt-6-luna", estimate, 8_000, deadline());
         assertThat(held()).isEqualTo(amount);
         var usage = json.readTree("""
                 {"input_tokens":%d,"input_tokens_details":{"cached_tokens":100,"cache_write_tokens":200},"output_tokens":40}
@@ -335,7 +338,7 @@ class AiBudgetTests {
     @Test
     @DisplayName("단가 일부가 빠진 모델은 비용을 확보할 수 없으므로 호출을 차단한다")
     void incompleteRate() {
-        assertThatThrownBy(() -> recorder.reserve(owner, "chat", "partial", 100, 8000))
+        assertThatThrownBy(() -> recorder.reserve(owner, "chat", "partial", 100, 8000, deadline()))
                 .isInstanceOfSatisfying(CustomException.class,
                         failure -> assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.AI_BUDGET_EXCEEDED));
         assertThat(held()).isZero();
@@ -343,8 +346,8 @@ class AiBudgetTests {
 
     @Test
     @DisplayName("예약한 계정을 응답 전에 삭제해도 전체 비용을 익명으로 정산하고 예약을 해제한다")
-    void deletedAccount() {
-        var reservation = recorder.reserve(owner, "chat", "gpt-6-luna", 100, 8000);
+    void deletedAccount() throws TimeoutException {
+        var reservation = recorder.reserve(owner, "chat", "gpt-6-luna", 100, 8000, deadline());
         jdbc.sql("DELETE FROM users WHERE id = ?").param(owner).update();
         recorder.record(owner, "chat", "gpt-6-luna", "medium", "completed", reservation.calledAt(),
                 20, json.readTree(CHAT).path("usage"), reservation, false);
@@ -377,7 +380,7 @@ class AiBudgetTests {
             var attempts = java.util.stream.IntStream.range(0, 4).mapToObj(i -> pool.submit(() -> {
                 start.await();
                 try {
-                    recorder.reserve(owner, "draft", "gpt-6.3-astra", 100, 8_000);
+                    recorder.reserve(owner, "draft", "gpt-6.3-astra", 100, 8_000, deadline());
                     return true;
                 } catch (CustomException ex) {
                     assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.AI_BUDGET_EXCEEDED);
@@ -393,27 +396,69 @@ class AiBudgetTests {
     }
 
     @Test
-    @DisplayName("예산 확보를 기다리다 공고 기한이 지나면 모델에 전송하지 않고 예약을 반환한다")
-    void deadlineWhileReserving(@Autowired PostingModelClient posting, @Autowired TransactionTemplate transactions) {
+    @DisplayName("한 사용자의 경험 저장이 예산 예약을 막아도 다른 사용자의 공고 추출은 먼저 끝난다")
+    void independentUsers(@Autowired PostingModelClient posting, @Autowired TransactionTemplate transactions) throws Exception {
+        long other = users.create();
+        body = """
+                {"status":"completed","usage":{"input_tokens":100,"output_tokens":30},
+                 "output":[{"type":"message","content":[{"type":"output_text",
+                 "text":"{\\"company\\":\\"예시\\",\\"sections\\":[],\\"stages\\":[],\\"questions\\":[],\\"positions\\":[]}"}]}]}
+                """;
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var result = transactions.execute(tx -> {
-                jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('ai:daily-budget', 17))")
+            var first = transactions.execute(tx -> {
+                lockOwner();
+                var waiting = pool.submit(() -> posting.classifyText(owner, "개발자 채용",
+                        System.nanoTime() + TimeUnit.SECONDS.toNanos(6)));
+                awaitBlockedRequest();
+                var second = pool.submit(() -> posting.classifyText(other, "개발자 채용",
+                        System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(800)));
+                await().atMost(2, TimeUnit.SECONDS).until(second::isDone);
+                assertThat(second.resultNow().company()).isEqualTo("예시");
+                assertThat(waiting.isDone()).isFalse();
+                return waiting;
+            });
+            assertThat(first.get(3, TimeUnit.SECONDS).company()).isEqualTo("예시");
+            assertThat(calls.get()).isEqualTo(2);
+            assertThat(held()).isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"사용자", "전체 예산"})
+    @DisplayName("사용자나 전체 예산의 잠금이 풀리기 전에도 공고 기한이 지나면 전송과 예약 없이 끝난다")
+    void deadlineWhileReserving(String lock, @Autowired PostingModelClient posting,
+                                @Autowired TransactionTemplate transactions) {
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            transactions.executeWithoutResult(tx -> {
+                if (lock.equals("사용자")) lockOwner();
+                else jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('ai:daily-budget', 17))")
                         .query((rs, i) -> 1).single();
                 var task = pool.submit(() -> posting.classifyText(owner, "개발자 채용",
                         System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(800)));
-                await().atMost(2, TimeUnit.SECONDS).until(() ->
-                        jdbc.sql("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
-                                .query(Integer.class).single() > 0);
-                jdbc.sql("SELECT pg_sleep(0.8)").query((rs, i) -> 1).single();
-                return task;
+                awaitBlockedRequest();
+                assertThatThrownBy(() -> task.get(2, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class).cause()
+                        .isInstanceOfSatisfying(CustomException.class,
+                                e -> assertThat(e.getErrorCode()).isEqualTo(PostingErrorCode.POSTING_TIMEOUT));
             });
-            assertThatThrownBy(() -> result.get(3, TimeUnit.SECONDS)).cause()
-                    .isInstanceOfSatisfying(CustomException.class,
-                            e -> assertThat(e.getErrorCode()).isEqualTo(PostingErrorCode.POSTING_TIMEOUT));
             assertThat(calls.get()).isZero();
             assertThat(held()).isZero();
             assertThat(jdbc.sql("SELECT count(*) FROM ai_usage").query(Integer.class).single()).isZero();
         }
+    }
+
+    private long deadline() {
+        return System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    }
+
+    private void lockOwner() {
+        jdbc.sql("SELECT id FROM users WHERE id = ? FOR UPDATE").param(owner).query(Long.class).single();
+    }
+
+    private void awaitBlockedRequest() {
+        await().pollInSameThread().atMost(2, TimeUnit.SECONDS).until(() -> jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM pg_locks
+                    WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+                """).query(Boolean.class).single());
     }
 
     private ResultActions chat(long user, String key) throws Exception {
