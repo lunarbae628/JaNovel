@@ -13,7 +13,8 @@ call() {
     docker run --rm --network "container:$(dc ps -q proxy)" curlimages/curl:8.17.0 -sS --max-time 8 \
         -H 'Host: api.janovel.o-r.kr' "$@" -o /dev/null
 }
-for route in /actuator/health /swagger-ui.html /api/auth/dev-login /v3/api-docs /mcp /other; do
+for route in /actuator/health /swagger-ui.html /api/auth/dev-login /v3/api-docs /mcp/other \
+             /.well-known/other /oauth2/other /api/mcp/other /other; do
     test "$(call -w '%{http_code}' "http://127.0.0.1:8080$route")" = 404
 done
 for origin in https://janovel.o-r.kr https://other.o-r.kr; do

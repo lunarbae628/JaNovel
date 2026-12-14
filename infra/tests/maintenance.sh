@@ -9,7 +9,7 @@ trap restore EXIT
 echo 'set $slot maintenance;' > state/slot.conf
 docker compose exec -T proxy nginx -s reload
 sleep 1
-for route in /api/auth/refresh /oauth2/authorization/google /api/applications; do
+for route in /api/auth/refresh /oauth2/authorization/google /api/applications /mcp /oauth2/token; do
     test "$(docker run --rm --network "container:$(docker compose ps -q proxy)" curlimages/curl:8.17.0 -sS --max-time 5 \
         -H 'Host: api.janovel.o-r.kr' "http://127.0.0.1:8080$route" -o /dev/null -w '%{http_code}')" = 503
 done
