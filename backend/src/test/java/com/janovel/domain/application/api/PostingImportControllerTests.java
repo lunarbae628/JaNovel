@@ -25,6 +25,7 @@ import com.janovel.domain.application.client.PostingPageClient;
 import com.janovel.domain.application.dto.ImportedPosting;
 import com.janovel.domain.application.dto.ImportedPosting.Section;
 import com.janovel.global.exception.GlobalExceptionHandler;
+import com.janovel.global.security.LoginUser;
 import java.util.List;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import tools.jackson.databind.json.JsonMapper;
 
 class PostingImportControllerTests {
@@ -51,7 +53,7 @@ class PostingImportControllerTests {
 
         var model = mock(PostingModelClient.class);
         String source = "회사명: 예시 회사\n공고 제목: 백엔드 개발자\n마감일: 2027-03-30 18:00\n주요 업무\nAPI를 개발합니다.\n지원 요건\nSpring 개발 경험";
-        when(model.classifyText(eq(source), anyLong())).thenReturn(
+        when(model.classifyText(anyLong(), eq(source), anyLong())).thenReturn(
                 new ImportedPosting("예시 회사", "백엔드 개발자", "2027-03-30", "18:00", "fixed",
                         List.of(new Section("지원 요건", "Spring 개발 경험")), List.of("서류전형"), List.of(), List.of(), source));
         mvc(client, model).perform(post("/api/postings/import")
@@ -90,15 +92,20 @@ class PostingImportControllerTests {
                 .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
     }
 
-    private MockMvc mvc(PostingPageClient client, PostingModelClient model) {
+    private MockMvc mvc(PostingPageClient client, PostingModelClient model) throws Exception {
         return mvc(client, model, mock(PostingCache.class));
     }
 
-    private MockMvc mvc(PostingPageClient client, PostingModelClient model, PostingCache cache) {
+    private MockMvc mvc(PostingPageClient client, PostingModelClient model, PostingCache cache) throws Exception {
+        var user = mock(HandlerMethodArgumentResolver.class);
+        when(user.supportsParameter(any())).thenAnswer(call ->
+                call.getArgument(0, org.springframework.core.MethodParameter.class).hasParameterAnnotation(LoginUser.class));
+        when(user.resolveArgument(any(), any(), any(), any())).thenReturn(1L);
         var service = new PostingImportService(client, mock(PostingBrowserClient.class), model, JsonMapper.builder().build());
         return MockMvcBuilders
                 .standaloneSetup(new PostingImportController(new PostingImports(service, cache, model),
                         mock(PostingImportJobs.class)))
+                .setCustomArgumentResolvers(user)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -131,7 +138,7 @@ class PostingImportControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Posting-Reused", "true"))
                 .andExpect(jsonPath("$.company").value("저장한 회사"));
-        verify(model, never()).classifyText(any(), anyLong());
+        verify(model, never()).classifyText(anyLong(), any(), anyLong());
     }
 
     @Test
@@ -139,7 +146,7 @@ class PostingImportControllerTests {
     void refreshExtractsAgain() throws Exception {
         var model = mock(PostingModelClient.class);
         var cache = freshCache(model);
-        when(model.classifyText(any(), anyLong())).thenReturn(new ImportedPosting("새로 읽은 회사", "백엔드", "", "", "",
+        when(model.classifyText(anyLong(), any(), anyLong())).thenReturn(new ImportedPosting("새로 읽은 회사", "백엔드", "", "", "",
                 List.of(), List.of(), List.of(), List.of(), ""));
         mvc(pageWithBody(), model, cache).perform(post("/api/postings/import")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -147,7 +154,7 @@ class PostingImportControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Posting-Reused", "false"))
                 .andExpect(jsonPath("$.company").value("새로 읽은 회사"));
-        verify(model).classifyText(any(), anyLong());
+        verify(model).classifyText(anyLong(), any(), anyLong());
     }
 
     @Test

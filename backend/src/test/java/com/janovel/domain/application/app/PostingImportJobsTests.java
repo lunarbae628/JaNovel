@@ -48,7 +48,7 @@ class PostingImportJobsTests {
         var finish = new CountDownLatch(1);
         byte[] image = {1};
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "주요 업무");
-        when(imports.importImage(same(image), eq("image/png"), anyLong())).thenAnswer(call -> {
+        when(imports.importImage(eq(userId), same(image), eq("image/png"), anyLong())).thenAnswer(call -> {
             started.countDown();
             assertTrue(finish.await(5, TimeUnit.SECONDS));
             return posting;
@@ -77,7 +77,7 @@ class PostingImportJobsTests {
         var finish = new CountDownLatch(1);
         byte[] image = {1};
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "주요 업무");
-        when(imports.importImage(same(image), eq("image/png"), anyLong())).thenAnswer(call -> {
+        when(imports.importImage(eq(userId), same(image), eq("image/png"), anyLong())).thenAnswer(call -> {
             started.countDown();
             assertTrue(finish.await(3, TimeUnit.SECONDS));
             return posting;
@@ -108,7 +108,7 @@ class PostingImportJobsTests {
         var imports = mock(PostingImportService.class);
         var jobs = new PostingImportJobs(imports, records, 1);
         byte[] image = {1};
-        when(imports.importImage(same(image), eq("image/png"), anyLong()))
+        when(imports.importImage(eq(userId), same(image), eq("image/png"), anyLong()))
                 .thenThrow(new CustomException(PostingErrorCode.POSTING_MODEL_UNAVAILABLE));
         try {
             var accepted = jobs.submitImage(userId, image, "image/png");

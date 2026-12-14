@@ -63,13 +63,13 @@ public class PostingImports {
     public record Result(ImportedPosting posting, boolean reused) {
     }
 
-    public Result importLink(String url, boolean refresh) {
+    public Result importLink(long userId, String url, boolean refresh) {
         String key;
         try {
             key = PostingKeys.key(url);
         } catch (CustomException unidentifiable) {
             // 루트 주소처럼 같은 공고를 식별할 수 없는 주소는 저장하지 않는다. 주소 검사는 가져오기 서비스가 한다.
-            return new Result(service.importPosting(url, hash -> Optional.empty()).posting(), false);
+            return new Result(service.importPosting(userId, url, hash -> Optional.empty()).posting(), false);
         }
         String version = RULES_VERSION + ":" + model.model();
         Optional<Cached> stored = cache.find(key).filter(cached -> cached.extractorVersion().equals(version));
@@ -81,7 +81,7 @@ public class PostingImports {
         if (running != null) {
             var joined = join(running);
             // 진행 중이던 확인이 저장본을 재사용했다면 다시 가져오기는 새 추출을 한 번 더 한다.
-            return refresh && joined.reused() ? importLink(url, true) : joined;
+            return refresh && joined.reused() ? importLink(userId, url, true) : joined;
         }
         Result result;
         try (var lease = leases == null ? null : leases.acquire("posting:" + version + ":" + key, 1,
@@ -90,7 +90,7 @@ public class PostingImports {
                     : cache.find(key).filter(cached -> cached.extractorVersion().equals(version));
             result = shared.isPresent() && !shared.equals(stored) && clock.instant().isBefore(shared.get().refreshAfter())
                     ? new Result(shared.get().payload(), true)
-                    : extract(url, key, version, refresh ? Optional.empty() : stored);
+                    : extract(userId, url, key, version, refresh ? Optional.empty() : stored);
         } catch (RuntimeException exception) {
             inFlight.remove(key, mine);
             mine.completeExceptionally(exception);
@@ -102,8 +102,8 @@ public class PostingImports {
         return result;
     }
 
-    private Result extract(String url, String key, String version, Optional<Cached> stored) {
-        var extraction = service.importPosting(url, hash -> stored
+    private Result extract(long userId, String url, String key, String version, Optional<Cached> stored) {
+        var extraction = service.importPosting(userId, url, hash -> stored
                 .filter(cached -> cached.inputHash().equals(hash))
                 .map(Cached::payload));
         if (!extraction.complete()) {

@@ -63,7 +63,7 @@ public class ChatMaterials {
                 FROM chat_messages WHERE user_id = :user AND question_id IS NOT DISTINCT FROM :question
                 ORDER BY id DESC LIMIT 8
                 """).param("user", userId).param("question", questionId, Types.BIGINT).query(Turn.class).list().reversed();
-        return new Prepared(new ChatPrompt(send.kind(), json.writeValueAsString(materials), send.text(), history),
+        return new Prepared(new ChatPrompt(userId, send.kind(), json.writeValueAsString(materials), send.text(), history),
                 selected.stream().map(e -> new UsedExperience(e.clientId(), e.title())).toList());
     }
 

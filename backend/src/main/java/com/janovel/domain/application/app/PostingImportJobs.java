@@ -54,7 +54,7 @@ public class PostingImportJobs {
     public PostingImportJobStatus submitImage(long userId, byte[] image, String contentType) {
         PostingModelClient.validateImage(image, contentType);
         imports.requireModel();
-        return submit(userId, IMAGE_ESTIMATE, deadline -> imports.importImage(image, contentType, deadline));
+        return submit(userId, IMAGE_ESTIMATE, deadline -> imports.importImage(userId, image, contentType, deadline));
     }
 
     public PostingImportJobStatus find(long userId, UUID jobId) {

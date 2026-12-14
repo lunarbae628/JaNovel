@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 
 import com.janovel.domain.application.app.PostingImportService;
 import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.global.ai.OpenAiResponses;
+import com.janovel.global.ai.OpenAiUsageRecorder;
 import com.janovel.global.exception.CustomException;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -64,7 +66,7 @@ class 옴PostingModelClientTests {
                 """);
         String text = "자격요건 경력 3년\n채용 문의 jobs@example.com";
 
-        var result = client("gpt-5.4-mini-2026-03-17").classifyText(text, deadline());
+        var result = client("gpt-5.4-mini-2026-03-17").classifyText(1L, text, deadline());
 
         assertEquals(text, result.sourceText());
         assertEquals("개발자", result.role());
@@ -85,7 +87,7 @@ class 옴PostingModelClientTests {
                  "sections":[],"stages":["01","jobs@example.com","면접"],"questions":[],"positions":[]}
                 """);
 
-        var result = client("").classifyImage(new byte[]{1, 2}, "image/png", deadline());
+        var result = client("").classifyImage(1L, new byte[]{1, 2}, "image/png", deadline());
 
         assertEquals("", result.sourceText());
         assertEquals("", result.deadline());
@@ -110,7 +112,7 @@ class 옴PostingModelClientTests {
                     "sections":[{"title":"지원 요건","body":"Java 경험"}],"stages":[],"questions":[]}]}
                 """);
 
-        var result = client("").classifyText("공고", deadline());
+        var result = client("").classifyText(1L, "공고", deadline());
 
         assertEquals("개발자", result.role());
         assertEquals(java.util.List.of("API 개발", "Java 경험"),
@@ -133,7 +135,7 @@ class 옴PostingModelClientTests {
                     "sections":[{"title":"지원 요건","body":"전기기사"}],"stages":[],"questions":[]}]}
                 """);
 
-        var result = client("").classifyScreenshots(java.util.List.of(new byte[]{1}, new byte[]{2}),
+        var result = client("").classifyScreenshots(1L, java.util.List.of(new byte[]{1}, new byte[]{2}),
                 "회사명: 예시 회사", deadline());
 
         assertEquals("대학 졸업", result.sections().getFirst().body());
@@ -150,7 +152,7 @@ class 옴PostingModelClientTests {
     void rejectsIncompleteResult() {
         response = "{\"status\":\"incomplete\",\"output\":[]}";
 
-        var failure = assertThrows(CustomException.class, () -> client("").classifyText("공고", deadline()));
+        var failure = assertThrows(CustomException.class, () -> client("").classifyText(1L, "공고", deadline()));
 
         assertEquals(PostingErrorCode.POSTING_MODEL_FAILED, failure.getErrorCode());
     }
@@ -164,7 +166,7 @@ class 옴PostingModelClientTests {
                  "positions":[{"role":"개발자","deadline":"","deadlineTime":"","deadlineKind":"always_open",
                    "sections":[],"stages":[],"questions":[]}]}
                 """);
-        var result = client("").classifyImage(new byte[]{1, 2}, "image/png", deadline());
+        var result = client("").classifyImage(1L, new byte[]{1, 2}, "image/png", deadline());
 
         assertEquals("", result.deadline());
         assertEquals("", result.deadlineTime());
@@ -186,7 +188,7 @@ class 옴PostingModelClientTests {
                   {"role":"디자인","deadline":"2027-03-30","deadlineTime":"","deadlineKind":"fixed",
                    "sections":[],"stages":[],"questions":[]}]}
                 """);
-        var result = client("").classifyText("수시채용", deadline());
+        var result = client("").classifyText(1L, "수시채용", deadline());
         var fields = json.valueToTree(result);
         assertEquals("rolling", fields.path("deadlineKind").asString(""));
         assertEquals("", result.deadlineTime());
@@ -211,7 +213,7 @@ class 옴PostingModelClientTests {
                      "positions":[{"role":"개발자","deadlineKind":"%s","deadline":"%s","deadlineTime":"",
                        "sections":[],"stages":[],"questions":[]}]}
                     """.formatted(kind, date));
-            var result = service.importPosting(url);
+            var result = service.importPosting(1L, url);
             assertEquals(kind.isEmpty() ? "always_open" : kind, result.deadlineKind());
             assertEquals(date, result.deadline());
             assertTrue(result.positions().isEmpty());
@@ -221,7 +223,7 @@ class 옴PostingModelClientTests {
 
     private PostingModelClient client(String model) {
         return new PostingModelClient(json, URI.create("http://127.0.0.1:" + server.getAddress().getPort()
-                + "/v1/responses"), "test-secret", model);
+                + "/v1/responses"), "test-secret", model, new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
     }
 
     private long deadline() {

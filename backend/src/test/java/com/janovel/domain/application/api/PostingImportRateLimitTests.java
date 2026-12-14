@@ -65,7 +65,7 @@ class PostingImportRateLimitTests {
         when(page.fetch(URL)).thenReturn(Jsoup.parse("""
                 <main><h2>주요 업무</h2><p>API를 개발합니다.</p><p>마감일: 수시채용</p></main>
                 """, URL));
-        when(model.classifyText(any(), anyLong())).thenReturn(POSTING);
+        when(model.classifyText(anyLong(), any(), anyLong())).thenReturn(POSTING);
         importLink(users.bearer()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.deadlineKind").value("rolling"))
                 .andExpect(jsonPath("$.deadline").value(""))
@@ -78,23 +78,23 @@ class PostingImportRateLimitTests {
         long userId = users.create();
         String authorization = users.bearerFor(userId);
         when(page.fetch(URL)).thenReturn(Jsoup.parse("<main><h2>주요 업무</h2><p>API를 개발합니다.</p></main>", URL));
-        when(model.classifyText(any(), anyLong())).thenReturn(POSTING);
+        when(model.classifyText(anyLong(), any(), anyLong())).thenReturn(POSTING);
 
         for (int attempt = 0; attempt < 10; attempt++) {
             importLink(authorization).andExpect(status().isOk()).andExpect(jsonPath("$.company").value("예시 회사"));
         }
 
         importLink(users.bearerFor(userId)).andExpect(rateLimited());
-        verify(model, times(10)).classifyText(any(), anyLong());
+        verify(model, times(10)).classifyText(anyLong(), any(), anyLong());
         importLink(users.bearer()).andExpect(status().isOk());
-        when(model.classifyImage(any(), eq("image/png"), anyLong())).thenReturn(POSTING);
+        when(model.classifyImage(anyLong(), any(), eq("image/png"), anyLong())).thenReturn(POSTING);
         importImageAndWait(authorization);
     }
 
     @Test
     @DisplayName("공고 이미지 결과는 다른 슬롯에서도 소유자만 조회하고, 만료되면 소유자도 볼 수 없다")
     void protectsImageResult(@Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc) throws Exception {
-        when(model.classifyImage(any(), eq("image/png"), anyLong())).thenReturn(POSTING);
+        when(model.classifyImage(anyLong(), any(), eq("image/png"), anyLong())).thenReturn(POSTING);
         String owner = users.bearer();
         String location = importImageAndWait(owner);
         mvc.perform(get(location).header(AUTHORIZATION, users.bearer())).andExpect(status().isNotFound());
@@ -109,7 +109,7 @@ class PostingImportRateLimitTests {
     @DisplayName("이미지 요청은 11번째부터 거절하고 작업 상태 조회와 다른 사용자의 요청은 허용한다")
     void limitsImageImportsWithoutCountingPolls() throws Exception {
         String authorization = users.bearer();
-        when(model.classifyImage(any(), eq("image/png"), anyLong())).thenReturn(POSTING);
+        when(model.classifyImage(anyLong(), any(), eq("image/png"), anyLong())).thenReturn(POSTING);
         String location = importImageAndWait(authorization);
 
         for (int attempt = 0; attempt < 12; attempt++) {
@@ -121,7 +121,7 @@ class PostingImportRateLimitTests {
 
         importImage(authorization).andExpect(rateLimited());
         verify(model, times(10)).requireConfigured();
-        verify(model, times(10)).classifyImage(any(), eq("image/png"), anyLong());
+        verify(model, times(10)).classifyImage(anyLong(), any(), eq("image/png"), anyLong());
         mvc.perform(get(location).header(AUTHORIZATION, authorization)).andExpect(status().isOk());
         importImageAndWait(users.bearer());
     }

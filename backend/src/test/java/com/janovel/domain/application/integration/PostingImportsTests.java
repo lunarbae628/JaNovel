@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -68,8 +69,8 @@ class PostingImportsTests {
 
     /** 원문을 읽었다고 보고 입력 해시를 `hash`로 정한다. 저장본을 쓰라고 하면 그 값을, 아니면 `fresh`를 돌려준다. */
     private void extracts(String hash, ImportedPosting fresh) {
-        when(service.importPosting(anyString(), any(InputCheck.class))).thenAnswer(call -> {
-            InputCheck check = call.getArgument(1);
+        when(service.importPosting(anyLong(), anyString(), any(InputCheck.class))).thenAnswer(call -> {
+            InputCheck check = call.getArgument(2);
             var stored = check.reuse(hash);
             return stored.map(value -> new Extraction(value, hash, true, true)).orElseGet(() -> new Extraction(fresh, hash, false, true));
         });
@@ -84,11 +85,11 @@ class PostingImportsTests {
     @DisplayName("같은 공고를 두 번 가져오면 두 번째는 원문을 읽지 않고 저장본을 돌려준다")
     void reusesWithinPeriod() {
         extracts("a".repeat(64), posting("처음"));
-        assertFalse(imports.importLink(url, false).reused());
-        var second = imports.importLink(url, false);
+        assertFalse(imports.importLink(1L, url, false).reused());
+        var second = imports.importLink(1L, url, false);
         assertTrue(second.reused());
         assertEquals("처음", second.posting().company());
-        verify(service, times(1)).importPosting(anyString(), any(InputCheck.class));
+        verify(service, times(1)).importPosting(anyLong(), anyString(), any(InputCheck.class));
         assertEquals(NOW.plusSeconds(6 * 3600), refreshAfter());
     }
 
@@ -96,23 +97,23 @@ class PostingImportsTests {
     @DisplayName("추적 값만 다른 주소는 같은 저장본을 쓴다")
     void sameKeyForTrackingParameters() {
         extracts("a".repeat(64), posting("처음"));
-        imports.importLink(url, false);
-        assertTrue(imports.importLink(url + "?utm_source=newsletter", false).reused());
-        verify(service, times(1)).importPosting(anyString(), any(InputCheck.class));
+        imports.importLink(1L, url, false);
+        assertTrue(imports.importLink(1L, url + "?utm_source=newsletter", false).reused());
+        verify(service, times(1)).importPosting(anyLong(), anyString(), any(InputCheck.class));
     }
 
     @Test
     @DisplayName("다시 확인할 때가 지나면 원문을 읽고 입력이 같으면 모델 없이 저장본을 쓴다")
     void sameInputAfterPeriod() {
         extracts("a".repeat(64), posting("처음"));
-        imports.importLink(url, false);
+        imports.importLink(1L, url, false);
         jdbc.update("UPDATE postings SET refresh_after = ? WHERE posting_url = ?",
                 java.sql.Timestamp.from(NOW.minusSeconds(60)), url);
         extracts("a".repeat(64), posting("바뀌면 안 됨"));
-        var again = imports.importLink(url, false);
+        var again = imports.importLink(1L, url, false);
         assertTrue(again.reused());
         assertEquals("처음", again.posting().company());
-        verify(service, times(2)).importPosting(anyString(), any(InputCheck.class));
+        verify(service, times(2)).importPosting(anyLong(), anyString(), any(InputCheck.class));
         assertEquals(NOW.plusSeconds(6 * 3600), refreshAfter());
     }
 
@@ -120,23 +121,23 @@ class PostingImportsTests {
     @DisplayName("입력이 바뀌면 새 결과로 바꾼다")
     void changedInput() {
         extracts("a".repeat(64), posting("처음"));
-        imports.importLink(url, false);
+        imports.importLink(1L, url, false);
         jdbc.update("UPDATE postings SET refresh_after = ? WHERE posting_url = ?",
                 java.sql.Timestamp.from(NOW.minusSeconds(60)), url);
         extracts("b".repeat(64), posting("새 공고"));
-        var again = imports.importLink(url, false);
+        var again = imports.importLink(1L, url, false);
         assertFalse(again.reused());
-        assertEquals("새 공고", imports.importLink(url, false).posting().company());
+        assertEquals("새 공고", imports.importLink(1L, url, false).posting().company());
     }
 
     @Test
     @DisplayName("추출기 버전이 바뀌면 다시 추출한다")
     void extractorVersionChange() {
         extracts("a".repeat(64), posting("처음"));
-        imports.importLink(url, false);
+        imports.importLink(1L, url, false);
         when(model.model()).thenReturn("gpt-new");
         extracts("a".repeat(64), posting("새 모델"));
-        var again = imports.importLink(url, false);
+        var again = imports.importLink(1L, url, false);
         assertFalse(again.reused());
         assertEquals("새 모델", again.posting().company());
     }
@@ -145,27 +146,27 @@ class PostingImportsTests {
     @DisplayName("다시 가져오기는 저장본을 건너뛰고 새 결과로 바꾼다")
     void refreshSkipsStored() {
         extracts("a".repeat(64), posting("처음"));
-        imports.importLink(url, false);
+        imports.importLink(1L, url, false);
         extracts("a".repeat(64), posting("다시"));
-        var again = imports.importLink(url, true);
+        var again = imports.importLink(1L, url, true);
         assertFalse(again.reused());
         assertEquals("다시", again.posting().company());
-        assertEquals("다시", imports.importLink(url, false).posting().company());
+        assertEquals("다시", imports.importLink(1L, url, false).posting().company());
     }
 
     @Test
     @DisplayName("추출에 실패하면 저장하지 않고 다음 요청은 다시 추출한다")
     void failureKeepsStored() {
         extracts("a".repeat(64), posting("처음"));
-        imports.importLink(url, false);
+        imports.importLink(1L, url, false);
         var expired = java.sql.Timestamp.from(NOW.minusSeconds(60));
         jdbc.update("UPDATE postings SET refresh_after = ? WHERE posting_url = ?", expired, url);
-        when(service.importPosting(anyString(), any(InputCheck.class)))
+        when(service.importPosting(anyLong(), anyString(), any(InputCheck.class)))
                 .thenThrow(new CustomException(PostingErrorCode.POSTING_TIMEOUT));
-        assertThrows(CustomException.class, () -> imports.importLink(url, false));
+        assertThrows(CustomException.class, () -> imports.importLink(1L, url, false));
         assertEquals(expired.toInstant(), refreshAfter());
         extracts("a".repeat(64), posting("무시"));
-        assertTrue(imports.importLink(url, false).reused());
+        assertTrue(imports.importLink(1L, url, false).reused());
     }
 
     @Test
@@ -173,15 +174,15 @@ class PostingImportsTests {
     void concurrentRequestsShareOneExtraction() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(service.importPosting(anyString(), any(InputCheck.class))).thenAnswer(call -> {
+        when(service.importPosting(anyLong(), anyString(), any(InputCheck.class))).thenAnswer(call -> {
             entered.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
             return new Extraction(posting("동시"), "c".repeat(64), false, true);
         });
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> imports.importLink(url, false));
+            var first = executor.submit(() -> imports.importLink(1L, url, false));
             assertTrue(entered.await(5, TimeUnit.SECONDS));
-            var second = executor.submit(() -> imports.importLink(url, true));
+            var second = executor.submit(() -> imports.importLink(1L, url, true));
             Thread.sleep(200);
             release.countDown();
             assertEquals("동시", first.get(5, TimeUnit.SECONDS).posting().company());
@@ -189,15 +190,15 @@ class PostingImportsTests {
             assertEquals("동시", joined.posting().company());
             assertFalse(joined.reused());
         }
-        verify(service, times(1)).importPosting(anyString(), any(InputCheck.class));
+        verify(service, times(1)).importPosting(anyLong(), anyString(), any(InputCheck.class));
     }
 
     @Test
     @DisplayName("공고 키를 만들 수 없는 루트 주소는 저장하지 않고 그대로 가져온다")
     void importsRootUrlWithoutCache() {
-        when(service.importPosting(anyString(), any(InputCheck.class)))
+        when(service.importPosting(anyLong(), anyString(), any(InputCheck.class)))
                 .thenReturn(new Extraction(posting("루트"), "d".repeat(64), false, true));
-        var result = imports.importLink("https://careers.example.com/", false);
+        var result = imports.importLink(1L, "https://careers.example.com/", false);
         assertEquals("루트", result.posting().company());
         assertFalse(result.reused());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM postings WHERE posting_url = 'https://careers.example.com/'",
@@ -208,13 +209,13 @@ class PostingImportsTests {
     @DisplayName("다시 가져오기는 저장본을 재사용한 진행 중 확인에 합류해도 새로 추출한 결과를 받는다")
     void refreshDoesNotReceiveReusedResultFromInFlightCheck() throws Exception {
         extracts("a".repeat(64), posting("처음"));
-        imports.importLink(url, false);
+        imports.importLink(1L, url, false);
         jdbc.update("UPDATE postings SET refresh_after = ? WHERE posting_url = ?",
                 java.sql.Timestamp.from(NOW.minusSeconds(60)), url);
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(service.importPosting(anyString(), any(InputCheck.class))).thenAnswer(call -> {
-            InputCheck check = call.getArgument(1);
+        when(service.importPosting(anyLong(), anyString(), any(InputCheck.class))).thenAnswer(call -> {
+            InputCheck check = call.getArgument(2);
             var stored = check.reuse("a".repeat(64));
             if (stored.isPresent()) {
                 entered.countDown();
@@ -224,9 +225,9 @@ class PostingImportsTests {
             return new Extraction(posting("새로 추출"), "a".repeat(64), false, true);
         });
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var normal = executor.submit(() -> imports.importLink(url, false));
+            var normal = executor.submit(() -> imports.importLink(1L, url, false));
             assertTrue(entered.await(5, TimeUnit.SECONDS));
-            var refresh = executor.submit(() -> imports.importLink(url, true));
+            var refresh = executor.submit(() -> imports.importLink(1L, url, true));
             Thread.sleep(200);
             release.countDown();
             assertTrue(normal.get(5, TimeUnit.SECONDS).reused());
@@ -244,16 +245,16 @@ class PostingImportsTests {
                 <main><h2>주요 업무</h2><p>결제 API를 개발합니다.</p><h2>지원 요건</h2><p>Spring 개발 경험</p>
                 <img src="https://cdn.example.com/requirements.png" width="800" height="1600"></main>
                 """, url));
-        when(pageClient.fetchImage(anyString(), org.mockito.ArgumentMatchers.anyLong()))
+        when(pageClient.fetchImage(anyString(), anyLong()))
                 .thenThrow(new CustomException(PostingErrorCode.POSTING_TIMEOUT));
-        when(model.classifyText(anyString(), org.mockito.ArgumentMatchers.anyLong()))
+        when(model.classifyText(anyLong(), anyString(), anyLong()))
                 .thenReturn(posting("이미지 없이 읽은 결과"));
         var realService = new PostingImportService(pageClient,
                 mock(com.janovel.domain.application.client.PostingBrowserClient.class), model,
                 tools.jackson.databind.json.JsonMapper.builder().build());
         var real = new PostingImports(realService, cache, model, Clock.fixed(NOW, ZoneOffset.UTC));
 
-        assertEquals("이미지 없이 읽은 결과", real.importLink(url, false).posting().company());
+        assertEquals("이미지 없이 읽은 결과", real.importLink(1L, url, false).posting().company());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM postings WHERE posting_url = ?", Integer.class, url));
     }
 }

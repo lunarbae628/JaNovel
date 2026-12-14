@@ -2,13 +2,13 @@ package com.janovel.domain.chat.client;
 
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.exception.ChatErrorCode;
+import com.janovel.global.ai.OpenAiResponses;
 import com.janovel.global.exception.CustomException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -27,6 +26,7 @@ public class OpenAiChatModel implements ChatModel {
 
     private static final String DEFAULT_MODEL = "gpt-6.2-sol";
     private static final String DEFAULT_DRAFT_MODEL = "gpt-6.3-astra";
+    private static final String EFFORT = "medium";
     private static final Duration TIMEOUT = Duration.ofSeconds(55);
     private static final String INSTRUCTIONS = """
             JaNovel에서 한국어 자기소개서 작성과 지원자가 말한 경험 정리를 돕는다.
@@ -63,6 +63,7 @@ public class OpenAiChatModel implements ChatModel {
             }
             """;
 
+    private final OpenAiResponses responses;
     private final JsonMapper json;
     private final URI endpoint;
     private final String key;
@@ -72,7 +73,9 @@ public class OpenAiChatModel implements ChatModel {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final Semaphore activeRequests = new Semaphore(4);
 
-    public OpenAiChatModel(JsonMapper json, URI endpoint, String key, String model, String draftModel) {
+    public OpenAiChatModel(JsonMapper json, URI endpoint, String key, String model, String draftModel,
+                           OpenAiResponses responses) {
+        this.responses = responses;
         this.json = json;
         this.endpoint = endpoint;
         this.key = key.strip();
@@ -109,11 +112,12 @@ public class OpenAiChatModel implements ChatModel {
             request.history().forEach(turn -> input.add(Map.of("role", turn.role(), "content", turn.text())));
             input.add(Map.of("role", "user", "content",
                     "현재 대화 자료:\n" + request.materials() + "\n\n새 요청:\n" + request.request()));
-            var body = Map.of("model", draft ? draftModel : model, "store", false, "input", input,
-                    "reasoning", Map.of("effort", "medium"), "max_output_tokens", 8_000,
+            String selectedModel = draft ? draftModel : model;
+            var body = Map.of("model", selectedModel, "store", false, "input", input,
+                    "reasoning", Map.of("effort", EFFORT), "max_output_tokens", 8_000,
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "writing_chat",
                             "strict", true, "schema", schema)));
-            return readReply(requestModel(json.writeValueAsString(body)));
+            return readReply(requestModel(request.userId(), request.kind(), selectedModel, json.writeValueAsString(body)));
         } catch (JacksonException exception) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED, exception);
         } finally {
@@ -121,23 +125,20 @@ public class OpenAiChatModel implements ChatModel {
         }
     }
 
-    private String requestModel(String body) {
+    private JsonNode requestModel(long userId, String feature, String selectedModel, String body) {
         var request = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)
                 .header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
-        var response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            var result = response.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            var result = responses.send(http, request, userId, feature, selectedModel, EFFORT);
             return switch (result.statusCode()) {
                 case 200 -> result.body();
                 case 408, 504 -> throw new CustomException(ChatErrorCode.WRITING_CHAT_TIMEOUT);
                 default -> throw new CustomException(ChatErrorCode.WRITING_CHAT_UNAVAILABLE);
             };
         } catch (TimeoutException exception) {
-            response.cancel(true);
             throw new CustomException(ChatErrorCode.WRITING_CHAT_TIMEOUT, exception);
         } catch (InterruptedException exception) {
-            response.cancel(true);
             Thread.currentThread().interrupt();
             throw new CustomException(ChatErrorCode.WRITING_CHAT_UNAVAILABLE, exception);
         } catch (ExecutionException exception) {
@@ -147,8 +148,7 @@ public class OpenAiChatModel implements ChatModel {
         }
     }
 
-    private ModelReply readReply(String body) {
-        JsonNode response = json.readTree(body);
+    private ModelReply readReply(JsonNode response) {
         if (response != null && response.path("status").asString("").equals("completed")) {
             for (JsonNode item : response.path("output")) {
                 for (JsonNode part : item.path("content")) {

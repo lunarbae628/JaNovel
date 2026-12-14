@@ -189,11 +189,20 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 문항 대화와 초안 요청에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙이고, 경험 정리 대화에는 붙이지 않는다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
+### OpenAI 사용량과 원가
+
+문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 공고 추출(`posting`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
+
+- 요청한 모델·추론 강도, 사용자 번호, 기능, 호출 시작 시각(`called_at`), 소요 시간(`duration_ms`)과 API 상태를 기록한다. `completed`와 `incomplete` 모두 출력 검증 전에 집계한다. 연결 실패는 `failed`, 시간 초과는 `timeout`으로 남긴다. 응답에서 받지 못한 토큰 수는 `NULL`이다.
+- [단가 설정](src/main/resources/application.yaml)의 `janovel.ai.prices`에 모델 ID별로 100만 토큰당 달러를 적는다. [표준 단가](https://developers.openai.com/api/docs/pricing)와 [공고 모델 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 쓴다. 모델을 바꿀 때 단가도 등록한다. 입력이나 출력 토큰 수가 없거나 단가를 모르면 원가를 `NULL`로 둔다.
+- 입력 중 [캐시 읽기와 쓰기](https://developers.openai.com/api/docs/guides/prompt-caching)에 각각 해당 단가를 적용하고 나머지만 일반 입력으로 계산한다. GPT-6의 쓰기는 기본 30분 기준이다. 출력은 추론을 포함한 총량을 한 번만 계산한다. 호출별로 합산한 뒤 가장 가까운 정수 마이크로달러(`cost_microusd`, 1달러 = 100만 마이크로달러)로 반올림한다.
+- 사용량 테이블과 로그에 요청·응답 본문, 공고·경험 내용을 남기지 않는다. 별도 트랜잭션으로 기록하며 저장 실패 시 경고만 남기고 원래 결과를 돌려준다. 사용자 삭제 시 사용자 번호만 비워 전체 비용 합계는 유지한다. [문항당 원가 측정](../docs/planning/05-local-agent-chat-review.md#실사용-전-확인)
+
 ## 스키마와 패키지
 
-Flyway는 빈 PostgreSQL에 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)를 적용한다. 초기 스키마, 공고·직무, 공고 문항 표·다름 표시, 지원 건과 공통 자소서의 문항 묶음(`question_sets`), 일정, 면접 준비와 파일(`stored_files`) 테이블이 포함된다. 통합 전 DB의 데이터를 옮길 때는 새 DB에 V1을 적용한 뒤 기존 데이터와 시퀀스를 복사한다. 이때 이전 Flyway 이력은 원본 DB에 보존한다. [통합 V1 DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)와 [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql)을 순서대로 적용한다. V1이 있는 DB에는 V2만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
-첫 배포 전에는 V1 하나만 두고 스키마 변경을 V1에 직접 반영한다. V1이 바뀌면 기존 개발 DB는 Flyway 체크섬 검증에 실패한다. 백엔드를 멈춘 뒤 필요한 데이터를 백업하고 개발 PostgreSQL 데이터베이스만 삭제·재생성한 다음 다시 실행한다. 초기화하면 개발 계정과 지원 건·작성 이력·일정·면접 등의 DB 데이터가 지워진다. 개발 객체 저장소 볼륨은 유지한다. 배포한 뒤에는 이미 적용한 스키마를 바꿀 때 새 마이그레이션을 추가한다.
+운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. V2는 새 테이블과 그 인덱스만 추가하므로 기존 서버와 새 서버가 같은 DB를 쓸 수 있다. 이전 서버로 복귀해도 V2는 유지한다.
 
 엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 계정별 지원 상태, 일정(`domain/schedule`), 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 

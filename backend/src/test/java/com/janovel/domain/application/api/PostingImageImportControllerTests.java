@@ -77,7 +77,7 @@ class PostingImageImportControllerTests {
     @Test
     @DisplayName("이미지를 접수하면 202와 조회 주소를 반환하고 완료되면 구조화한 결과를 돌려준다")
     void acceptsImageAndCompletesJob() throws Exception {
-        when(model.classifyImage(any(), eq("image/png"), anyLong())).thenReturn(
+        when(model.classifyImage(anyLong(), any(), eq("image/png"), anyLong())).thenReturn(
                 new ImportedPosting("예시 회사", "백엔드", "2026-12-16", "", "fixed", List.of(), List.of(), List.of(), List.of(), ""));
 
         var accepted = upload("image/png", IMAGE);
@@ -93,7 +93,7 @@ class PostingImageImportControllerTests {
     @Test
     @DisplayName("모델이 실패하면 작업이 FAILED가 되고 error에 오류 코드를 담는다")
     void reportsFailedJob() throws Exception {
-        when(model.classifyImage(any(), eq("image/png"), anyLong()))
+        when(model.classifyImage(anyLong(), any(), eq("image/png"), anyLong()))
                 .thenThrow(new CustomException(PostingErrorCode.POSTING_MODEL_FAILED));
 
         var accepted = upload("image/png", IMAGE);

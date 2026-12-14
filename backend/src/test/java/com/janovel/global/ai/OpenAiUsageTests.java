@@ -1,0 +1,264 @@
+package com.janovel.global.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.janovel.TestUsers;
+import com.janovel.TestcontainersConfiguration;
+import com.janovel.domain.application.app.PostingImportJobs;
+import com.janovel.domain.application.client.PostingModelClient;
+import com.janovel.domain.application.client.PostingPageClient;
+import com.janovel.domain.application.dto.PostingImportJobStatus.Status;
+import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.domain.chat.app.ChatSender;
+import com.janovel.domain.chat.client.ChatPrompt;
+import com.janovel.domain.chat.client.OpenAiChatModel;
+import com.janovel.domain.chat.dto.ChatSend;
+import com.janovel.domain.chat.exception.ChatErrorCode;
+import com.janovel.global.exception.CustomException;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import org.jsoup.Jsoup;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(properties = {"OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_DRAFT_MODEL=", "OPENAI_POSTING_MODEL="})
+@Import({TestcontainersConfiguration.class, TestUsers.class})
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+@ExtendWith(OutputCaptureExtension.class)
+class OpenAiUsageTests {
+
+    private static final String CHAT = """
+            {"status":"completed","usage":{"input_tokens":1000,
+            "input_tokens_details":{"cached_tokens":200,"cache_write_tokens":100},
+            "output_tokens":50,"output_tokens_details":{"reasoning_tokens":40}},
+            "output":[{"type":"message","content":[{"type":"output_text",
+            "text":"{\\"reply\\":\\"비공개답변\\",\\"candidate\\":\\"비공개초안\\",\\"experienceCandidates\\":[]}"}]}]}
+            """;
+    private static final String POSTING = """
+            {"status":"completed","usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":200},
+            "output_tokens":51},"output":[{"type":"message","content":[{"type":"output_text",
+            "text":"{\\"company\\":\\"비공개회사\\",\\"sections\\":[],\\"stages\\":[],\\"questions\\":[],\\"positions\\":[]}"}]}]}
+            """;
+    private static final ChatSend EXPERIENCE = new ChatSend("one", null, "비공개경험", null, null, List.of());
+    private static HttpServer server;
+    private static final CountDownLatch RELEASE = new CountDownLatch(1);
+    private static volatile String body;
+    private static volatile int code;
+
+    @DynamicPropertySource
+    static void fakeOpenAi(DynamicPropertyRegistry properties) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/responses", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                byte[] response = body.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(code, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        server.createContext("/delayed", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                exchange.sendResponseHeaders(200, 10);
+                RELEASE.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.createContext("/disconnect", exchange -> exchange.close());
+        server.start();
+        String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/responses";
+        properties.add("janovel.writing.model-endpoint", () -> endpoint);
+        properties.add("janovel.postings.model-endpoint", () -> endpoint);
+    }
+
+    @AfterAll
+    static void stop() {
+        server.stop(0);
+    }
+
+    @Autowired JsonMapper json;
+    @Autowired OpenAiResponses responses;
+    @Autowired TestUsers users;
+    @Autowired JdbcClient jdbc;
+    @Autowired ChatSender sender;
+    @Autowired PostingImportJobs jobs;
+    @Autowired MockMvc mvc;
+    @MockitoBean PostingPageClient pages;
+    private long owner;
+
+    @BeforeEach
+    void prepare() {
+        owner = users.create();
+        code = 200;
+        body = CHAT;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"chat,gpt-6.2-sol,2170", "draft,gpt-6.3-astra,8680"})
+    @DisplayName("문항 대화와 초안은 다른 단가로 한 번만 계산하고 재전송과 추론 토큰을 중복 과금하지 않는다")
+    void recordsOnce(String kind, String model, long cost, CapturedOutput log) {
+        long question = jdbc.sql("""
+                WITH s AS (INSERT INTO question_sets (user_id, kind) VALUES (?, 'template') RETURNING id)
+                INSERT INTO essay_questions (set_id, prompt, position) SELECT id, '비공개문항', 1 FROM s RETURNING id
+                """).param(owner).query(Long.class).single();
+        jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, 'e', 'skill', '비공개경험')")
+                .param(owner).update();
+        var request = new ChatSend("one", kind, "비공개요청", "비공개본문", null,
+                kind.equals("draft") ? List.of("e") : List.of());
+        sender.send(owner, question, request);
+        sender.send(owner, question, request);
+
+        var row = onlyCall();
+        assertThat(row).containsEntry("feature", kind).containsEntry("model", model).containsEntry("effort", "medium")
+                .containsEntry("status", "completed").containsEntry("input_tokens", 1000)
+                .containsEntry("cached_tokens", 200).containsEntry("cache_write_tokens", 100)
+                .containsEntry("output_tokens", 50).containsEntry("reasoning_tokens", 40)
+                .containsEntry("cost_microusd", cost);
+        assertThat(row.get("called_at")).isNotNull();
+        assertThat((Long) row.get("duration_ms")).isNotNegative();
+        assertThat(log.getAll()).doesNotContain("비공개", "fake-key");
+    }
+
+    @Test
+    @DisplayName("경험 정리의 미완료 응답도 사용량과 원가를 남기고 기존 오류를 반환한다")
+    void incomplete() {
+        body = """
+                {"status":"incomplete","usage":{"input_tokens":90,"output_tokens":10},
+                 "incomplete_details":{"reason":"max_output_tokens"},"output":[]}
+                """;
+        assertChatError(ChatErrorCode.WRITING_CHAT_FAILED);
+        assertThat(onlyCall()).containsEntry("feature", "experience").containsEntry("status", "incomplete")
+                .containsEntry("cost_microusd", 280L).containsEntry("cached_tokens", null)
+                .containsEntry("cache_write_tokens", null).containsEntry("reasoning_tokens", null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"504,timeout,WRITING_CHAT_TIMEOUT", "503,failed,WRITING_CHAT_UNAVAILABLE"})
+    @DisplayName("사용량이 없는 시간 초과와 서버 오류는 토큰과 원가를 비우고 본문을 남기지 않는다")
+    void errors(int httpStatus, String state, ChatErrorCode error, CapturedOutput log) {
+        code = httpStatus;
+        body = "비공개오류";
+        assertChatError(error);
+        assertThat(onlyCall()).containsEntry("status", state).containsEntry("cost_microusd", null)
+                .containsEntry("input_tokens", null).containsEntry("output_tokens", null)
+                .containsEntry("cached_tokens", null).containsEntry("cache_write_tokens", null)
+                .containsEntry("reasoning_tokens", null);
+        assertThat(log.getAll()).doesNotContain("비공개", "fake-key");
+    }
+
+    @Test
+    @DisplayName("링크 추출은 실제 호출한 사용자에게만 기록하고 저장본 재사용은 제외한다")
+    void link(CapturedOutput log) throws Exception {
+        body = POSTING;
+        String url = "https://careers.example.com/jobs/usage";
+        when(pages.fetch(url)).thenReturn(Jsoup.parse("<main><h2>주요 업무</h2><p>비공개공고 개발</p></main>", url));
+        long other = users.create();
+        for (long id : List.of(owner, other)) {
+            mvc.perform(post("/api/postings/import").header("Authorization", users.bearerFor(id))
+                    .contentType("application/json").content("{\"url\":\"" + url + "\"}")).andExpect(status().isOk());
+        }
+        assertThat(onlyCall()).containsEntry("model", "gpt-5.4-mini-2026-03-17").containsEntry("effort", "none")
+                .containsEntry("feature", "posting").containsEntry("status", "completed")
+                .containsEntry("cost_microusd", 845L);
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_usage WHERE user_id = ?").param(other).query(Long.class).single()).isZero();
+        assertThat(log.getAll()).doesNotContain("비공개", "fake-key");
+    }
+
+    @Test
+    @DisplayName("백그라운드 공고 이미지 추출에서 미완료 응답의 원가를 제출한 계정에 남긴다")
+    void image() {
+        body = """
+                {"status":"incomplete","usage":{"input_tokens":100,"output_tokens":10}}
+                """;
+        var job = jobs.submitImage(owner, new byte[]{1, 2}, "image/png");
+        await().until(() -> jobs.find(owner, job.jobId()).status() == Status.FAILED);
+        assertThat(onlyCall()).containsEntry("feature", "posting").containsEntry("status", "incomplete")
+                .containsEntry("cost_microusd", 120L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"delayed,timeout,POSTING_TIMEOUT", "disconnect,failed,POSTING_MODEL_UNAVAILABLE"})
+    @DisplayName("공고 모델 호출 중 본문 수신 시간 초과와 연결 종료를 구분한다")
+    void networkFailure(String path, String state, PostingErrorCode error) {
+        var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/" + path);
+        var client = new PostingModelClient(json, endpoint, "fake-key", "", responses);
+        try {
+            long deadline = System.nanoTime() + Duration.ofMillis(500).toNanos();
+            assertThatThrownBy(() -> client.classifyText(owner, "비공개공고", deadline))
+                    .isInstanceOfSatisfying(CustomException.class, ex -> assertThat(ex.getErrorCode()).isEqualTo(error));
+            assertThat(onlyCall()).containsEntry("status", state).containsEntry("feature", "posting")
+                    .containsEntry("input_tokens", null).containsEntry("output_tokens", null)
+                    .containsEntry("cost_microusd", null);
+        } finally {
+            if (path.equals("delayed")) RELEASE.countDown();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"gpt-6.1-terra,1085", "unpriced,"})
+    @DisplayName("지정한 모델의 단가를 적용하고 미등록 모델이면 토큰을 보존하고 원가만 비운다")
+    void configuredModel(String model, Long cost) {
+        var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses");
+        var client = new OpenAiChatModel(json, endpoint, "fake-key", model, "", responses);
+        var reply = client.reply(new ChatPrompt(owner, "experience", "{}", "비공개질문", List.of()));
+        assertThat(reply.reply()).isEqualTo("비공개답변");
+        assertThat(onlyCall()).containsEntry("model", model).containsEntry("feature", "experience")
+                .containsEntry("input_tokens", 1000).containsEntry("cost_microusd", cost);
+    }
+
+    @Test
+    @DisplayName("사용량 저장이 실패해도 답변은 그대로 보내고 본문과 예외 메시지 없이 경고한다")
+    void storageFailure(CapturedOutput log) {
+        jdbc.sql("ALTER TABLE ai_usage ADD CONSTRAINT reject_test_call CHECK (user_id <> " + owner + ")").update();
+        try {
+            assertThat(sender.send(owner, null, EXPERIENCE).assistant().text()).isEqualTo("비공개답변");
+            assertThat(log.getAll()).contains("WARN", "사용량").doesNotContain("비공개", "fake-key", "reject_test_call");
+        } finally {
+            jdbc.sql("ALTER TABLE ai_usage DROP CONSTRAINT reject_test_call").update();
+        }
+    }
+
+    private void assertChatError(ChatErrorCode error) {
+        assertThatThrownBy(() -> sender.send(owner, null, EXPERIENCE))
+                .isInstanceOfSatisfying(CustomException.class, ex -> assertThat(ex.getErrorCode()).isEqualTo(error));
+    }
+
+    private Map<String, Object> onlyCall() {
+        var rows = jdbc.sql("SELECT * FROM ai_usage WHERE user_id = ?").param(owner).query().listOfRows();
+        assertThat(rows).hasSize(1);
+        assertThat(rows.toString()).doesNotContain("비공개", "fake-key");
+        return rows.getFirst();
+    }
+}

@@ -91,13 +91,13 @@ public class PostingImportService {
         this.jsonMapper = jsonMapper;
     }
 
-    public ImportedPosting importPosting(String url) {
-        return importPosting(url, hash -> Optional.empty()).posting();
+    public ImportedPosting importPosting(long userId, String url) {
+        return importPosting(userId, url, hash -> Optional.empty()).posting();
     }
 
     /** 모델을 부르기 직전에 입력 해시로 저장본을 쓸지 묻는다. 저장본을 쓰면 모델을 부르지 않는다. */
-    public Extraction importPosting(String url, InputCheck check) {
-        var gate = new ModelGate(check);
+    public Extraction importPosting(long userId, String url, InputCheck check) {
+        var gate = new ModelGate(userId, check);
         return new Extraction(importPosting(url, gate), gate.hash, gate.reused, !gate.incomplete);
     }
 
@@ -156,7 +156,7 @@ public class PostingImportService {
         if (stored != null) {
             return stored;
         }
-        return fillDeadline(modelClient.classifyScreenshots(rendered.images(), context, deadline), standardDeadline(job));
+        return fillDeadline(modelClient.classifyScreenshots(gate.userId, rendered.images(), context, deadline), standardDeadline(job));
     }
 
     private ImportedPosting saraminDetail(Document page, long deadline, ModelGate gate) {
@@ -189,8 +189,8 @@ public class PostingImportService {
         if (stored != null) {
             return stored;
         }
-        var result = tiles.isEmpty() ? modelClient.classifyText(text, deadline)
-                : modelClient.classifyScreenshots(tiles, text, deadline);
+        var result = tiles.isEmpty() ? modelClient.classifyText(gate.userId, text, deadline)
+                : modelClient.classifyScreenshots(gate.userId, tiles, text, deadline);
         var source = standardDeadline(page == null ? MissingNode.getInstance() : readJobPosting(page));
         var open = text.lines().filter(line -> OPEN_ENDED.matcher(line).matches()
                 || OPEN_PERIOD.matcher(line).find() || OPEN_LABEL.matcher(line).find()).findFirst();
@@ -258,8 +258,8 @@ public class PostingImportService {
                 result.sections(), result.stages(), result.questions(), result.positions(), result.sourceText());
     }
 
-    public ImportedPosting importImage(byte[] image, String contentType, long deadline) {
-        return modelClient.classifyImage(image, contentType, deadline);
+    public ImportedPosting importImage(long userId, byte[] image, String contentType, long deadline) {
+        return modelClient.classifyImage(userId, image, contentType, deadline);
     }
 
     void requireModel() {
@@ -627,12 +627,14 @@ public class PostingImportService {
 
     private static final class ModelGate {
 
+        private final long userId;
         private final InputCheck check;
         private String hash;
         private boolean reused;
         private volatile boolean incomplete;
 
-        private ModelGate(InputCheck check) {
+        private ModelGate(long userId, InputCheck check) {
+            this.userId = userId;
             this.check = check;
         }
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.janovel.domain.chat.exception.ChatErrorCode;
+import com.janovel.global.ai.OpenAiResponses;
 import com.janovel.global.exception.CustomException;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ class ChatModelConfigurationTests {
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withBean(JsonMapper.class, () -> JsonMapper.builder().build())
+            .withBean(OpenAiResponses.class, () -> org.mockito.Mockito.mock(OpenAiResponses.class))
             .withUserConfiguration(ChatModelConfiguration.class);
 
     @Test
@@ -38,7 +40,7 @@ class ChatModelConfigurationTests {
     void rejectsUnconfiguredNonLocalChat() {
         context.withPropertyValues("OPENAI_API_KEY=").run(application -> {
             var model = application.getBean(ChatModel.class);
-            assertThatThrownBy(() -> model.reply(new ChatPrompt("chat", "{}", "요청", List.of())))
+            assertThatThrownBy(() -> model.reply(new ChatPrompt(1L, "chat", "{}", "요청", List.of())))
                     .isInstanceOfSatisfying(CustomException.class,
                             error -> assertThat(error.getErrorCode()).isEqualTo(ChatErrorCode.WRITING_CHAT_UNAVAILABLE));
         });

@@ -14,7 +14,7 @@ class PreviewChatModelTests {
     @Test
     @DisplayName("정리할 경험에 수치가 없으면 결과를 되묻는다")
     void asksForResult() {
-        var reply = model.reply(new ChatPrompt("experience", "{}", "결제 오류를 줄였다", List.of()));
+        var reply = model.reply(new ChatPrompt(1L, "experience", "{}", "결제 오류를 줄였다", List.of()));
 
         assertThat(reply.reply()).contains("수치");
         assertThat(reply.candidates()).isEmpty();
@@ -24,7 +24,7 @@ class PreviewChatModelTests {
     @Test
     @DisplayName("수치가 있는 경험 문장을 후보 결과로 담는다")
     void suggestsResult() {
-        var reply = model.reply(new ChatPrompt("experience", "{}", "p95를 820ms에서 140ms로 줄였다", List.of()));
+        var reply = model.reply(new ChatPrompt(1L, "experience", "{}", "p95를 820ms에서 140ms로 줄였다", List.of()));
 
         assertThat(reply.candidates()).singleElement()
                 .satisfies(candidate -> assertThat(candidate.result()).isEqualTo("p95를 820ms에서 140ms로 줄였다"));
@@ -33,7 +33,7 @@ class PreviewChatModelTests {
     @Test
     @DisplayName("저장된 경험과 제목이 같으면 다시 후보로 내지 않는다")
     void skipsStoredTitle() {
-        var reply = model.reply(new ChatPrompt("experience", """
+        var reply = model.reply(new ChatPrompt(1L, "experience", """
                 {"storedExperienceTitles":[{"category":"project","title":"결제 오류를 7건에서 0건으로 줄였다"}]}
                 """, "결제 오류를 7건에서 0건으로 줄였다", List.of()));
 
@@ -44,11 +44,11 @@ class PreviewChatModelTests {
     @Test
     @DisplayName("작성 대화에서도 경험을 되묻고 후속 답의 수치를 결과로 담는다")
     void followsUpInWritingChat() {
-        var first = model.reply(new ChatPrompt("chat", "{}", "작년에 결제 오류를 줄였다", List.of()));
+        var first = model.reply(new ChatPrompt(1L, "chat", "{}", "작년에 결제 오류를 줄였다", List.of()));
         assertThat(first.reply()).contains("수치");
         assertThat(first.candidates()).isEmpty();
 
-        var second = model.reply(new ChatPrompt("chat", "{}", "7건에서 0건으로 줄였어",
+        var second = model.reply(new ChatPrompt(1L, "chat", "{}", "7건에서 0건으로 줄였어",
                 List.of(new Turn("user", "작년에 결제 오류를 줄였다"), new Turn("assistant", first.reply()))));
         assertThat(second.candidates()).singleElement().satisfies(candidate -> {
             assertThat(candidate.title()).contains("결제 오류");
@@ -59,7 +59,7 @@ class PreviewChatModelTests {
     @Test
     @DisplayName("예시 초안은 선택한 경험의 상황과 행동, 결과를 조합한다")
     void buildsDraftFromSelectedExperiences() {
-        var prompt = new ChatPrompt("draft", """
+        var prompt = new ChatPrompt(1L, "draft", """
                 {"experiences":[{"title":"중복 배정 해결","situation":"같은 물품이 중복 배정됐어요.",
                   "action":"조건부 UPDATE로 처리했어요.","result":"7건에서 0건"},
                   {"title":"SQLD"},{"title":"기술","content":"Java, Spring Boot."}]}
@@ -72,7 +72,7 @@ class PreviewChatModelTests {
     @Test
     @DisplayName("예시 수정안은 작성 중인 글의 표현을 다듬는다")
     void revisesBaseText() {
-        var prompt = new ChatPrompt("chat", """
+        var prompt = new ChatPrompt(1L, "chat", """
                 {"baseText":"그래서 지원했습니다. 장애 대응에 기여하고 싶습니다."}
                 """, "다듬어 줘", List.of());
 

@@ -10,6 +10,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.global.ai.OpenAiResponses;
+import com.janovel.global.ai.OpenAiUsageRecorder;
 import com.janovel.global.exception.CustomException;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Page;
@@ -65,14 +67,14 @@ class PostingSlotWaitTests {
         var slots = (Semaphore) ReflectionTestUtils.getField(client, "activeRequests");
         slots.acquire(4);
 
-        assertBecomesBusy(() -> client.classifyText("공고 본문", deadline()));
+        assertBecomesBusy(() -> client.classifyText(1L, "공고 본문", deadline()));
         long shortDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100);
         assertEquals(PostingErrorCode.POSTING_TIMEOUT, assertThrows(CustomException.class,
-                () -> client.classifyText("공고 본문", shortDeadline)).getErrorCode());
+                () -> client.classifyText(1L, "공고 본문", shortDeadline)).getErrorCode());
         assertTrue(System.nanoTime() - shortDeadline < TimeUnit.SECONDS.toNanos(1));
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var waiting = executor.submit(() -> client.classifyText("공고 본문", deadline()));
+            var waiting = executor.submit(() -> client.classifyText(1L, "공고 본문", deadline()));
             assertThrows(TimeoutException.class, () -> waiting.get(100, TimeUnit.MILLISECONDS));
             slots.release();
             assertEquals("예시 회사", waiting.get(2, TimeUnit.SECONDS).company());
@@ -86,7 +88,7 @@ class PostingSlotWaitTests {
         var slots = (Semaphore) ReflectionTestUtils.getField(client, "activeRequests");
         slots.acquire(4);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var image = executor.submit(() -> client.classifyImage(PNG, "image/png",
+            var image = executor.submit(() -> client.classifyImage(1L, PNG, "image/png",
                     System.nanoTime() + TimeUnit.SECONDS.toNanos(23)));
             assertThrows(TimeoutException.class, () -> image.get(3_500, TimeUnit.MILLISECONDS));
             slots.release();
@@ -100,7 +102,7 @@ class PostingSlotWaitTests {
         var client = modelClient();
         var slots = (Semaphore) ReflectionTestUtils.getField(client, "activeRequests");
         slots.acquire(4);
-        assertWaitersCapped(() -> client.classifyText("공고 본문", deadline()));
+        assertWaitersCapped(() -> client.classifyText(1L, "공고 본문", deadline()));
     }
 
     @Test
@@ -150,7 +152,9 @@ class PostingSlotWaitTests {
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
 
     private static PostingModelClient modelClient() {
-        var client = new PostingModelClient(JsonMapper.builder().build(), URI.create(URL), "test-key", "test-model");
+        var json = JsonMapper.builder().build();
+        var client = new PostingModelClient(json, URI.create(URL), "test-key", "test-model",
+                new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
         HttpClient http = mock();
         HttpResponse<String> response = mock();
         when(response.statusCode()).thenReturn(200);

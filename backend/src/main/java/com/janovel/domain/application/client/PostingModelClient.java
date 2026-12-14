@@ -6,11 +6,11 @@ import com.janovel.domain.application.dto.ImportedPosting.Position;
 import com.janovel.domain.application.dto.ImportedPosting.Question;
 import com.janovel.domain.application.dto.ImportedPosting.Section;
 import com.janovel.domain.application.exception.PostingErrorCode;
+import com.janovel.global.ai.OpenAiResponses;
 import com.janovel.global.exception.CustomException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -37,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class PostingModelClient {
 
     private static final String DEFAULT_MODEL = "gpt-5.4-mini-2026-03-17";
+    private static final String EFFORT = "none";
     private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
     private static final Duration MAX_CALL_TIME = Duration.ofSeconds(26);
@@ -98,6 +99,7 @@ public class PostingModelClient {
             }
             """;
 
+    private final OpenAiResponses responses;
     private final JsonMapper json;
     private final URI endpoint;
     private final String apiKey;
@@ -118,7 +120,8 @@ public class PostingModelClient {
     public PostingModelClient(JsonMapper json,
             @Value("${janovel.postings.model-endpoint:https://api.openai.com/v1/responses}") URI endpoint,
             @Value("${OPENAI_API_KEY:}") String apiKey,
-            @Value("${OPENAI_POSTING_MODEL:}") String model) {
+            @Value("${OPENAI_POSTING_MODEL:}") String model, OpenAiResponses responses) {
+        this.responses = responses;
         this.json = json;
         this.endpoint = endpoint;
         this.apiKey = apiKey.strip();
@@ -149,15 +152,15 @@ public class PostingModelClient {
         }
     }
 
-    public ImportedPosting classifyText(String sourceText, long deadline) {
-        return classify(List.of(Map.of("type", "input_text", "text", sourceText)), sourceText, deadline, true);
+    public ImportedPosting classifyText(long userId, String sourceText, long deadline) {
+        return classify(userId, List.of(Map.of("type", "input_text", "text", sourceText)), sourceText, deadline, true);
     }
 
-    public ImportedPosting classifyImage(byte[] image, String contentType, long deadline) {
-        return classify(List.of(imageInput(image, contentType)), "", deadline, false);
+    public ImportedPosting classifyImage(long userId, byte[] image, String contentType, long deadline) {
+        return classify(userId, List.of(imageInput(image, contentType)), "", deadline, false);
     }
 
-    public ImportedPosting classifyScreenshots(List<byte[]> screenshots, String context, long deadline) {
+    public ImportedPosting classifyScreenshots(long userId, List<byte[]> screenshots, String context, long deadline) {
         if (screenshots.isEmpty()) {
             throw new CustomException(PostingErrorCode.POSTING_UNREADABLE);
         }
@@ -169,7 +172,7 @@ public class PostingModelClient {
             input.add(Map.of("type", "input_text", "text", context));
         }
         screenshots.forEach(image -> input.add(imageInput(image, "image/png")));
-        return classify(input, "", deadline, true);
+        return classify(userId, input, "", deadline, true);
     }
 
     private Map<String, String> imageInput(byte[] image, String contentType) {
@@ -178,7 +181,7 @@ public class PostingModelClient {
         return Map.of("type", "input_image", "image_url", dataUrl, "detail", "high");
     }
 
-    private ImportedPosting classify(List<Map<String, String>> content, String sourceText, long deadline,
+    private ImportedPosting classify(long userId, List<Map<String, String>> content, String sourceText, long deadline,
                                      boolean link) {
         requireConfigured();
         acquire(deadline, link);
@@ -186,12 +189,12 @@ public class PostingModelClient {
                 PostingErrorCode.POSTING_IMPORT_BUSY)) {
             var body = Map.of(
                     "model", model, "store", false,
-                    "reasoning", Map.of("effort", "none"), "max_output_tokens", 9_000,
+                    "reasoning", Map.of("effort", EFFORT), "max_output_tokens", 9_000,
                     "instructions", INSTRUCTIONS,
                     "input", List.of(Map.of("role", "user", "content", content)),
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "job_posting",
                             "strict", true, "schema", schema)));
-            return readResult(request(json.writeValueAsString(body), deadline), sourceText);
+            return readResult(request(userId, json.writeValueAsString(body), deadline), sourceText);
         } catch (JacksonException exception) {
             throw new CustomException(PostingErrorCode.POSTING_MODEL_FAILED, exception);
         } finally {
@@ -231,25 +234,21 @@ public class PostingModelClient {
                 ? PostingErrorCode.POSTING_TIMEOUT : PostingErrorCode.POSTING_IMPORT_BUSY);
     }
 
-    private String request(String body, long deadline) {
+    private JsonNode request(long userId, String body, long deadline) {
         long budget = Math.min(MAX_CALL_TIME.toNanos(), deadline - System.nanoTime());
         if (budget <= 0) {
             throw new CustomException(PostingErrorCode.POSTING_TIMEOUT);
         }
-        long callDeadline = System.nanoTime() + budget;
         var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofNanos(budget))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
-        var call = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
-        HttpResponse<String> response;
+        OpenAiResponses.Result response;
         try {
-            response = call.get(Math.max(1, callDeadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            response = responses.send(client, request, userId, "posting", model, EFFORT);
         } catch (TimeoutException exception) {
-            call.cancel(true);
             throw new CustomException(PostingErrorCode.POSTING_TIMEOUT, exception);
         } catch (InterruptedException exception) {
-            call.cancel(true);
             Thread.currentThread().interrupt();
             throw new CustomException(PostingErrorCode.POSTING_TIMEOUT, exception);
         } catch (ExecutionException exception) {
@@ -266,8 +265,7 @@ public class PostingModelClient {
         };
     }
 
-    private ImportedPosting readResult(String body, String sourceText) {
-        JsonNode response = json.readTree(body);
+    private ImportedPosting readResult(JsonNode response, String sourceText) {
         if (response != null && response.path("status").asString("").equals("completed")) {
             for (JsonNode item : response.path("output")) {
                 if (!item.path("type").asString("").equals("message")) {

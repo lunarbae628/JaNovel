@@ -44,11 +44,11 @@ class PostingImportServiceTests {
 
         String collected = "주요 업무\nAPI 개발";
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), collected);
-        when(modelClient.classifyText(eq(collected), anyLong())).thenReturn(posting);
+        when(modelClient.classifyText(eq(1L), eq(collected), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        assertEquals("주요 업무\nAPI 개발", service.importPosting(url).sourceText());
-        verify(modelClient).classifyText(eq(collected), anyLong());
+        assertEquals("주요 업무\nAPI 개발", service.importPosting(1L, url).sourceText());
+        verify(modelClient).classifyText(eq(1L), eq(collected), anyLong());
     }
 
     @Test
@@ -66,10 +66,10 @@ class PostingImportServiceTests {
                 .thenThrow(new CustomException(PostingErrorCode.POSTING_IMPORT_BUSY));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        var failure = assertThrows(CustomException.class, () -> service.importPosting(url));
+        var failure = assertThrows(CustomException.class, () -> service.importPosting(1L, url));
 
         assertEquals(PostingErrorCode.POSTING_IMPORT_BUSY, failure.getErrorCode());
-        verify(modelClient, never()).classifyText(any(), anyLong());
+        verify(modelClient, never()).classifyText(eq(1L), any(), anyLong());
     }
 
     @Test
@@ -101,10 +101,10 @@ class PostingImportServiceTests {
         });
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
         var input = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyText(input.capture(), anyLong());
+        verify(modelClient).classifyText(eq(1L), input.capture(), anyLong());
         assertTrue(input.getValue().contains("회사명: 예시 회사"));
         assertTrue(input.getValue().contains("서류 검토 ＞ 전화 면접 ＞ 기술 면접 ＞ 최종합격"));
         assertTrue(input.getValue().contains("6개월 계약직, 근무 성과에 따라 정규직 채용 가능"));
@@ -132,10 +132,10 @@ class PostingImportServiceTests {
                 """, detail));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        service.importPosting(relay);
+        service.importPosting(1L, relay);
 
         var input = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyText(input.capture(), anyLong());
+        verify(modelClient).classifyText(eq(1L), input.capture(), anyLong());
         assertTrue(input.getValue().contains("학사 이상"));
         assertTrue(input.getValue().contains("예시 회사"));
         assertTrue(input.getValue().contains("공고 제목: 전략기획"));
@@ -156,9 +156,9 @@ class PostingImportServiceTests {
         var images = List.of(new byte[]{1, 2});
         when(browserClient.collect(eq(url), anyLong(), any())).thenReturn(new PostingBrowserClient.RenderedPosting(null, images));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
-        verify(modelClient).classifyScreenshots(eq(images), eq(""), anyLong());
+        verify(modelClient).classifyScreenshots(eq(1L), eq(images), eq(""), anyLong());
     }
 
     @Test
@@ -180,10 +180,10 @@ class PostingImportServiceTests {
                 """, url));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
         var input = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyText(input.capture(), anyLong());
+        verify(modelClient).classifyText(eq(1L), input.capture(), anyLong());
         assertTrue(input.getValue().contains("예시 회사"));
         assertTrue(input.getValue().contains("6개월 계약직"));
         assertTrue(input.getValue().contains("기술 선택을 설명해 주세요."));
@@ -211,15 +211,15 @@ class PostingImportServiceTests {
                     <h2>이런 분을 찾고 있어요</h2><p>관련 경력 3년 이상</p></article>
                     """, url)), List.of());
         });
-        when(modelClient.classifyText(any(), anyLong()))
+        when(modelClient.classifyText(eq(1L), any(), anyLong()))
                 .thenReturn(new ImportedPosting("예시 회사", "웹 개발자", "2026-11-29", "", "fixed",
                         List.of(), List.of(), List.of(), List.of(), ""));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        var result = service.importPosting(url);
+        var result = service.importPosting(1L, url);
 
         var input = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyText(input.capture(), anyLong());
+        verify(modelClient).classifyText(eq(1L), input.capture(), anyLong());
         assertTrue(input.getValue().contains("웹 애플리케이션 개발"));
         assertTrue(input.getValue().contains("관련 경력 3년 이상"));
         assertTrue(input.getValue().contains("회사명: 예시 회사"));
@@ -239,12 +239,12 @@ class PostingImportServiceTests {
                 <main><h1>웹 개발자</h1><p>채용 시 마감</p>
                 <h2>주요 업무</h2><p>웹 애플리케이션 개발</p></main>
                 """, url));
-        when(modelClient.classifyText(any(), anyLong()))
+        when(modelClient.classifyText(eq(1L), any(), anyLong()))
                 .thenReturn(new ImportedPosting("예시 회사", "웹 개발자", "2026-11-24", "18:00", "fixed",
                         List.of(), List.of(), List.of(), List.of(), ""));
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        var result = service.importPosting(url);
+        var result = service.importPosting(1L, url);
 
         assertEquals("", result.deadline());
         assertEquals("", result.deadlineTime());
@@ -263,11 +263,11 @@ class PostingImportServiceTests {
                 """, url));
         var roles = List.of(new ImportedPosting.Position("개발자", "", "", "", List.of(), List.of(), List.of()),
                 new ImportedPosting.Position("디자이너", "", "", "always_open", List.of(), List.of(), List.of()));
-        when(model.classifyText(any(), anyLong())).thenReturn(new ImportedPosting("회사", "", "2027-03-30", "",
+        when(model.classifyText(eq(1L), any(), anyLong())).thenReturn(new ImportedPosting("회사", "", "2027-03-30", "",
                 "fixed", List.of(), List.of(), List.of(), roles, ""));
         var service = new PostingImportService(page, mock(PostingBrowserClient.class), model, JsonMapper.builder().build());
 
-        var result = service.importPosting(url);
+        var result = service.importPosting(1L, url);
         assertEquals("2027-03-30", result.deadline());
         assertEquals("always_open", result.positions().getLast().deadlineKind());
     }
@@ -290,15 +290,15 @@ class PostingImportServiceTests {
         javax.imageio.ImageIO.write(picture, "png", png);
         when(pageClient.fetchImage(eq(imageUrl), anyLong())).thenReturn(png.toByteArray());
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyScreenshots(any(), any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyScreenshots(eq(1L), any(), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, browserClient, modelClient, JsonMapper.builder().build());
 
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
         var context = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyScreenshots(any(), context.capture(), anyLong());
+        verify(modelClient).classifyScreenshots(eq(1L), any(), context.capture(), anyLong());
         assertTrue(context.getValue().contains("우대사항 전공 공학계열"));
-        verify(modelClient, org.mockito.Mockito.never()).classifyText(any(), anyLong());
+        verify(modelClient, org.mockito.Mockito.never()).classifyText(eq(1L), any(), anyLong());
     }
 
     @Test
@@ -316,13 +316,13 @@ class PostingImportServiceTests {
         javax.imageio.ImageIO.write(picture, "png", png);
         when(pageClient.fetchImage(eq(imageUrl), anyLong())).thenReturn(png.toByteArray());
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyScreenshots(any(), any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyScreenshots(eq(1L), any(), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
-        verify(modelClient).classifyScreenshots(any(), any(), anyLong());
+        verify(modelClient).classifyScreenshots(eq(1L), any(), any(), anyLong());
         verify(pageClient, org.mockito.Mockito.never()).fetchImage(eq("https://careers.example.com/assets/logo.png"), anyLong());
     }
 
@@ -337,14 +337,14 @@ class PostingImportServiceTests {
                 + "서류전형 후 서류합격자에 한하여 개별 면접을 진행합니다. ".repeat(30) + "</p></div>";
         when(pageClient.fetch(url)).thenReturn(Jsoup.parse("<body>" + body + "</body>", url));
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
         var text = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyText(text.capture(), anyLong());
+        verify(modelClient).classifyText(eq(1L), text.capture(), anyLong());
         assertTrue(text.getValue().contains("내시경실 경력 1년 이상"));
     }
 
@@ -358,14 +358,14 @@ class PostingImportServiceTests {
                 + "content=\"서비스 개발자, 마감일:2026-12-16\"></head><body><main><h1>서비스 개발자</h1>"
                 + "<h2>주요 업무</h2><p>API 개발과 운영</p></main></body>", url));
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
         var text = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyText(text.capture(), anyLong());
+        verify(modelClient).classifyText(eq(1L), text.capture(), anyLong());
         assertTrue(text.getValue().contains("마감일:2026-12-16"));
     }
 
@@ -378,11 +378,11 @@ class PostingImportServiceTests {
         when(pageClient.fetch(url)).thenReturn(Jsoup.parse(
                 "<main><h1>간호사</h1><h2>모집 부문</h2><p>1) 접수기간 : 2026.10.15( 목 ) ~ 채용시까지</p></main>", url));
         var posting = new ImportedPosting("", "", "2026-10-15", "", "fixed", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        var result = service.importPosting(url);
+        var result = service.importPosting(1L, url);
         assertEquals("", result.deadline());
         assertEquals("unknown", result.deadlineKind());
     }
@@ -398,11 +398,11 @@ class PostingImportServiceTests {
                 <main><h1>개발자</h1><h2>주요 업무</h2><p>API 개발</p><p>시작일 2026.11.20</p><p>마감일</p><p>상시채용</p></main>
                 """, url));
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        var result = service.importPosting(url);
+        var result = service.importPosting(1L, url);
         assertEquals("", result.deadline());
         assertEquals("always_open", result.deadlineKind());
     }
@@ -417,14 +417,14 @@ class PostingImportServiceTests {
                 "<main><h1>개발자</h1><h2>주요 업무</h2><p>API 개발과 운영</p></main>"
                         + "<div><p>접수기간 · 방법</p><p>마감일</p><p>상시채용</p></div>", url));
         var posting = new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        service.importPosting(url);
+        service.importPosting(1L, url);
 
         var text = ArgumentCaptor.forClass(String.class);
-        verify(modelClient).classifyText(text.capture(), anyLong());
+        verify(modelClient).classifyText(eq(1L), text.capture(), anyLong());
         assertTrue(text.getValue().contains("마감 관련 원문"));
         assertTrue(text.getValue().contains("상시채용"));
     }
@@ -441,11 +441,11 @@ class PostingImportServiceTests {
                 <main><h1>개발자</h1><h2>주요 업무</h2><p>API 개발과 운영</p></main>
                 """, url));
         var posting = new ImportedPosting("", "", "2027-11-19", "15:00", "fixed", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(posting);
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(posting);
         var service = new PostingImportService(pageClient, mock(PostingBrowserClient.class), modelClient,
                 JsonMapper.builder().build());
 
-        var result = service.importPosting(url);
+        var result = service.importPosting(1L, url);
         assertEquals("", result.deadline());
         assertEquals("always_open", result.deadlineKind());
     }
@@ -465,18 +465,18 @@ class PostingImportServiceTests {
         var modelClient = mock(PostingModelClient.class);
         var fresh = new ImportedPosting("새 결과", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
         var stored = new ImportedPosting("저장본", "", "", "", "", List.of(), List.of(), List.of(), List.of(), "");
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(fresh);
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(fresh);
         var service = textOnlyService(modelClient, url, "API 개발");
 
-        var first = service.importPosting(url, hash -> java.util.Optional.empty());
+        var first = service.importPosting(1L, url, hash -> java.util.Optional.empty());
         assertEquals(64, first.inputHash().length());
         assertEquals(false, first.reused());
         String known = first.inputHash();
-        var second = service.importPosting(url, hash -> hash.equals(known) ? java.util.Optional.of(stored) : java.util.Optional.empty());
+        var second = service.importPosting(1L, url, hash -> hash.equals(known) ? java.util.Optional.of(stored) : java.util.Optional.empty());
 
         assertEquals(true, second.reused());
         assertEquals("저장본", second.posting().company());
-        verify(modelClient, org.mockito.Mockito.times(1)).classifyText(any(), anyLong());
+        verify(modelClient, org.mockito.Mockito.times(1)).classifyText(eq(1L), any(), anyLong());
     }
 
     @Test
@@ -484,11 +484,11 @@ class PostingImportServiceTests {
     void hashFollowsInput() throws Exception {
         String url = "https://careers.example.com/jobs/hash";
         var modelClient = mock(PostingModelClient.class);
-        when(modelClient.classifyText(any(), anyLong())).thenReturn(
+        when(modelClient.classifyText(eq(1L), any(), anyLong())).thenReturn(
                 new ImportedPosting("", "", "", "", "", List.of(), List.of(), List.of(), List.of(), ""));
-        String before = textOnlyService(modelClient, url, "API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
-        String same = textOnlyService(modelClient, url, "API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
-        String after = textOnlyService(modelClient, url, "결제 API 개발").importPosting(url, hash -> java.util.Optional.empty()).inputHash();
+        String before = textOnlyService(modelClient, url, "API 개발").importPosting(1L, url, hash -> java.util.Optional.empty()).inputHash();
+        String same = textOnlyService(modelClient, url, "API 개발").importPosting(1L, url, hash -> java.util.Optional.empty()).inputHash();
+        String after = textOnlyService(modelClient, url, "결제 API 개발").importPosting(1L, url, hash -> java.util.Optional.empty()).inputHash();
         assertEquals(before, same);
         org.junit.jupiter.api.Assertions.assertNotEquals(before, after);
     }

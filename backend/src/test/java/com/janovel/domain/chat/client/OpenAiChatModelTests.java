@@ -2,8 +2,11 @@ package com.janovel.domain.chat.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.janovel.domain.chat.exception.ChatErrorCode;
+import com.janovel.global.ai.OpenAiResponses;
+import com.janovel.global.ai.OpenAiUsageRecorder;
 import com.janovel.global.exception.CustomException;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -21,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class OpenAiChatModelTests {
 
-    private static final ChatPrompt PROMPT = new ChatPrompt("chat", "공고와 경험", "다듬어 줘",
+    private static final ChatPrompt PROMPT = new ChatPrompt(1L, "chat", "공고와 경험", "다듬어 줘",
             List.of(new Turn("assistant", "이전 대화")));
 
     private final JsonMapper json = JsonMapper.builder().build();
@@ -41,7 +44,7 @@ class OpenAiChatModelTests {
         var model = startModel(200, modelResponse("""
                 {"reply":"","candidate":" 지원서 초안입니다. ","experienceCandidates":[]}
                 """));
-        var draft = new ChatPrompt("draft", PROMPT.materials(), PROMPT.request(), PROMPT.history());
+        var draft = new ChatPrompt(1L, "draft", PROMPT.materials(), PROMPT.request(), PROMPT.history());
 
         assertThat(model.reply(draft).candidate()).isEqualTo("지원서 초안입니다.");
         var sent = request.get();
@@ -78,7 +81,7 @@ class OpenAiChatModelTests {
         assertThat(developer(request.get()))
                 .startsWith("JaNovel에서").contains("자기소개서 작성과 첨삭 원칙").doesNotContain("선택한 경험으로 제한");
 
-        model.reply(new ChatPrompt("experience", PROMPT.materials(), PROMPT.request(), PROMPT.history()));
+        model.reply(new ChatPrompt(1L, "experience", PROMPT.materials(), PROMPT.request(), PROMPT.history()));
         assertThat(request.get().path("model").asString()).isEqualTo("test-model");
         assertThat(developer(request.get()))
                 .contains("경험 정리 대화").doesNotContain("자기소개서 작성과 첨삭 원칙");
@@ -128,7 +131,7 @@ class OpenAiChatModelTests {
                   {"key":"","category":"skill","title":"자바","organization":"","period":"",
                    "situation":"","task":"","action":"","result":"","content":"개발"}]}
                 """));
-        var prompt = new ChatPrompt("experience", "{}", "정리", List.of());
+        var prompt = new ChatPrompt(1L, "experience", "{}", "정리", List.of());
         assertThat(model.reply(prompt).candidates()).singleElement()
                 .satisfies(card -> assertThat(card.title()).isEqualTo("자바"));
     }
@@ -150,7 +153,7 @@ class OpenAiChatModelTests {
         });
         server.start();
         return new OpenAiChatModel(json, URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"),
-                "test-key", "test-model", "test-draft-model");
+                "test-key", "test-model", "test-draft-model", new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
     }
 
     private static String developer(JsonNode sent) {

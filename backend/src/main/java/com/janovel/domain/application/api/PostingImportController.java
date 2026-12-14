@@ -51,8 +51,9 @@ public class PostingImportController {
     @ApiResponse(responseCode = "503", description = "`POSTING_MODEL_UNAVAILABLE`: 모델 설정이나 연결을 사용할 수 없다. `POSTING_IMPORT_BUSY`: 사용 중인 브라우저·모델 자리가 최대 3초 안에 나지 않거나 다른 처리 한도에 도달했다.")
     @ApiResponse(responseCode = "504", description = "`POSTING_TIMEOUT`: 공고를 읽는 중 제한 시간을 넘겼다.")
     @PostMapping("/import")
-    public ResponseEntity<ImportedPosting> importPosting(@Valid @RequestBody PostingImportRequest request) {
-        var result = postingImports.importLink(request.url(), Boolean.TRUE.equals(request.refresh()));
+    public ResponseEntity<ImportedPosting> importPosting(@LoginUser long userId,
+                                                         @Valid @RequestBody PostingImportRequest request) {
+        var result = postingImports.importLink(userId, request.url(), Boolean.TRUE.equals(request.refresh()));
         return ResponseEntity.ok().header("X-Posting-Reused", Boolean.toString(result.reused())).body(result.posting());
     }
 

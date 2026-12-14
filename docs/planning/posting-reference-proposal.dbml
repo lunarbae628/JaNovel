@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: '통합 Flyway V1 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1·V2 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -18,6 +18,30 @@ Table "users" {
   "name" varchar [not null]
   "created_at" timestamptz [not null, default: `now()`]
   "timezone" varchar [not null, default: 'Asia/Seoul']
+}
+
+Table "ai_usage" {
+  "id" bigint [pk, increment]
+  "user_id" bigint [note: '계정을 삭제하면 원가 합계는 유지하고 사용자 번호만 비운다.']
+  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting')`]
+  "model" varchar [not null]
+  "effort" varchar [not null]
+  "status" varchar(10) [not null, check: `status IN ('completed','incomplete','failed','timeout')`]
+  "called_at" timestamptz [not null]
+  "duration_ms" bigint [not null, check: `duration_ms >= 0`]
+  "input_tokens" integer
+  "cached_tokens" integer
+  "cache_write_tokens" integer
+  "output_tokens" integer
+  "reasoning_tokens" integer
+  "cost_microusd" bigint [check: `cost_microusd >= 0`]
+
+  Indexes {
+    called_at [name: "ai_usage_time_idx"]
+    (user_id, called_at) [name: "ai_usage_user_time_idx"]
+    (feature, called_at) [name: "ai_usage_feature_time_idx"]
+  }
+  Note: 'V2에서 세 집계 인덱스에 INCLUDE (cost_microusd)를 적용한다.'
 }
 
 Table "refresh_tokens" {
@@ -486,6 +510,8 @@ Ref: "snapshots".("question_id", "id") < "submission_answers".("question_id", "s
 Ref: "users"."id" < "shared_posting_question_votes"."user_id" [delete: cascade]
 
 Ref: "users"."id" < "shared_posting_question_objections"."user_id" [delete: cascade]
+
+Ref: "users"."id" < "ai_usage"."user_id" [delete: set null]
 
 Ref: "users"."id" < "refresh_tokens"."user_id" [delete: cascade]
 
