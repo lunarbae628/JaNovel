@@ -1,7 +1,8 @@
 import React,{lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useQueries,useQueryClient} from '@tanstack/react-query';
-import {Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Sparkles,Undo2,Redo2,ChevronRight,Loader2} from 'lucide-react';
-import {BackLink,ApplyLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
+import {Ellipsis,ExternalLink,Files,CloudCheck,BriefcaseBusiness,Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Sparkles,Undo2,Redo2,ChevronRight,Loader2} from 'lucide-react';
+import CompanyInitial from '../components/CompanyInitial.jsx';
+import {BackLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import PanelResizer from '../components/PanelResizer.jsx';
 import OptionHistory from '../components/OptionHistory.jsx';
@@ -195,7 +196,7 @@ function DraftSyncNotice({status}){
   <button type="button" className="button" onClick={status.retry}>다시 시도</button>
  </div>;
  const label={pending:'저장 대기 중',saving:'저장 중',saved:'서버에 저장됨'};
- return <p className="draft-sync-status" role="status">{label[status.phase]}</p>;
+ return <p className="draft-sync-status" role="status">{status.phase==='saved'&&<CloudCheck size={16} aria-hidden="true"/>}{label[status.phase]}</p>;
 }
 
 function recordSaveError(problem){
@@ -234,6 +235,20 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[target,setTarget]=useState(view.target),[aiReference,setAiReference]=useState(null);
  const[leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
  const[compactView,setCompactView]=useState('writing');
+ const questionTabs=useRef(null);
+ useLayoutEffect(()=>{
+  const tabs=questionTabs.current;
+  const reveal=()=>{
+   const active=tabs.querySelector('[aria-current]');
+   if(!active||!tabs.clientWidth)return;
+   const width=tabs.clientWidth-tabs.lastElementChild.offsetWidth;
+   tabs.scrollLeft=active.offsetLeft-(width-active.offsetWidth)/2;
+  };
+  const observer=new ResizeObserver(reveal);
+  observer.observe(tabs);
+  reveal();
+  return ()=>observer.disconnect();
+ },[q.id,a.questions.length]);
  const[modal,setModal]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(''),[copied,setCopied]=useState(false);
  // 저장 실패 시 창 안에서 입력을 고치거나 그대로 다시 시도할 수 있다.
  const[formError,setFormError]=useState('');
@@ -474,7 +489,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[reviewDirty,setReviewDirty]=useState(false),[pendingLeave,setPendingLeave]=useState(null);
  function guard(action){if(aiReference&&reviewDirty){setPendingLeave({run:action});return;}action();}
  // 빈 문항에서 경험으로 받은 초안은 비교 없이 본문에 넣고, 넣기 전으로 되돌릴 수 있게 한다.
- const[manualWriting,setManualWriting]=useState(false),[insertedDraft,setInsertedDraft]=useState(null),[usedOpen,setUsedOpen]=useState(false);
+ const[manualWriting,setManualWriting]=useState(essayTemplate),[insertedDraft,setInsertedDraft]=useState(null),[usedOpen,setUsedOpen]=useState(false);
  const latestWork=useRef(work);latestWork.current=work;
  const pendingSnapshot=snapshotRequest.current;
  if(pendingSnapshot&&(pendingSnapshot.branchId!==activeId||pendingSnapshot.text!==work.text
@@ -578,6 +593,27 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const chatPanel=<AIChat key={q.id} question={q} chat={chat} draftId={activeId} draftText={work.text} reviewingId={aiReference?.id}
   draftAction={draftAction} draftInChat={mode!=='write'||!showStarter||!draftFailure} contextQuery={contextQuery} onRetryDraft={retryDraft}
   onReview={message=>guard(()=>{reviewCandidate(message);setCompactView('writing')})}/>;
+ const actions=[
+  {value:'version',label:'새 버전',icon:Plus,run:()=>{setError('');setModal('option')}},
+  ...(!aiReference?[{value:'merge',label:'합쳐서 새 버전 만들기',icon:MergeIcon,run:advancedMerge}]:[]),
+  ...(!essayTemplate?[
+   {value:'template',label:'내 공통 자소서',icon:Files,run:()=>guard(onOpenEssayTemplate)},
+   {value:'submission',label:'제출본',icon:FileText,run:()=>setModal('submission')},
+   {value:'practice',label:'면접 연습',icon:Mic,run:()=>guard(()=>navigate('/interviews/'+a.id+'?tab=practice'))},
+   {value:'posting',label:'공고 정보',icon:BriefcaseBusiness,run:()=>guard(()=>navigate('/application/'+a.id))},
+   ...(!safeUrl(a.url)?[{value:'url',label:'지원 링크 추가',icon:ExternalLink,run:()=>guard(()=>navigate('/application/'+a.id+'?edit=basics'))}]:[]),
+  ]:[]),
+ ];
+ const sync=draftSync.forBranch(activeId);
+ const inlineSync=sync?.phase==='conflict'||sync?.retry||comparing||aiReference;
+ const identity=essayTemplate?<div className="essay-company"><Files size={17}/>내 공통 자소서</div>:
+  <div className="essay-company">
+   <CompanyInitial company={a.company}/>
+   <div className="essay-position"><strong title={a.company}>{a.company}</strong><span title={a.role}>{a.role}</span></div>
+   {safeUrl(a.url)&&<a href={safeUrl(a.url)} target="_blank" rel="noopener noreferrer" aria-label="지원하러 가기" title="지원하러 가기">
+    <ExternalLink size={15}/>
+   </a>}
+  </div>;
  return <div className="editor-page">
   <nav className="editor-view-switch" aria-label="작성 화면 보기">
    <a className="editor-mobile-back" href={backPath} aria-label={backLabel}><ArrowLeft size={16} aria-hidden="true"/></a>
@@ -593,49 +629,55 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
      <BackLink className="editor-applications-link" to={backPath}><span className={leftOpen?undefined:'visually-hidden'}>{backLabel}</span></BackLink>
      <div><IconButton label={overviewOpen?'버전별 기록 보기':'전체 버전 그래프'} aria-pressed={overviewOpen} onClick={()=>{setOverviewOpen(!overviewOpen);setLeftOpen(true)}}><PanelGlyph kind={overviewOpen?'shrink':'expand'}/></IconButton><IconButton label={leftOpen?'왼쪽 패널 접기':'왼쪽 패널 펼치기'} onClick={()=>setLeftOpen(!leftOpen)}><PanelGlyph kind={leftOpen?'left':'right'}/></IconButton></div>
     </div>
+    {leftOpen&&identity}
     {leftOpen&&(overviewOpen?<VersionGraph question={q} selected={selected} onSelect={key=>guard(()=>{selectOverview(key);setCompactView('writing')})} onPreview={setSourcePreview} expanded/>:<OptionHistory question={q} activeId={activeId} selected={selected} onChoose={id=>guard(()=>{if(comparing)changeReference(defaultRecordKey(q,id));else chooseBranch(id);setCompactView('writing')})} onSelect={key=>guard(()=>{select(key);setCompactView('writing')})} onAdd={()=>setModal('option')} onRename={id=>{setRenamingId(id);setModal('rename-option')}}/>)}
    </aside>
    {leftOpen&&<PanelResizer side="left" value={overviewOpen?overviewWidth:lw} min={200} max={620} controls="history-panel" onChange={v=>overviewOpen?setOverviewWidth(v):onPreferences({...preferences,leftWidth:v})}/>}
 
-   <main className="writing-panel" id="writing-panel"><div className="editor-toolbar"><nav className="question-tabs" aria-label="자소서 문항">{a.questions.map((n,i)=><button key={n.id} className={n.id===q.id?'active':''} aria-current={n.id===q.id?'page':undefined} onClick={()=>guard(()=>navigate('/write/'+a.id+'/'+n.id))}>Q{i+1}</button>)}<IconButton label="문항 추가·수정" onClick={essayTemplate?onEditTemplateQuestions:()=>navigate(editQuestionsPath(a.id))}><Plus size={16}/></IconButton></nav>
-    <div className="editor-actions">{!essayTemplate&&<button type="button" className="text-button" onClick={()=>guard(onOpenEssayTemplate)}><FileText size={15} aria-hidden="true"/>내 공통 자소서</button>}
-     {(comparing||(mode==='read'&&selected!==defaultRecordKey(q,activeId)))&&<button className="text-button return-writing" onClick={returnToWrite}><ArrowLeft size={14}/>{comparing?'비교 닫기':'작성으로'}</button>}{!comparing&&!aiReference&&<button className="text-button compare-action" onClick={openCompare}><Columns2 size={16}/>비교하기</button>}
-     <IconButton label="새 버전" onClick={()=>{setError('');setModal('option')}}><Plus size={18}/></IconButton><IconButton label="합쳐서 새 버전 만들기" disabled={!!aiReference} onClick={advancedMerge}><MergeIcon size={18} className="downward-icon flow-action-icon"/></IconButton>
-     <button className="button small primary snapshot-action" disabled={recordSaving||!!aiReference||mode==='read'||(comparing&&right.kind!=='draft')||!activeBranch.draft.dirty||!work.text.trim()} onClick={()=>{setError('');setFormError('');setModal('snapshot')}}><Camera size={15}/>{recordSaving?'저장 중…':'스냅샷'}</button>
-    </div></div>
+   <main className="writing-panel" id="writing-panel">
+    <div className="editor-toolbar">
+     <nav ref={questionTabs} className="question-tabs" aria-label="자소서 문항">
+      {a.questions.map((n,i)=><button key={n.id} title={n.prompt} className={n.id===q.id?'active':''}
+       aria-current={n.id===q.id?'page':undefined} onClick={()=>guard(()=>navigate('/write/'+a.id+'/'+n.id))}>Q{i+1}</button>)}
+      <IconButton label="문항 추가·수정" onClick={essayTemplate?onEditTemplateQuestions:()=>guard(()=>navigate(editQuestionsPath(a.id)))}><Plus size={16}/></IconButton>
+     </nav>
+     <div className="editor-actions">
+      {(comparing||(mode==='read'&&selected!==defaultRecordKey(q,activeId)))&&
+       <button className="text-button return-writing" onClick={returnToWrite}><ArrowLeft size={15}/>{comparing?'비교 닫기':'작성으로'}</button>}
+      {!comparing&&!aiReference&&<button className="text-button compare-action" title="비교하기" aria-label="비교하기"
+       onClick={openCompare}><Columns2 size={16}/><span>비교</span></button>}
+      <button className="button small primary snapshot-action" aria-label="스냅샷 남기기"
+       disabled={recordSaving||!!aiReference||mode==='read'||(comparing&&right.kind!=='draft')||!activeBranch.draft.dirty||!work.text.trim()}
+       onClick={()=>{setError('');setFormError('');setModal('snapshot')}}><Camera size={15}/>{recordSaving?'저장 중…':'스냅샷'}</button>
+      <Dropdown label="작성 메뉴" className="writing-menu" actionIcon={<Ellipsis size={19}/>} options={actions}
+       onChange={key=>actions.find(action=>action.value===key).run()}
+       renderLabel={({icon:Icon},text)=><><Icon size={16} aria-hidden="true"/>{text}</>}/>
+     </div>
+    </div>
     <div className={'writing-content'+(comparing||aiReference?' is-comparing':'')}>
-     <div className="essay-context">
-      <div className="essay-company"><strong>{a.company}</strong>
-       <span>{essayTemplate?'다른 공고에서는 문항별 현재 작성 버전을 불러와요.':a.role}</span>
-      </div>
-      {!essayTemplate&&<div className="essay-context-actions">
-       <button type="button" className="button essay-submission-button" onClick={()=>setModal('submission')}>
-        <FileText size={15} aria-hidden="true"/>제출본
-       </button>
-       <a className="button essay-interview-button" href={'/interviews/'+a.id+'?tab=practice'}><Mic size={16} aria-hidden="true"/>면접 연습</a>
-       <a className="text-button" href={'/application/'+a.id}>공고 정보</a>
-       <ApplyLink url={safeUrl(a.url)} onMissing={()=>navigate('/application/'+a.id+'?edit=basics')}/>
+     <div className="question-heading">
+      <h1>{q.prompt}</h1>
+      {!comparing&&!aiReference&&<div className="essay-context">
+       <span className="writing-count" data-over={limit!=null&&shown.text.length>limit}>
+        {limit!=null&&<progress aria-hidden="true" max={limit} value={shown.text.length}/>}
+        {count(shown.text)}
+       </span>
+       <div className="record-tools">
+        {mode==='write'&&<>
+         <IconButton label={'되돌리기 ('+mod+'Z)'} disabled={!canUndo} onClick={()=>stepHistory(-1)}><Undo2 size={16}/></IconButton>
+         <IconButton label={'다시 실행 ('+(mod==='⌘'?'⇧⌘Z':'Ctrl+Y')+')'} disabled={!canRedo} onClick={()=>stepHistory(1)}><Redo2 size={16}/></IconButton></>}
+        {mode==='read'&&<IconButton label="스냅샷 정보" onClick={()=>setModal('snapshot-details')}><Info size={16}/></IconButton>}
+        <IconButton label="본문 복사" onClick={copyBody}><Copy size={16}/></IconButton>
+        {!essayTemplate&&<IconButton className="submission-star" label={isCurrentSubmission?'현재 제출본':'제출본 지정'}
+         disabled={!shown.text.trim()||recordSaving} aria-disabled={isCurrentSubmission||undefined}
+         data-designated={isCurrentSubmission} onClick={()=>designateShown()}>
+         <Star size={17} fill={isCurrentSubmission?'currentColor':'none'}/>
+        </IconButton>}
+        {shown.kind==='snapshot'&&<IconButton label={deletable?'스냅샷 삭제':'스냅샷 삭제 · 뒤에 이어진 기록이나 분기를 먼저 삭제하세요'} disabled={!deletable} onClick={()=>setModal('delete-snapshot')}><Trash2 size={15}/></IconButton>}
+       </div>
       </div>}
      </div>
-     <div className="question-heading">
-     <div className="essay-question-title"><h1>{q.prompt}</h1>{!comparing&&!aiReference&&<span className={limit!=null&&shown.text.length>limit?'over-limit':''}>{count(shown.text)}</span>}</div>
-     {/* 본문 도구는 문항 제목 줄 오른쪽에 둬서 본문 위에 따로 한 줄을 쓰지 않는다. */}
-     {!comparing&&!aiReference&&<div className="record-tools">
-      {!essayTemplate&&<button type="button" className="text-button submission-star" disabled={!shown.text.trim()||recordSaving}
-       aria-disabled={isCurrentSubmission||undefined} data-designated={isCurrentSubmission} onClick={()=>designateShown()}>
-       <Star size={15} fill={isCurrentSubmission?'currentColor':'none'} aria-hidden="true"/>
-       {isCurrentSubmission?'현재 제출본':'제출본 지정'}
-      </button>}
-      {mode==='read'&&<button type="button" className="text-button snapshot-details-button" aria-label="스냅샷 정보" onClick={()=>setModal('snapshot-details')}>
-       <Info size={14} aria-hidden="true"/>정보
-      </button>}
-      {mode==='write'&&<>
-       <IconButton label={'되돌리기 ('+mod+'Z)'} disabled={!canUndo} onClick={()=>stepHistory(-1)}><Undo2 size={14}/></IconButton>
-       <IconButton label={'다시 실행 ('+(mod==='⌘'?'⇧⌘Z':'Ctrl+Y')+')'} disabled={!canRedo} onClick={()=>stepHistory(1)}><Redo2 size={14}/></IconButton></>}
-      <IconButton label="본문 복사" onClick={copyBody}><Copy size={14}/></IconButton>
-      {shown.kind==='snapshot'&&<IconButton label={deletable?'스냅샷 삭제':'스냅샷 삭제 · 뒤에 이어진 기록이나 분기를 먼저 삭제하세요'} disabled={!deletable} onClick={()=>setModal('delete-snapshot')}><Trash2 size={15}/></IconButton>}
-     </div>}
-    </div>{draftSync.recovery?<div className="notice draft-sync-notice" role="alert">
+     {draftSync.recovery?<div className="notice draft-sync-notice" role="alert">
       <p>저장 안 된 글이 있어요.</p>
       <div className="draft-sync-actions">
        <button type="button" className="button" onClick={draftSync.discardRecovery}>버리기</button>
@@ -643,7 +685,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
         const id=draftSync.recover();if(id)openRecord(id,'draft:'+id);
        }}>복구</button>
       </div>
-     </div>:<DraftSyncNotice status={draftSync.forBranch(activeId)}/>}{error&&<Notice type="error">{error}</Notice>}
+     </div>:inlineSync&&<DraftSyncNotice status={sync}/>}{error&&<Notice type="error">{error}</Notice>}
      {aiReference?<AIReview key={aiReference.id} message={aiReference} draftText={work.text} limit={limit} canSnapshot={canSnapshotDraft}
       onApply={applyReview} applying={recordSaving} onCancel={()=>setAiReference(null)} onDirtyChange={setReviewDirty}/>:<>
      {comparing&&<div className="comparison-toolbar">
@@ -699,6 +741,10 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
 
      </div>}</>}
     </div>
+    <footer className="writing-foot">
+     {identity}
+     {!draftSync.recovery&&!inlineSync&&<DraftSyncNotice status={sync}/>}
+    </footer>
    </main>
    {rightOpen&&<PanelResizer side="right" value={rw} min={260} max={500} controls="chat-panel" onChange={v=>onPreferences({...preferences,rightWidth:v})}/>}
    <aside className="chat-panel" id="chat-panel">

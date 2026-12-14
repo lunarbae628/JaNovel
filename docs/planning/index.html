@@ -13,11 +13,11 @@
 </head>
 <body id="top">
 <div class="reading-line" aria-hidden="true"></div>
-<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.14 · v1.73</span></header>
+<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.14 · v1.74</span></header>
 <div class="layout"><aside aria-label="문서 목차"><div class="nav-label">CONTENTS</div><div class="toc-group"><a class="chapter-link" href="#plan">제품 기획</a><div class="sub-links"><a href="#plan-1">현재 구현</a><a href="#plan-2">확정한 제품 계획</a><a href="#plan-3">설계 선택과 미결 항목</a><a href="#plan-4">개발 순서와 완료 확인</a></div></div><div class="toc-group"><a class="chapter-link" href="#review">제품 검증 계획</a><div class="sub-links"><a href="#review-1">핵심 흐름 검증</a><a href="#review-2">개인 실사용</a><a href="#review-3">다른 사용자와 AI 평가</a><a href="#review-4">후속 추천 검증</a></div></div><div class="toc-group"><a class="chapter-link" href="#sources">조사 근거와 한계</a><div class="sub-links"><a href="#sources-1">티오와의 비교</a></div></div><div class="note">기능별 요구와 현재 브라우저 구현을 확인할 수 있습니다.</div></aside>
-<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.73</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
+<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.74</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
 <article id="plan"><div class="chapter-kicker">01 / PRODUCT PLAN<a href="01-product-plan.md" download>Markdown 원문 ↗</a></div><h1>JaNovel 제품 기획</h1>
-<p>작성일 2026-10-15 · 수정일 2026-12-14 · v1.73 · Cloudflare Pages와 홈서버 API 분리</p>
+<p>작성일 2026-10-15 · 수정일 2026-12-14 · v1.74 · 공통 자소서 문항과 작성 화면</p>
 <p>JaNovel은 공고, 자소서 수정 이력, 제출본, 일정과 면접 준비를 지원 건별로 관리한다. 핵심은 <strong>자소서에서 무엇이 바뀌었는지 빠르게 확인하고, 제출할 답변을 면접에 다시 쓰는 것</strong>이다. 첫 사용자는 여러 공고에 지원하며 자소서를 반복해서 수정하는 본인이다. <a href="../../frontend/README.md">프론트 실행</a> · <a href="../../backend/README.md">백엔드 실행</a> · <a href="../design/27-frontend-handoff-review.md">Figma 참고 화면</a></p>
 <h2 id="plan-1">현재 구현</h2>
 <p>개인 운영은 Cloudflare Pages에서 프론트를 제공하고 홈서버에서 두 API 서버를 교대로 실행한다. 첫 외부 백업을 확인한 뒤 Google 계정으로 가입과 로그인을 받는다. 사용자마다 자기 자료에만 접근할 수 있다. 외부 MCP 연결은 별도 검증 뒤 연다. <a href="../../infra/README.md">운영 가이드</a></p>
@@ -31,10 +31,10 @@
 </ul>
 <h3>자소서·버전·제출본</h3>
 <ul>
-<li>지원 목록이나 자소서 작성 화면에서 내 공통 자소서를 열어 문항과 작성 이력을 관리한다. 문항이 없는 공고를 등록할 때 문항과 현재 작성 중인 글을 해당 지원 건의 기본 버전으로 복사할 수 있다.</li>
+<li>지원 목록이나 자소서 작성 화면의 더보기 메뉴에서 내 공통 자소서를 연다. 첫 문항은 직접 입력하거나 자주 쓰는 문항을 골라 고친다. 작성 시작을 누르면 공통 문항의 본문을 바로 쓸 수 있다. 문항 탭 옆의 더하기 버튼으로 기존 질문을 수정하거나 새 문항을 추가한다. 문항이 없는 공고를 등록할 때 문항과 현재 작성 중인 글을 해당 지원 건의 기본 버전으로 복사할 수 있다.</li>
 <li>문항마다 독립 버전, 자동 저장되는 작성 중인 글과 스냅샷을 관리한다. 스냅샷은 만들기 버튼을 누른 시점의 답변 전문이며 이름·설명은 정보 버튼에서 확인한다. 저장을 기다리는 동안 이어서 입력한 글은 작성 중인 글에 저장한다. 저장한 본문을 편집하면 같은 버전의 작성 중인 글에 반영한다. 고치던 작성 중인 글이 있을 때는 충돌을 알리고 새 버전으로 작성할 수 있게 한다.</li>
 <li>비교하기를 누른 순간 열려 있던 작성 중인 글이나 스냅샷을 비교 기준으로 고정하고 상대 기록만 고른다. 비슷한 문단끼리 맞춘 뒤 기준 본문에 추가된 표현은 강조하고 이전 표현은 취소선으로 보여 준다. 표현, 문장, 문단을 교체했으면 이전 글을 새 글 위에 취소선으로 바로 표시한다. 긴 문장과 문단은 본문 폭에 맞춰 줄을 나눈다. 기준 본문을 누르면 이전 글의 취소선과 새 글의 강조를 유지한 채 그 자리에서 편집한다. 기준이 스냅샷이면 처음 수정한 뒤 새 버전으로 이어 쓸지 묻는다. 작성 중인 글을 나란히 볼 때 왼쪽 전체 탭에는 비교 대상 전문, 부분 탭에는 달라진 문장 카드가 있다. 카드를 누르면 그 문장을 반영하고 다시 누르면 취소하며, 일괄 반영으로 한 번에 바꿀 수 있다. 또는 두 본문을 조합해 출처와 연결하지 않는 독립된 새 버전과 첫 스냅샷을 만든다. 개별 스냅샷은 해당 버전의 마지막 기록이고 다른 기록이나 버전의 참조가 없을 때 삭제할 수 있다. 버전은 하나 이상 남기며, 버전을 삭제할 때 이어질 수 있는 이력은 남은 조상으로 연결한다. <a href="../../frontend/src/pages/Editor.jsx">작성 화면</a> · <a href="../../frontend/src/writing-options.js">버전과 조합</a> · <a href="../../frontend/src/history-actions.js">삭제 규칙</a></li>
-<li>작성 화면의 별로 문항별 제출본을 지정한다. <strong>제출본</strong> 버튼으로 같은 지원 건의 모든 문항을 보고, 지정된 문항에서 <strong>제출본 수정</strong>으로 본문을 고치거나 확인 후 교체한다. 원본 버전을 고쳐도 지정한 답변 본문은 유지된다. 전체 제출본과 현재 문항을 각각 미리보거나 브라우저 인쇄 메뉴로 PDF 저장할 수 있다. 작성 화면의 <strong>면접 연습</strong>에서 지정된 제출본을 재사용한다. <a href="../../frontend/src/components/EssayPdf.jsx">PDF</a> · <a href="../../frontend/src/model.js">제출본 모델</a></li>
+<li>작성 화면의 별로 문항별 제출본을 지정한다. 더보기 메뉴에서 <strong>제출본</strong>을 열어 같은 지원 건의 모든 문항을 보고, 지정된 문항에서 <strong>제출본 수정</strong>으로 본문을 고치거나 확인 후 교체한다. 원본 버전을 고쳐도 지정한 답변 본문은 유지된다. 전체 제출본과 현재 문항을 각각 미리보거나 브라우저 인쇄 메뉴로 PDF 저장할 수 있다. 작성 화면의 <strong>면접 연습</strong>에서 지정된 제출본을 재사용한다. <a href="../../frontend/src/components/EssayPdf.jsx">PDF</a> · <a href="../../frontend/src/model.js">제출본 모델</a></li>
 </ul>
 <h3>캘린더와 할 일</h3>
 <ul>

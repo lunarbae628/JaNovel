@@ -12,7 +12,7 @@ import {CareerLayout} from './components/CareerLayout.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} from './essay-template.js';
 import {readRoute, useRoute} from './navigation.js';
-import {BackLink, Modal, Notice, Empty} from './components/UI.jsx';
+import {BackLink, Notice, Empty} from './components/UI.jsx';
 import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
@@ -38,6 +38,7 @@ import './styles.css';
 import './career.css';
 import './workspace.css';
 import './product.css';
+import './essay.css';
 
 const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
@@ -128,6 +129,8 @@ function App({user, route, navigate}) {
     queryKey: templateKey,
     queryFn: ({signal}) => templateApi.get({signal}),
     enabled: templateRoute,
+    // 첫 문항을 입력하는 동안 다른 탭의 추가로 입력 화면이 교체되지 않게 한다.
+    refetchOnWindowFocus: query => query.state.data?.questions.length !== 0,
   });
   const templateView = templateQuery.data;
   const interviewRoute = kind === 'interviews' && (aid || query.get('application'));
@@ -233,9 +236,12 @@ function App({user, route, navigate}) {
       <BackLink className="page-back" to={templateReturnPath || '/applications'}>
         {templateReturnPath ? '이전 자소서' : '지원 현황'}
       </BackLink>
-      <h1>내 공통 자소서</h1>
+      <header className="template-intro">
+        <h1>내 공통 자소서</h1>
+        <p>자주 쓰는 문항과 답변을 저장해 두면 새 공고에서 불러올 수 있어요.</p>
+      </header>
       <ServerState query={templateQuery} onRetry={templateQuery.refetch}>
-        <button type="button" className="button primary" onClick={() => setTemplateQuestionsOpen(true)}>문항 추가</button>
+        {templateView && <EssayTemplateQuestions view={templateView} api={templateApi} reload={reloadTemplate}/>}
       </ServerState>
     </main>;
   } else if (application) {
@@ -305,10 +311,9 @@ function App({user, route, navigate}) {
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}
-    {templateRoute && templateQuestionsOpen && templateView && <Modal title="공통 자소서 문항" wide onClose={() => setTemplateQuestionsOpen(false)}>
+    {templateRoute && templateQuestionsOpen && templateView &&
       <EssayTemplateQuestions view={templateView} api={templateApi} reload={reloadTemplate}
-        onClose={() => setTemplateQuestionsOpen(false)}/>
-    </Modal>}
+        onClose={() => setTemplateQuestionsOpen(false)}/>}
   </>;
 }
 

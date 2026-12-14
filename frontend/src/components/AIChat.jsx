@@ -56,7 +56,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
       {query.isError && <div className="chat-failure" role="alert"><p>대화를 불러오지 못했어요.</p>
         <button type="button" className="text-button" onClick={() => query.refetch()}>다시 시도</button></div>}
       <div role="log" aria-label="이 문항의 대화" aria-live="polite">
-        {messages.length ? messages.map(message => {
+        {messages.map(message => {
           const origin = draftRequestBranch(messages, message);
           const originDraft = origin && origin !== draftId ? question.branches.find(branch => branch.id === origin)?.draft : null;
           return <div className={'chat-message ' + message.role} key={message.id}>
@@ -68,7 +68,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
               summarize={summarized.has(message.id)} reviewing={reviewingId === message.id} onReview={onReview}/>}
             <ExperienceCandidates message={message} experienceQuery={contextQuery} onResolve={chat.resolveCandidates}/>
           </div>;
-        }) : !blocked && !chatFailure && <p className="muted chat-empty">이 문항에 대해 질문하거나 수정을 요청해 보세요.</p>}
+        })}
       </div>
       {pending && <div className="chat-message user"><p>{pending.text}</p></div>}
       {pending && <p role="status" className="chat-pending"><Sparkles size={15} aria-hidden="true"/>
@@ -79,7 +79,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
       </div>}
       <div ref={scrollTarget}/>
     </div>
-    <ChatComposer label="AI에게 보낼 메시지" placeholder="본문에 대해 질문하거나 수정을 요청하세요."
+    <ChatComposer compact label="AI에게 보낼 메시지" placeholder="이 문항에 대해 물어보세요"
       value={input} onChange={setInput} disabled={blocked} action={draftAction} onSend={() => send(input, chat.requestChat(input))}/>
   </>;
 }

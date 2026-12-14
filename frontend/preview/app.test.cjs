@@ -287,3 +287,150 @@ for (const query of ['expired=1','error=oauth']) {
     assert.match(await page.locator('.auth-form').innerText(),query==='expired=1'?/다시 로그인/:/Google 로그인에 실패/);
   });
 }
+
+test('빈 공통 자소서에서 직접 쓴 문항과 추천 문항을 함께 저장하고 작성 화면으로 들어간다',async t=>{
+  let template={version:0,questions:[]};
+  const versions=[];
+  const page=await open(t,'/essay-template',{
+    '/me/essay-template':route=>route.fulfill({json:template}),
+    '/me/essay-template/questions':route=>{
+      versions.push(route.request().headers()['if-match']);
+      const question={...route.request().postDataJSON(),id:template.version+2};
+      template={version:template.version+1,questions:[...template.questions,question]};
+      return route.fulfill({json:question,headers:{ETag:'"'+template.version+'"'}});
+    },
+  });
+  const field=n=>page.getByRole('textbox',{name:'문항 '+n,exact:true});
+  await field(1).fill('내가 쓴 질문');
+  assert.equal(await page.getByRole('dialog').count(),0);
+  await button(page,'지원 동기').click();
+  assert.equal(await field(1).inputValue(),'내가 쓴 질문');
+  assert.match(await field(2).inputValue(),/지원/);
+  await field(2).fill('수정한 지원 동기');
+  await page.getByLabel('문항 2 글자 수 제한').fill('500');
+  await button(page,'작성 시작').click();
+  await page.getByRole('heading',{name:'내가 쓴 질문'}).waitFor();
+  assert.deepEqual(versions,['"0"','"1"']);
+  assert.deepEqual(template.questions.map(q=>[q.prompt,q.limit]),[['내가 쓴 질문',null],['수정한 지원 동기',500]]);
+});
+
+test('공통 자소서의 문항 추가 창은 새 문항에 초점을 두고 기존 질문은 선택해서 편집한다',async t=>{
+  const page=await open(t,'/essay-template',{'/me/essay-template':{version:1,questions:writing.questions}});
+  await page.setViewportSize({width:390,height:844});
+  await button(page,'문항 추가·수정').click();
+  const dialog=page.getByRole('dialog',{name:'공통 자소서 문항'});
+  const field=n=>dialog.getByRole('textbox',{name:'문항 '+n,exact:true});
+  await field(2).fill('추가할 질문');
+  await dialog.getByRole('button',{name:/지원 동기/}).click();
+  assert.equal(await field(1).inputValue(),'지원 동기');
+  assert.equal(await field(2).inputValue(),'추가할 질문');
+  await button(dialog,'문항 추가').click();
+  assert.ok(await field(3).evaluate(el=>document.activeElement===el));
+  await button(dialog,'문항 3 삭제').click();
+  assert.equal(await field(3).count(),0);
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await button(dialog,'취소').click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),'첫 글');
+});
+
+test('작성 화면에서 보조 동작은 더보기에 두고 문항과 저장 상태는 바로 보여 준다',async t=>{
+  const page=await open(t,'/write/1/2',{'/me/essay-template':{version:0,questions:[]}});
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await editor.waitFor();
+  const more=button(page,'작성 메뉴');
+  assert.ok(await more.isVisible());
+  assert.equal(await page.getByText('내 공통 자소서',{exact:true}).count(),0);
+  await more.click();
+  const menu=page.getByRole('menu');
+  for(const name of ['내 공통 자소서','제출본','면접 연습','합쳐서 새 버전 만들기']) {
+    assert.ok(await menu.getByRole('menuitem',{name,exact:true}).isVisible());
+  }
+  await page.keyboard.press('Escape');
+  assert.ok(await more.evaluate(el=>document.activeElement===el));
+  await page.setViewportSize({width:390,height:844});
+  assert.ok((await editor.boundingBox()).y<260);
+  assert.ok(await page.getByText('서버에 저장됨',{exact:true}).isVisible());
+  assert.ok(await page.locator('.writing-panel').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await more.click();
+  await menu.getByRole('menuitem',{name:'내 공통 자소서'}).click();
+  await page.waitForURL(url+'/essay-template');
+});
+
+test('문항 바로 아래 글자 수가 바뀌고 왼쪽 버전 목록을 숨겨도 지원 회사가 보인다',async t=>{
+  const prompt='서로 다른 의견을 조율해 팀원들이 모두 납득하는 결론을 내린 경험과 본인의 역할을 구체적으로 들려주세요.';
+  const application={...writing,sourceUrl:'https://example.com/jobs',questions:[{id:2,prompt,limit:5}]};
+  const page=await open(t,'/write/1/2',{'/applications/1':application,'/applications':[application]});
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await editor.waitFor();
+  const heading=page.locator('.question-heading');
+  const count=heading.locator('.writing-count');
+  assert.ok(await heading.getByText('3 / 5자').isVisible());
+  assert.ok(await page.locator('#history-panel').getByText('소담식품').isVisible());
+  await editor.fill('글자 수 초과');
+  assert.equal(await count.textContent(),'7 / 5자');
+  assert.equal(await count.getAttribute('data-over'),'true');
+  await button(page,'왼쪽 패널 접기').click();
+  const footer=page.locator('.writing-foot');
+  assert.ok(await footer.getByText('소담식품').isVisible());
+  await button(page,'왼쪽 패널 펼치기').click();
+  await page.setViewportSize({width:320,height:720});
+  await frames(page);
+  assert.ok(await footer.getByText('소담식품').isVisible());
+  const bar=await footer.boundingBox();
+  assert.ok(bar.y+bar.height<=720);
+  assert.ok(await page.getByRole('link',{name:'지원하러 가기'}).isVisible());
+  assert.ok((await count.boundingBox()).y<(await editor.boundingBox()).y);
+  for(const area of [heading,footer])assert.ok(await area.evaluate(el=>el.scrollWidth<=el.clientWidth));
+});
+
+test('빈 공통 문항은 본문을 바로 입력하거나 AI 채팅에서 경험을 고를 수 있다',async t=>{
+  const page=await open(t,'/essay-template',{
+    '/me/essay-template':{version:1,questions:writing.questions},
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+  });
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await editor.waitFor();
+  await button(page,'경험으로 초안 받기').click();
+  await button(page,'직접 쓰기').click();
+  await editor.fill('공통 문항에 대한 답변');
+  assert.equal(await editor.inputValue(),'공통 문항에 대한 답변');
+  assert.ok(await page.locator('.question-heading').getByText('12자',{exact:true}).isVisible());
+});
+
+test('다른 탭에서 첫 문항을 저장해도 입력이 남고 충돌 시 최신 문항을 연다',async t=>{
+  let template={version:0,questions:[]};
+  const page=await open(t,'/essay-template',{
+    '/me/essay-template':route=>route.fulfill({json:template}),
+    '/me/essay-template/questions':route=>route.fulfill({status:409,json:{error:'CONFLICT'}}),
+  });
+  const first=page.getByLabel('문항 1',{exact:true});
+  await first.fill('작성하던 문항');
+  template={version:1,questions:writing.questions};
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await button(page,'작성 시작').click();
+  await button(page,'다시 불러오기').waitFor();
+  assert.equal(await first.inputValue(),'작성하던 문항');
+  await button(page,'다시 불러오기').click();
+  await page.getByRole('heading',{name:'지원 동기'}).waitFor();
+});
+
+test('문항이 많아도 선택한 문항과 추가 버튼이 함께 보이고 서른 번째에서 추가를 막는다',async t=>{
+  const questions=Array.from({length:29},(_,index)=>({id:index+2,prompt:'공통 질문 '+(index+1)}));
+  const page=await open(t,'/essay-template',{
+    '/me/essay-template':{version:29,questions,lastQuestionId:30},
+    '/questions/30/writing':{...history,questionId:30},
+  });
+  const tabs=page.getByRole('navigation',{name:'자소서 문항'});
+  const edit=button(tabs,'문항 추가·수정');
+  await edit.waitFor();
+  for (const width of [1440,390,320]) {
+    await page.setViewportSize({width,height:720});
+    await frames(page);
+    const selected=await button(tabs,'Q29').boundingBox();
+    assert.ok(selected.x>=(await tabs.boundingBox()).x && selected.x+selected.width<=(await edit.boundingBox()).x);
+  }
+  await edit.click();
+  const dialog=page.getByRole('dialog',{name:'공통 자소서 문항'});
+  assert.ok(await dialog.getByRole('textbox',{name:'문항 30',exact:true}).evaluate(node=>document.activeElement===node));
+  assert.ok(await button(dialog,'문항 추가').isDisabled());
+});

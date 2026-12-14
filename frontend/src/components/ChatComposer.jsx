@@ -1,7 +1,7 @@
 import React from 'react';
 import {Send} from 'lucide-react';
 
-export default function ChatComposer({value, onChange, onSend, disabled, placeholder, label, action}) {
+export default function ChatComposer({value, onChange, onSend, disabled, placeholder, label, action, compact=false}) {
   return <form className="chat-compose" onSubmit={event => {
     event.preventDefault();
     if (!disabled && value.trim()) onSend();
@@ -13,8 +13,8 @@ export default function ChatComposer({value, onChange, onSend, disabled, placeho
           event.currentTarget.form.requestSubmit();
         }
       }}/>
-    <div className="chat-submit">{action}<button type="submit" className="button primary" disabled={disabled || !value.trim()}>
-      <Send size={14} aria-hidden="true"/>보내기
+    <div className="chat-submit">{action}<button type="submit" aria-label="보내기" className="button primary" disabled={disabled || !value.trim()}>
+      <Send size={compact ? 16 : 14} aria-hidden="true"/>{!compact && '보내기'}
     </button></div>
   </form>;
 }
