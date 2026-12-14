@@ -1,13 +1,14 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {Award, BadgeCheck, CircleCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wrench, X} from 'lucide-react';
 import {changeExperienceCategory, experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
 import ExperienceInbox from '../components/ExperienceInbox.jsx';
 import ExperienceChat from '../components/ExperienceChat.jsx';
-import ContextImport from '../components/ContextImport.jsx';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {Field, IconButton, Modal, Notice, Toast} from '../components/UI.jsx';
 import {ServerState} from '../components/ServerState.jsx';
 import './context.css';
+
+const ContextImport = lazy(() => import('../components/ContextImport.jsx'));
 
 const icons = {experience:BriefcaseBusiness, project:Folder, education:GraduationCap, skill:Wrench,
   certificate:BadgeCheck, award:Award};
@@ -194,7 +195,9 @@ export default function Experiences({experiences, inbox, importing, organizing, 
     </div>
     {editing && <ExperienceForm item={editing} busy={busy} error={error} change={setEditing}
       onReload={reload} onSave={() => submit(false)} onCancel={() => setEditing(null)} onDelete={() => submit(true)}/>}
-    {importing && query.data && <ContextImport existing={items} importItems={importItems} onClose={closeImport}
-      onSaved={({created,skipped}) => {setCategory(''); setSearch(''); setMessage(created+'개를 저장했어요'+(skipped ? ' (이미 있던 '+skipped+'개 제외)' : '')+'.'); closeImport();}}/>}
+    {importing && query.data && <Suspense fallback={null}>
+      <ContextImport existing={items} importItems={importItems} onClose={closeImport}
+        onSaved={({created,skipped}) => {setCategory(''); setSearch(''); setMessage(created+'개를 저장했어요'+(skipped ? ' (이미 있던 '+skipped+'개 제외)' : '')+'.'); closeImport();}}/>
+    </Suspense>}
   </div>;
 }

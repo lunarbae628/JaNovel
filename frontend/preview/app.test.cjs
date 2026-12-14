@@ -43,6 +43,95 @@ async function open(t,path,responses={}) {
   return page;
 }
 
+test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표시하고 동작 줄이기를 따른다',async t=>{
+  const refresh=Promise.withResolvers(), writingReady=Promise.withResolvers();
+  t.after(()=>{refresh.resolve();writingReady.resolve()});
+  const page=await open(t,'/write/1/2',{
+    '/auth/refresh':async route=>{await refresh.promise;await route.fulfill({json:session})},
+    '/questions/2/writing':async route=>{await writingReady.promise;await route.fulfill({json:history})},
+  });
+  const loading=page.getByRole('status',{name:'불러오는 중'});
+  await loading.waitFor();
+  assert.ok(await loading.getByText('JaNovel.',{exact:true}).isVisible());
+  const writer=loading.locator('i');
+  assert.ok(await writer.isVisible());
+  assert.equal(await loading.evaluate(el=>el.getAnimations({subtree:true}).length),0);
+  // SVG 내부의 애니메이션은 부모 문서의 getAnimations()에 포함되지 않는다.
+  const still=await writer.screenshot();
+  await page.waitForTimeout(180);
+  assert.ok(still.equals(await writer.screenshot()));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const start=await writer.screenshot();
+  await page.waitForTimeout(180);
+  assert.ok(!start.equals(await writer.screenshot()));
+  refresh.resolve();
+  await page.getByRole('status',{name:'작성 이력을 불러오는 중이에요.'}).waitFor();
+  writingReady.resolve();
+  await page.getByLabel('자소서 본문',{exact:true}).waitFor();
+  assert.equal(await page.locator('.app-loading').count(),0);
+});
+
+test('지원 현황에서 면접을 열면 사이드바가 유지되고 목록 요청 중에도 다른 메뉴로 이동할 수 있다',async t=>{
+  const ready=Promise.withResolvers();
+  t.after(()=>ready.resolve());
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],
+    '/interviews':async route=>{await ready.promise;await route.fulfill({json:[]})},
+  });
+  const nav=page.getByRole('navigation',{name:'전역 메뉴'});
+  const menu=name=>nav.getByRole('link',{name,exact:true});
+  await menu('면접 준비').waitFor();
+  const sidebar=await nav.elementHandle();
+  await page.route('**/assets/Interviews-*.js',async route=>{await ready.promise;await route.continue()});
+  await Promise.all([page.waitForRequest('**/api/interviews'),menu('면접 준비').click()]);
+  assert.equal(await menu('면접 준비').getAttribute('aria-current'),'page');
+  assert.ok(await sidebar.isVisible());
+  const loading=page.locator('.career-main').getByRole('status',{name:'불러오는 중'});
+  assert.ok(await loading.locator('i').evaluate(el=>getComputedStyle(el).backgroundImage!=='none'));
+  assert.ok(!(await loading.getByText('JaNovel.',{exact:true}).isVisible()));
+  await menu('내 경험').click();
+  await page.getByRole('heading',{name:'내 경험',exact:true}).waitFor();
+  const response=page.waitForResponse('**/api/interviews');
+  ready.resolve();
+  await response;
+  await frames(page);
+  assert.ok(await sidebar.isVisible());
+  assert.equal(await menu('내 경험').getAttribute('aria-current'),'page');
+});
+
+test('내 경험을 처음 열 때도 목록이 오기 전에 메뉴와 제목이 보인다',async t=>{
+  const ready=Promise.withResolvers();
+  t.after(()=>ready.resolve());
+  const page=await open(t,'/schedule',{
+    '/experiences':async route=>{await ready.promise;await route.fulfill({json:[saved]})},
+  });
+  const nav=page.getByRole('navigation',{name:'전역 메뉴'});
+  const link=nav.getByRole('link',{name:'내 경험'});
+  await page.route('**/assets/Experiences-*.js',async route=>{await ready.promise;await route.continue()});
+  await link.click();
+  await page.getByRole('heading',{name:'내 경험',exact:true}).waitFor();
+  assert.equal(await link.getAttribute('aria-current'),'page');
+  assert.ok(await nav.isVisible());
+  assert.ok(await page.locator('.career-main').getByRole('status',{name:'불러오는 중'}).isVisible());
+  ready.resolve();
+  await page.getByText(saved.title,{exact:true}).waitFor();
+});
+
+test('메뉴에서 아직 받지 못한 화면을 열어도 사이드바는 그대로 쓸 수 있다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  const ready=Promise.withResolvers();
+  t.after(()=>ready.resolve());
+  await page.route('**/assets/Community-*.js',async route=>{await ready.promise;await route.continue()});
+  const nav=page.getByRole('navigation',{name:'전역 메뉴'});
+  await nav.getByRole('link',{name:'커뮤니티'}).click();
+  await page.getByRole('status',{name:'불러오는 중'}).waitFor();
+  assert.ok(await nav.isVisible());
+  await nav.getByRole('link',{name:'일정',exact:true}).click();
+  ready.resolve();
+  await page.getByRole('heading',{name:'일정',exact:true}).waitFor();
+  assert.equal(await page.locator('.app-loading').count(),0);
+});
+
 test('면접 주소를 직접 열고 새로고침하거나 뒤로 가도 같은 탭을 표시한다',async t=>{
   const page=await open(t,'/interviews');
   const heading=page.getByRole('heading',{name:'면접 준비',exact:true});

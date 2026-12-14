@@ -1,0 +1,29 @@
+.app-loading {
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:64px;color:#3564d5;
+}
+body:has(#root>.app-loading) {margin:0}
+#root>.app-loading {min-height:100dvh;background:white;flex-direction:column;gap:10px}
+.career-main>.app-loading {flex:1;min-height:160px}
+:is(#root,.career-main)>.app-loading i {
+  width:88px;aspect-ratio:5/4;
+  background:center/contain no-repeat url(./assets/writing-hamster.svg);
+}
+#root>.app-loading i {width:112px}
+.app-loading strong {display:none}
+#root>.app-loading strong {
+  display:block;color:#192956;letter-spacing:-.06em;
+  font:800 19px/1 Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;
+}
+.app-loading strong span {color:#3564d5}
+@media (prefers-reduced-motion:reduce) {
+  :is(#root,.career-main)>.app-loading i {background-image:url(./assets/writing-hamster.svg#still)}
+}
+
+/* 패널 안의 작은 로딩 표시는 점 세 개로 유지한다. */
+:not(#root,.career-main)>.app-loading i {
+  width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:-12px 0,12px 0;
+}
+@media (prefers-reduced-motion:no-preference) {
+  :not(#root,.career-main)>.app-loading i {animation:loading-pulse 1.4s ease-in-out infinite}
+  @keyframes loading-pulse {0%,100% {opacity:.3} 50% {opacity:1}}
+}

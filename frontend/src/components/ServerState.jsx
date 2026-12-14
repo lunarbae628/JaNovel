@@ -2,8 +2,15 @@ import React from 'react';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {Notice} from './UI.jsx';
 
+export function LoadingScreen({label='불러오는 중'}) {
+  return <div className="app-loading" role="status" aria-label={label}>
+    <i aria-hidden="true"/>
+    <strong aria-hidden="true">JaNovel<span>.</span></strong>
+  </div>;
+}
+
 export function ServerState({query, onRetry, onReload, children}) {
-  if (query.isPending) return <Notice>불러오는 중</Notice>;
+  if (query.isPending) return <LoadingScreen/>;
   if (!query.isError) return children;
 
   const conflict = serverErrorKind(query.error) === 'conflict';

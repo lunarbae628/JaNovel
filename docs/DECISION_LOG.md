@@ -8,6 +8,13 @@
 - **결과와 한계** [OpenAI 대화 모델](../backend/src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java), [붙여넣기 요청 문구](../frontend/src/experience-import.js), [MCP 요청 예시](../frontend/src/mcp-guide.js)에서 지웠고 [테스트](../backend/src/test/java/com/janovel/domain/chat/client/OpenAiChatModelTests.java)는 대화 지시에 문장이 없음을 확인한다. 민감한 내용은 분류 제한과 저장 전 미리보기로만 거른다.
 
 ---
+### [2026-12-14] AI 제안 조정 · 자소서를 쓰는 햄스터와 사이드바 유지
+
+- **문제** 화면 코드를 기다리는 동안 앱 전체가 로딩 표시로 바뀌어 다른 메뉴를 쓸 수 없었다. 폴더와 진행 막대, 로고만 있는 화면, 머리띠를 두른 햄스터 순으로 제안하자 사용자는 더 작고 소박한 캐릭터에 소설가 느낌을 더해 달라고 했다.
+- **결정과 이유** 메뉴 전환 중에는 본문만 교체하고 면접 준비와 내 경험 화면 코드를 첫 화면과 함께 받는다. [햄스터](../frontend/src/assets/writing-hamster.svg)는 베레모를 쓰고 만년필을 들게 했고, 동작 줄이기를 켜면 정지 상태를 보여 준다.
+- **결과와 한계** 화면과 목록 응답이 늦을 때도 사이드바로 다른 메뉴에 갈 수 있다. 두 화면 코드를 미리 받는 만큼 첫 다운로드가 커지며 실제 서버의 응답 시간은 달라지지 않는다.
+
+---
 ### [2026-12-14] 화면 주소에서 해시 제거와 기존 링크 호환
 
 - **배경 및 문제점** 사용자가 면접 주소에서 `#`를 빼기로 했다. 기존 코드는 `location.hash`만 읽었다. Pages가 `/interviews`에 정상 HTML을 보내도 면접 화면을 찾지 못하는 상황을 Chrome에서 재현했다. 공고 링크와 Google 로그인 실패, MCP 승인 주소도 서버에서 해시 경로로 만들었다.

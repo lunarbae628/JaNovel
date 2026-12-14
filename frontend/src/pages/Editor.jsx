@@ -14,7 +14,7 @@ import {useExperiences} from '../use-experiences.js';
 import useWritingChat from '../components/use-writing-chat.js';
 import ClearChatButton from '../components/ClearChatButton.jsx';
 import {draftReplyAction,draftRequestBranch} from '../ai-review.js';
-import {ServerState} from '../components/ServerState.jsx';
+import {LoadingScreen,ServerState} from '../components/ServerState.jsx';
 import {serverRequest} from '../server-api.js';
 import {submitWritingAnswer,useWriting,writingHistoryOptions} from '../use-writing.js';
 import {submissionChange,versionIdOf,writingApi,writingQuestion} from '../writing-query.js';
@@ -216,7 +216,7 @@ export default function Editor({serverQuestionId, userId, sessions, onOpenVersio
  const api=useMemo(()=>writingApi(serverRequest()),[userId]);
  const writing=useWriting({questionId:serverQuestionId,question:props.question,userId,sessions,onOpenVersion});
  if(serverQuestionId==null)return <Empty title="서버에 연결되지 않은 문항이에요"><BackLink to="/applications">지원 현황</BackLink></Empty>;
- if(writing.phase==='loading')return <div className="page" role="status">작성 이력을 불러오는 중이에요.</div>;
+ if(writing.phase==='loading')return <LoadingScreen label="작성 이력을 불러오는 중이에요."/>;
  if(writing.phase==='load-error')return <div className="page"><ServerState query={writing.query} onRetry={writing.reload}/></div>;
  const submitAnswer=record=>submitWritingAnswer(api,client,serverQuestionId,props.application.id,submissionChange(record));
  return <EditorWorkspace {...props} serverQuestionId={serverQuestionId} question={writing.question} onSave={writing.save}

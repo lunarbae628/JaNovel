@@ -6,6 +6,8 @@ import Auth from './pages/Auth.jsx';
 import Schedule from './pages/Schedule.jsx';
 import {interviewFor} from './interview.js';
 import {Applications, Detail} from './pages/Applications.jsx';
+import Experiences from './pages/Experiences.jsx';
+import {Interviews, InterviewDetail} from './pages/Interviews.jsx';
 import Editor from './pages/Editor.jsx';
 import Merge from './pages/Merge.jsx';
 import {CareerLayout} from './components/CareerLayout.jsx';
@@ -24,7 +26,7 @@ import {useSchedule} from './use-schedule.js';
 import {scheduleStore} from './schedule-query.js';
 import {applicationKey, routeId} from './applications-query.js';
 import {useApplication, useApplications} from './use-applications.js';
-import {ServerState} from './components/ServerState.jsx';
+import {LoadingScreen, ServerState} from './components/ServerState.jsx';
 import {serverErrorMessage} from './server-errors.js';
 import {serverRequest} from './server-api.js';
 import {auth} from './auth.js';
@@ -41,9 +43,6 @@ import './product.css';
 
 const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
-const Experiences = lazy(() => import('./pages/Experiences.jsx'));
-const Interviews = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.Interviews})));
-const InterviewDetail = lazy(() => import('./pages/Interviews.jsx').then(module => ({default: module.InterviewDetail})));
 const InterviewPractice = lazy(() => import('./pages/InterviewPractice.jsx').then(module => ({default: module.InterviewPractice})));
 const Community = lazy(() => import('./pages/Community.jsx'));
 const Inbox = lazy(() => import('./pages/Inbox.jsx'));
@@ -266,6 +265,9 @@ function App({user, route, navigate}) {
   }
   if (needsSchedule) content = <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState>;
   if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload}>{content}</ServerState>;
+  // 메뉴를 계속 쓸 수 있도록 전환 중인 본문만 로딩 표시로 교체한다.
+  content = <Suspense fallback={<LoadingScreen/>}>{content || <Empty title="페이지를 찾을 수 없어요"
+    action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>;
   const workspacePage = (careerPage && !(practice && !expiredPractice)) ||
     ['application', 'posting'].includes(kind) || (kind === 'essay-template' && !question) ||
     (['write', 'merge'].includes(kind) && application && !question);
@@ -298,8 +300,7 @@ function App({user, route, navigate}) {
         } else void problem.attempt().catch(() => {});
       }}>{shouldReload ? '다시 불러오기' : '다시 시도'}</button>
     </div>}
-    <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>{content || <Empty title="페이지를 찾을 수 없어요"
-      action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>
+    {content}
     {introOpen && introPage && !importing && !organizing && <Suspense fallback={null}><ContextImport existing={experiences.query.data} importItems={experiences.importItems}
       onClose={closeIntro} onSaved={({created}) => {closeIntro(); setImportedCount(created); navigate('/experiences');}}/></Suspense>}
     {inboxOpen && <Suspense fallback={null}>
@@ -377,7 +378,7 @@ function Root() {
     }
   }, [view, path, route, navigate]);
   if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
-    return <div className="page" role="status">불러오는 중</div>;
+    return <LoadingScreen/>;
   }
   if (view === 'landing') return <Landing/>;
   if (view === 'unreachable') {
@@ -395,7 +396,7 @@ function Root() {
     return <Auth key={route} signup={path === '/signup'} query={query} offline={Boolean(error)} returnPath={target} navigate={navigate}/>;
   }
   if (path === '/connect') {
-    return <Suspense fallback={<div className="page" role="status">불러오는 중</div>}>
+    return <Suspense fallback={<LoadingScreen/>}>
       <McpConnect key={user.accountId + route} route={route} user={user}/>
     </Suspense>;
   }

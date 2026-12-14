@@ -10,6 +10,8 @@ GitHub의 `main`을 연결해 루트 `frontend`, 빌드 `npm run build`, 결과 
 
 ## 화면 주소
 
+면접 준비와 내 경험은 첫 화면과 함께 코드를 받는다. 앱에서 메뉴를 바꾸면 본문이 로딩 중이어도 사이드바에서 다른 화면으로 이동할 수 있다. 첫 접속 때는 베레모를 쓰고 만년필로 자소서를 쓰는 햄스터와 로고가 보이고, 메뉴 전환 중에는 본문에 작은 햄스터만 보인다. 동작 줄이기를 켜면 그림이 움직이지 않는다.
+
 웹 앱은 `/interviews`, `/application/42`처럼 경로로 화면을 구분한다. 예전에 저장한 `/#/interviews?tab=records`는 `/interviews?tab=records`로 바꾸고 브라우저 방문 기록을 추가하지 않는다. 새 호스트로 이전할 때는 화면 주소를 직접 열거나 새로고침해도 `index.html`을 반환하도록 설정한다. [Cloudflare Pages의 SPA 기본 동작](https://developers.cloudflare.com/pages/configuration/serving-pages/)을 쓰려면 배포 결과의 최상위에 `404.html`을 두지 않는다. 서버 없이 파일로 여는 미리보기는 HTML 파일 안에서 화면을 전환한다.
 
 ## 실행
