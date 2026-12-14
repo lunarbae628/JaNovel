@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class ChatSender {
 
+    private static final Set<String> CHAT_MODELS = Set.of("gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra");
     private static final Set<String> STAR_CATEGORIES = Set.of("experience", "project");
     private static final Set<String> CONTENT_CATEGORIES = Set.of("education", "certificate", "award", "skill");
     private static final int MAX_CANDIDATES = 20;
@@ -38,10 +39,12 @@ public class ChatSender {
     private final ChatMaterials materials;
     private final ChatModel model;
     private final OperationLeases leases;
+    private final AiQuota quota;
 
     public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
                       EssayQuestionRepository questions, ChatMessages messages, ChatMaterials materials, ChatModel model,
-                      OperationLeases leases) {
+                      OperationLeases leases, AiQuota quota) {
+        this.quota = quota;
         this.leases = leases;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -71,24 +74,42 @@ public class ChatSender {
 
     private ChatExchange complete(long userId, Long questionId, ChatSend send) {
         var prepared = materials.prepare(userId, questionId, send);
+        Long reservation = "preview".equals(model.responder()) ? null : quota.reserve(userId, send);
+        try {
+            var reply = generate(questionId, send, prepared);
+            return transactions.execute(status -> {
+                var exchange = saveExchange(userId, questionId, send, prepared, reply);
+                if (reservation != null) quota.confirm(reservation);
+                return exchange;
+            });
+        } catch (RuntimeException exception) {
+            if (reservation != null) quota.release(reservation);
+            throw exception;
+        }
+    }
+
+    private ModelReply generate(Long questionId, ChatSend send, ChatMaterials.Prepared prepared) {
         ModelReply response;
         try (var slot = leases.acquire("model:chat", 4, java.time.Duration.ZERO,
                 ChatErrorCode.WRITING_CHAT_UNAVAILABLE)) {
             response = model.reply(prepared.prompt());
         }
         var reply = new ModelReply(withoutNul(response.reply()), questionId == null ? "" : withoutNul(response.candidate()),
-                sanitizeCandidates(response.candidates()));
+                sanitizeCandidates(response.candidates()), response.model());
         boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();
         if (!visible || ("draft".equals(send.kind()) && reply.candidate().isBlank())) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
         }
 
-        return transactions.execute(status -> saveExchange(userId, questionId, send, prepared, reply));
+        return reply;
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {
+        if (send.model() != null && !CHAT_MODELS.contains(send.model())) {
+            throw new CustomException(ChatErrorCode.INVALID_REQUEST);
+        }
         if (questionId == null) {
-            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of());
+            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of(), send.model());
         }
 
         List<String> experienceIds = Objects.requireNonNullElse(send.experienceIds(), List.of());
@@ -102,7 +123,7 @@ public class ChatSender {
         if (!validSelection || invalidText(send.baseText(), 100_000) || invalidText(send.source(), 100)) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         }
-        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds);
+        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds, send.model());
     }
 
     private boolean invalidText(String value, int maxLength) {
@@ -158,9 +179,9 @@ public class ChatSender {
                     ON CONFLICT (user_id, client_id) DO NOTHING
                     RETURNING *
                 ), answered AS (
-                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, responder, text, candidate,
+                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, responder, model, text, candidate,
                                                base_text, source, used_experiences, experience_candidates, candidates_status)
-                    SELECT user_id, question_id, :replyId, 'assistant', kind, :responder, :reply, :candidate,
+                    SELECT user_id, question_id, :replyId, 'assistant', kind, :responder, :model, :reply, :candidate,
                            base_text, source, CAST(:usedExperiences AS jsonb), CAST(:candidates AS jsonb), :candidatesStatus
                     FROM sent
                     RETURNING *
@@ -172,8 +193,8 @@ public class ChatSender {
                 """).param("userId", userId).param("questionId", questionId, Types.BIGINT)
                 .param("clientId", send.clientId()).param("kind", send.kind()).param("text", send.text())
                 .param("baseText", send.baseText()).param("source", send.source()).param("replyId", send.clientId() + ":reply")
-                .param("responder", model.responder()).param("reply", reply.reply())
-                .param("candidate", reply.candidate())
+                .param("responder", model.responder()).param("model", reply.model(), Types.VARCHAR)
+                .param("reply", reply.reply()).param("candidate", reply.candidate())
                 .param("usedExperiences", json.writeValueAsString(usedExperiences))
                 .param("candidates", json.writeValueAsString(reply.candidates()))
                 .param("candidatesStatus", reply.candidates().isEmpty() ? "none" : "pending")

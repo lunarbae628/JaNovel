@@ -6,7 +6,7 @@ Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고
 
 [설치와 전환](../infra/README.md) · [백업과 복구](../infra/backup/README.md)
 
-홈서버의 `prod`는 HTTPS로 `https://janovel.o-r.kr` 한 출처만 허용한다. 이메일 인증이 완료된 Google 계정으로 로그인하면 첫 방문 때 해당 계정의 사용자를 만든다. Google에 등록할 URI는 `https://api.janovel.o-r.kr/login/oauth2/code/google`이다. 개발 로그인, 시드, Swagger는 운영에서 꺼진다. MCP는 앱에 등록돼 있지만 외부 프록시에서 닫아 둔다. 운영의 Google·R2·서명 키는 백엔드 전용 파일로 전달한다. AI 키는 기본으로 설치하지 않는다.
+홈서버의 `prod`는 HTTPS로 `https://janovel.o-r.kr` 한 출처만 허용한다. 이메일 인증이 완료된 Google 계정으로 로그인하면 첫 방문 때 해당 계정의 사용자를 만든다. Google에 등록할 URI는 `https://api.janovel.o-r.kr/login/oauth2/code/google`이다. 개발 로그인, 시드, Swagger는 운영에서 꺼진다. [MCP 연결](#연결-설정)에는 `https://api.janovel.o-r.kr/mcp`와 OAuth를 사용한다. 운영의 Google·R2·서명 키는 백엔드 전용 파일로 전달한다. AI 키는 기본으로 설치하지 않는다.
 
 공유 PostgreSQL에 두 서버의 로그인 대기, MCP 승인, 공고 이미지 작업의 요청자와 결과, 호출 횟수, 중복 실행 방지 기록을 둔다. 서버 교체 중에도 기존 서명 키와 데이터베이스를 유지한다. 외부 호출을 시작한 프로세스가 사라지면 처리 자체를 다른 서버가 이어받지는 않는다. 90초짜리 잠금이 풀린 뒤 재시도할 수 있다.
 
@@ -33,13 +33,14 @@ Google 로그인 대기는 전체 기본 1,000개 브라우저, 브라우저마�
 - `list_applications`는 마감 날짜와 시각을 함께 반환한다. `list_schedules`는 조회 기간 안에 날짜가 정해진 내 지원 마감을 일반 일정과 함께 반환한다. 마감은 공고에서 읽으며 별도 일정 행을 만들지 않는다.
 - 다섯 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
 - `add_posting`의 `deadline.kind`는 웹 API와 같은 소문자를 쓴다. `fixed`는 날짜가 필수이고 시각은 선택이다(`YYYY-MM-DD`, `HH:mm`). `rolling`, `until_filled`, `always_open`은 종류만 보낸다. 마감을 모르면 `deadline`을 생략한다.
-- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 단일 서버의 세션을 기준으로 관리한다.
+- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 PostgreSQL에 5분간 보관하고 승인한 브라우저에서 한 번만 쓸 수 있다.
 - `GET /api/experience-inbox`로 받은 경험을 읽고 `POST /api/experience-inbox/accept`와 `DELETE /api/experience-inbox`에 `{"ids":[1,2]}` 형식으로 선택한 번호를 보낸다. 재시도한 번호와 다른 계정의 번호는 무시한다. 내 경험 한도 초과(400)나 `inbox-{id}` 식별자 충돌(409)이면 묶음 전체가 받은 경험에 남는다. 두 보관함은 계정당 각각 1,000개다.
 
 ### 연결 설정
 
-- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. 이 주소를 `O`라고 할 때 아래의 단일 주소 터널 예시에서는 `janovel.auth.allowed-origins`를 `O`, `janovel.auth.frontend-url`을 `O/`로 맞춘다. [Pages와 API 주소를 분리하는 배포 계획](../docs/superpowers/specs/2026-12-13-janovel-deployment-design.md#주소-분리-전에-바꿀-부분)은 별도로 검증해야 한다. 기본 프론트 복귀 경로는 `/`다.
+- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. 이 주소를 `O`라고 할 때 아래의 단일 주소 터널 예시에서는 `janovel.auth.allowed-origins`를 `O`, `janovel.auth.frontend-url`을 `O/`로 맞춘다. [운영 설정](src/main/resources/application-prod.yaml)에서는 `API_ORIGIN`이 발급자이고 승인 화면은 `FRONTEND_ORIGIN`의 `/connect`에서 열린다.
 - `O/.well-known/oauth-authorization-server`의 `issuer`는 `O`, `O/.well-known/oauth-protected-resource/mcp`의 `resource`는 `O/mcp`여야 한다. 인증하지 않은 MCP 요청은 401과 `WWW-Authenticate`로 두 번째 주소를 안내한다.
+- HTTPS에서 고정 콜백을 쓰려면 `authorization_servers`에 같은 `O`가 있고 인가 서버 메타데이터에 `authorization_response_iss_parameter_supported: true`가 있어야 한다. 성공과 오류 콜백의 `iss`도 `O`와 정확히 일치해야 한다. [ChatGPT 콜백 선택 기준](https://developers.openai.com/plugins/build/auth#protect-callbacks-with-issuer-identification) · [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html#section-2)
 - `POST /oauth2/register`는 IP별 시간당 20회로 제한한다. 모든 콜백이 `janovel.mcp.allowed-redirect-uris`에 있어야 한다. 기본값은 `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect`다. 목록을 지정하면 기본값 전체를 대체한다.
 - 인가 코드 교환은 PKCE S256을 사용한다. `janovel.mcp.access-token-ttl`은 `PT1H`, `janovel.mcp.refresh-token-ttl`은 `P30D`다. `offline_access`를 승인하면 공개 클라이언트에도 매번 교체하는 리프레시 토큰을 발급한다.
 
@@ -187,7 +188,73 @@ JANOVEL_STORAGE_SECRET_KEY=
 | `/api/experience-chat` | GET·POST·DELETE 경험 정리 대화 |
 | `/api/chat-messages/{messageId}/experience-candidates` | POST 저장할 후보의 키 배열. 빈 배열은 넣지 않기 |
 
+문항 대화·초안·경험 정리 요청은 선택 필드 `model`에 `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra` 중 하나를 보낼 수 있다. 생략하면 작업별 기본 모델을 쓴다. 다른 값은 `400 INVALID_REQUEST`로 거절한다. 모델을 직접 골라도 개인 한도를 같이 쓰고, 비용은 선택한 모델의 단가로 예약·정산한다.
+
+응답과 조회 결과의 `model`에는 서버가 호출에 사용한 모델 ID를 담는다. 이전 답변과 예시에는 모델 ID가 없다. 같은 `clientId`로 재전송하면 모델을 바꿔도 첫 답변이 돌아오므로 다른 모델로 비교하려면 새 요청으로 보낸다.
+
 두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 문항 대화와 초안 요청에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙이고, 경험 정리 대화에는 붙이지 않는다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
+
+### AI 요금제와 비용 상한
+
+운영자는 PostgreSQL에서 요금제와 이벤트를 관리한다. 지정하지 않은 사용자와 기간이 끝난 사용자는 `free`를 쓴다. 결제는 연결하지 않았고 `monthly_price_krw`는 임시 월 가격이다. 플랜별 모델은 같다.
+
+| 시드 | 월 가격 | 하루 초안 | 하루 문항 대화·첨삭 | 하루 경험 정리 |
+| --- | ---: | ---: | ---: | ---: |
+| free | 0원 | 3 | 10 | 10 |
+| light | 9,900원 | 7 | 30 | 30 |
+| pro | 16,900원 | 15 | 70 | 70 |
+| operator | 내부용 | 무제한 | 무제한 | 무제한 |
+
+- 월 전체(`monthly_limit`), 월 초안(`monthly_draft_limit`), 하루 전체(`daily_limit`)는 처음에 모두 비워 둔다. 전체 한도에는 초안·문항 대화·경험 정리가 모두 들어간다. 각 기능의 하루 한도는 서로 독립적이다. 한도 열의 `NULL`은 무제한, 0은 사용 불가다.
+- 적용 시각은 시작 포함, 종료 제외다. 지정이 겹치면 유효한 행 중 가장 늦게 시작한 요금제를 쓴다. 각 열에서 그 요금제와 진행 중인 모든 이벤트 중 가장 넉넉한 값을 적용한다. 이벤트에서 생략한 한도도 무제한이므로 일부만 늘릴 때는 나머지 한도에 0을 넣는다. 한도 변경과 이벤트 추가·삭제는 다음 요청에 반영된다. 이미 쓴 횟수는 유지된다.
+- 한국 시간으로 요청을 확보한 날짜와 달에 집계한다. 서버가 정상 답변을 저장할 때만 횟수를 확정한다. 대화 삭제, 저장된 답변 재전송, 로컬 예시 응답으로 사용량이 바뀌지 않는다. 이전 버전의 호출 기록은 답변 저장 여부와 요청 키가 없어 개인 횟수로 소급하지 않는다.
+- `429`는 월 전체 `AI_MONTHLY_LIMIT_EXCEEDED`, 월·하루 초안 `AI_DRAFT_LIMIT_EXCEEDED`, 하루 전체·첨삭·경험 정리 `AI_DAILY_LIMIT_EXCEEDED`로 구분한다. 분당 제한 `TOO_MANY_REQUESTS`는 별개다.
+
+다음 SQL의 이메일을 로그인한 계정으로 바꾼다. 반환된 행이 한 개인지 확인한다. 운영자 지정은 AI 횟수에만 영향을 준다.
+
+```sql
+INSERT INTO user_ai_plans (user_id, plan)
+SELECT id, 'operator' FROM users WHERE email = 'me@example.com'
+RETURNING user_id, plan, starts_at;
+```
+
+새 요금제를 만들거나 한도를 바꾸는 예다. 결제를 연결할 때 결제 완료를 검증한 서버가 해당 사용자의 `user_ai_plans` 행에 요금제 이름과 시작·종료 시각을 기록하면 된다.
+
+```sql
+INSERT INTO ai_plans (name, monthly_price_krw, monthly_limit, monthly_draft_limit,
+                      daily_limit, daily_draft_limit, daily_chat_limit, daily_experience_limit)
+VALUES ('season', 12900, 300, 60, 40, 8, 25, 20);
+
+UPDATE ai_plans SET daily_chat_limit = 35 WHERE name = 'light';
+```
+
+아래 이벤트는 7일간 모든 개인 횟수 제한을 푼다. 조기 종료할 때는 삽입 결과의 번호로 해당 행만 지운다.
+
+```sql
+INSERT INTO ai_events (name, starts_at, ends_at)
+VALUES ('모두 무제한', now(), now() + interval '168 hours')
+RETURNING id, ends_at;
+
+-- 위에서 받은 id가 123인 경우
+DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
+```
+
+#### 서비스 일일 예산
+
+두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V3와 V4를 먼저 적용하고 두 서버가 모두 비용 예약과 모델 선택을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
+
+- `prod`에서는 미설정 시 전송을 차단한다. 다른 프로필은 비워 두면 비용을 기록만 한다. 0 이하는 모든 프로필에서 차단한다. 상한을 적용할 때 단가가 없거나 일부만 설정된 모델도 차단한다.
+- 한국 자정부터의 `ai_usage.cost_microusd` 합계에 그날의 `ai_cost_reservations.amount_microusd` 합계와 새 호출의 예상 최대 비용을 더해 판단한다. 운영자와 이벤트, 링크·이미지 추출도 포함한다. 초과하면 채팅·링크는 `503 AI_BUDGET_EXCEEDED`를 반환한다. 이미지 작업은 202 접수 뒤 조회에서 같은 503을 반환한다. 직접 작성·저장과 공고 저장본 재사용은 가능하다.
+- 텍스트·지시·스키마 등 요청 JSON의 UTF-8 바이트마다 입력 한 토큰을 잡고 이미지 데이터 URL은 장당 16,384토큰으로 대체한다. 입력은 캐시 쓰기를 포함한 가장 높은 단가, 출력은 요청의 최대 토큰 수(채팅 8,000, 공고 9,000)를 적용해 마이크로달러 단위로 올림한다. 입력은 추정치이므로 모델 변경 시 이미지 단가와 실제 사용량을 대조한다. 공급자 청구액 자체를 보증하는 한도는 아니다.
+- 응답을 보낸 뒤에도 정산이 끝날 때까지 예약액을 예산에 포함한다. 실제 비용 기록과 예약 삭제를 한 트랜잭션으로 커밋한다. 연결 거절과 명확한 요청 거절은 예약을 해제한다. 시간 초과, 전송 중 연결 종료, 사용량이 없는 서버 오류, 정산 실패 때는 자동 재호출이나 예약 만료 없이 보류한다. 이전 날짜의 보류액은 새 날짜 예산에서 빼지 않는다.
+
+미확정 건은 다음 쿼리로 확인한다. 모델 응답이나 비동기 정산을 기다리는 행도 포함된다. 두 서버 모두에서 해당 호출과 정산 작업이 끝났는지 확인하고 공급자의 시간대·모델·사용량과 대조한 뒤, 한 트랜잭션에서 대상 예약을 잠그고 실제 비용을 사용량 행에 반영한 다음 예약을 삭제한다. `usage_id`가 없으면 기록 실패나 프로세스 종료 가능성이 있으므로 실제 청구가 확인된 경우 누락된 기록도 먼저 복구한다. 대조할 수 없는 행은 유지한다.
+
+```sql
+SELECT r.id, r.called_at, r.feature, r.model, r.amount_microusd, r.usage_id, u.status
+FROM ai_cost_reservations r LEFT JOIN ai_usage u ON u.id = r.usage_id
+ORDER BY r.called_at;
+```
 
 ### OpenAI 사용량과 원가
 
@@ -195,15 +262,15 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 - 요청한 모델·추론 강도, 사용자 번호, 기능, 호출 시작 시각(`called_at`), 소요 시간(`duration_ms`)과 API 상태를 기록한다. `completed`와 `incomplete` 모두 출력 검증 전에 기록을 요청한다. 연결 실패와 외부 인터럽트는 `failed`, 호출 제한 시간 초과와 HTTP 408·504는 `timeout`으로 남긴다. 응답에서 받지 못한 토큰 수는 `NULL`이다.
 - [단가 설정](src/main/resources/application.yaml)의 `janovel.ai.prices`에 모델 ID별로 100만 토큰당 달러를 적는다. [표준 단가](https://developers.openai.com/api/docs/pricing)와 [공고 모델 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 쓴다. 모델을 바꿀 때 단가도 등록한다. 입력이나 출력 토큰 수가 없거나 등록한 단가 중 일부라도 빠졌으면 원가만 `NULL`로 두고 받은 토큰 수는 기록한다.
-- [Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra), [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)는 입력이 272,000토큰을 초과하면 전체 요청의 입력·캐시 읽기·쓰기 단가에 2배, 출력 단가에 1.5배를 적용한다. 기준과 배율은 모델별 `long-context`에 둔다.
 - 입력 중 [캐시 읽기와 쓰기](https://developers.openai.com/api/docs/guides/prompt-caching)에 각각 해당 단가를 적용하고 나머지만 일반 입력으로 계산한다. GPT-6의 쓰기는 기본 30분 기준이다. 출력은 추론을 포함한 총량을 한 번만 계산한다. 호출별로 합산한 뒤 가장 가까운 정수 마이크로달러(`cost_microusd`, 1달러 = 100만 마이크로달러)로 반올림한다.
+- [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), [Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)는 입력이 272,000토큰을 초과하면 요청 전체에 장문 단가를 적용한다. 모델별 `long-context` 설정에 따라 입력과 캐시는 2배, 출력은 1.5배다. 예약은 추정 입력, 정산은 응답의 실제 입력으로 각각 판단한다. 긴 요청은 실제 원가보다 예약액이 커서 일일 예산이 남아도 거절될 수 있다.
 - 사용량 대기열·테이블·로그에는 요청·응답 본문, 공고·경험 내용을 남기지 않는다. 응답을 기다리는 중이나 기록 후에 계정을 삭제하면 사용자 번호만 비우고 원가는 보존한다.
-- 서버마다 전용 스레드 하나가 최대 128건을 대기열에 받아 별도 트랜잭션으로 저장한다. INSERT 제한 시간은 2초다. 대기열이 가득 차거나 저장이 실패하면 경고만 남기고 사용자에게 원래 결과를 돌려준다. 정상 종료 시 최대 5초간 남은 작업을 기다린다.
-- 응답 직후에는 집계에 아직 반영되지 않은 호출이 있을 수 있다. 대기열 포화·저장 실패·프로세스 강제 종료로 누락된 기록은 자동 복구되지 않는다. [문항당 원가 측정](../docs/planning/05-local-agent-chat-review.md#실사용-전-확인)
+- 서버마다 전용 스레드 하나가 최대 128건을 대기열에 받아 별도 트랜잭션으로 저장한다. 정산 SQL마다 제한 시간은 2초다. 대기열이 가득 차거나 저장이 실패하면 경고만 남기고 사용자에게 원래 결과를 돌려준다. 정상 종료 시 최대 5초간 남은 작업을 기다린다.
+- 응답 직후에는 집계에 아직 반영되지 않은 호출이 있을 수 있다. 대기열 포화·저장 실패·프로세스 강제 종료로 누락된 기록은 자동 복구되지 않는다. 예산을 확보한 호출은 DB에 예약이 남으므로 [미확정 건을 대조](#서비스-일일-예산)한다. [문항당 원가 측정](../docs/planning/05-local-agent-chat-review.md#실사용-전-확인)
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql)와 [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql)을 순서대로 적용한다. V1이 있는 DB에는 V2만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql), [V3 요금제·한도·예약](src/main/resources/db/migration/V3__ai_limits.sql), [V4 답변별 모델](src/main/resources/db/migration/V4__chat_message_model.sql)을 순서대로 적용한다. 기존 DB에는 적용하지 않은 버전만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. V2는 새 테이블과 그 인덱스만 추가하므로 기존 서버와 새 서버가 같은 DB를 쓸 수 있다. 이전 서버로 복귀해도 V2는 유지한다.
 

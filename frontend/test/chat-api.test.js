@@ -8,6 +8,7 @@ import {chatApi, chatKey} from '../src/chat-api.js';
 import {experienceKey} from '../src/experiences.js';
 import {serverRequest} from '../src/server-api.js';
 import {useChat} from '../src/use-chat.js';
+import useWritingChat from '../src/components/use-writing-chat.js';
 
 const question = {questionId:17};
 const exchange = {
@@ -15,12 +16,60 @@ const exchange = {
   assistant:{id:12, clientId:'turn:reply', role:'assistant', text:'답변', candidatesStatus:'pending'},
 };
 
-function chat(client, thread) {
+function chat(client, thread, record) {
   let result;
-  function Consumer() {result = useChat(thread); return null;}
+  function Consumer() {result = record ? useWritingChat(thread.questionId, record) : useChat(thread); return null;}
   renderToStaticMarkup(createElement(QueryClientProvider, {client}, createElement(Consumer)));
   return result;
 }
+
+test('문항별 모델 선택을 초안과 첨삭에 적용하고 기본값과 다른 계정·대화에 전파하지 않는다', async t => {
+  const client = new QueryClient();
+  const other = new QueryClient();
+  t.after(() => {client.clear(); other.clear();});
+  const requests = [];
+  t.mock.method(auth, 'bindFetch', () => async (path, init) => {
+    requests.push(JSON.parse(init.body));
+    return Response.json(exchange);
+  });
+  const writing = () => chat(client, question, {kind:'draft', id:1, text:'본문'});
+  writing().setModel('gpt-6-luna');
+  await writing().requestDraft(['exp-1']);
+  await writing().requestChat('다듬어 줘');
+  assert.equal(chat(other, question).model, '');
+  assert.equal(chat(client, {questionId:18}).model, '');
+  assert.equal(chat(client, 'experience').model, '');
+  writing().setModel('');
+  await writing().requestChat('기본값');
+  assert.deepEqual(requests.map(r => r.model), ['gpt-6-luna', 'gpt-6-luna', undefined]);
+  assert.equal('model' in requests[2], false);
+});
+
+test('다시 시도는 기존 모델과 키를 유지하고 모델을 바꿔 보내면 새 요청으로 처리한다', async t => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const requests = [];
+  t.mock.method(auth, 'bindFetch', () => async (path, init) => {
+    requests.push(JSON.parse(init.body));
+    throw new TypeError('연결 끊김');
+  });
+  for (const thread of [question, 'experience']) {
+    requests.length = 0;
+    const get = () => chat(client, thread, thread === question ? {kind:'draft', id:1, text:''} : null);
+    const send = () => thread === question ? get().requestChat('교정') : get().send({text:'교정'});
+    get().setModel('gpt-6-luna');
+    await send();
+    await send();
+    get().setModel('gpt-6.2-sol');
+    await get().retry();
+    await send();
+    assert.equal(requests[0].model, 'gpt-6-luna');
+    assert.deepEqual(requests[1], requests[0]);
+    assert.deepEqual(requests[2], requests[0]);
+    assert.equal(requests[3].model, 'gpt-6.2-sol');
+    assert.notEqual(requests[3].clientId, requests[0].clientId);
+  }
+});
 
 test('문항과 내 경험 대화의 경로를 나누고 선택한 경험의 ID만 전송한다', async t => {
   const requests = [];

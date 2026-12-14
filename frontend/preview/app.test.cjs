@@ -43,6 +43,38 @@ async function open(t,path,responses={}) {
   return page;
 }
 
+for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat=1','/experience-chat']]) {
+  test(path+'에서 AI 모델을 선택해 보내고 새로고침 후에도 답변별 모델을 구분한다',async t=>{
+    const messages=[];
+    const page=await open(t,path,{
+      '/experiences':[saved],
+      [api]:route=>{
+        if(route.request().method()==='GET') return route.fulfill({json:messages});
+        const {text,clientId,model}=route.request().postDataJSON();
+        const user={id:messages.length+1,clientId,text,role:'user'};
+        const assistant={id:user.id+1,clientId:clientId+':reply',role:'assistant',model,text:'답변'};
+        messages.push(user,assistant);
+        return route.fulfill({json:{user,assistant}});
+      },
+    });
+    const selector=page.getByRole('combobox',{name:'AI 모델'});
+    const replies=page.getByRole('log').locator('.chat-reply-model');
+    assert.equal(await selector.inputValue(),'');
+    assert.deepEqual(await selector.locator('option').allTextContents(),['기본 모델','Luna','Terra','Sol','Astra']);
+    for (const model of ['gpt-6-luna','gpt-6.2-sol']) {
+      await selector.selectOption(model);
+      await page.getByLabel('AI에게 보낼 메시지').fill('같은 문장을 다듬어 줘');
+      await button(page,'보내기').click();
+      await replies.nth(model==='gpt-6-luna'?0:1).waitFor();
+      assert.equal(messages.at(-1).model,model);
+    }
+    await page.reload();
+    await replies.nth(1).waitFor();
+    assert.deepEqual(await replies.allTextContents(),['Luna','Sol']);
+    assert.equal(await selector.inputValue(),'');
+  });
+}
+
 test('계정을 누르면 바로 설정이 열리고 연결 안내를 다녀와도 입력한 직무와 문체를 함께 저장한다',async t=>{
   let stored={targetRole:'기획자',writingStyle:'간결하게',version:3};
   const page=await open(t,'/applications',{
@@ -331,6 +363,117 @@ test('받은 경험 창 전환 후 초점은 창 안에 남고 실행 취소와 
   assert.equal(await editor.inputValue(),'첫 글');
 });
 
+test('빈 문항에서 선택한 경험을 빼도 실행 취소가 이전 본문을 복원해 자동 저장하지 않는다',async t=>{
+  const writes=[];
+  const page=await open(t,'/write/1/2',{
+    '/experiences':[saved],
+    '/versions/3/draft':route=>{
+      const {body,revision}=route.request().postDataJSON();
+      writes.push(body);
+      return route.fulfill({json:{...draft,body,revision:revision+1}});
+    },
+  });
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  const cleared=page.waitForResponse('**/versions/3/draft');
+  await editor.fill('');
+  await cleared;
+  await button(page,'전체 경험에서 고르기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await button(picker,saved.title).click();
+  await button(picker,saved.title+' 빼기').click();
+  const focused=await picker.evaluate(node=>node.contains(document.activeElement));
+  await page.keyboard.press('Control+z');
+  await frames(page);
+  assert.ok(await picker.isVisible());
+  assert.ok(focused);
+  await page.evaluate(()=>document.activeElement.blur());
+  await page.keyboard.press('Meta+z');
+  await frames(page);
+  assert.ok(await picker.isVisible());
+  assert.deepEqual(writes,['']);
+
+  await button(picker,'취소').click();
+  const restored=page.waitForResponse('**/versions/3/draft');
+  await page.keyboard.press('Control+z');
+  await restored;
+  assert.equal(await editor.inputValue(),'첫 글');
+  assert.deepEqual(writes,['','첫 글']);
+});
+
+test('빈 문항의 경험 선택 창이 열린 동안 초점이 빠져도 본문 다시 실행을 막는다',async t=>{
+  const empty={...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]};
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':empty,'/experiences':[saved],
+    '/versions/3/draft':route=>{
+      const {body,revision}=route.request().postDataJSON();
+      return route.fulfill({json:{...draft,body,revision:revision+1}});
+    },
+  });
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await button(page,'직접 쓰기').click();
+  const savedRequest=page.waitForResponse('**/versions/3/draft');
+  await editor.fill('되살릴 글');
+  await savedRequest;
+  const cleared=page.waitForResponse('**/versions/3/draft');
+  await page.keyboard.press('Control+z');
+  await cleared;
+  assert.equal(await editor.inputValue(),'');
+  await button(page,'경험으로 초안 받기').click();
+  await button(page,'전체 경험에서 고르기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await picker.waitFor();
+  await page.evaluate(()=>document.activeElement.blur());
+  await page.keyboard.press('Control+y');
+  await page.keyboard.press('Meta+Shift+z');
+  await frames(page);
+  assert.ok(await picker.isVisible());
+  await button(picker,'취소').click();
+  await page.keyboard.press('Control+y');
+  await frames(page);
+  assert.equal(await editor.inputValue(),'되살릴 글');
+});
+
+test('경험 상세는 선택과 따로 열고 검색으로 숨겨진 선택도 해제할 수 있다',async t=>{
+  const page=await open(t,'/write/1/2',{'/experiences':[saved,
+    {...received,clientId:'festival',organization:'대학 축제 기획단',result:'대기 시간을 5분으로 줄였습니다.'}]});
+  await button(page,'경험으로 초안 받기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  const preview=button(picker,'축제 대기 시간 단축 상세 보기');
+  await preview.click();
+  assert.ok(await picker.getByText('대기 시간을 5분으로 줄였습니다.').isVisible());
+  assert.ok(await button(picker,'초안 만들기').isDisabled());
+  await button(picker,saved.title).click();
+  await picker.getByLabel('경험 검색').fill('축제');
+  await page.setViewportSize({width:360,height:720});
+  const search = picker.getByLabel('경험 검색');
+  const top = (await search.boundingBox()).y;
+  await search.fill('일치하는 경험 없음');
+  assert.equal((await search.boundingBox()).y,top);
+  await search.fill('축제');
+  await preview.click();
+  assert.ok(await picker.getByText('대기 시간을 5분으로 줄였습니다.').isVisible());
+  assert.ok(await picker.evaluate(node=>node.scrollWidth<=node.clientWidth));
+  await button(picker,saved.title+' 빼기').click();
+  assert.ok(await search.evaluate(node=>node===document.activeElement));
+  assert.ok(await button(picker,'초안 만들기').isDisabled());
+});
+
+test('빈 문항의 전체 경험 목록에서도 가져오기를 다녀오면 검색과 선택을 유지한다',async t=>{
+  const empty={...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]};
+  const page=await open(t,'/write/1/2',{'/questions/2/writing':empty,'/experiences':[saved],'/experience-inbox':[]});
+  await button(page,'전체 경험에서 고르기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await picker.getByLabel('경험 검색').fill('동아리');
+  await button(picker,saved.title).click();
+  await button(picker,'경험 가져오기').click();
+  const guide=page.getByRole('dialog',{name:'내 AI 연결'});
+  await guide.waitFor();
+  assert.equal(await page.getByRole('dialog').count(),1);
+  await button(guide,'나중에').click();
+  assert.equal(await picker.getByLabel('경험 검색').inputValue(),'동아리');
+  assert.equal(await button(picker,saved.title).getAttribute('aria-pressed'),'true');
+});
+
 test('작성 중인 문항에서 새 경험을 가져왔다가 기존 선택으로 돌아간다',async t=>{
   const items=[saved];
   const page=await open(t,'/write/1/2',{
@@ -343,12 +486,12 @@ test('작성 중인 문항에서 새 경험을 가져왔다가 기존 선택으�
     },
   });
   await button(page,'경험으로 초안 받기').click();
-  const row=page.getByRole('button',{name:/동아리 신입 모집/});
+  const row=button(page,saved.title);
   await row.click();
   await button(page,'경험 가져오기').click();
   await button(page,'받은 경험 1개 보기').click();
   await button(page,'선택한 1개 저장').click();
-  await page.getByRole('button',{name:/축제 대기 시간 단축/}).waitFor();
+  await button(page,received.title).waitFor();
   assert.equal(await row.getAttribute('aria-pressed'),'true');
   assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),'첫 글');
 });

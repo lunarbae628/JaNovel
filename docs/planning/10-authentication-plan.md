@@ -1,6 +1,6 @@
 # 인증과 계정 기획
 
-2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-14 수정 · 운영 출처와 서버 간 인증 공유
+2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-15 수정 · 운영 출처와 MCP 발급자 식별
 
 현재 화면과 실행 방법은 [제품 기획](01-product-plan.md#현재-구현)과 [프론트 가이드](../../frontend/README.md#실행)를 본다.
 
@@ -102,7 +102,7 @@ Google Cloud Console에서 OAuth 클라이언트(웹 애플리케이션)를 만�
 
 ## JaNovel MCP 커넥터
 
-1. **발견과 등록.** `/mcp`의 401 응답은 `WWW-Authenticate`로 보호 리소스 메타데이터 위치를 알린다. `POST /oauth2/register`는 인증 없이 IP별 한 시간에 20회까지 받는다. 모든 콜백이 허용 목록과 정확히 일치해야 한다. [주소와 기본값](../../backend/README.md#janovel-mcp)
+1. **발견과 등록.** `/mcp`의 401 응답은 `WWW-Authenticate`로 보호 리소스 메타데이터 위치를 알린다. `POST /oauth2/register`는 인증 없이 IP별 한 시간에 20회까지 받는다. 모든 콜백이 허용 목록과 정확히 일치해야 한다. HTTPS 인가 서버는 [발급자 식별](https://developers.openai.com/plugins/build/auth#protect-callbacks-with-issuer-identification)을 지원해 ChatGPT가 고정 콜백을 선택할 수 있게 한다. 보호 리소스와 인가 서버가 알리는 발급자 주소를 일치시키고 성공·오류 콜백 모두에 같은 주소를 `iss`로 돌려준다. [주소와 기본값](../../backend/README.md#janovel-mcp)
 2. **승인.** `/oauth2/authorize`에서 프론트의 `/connect`로 이동한다. 로그인 전이면 탭에 복귀 경로만 보관한다. 웹 JWT로 앱과 콜백을 확인한 뒤 사용자가 선택한 작업을 `POST /api/mcp/approvals`에 보낸다. 대기 승인은 PostgreSQL에 저장하고 5분간 전용 브라우저 쿠키와 연결한다. 계정과 앱별로 승인 소비와 코드 발급, 연결 해제의 순서를 보장한다. 앱에서는 승인 쿠키를 받는 동안 로그아웃이 기다린다. 사용자·앱·콜백·state·PKCE(S256)·범위가 일치할 때 한 번만 소비한다.
 3. **발급과 갱신.** `/oauth2/token`은 인가 코드와 PKCE 검증값을 확인한다. MCP 액세스 토큰은 1시간 유효하다. 최초 승인에 `offline_access`가 있으면 공개 클라이언트에도 30일짜리 리프레시 토큰을 발급한다. 갱신마다 인가 행을 잠그고 토큰을 교체한다. 이번 액세스 토큰의 범위를 줄여도 최초 승인 범위를 넘을 수 없다.
 4. **사용과 해제.** 웹 JWT와 MCP 토큰은 서로의 API에서 401이다. MCP 요청마다 JDBC 인가 저장소에서 유효성을 확인한다. 연결된 AI에는 유효한 토큰이 있는 앱별로 허용한 작업과 최초 연결일을 보여 준다. 연결을 끊으면 같은 계정과 앱에 대해 다른 브라우저에서 코드 발급을 기다리는 승인도 취소하고 인가를 모두 삭제한다. 코드 발급이 진행 중이면 저장을 마친 뒤 삭제한다. 다음 호출은 401, 갱신은 `invalid_grant`다. [도구와 범위](05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)

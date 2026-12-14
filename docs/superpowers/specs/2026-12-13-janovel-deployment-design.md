@@ -1,6 +1,6 @@
 # JaNovel 홈서버 배포와 클라우드 이전 계획
 
-작성일 2026-12-13 · 수정일 2026-12-14 · v0.3 · Cloudflare Pages와 홈서버 API 분리
+작성일 2026-12-13 · 수정일 2026-12-15 · v0.4 · Cloudflare Pages와 홈서버 API 분리
 
 [제품 기획](../../planning/01-product-plan.md) · [백엔드 실행 가이드](../../../backend/README.md) · [인증 설계](../../planning/10-authentication-plan.md) · [파일 저장소](../../planning/14-schedule-interview-sync.md#3-파일-저장소와-녹음)
 
@@ -68,7 +68,7 @@ janovel-proxy (전용 Nginx, API 슬롯 전환)
 - R2에는 JaNovel 전용 비공개 버킷을 미리 만든다. 앱 키는 이 버킷의 필요한 작업만 허용한다. 공개 호스팅은 끈다. [기존 저장소 코드](../../../backend/src/main/java/com/janovel/global/storage/S3ObjectStorage.java)에서 시작 시 버킷 확인 실패가 경고로 끝날 수 있으므로 별도 시험 객체의 업로드·서명 조회·만료·삭제까지 검증한다. [R2 서명 주소](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 - 공고 링크 수집은 외부 페이지를 실행한다. [Chromium 샌드박스](../../../backend/src/main/java/com/janovel/domain/application/client/PostingBrowserClient.java)와 공개 주소 검사를 유지하고 일반 사용자로 실행한다. 기본 권한을 줄이고 필요한 seccomp 규칙만 검증한다. HTTP와 Chromium 모두 리디렉션·DNS 재조회 뒤에도 홈 LAN, 다른 컨테이너, 링크 로컬·클라우드 메타데이터에 접근하지 못하게 한다. 앱에 필요한 DB 연결과 수집 경로의 권한을 분리한다. 같은 컨테이너에서 격리가 부족하면 공개 전 수집 워커를 별도 네트워크로 분리한다. [Playwright](https://playwright.dev/java/docs/docker) · [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 - CI는 보호된 릴리스 커밋을 테스트하고 취약점·비밀값을 검사한다. 외부 Action은 커밋 SHA로 고정하고 GHCR에 올린 이미지의 출처와 다이제스트를 확인한다. 운영 서버가 승인된 목록만 가져오는 방식을 우선한다. 배포 자격으로 임의의 셸이나 Compose 파일, 공용 게이트웨이 설정을 실행·변경할 수 없게 한다. [GitHub Actions 보안](https://docs.github.com/en/actions/reference/security/secure-use)
-- AI는 [기존 사용자별 분당 제한](../../planning/13-request-limits.md#정한-것)을 유지하고 사용자별 일일 횟수는 세지 않는다. 서비스 전체 비용 상한을 별도로 제안한다. 실제 모델 호출 직전에 예상 최대 비용을 원자적으로 확보하고 사용량으로 정산한다. 캐시 적중은 비용 차감이 없고 공동 추출은 한 번만 잡는다. 응답 유실 시 자동 재호출하지 않고 대조 전까지 예약액을 유지한다. 운영자가 상한을 설정하기 전에는 모의 응답으로 시험한다. 비용 한도에 도달해도 직접 작성·저장은 열어 둔다.
+- AI는 [분당 제한과 요금제별 한도](../../planning/13-request-limits.md#요금제와-이벤트)에 더해 [서비스 일일 비용 상한](../../../backend/README.md#서비스-일일-예산)을 적용한다. V3·V4 적용 후 두 슬롯 모두 비용 예약과 모델 선택을 지원하는 버전으로 교체하고 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 넣는다. 운영 상한이 없으면 모델 전송을 막는다. 채팅과 공고 추출은 전송 직전에 PostgreSQL에서 예상 최대 비용을 원자적으로 확보하고 실제 사용량으로 정산한다. 저장본 재사용은 제외하고 공동 추출은 한 번만 잡는다. 응답 유실 시 자동 재호출하지 않고 대조 전까지 예약액을 유지한다. 비용 한도에 도달해도 직접 작성·저장은 열어 둔다.
 
 ## 4. 무중단 전환이 가능한 조건
 

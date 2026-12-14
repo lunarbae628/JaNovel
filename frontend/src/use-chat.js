@@ -15,6 +15,8 @@ export function useChat(thread) {
   const api = useMemo(() => chatApi(serverRequest()), [client]);
   const key = chatKey(thread);
   const stateKey = [...key, 'request'];
+  const modelKey = [...key, 'model'];
+  const {data:model = ''} = useQuery({queryKey:modelKey, queryFn:skipToken});
   const query = useQuery({queryKey:key, queryFn:({signal}) => api.list(thread, {signal})});
   // 계정별 QueryClient에 요청도 남겨 문항을 다시 열면 대기·재시도 표시를 이어간다.
   const {data:state} = useQuery({queryKey:stateKey, queryFn:skipToken});
@@ -30,7 +32,7 @@ export function useChat(thread) {
   async function send(input) {
     if (currentState()?.pending || currentState()?.clearing) return null;
     const failed = currentState()?.failure?.request;
-    const retryExperience = thread === 'experience' && failed?.text === input.text;
+    const retryExperience = thread === 'experience' && failed?.text === input.text && failed?.model === input.model;
     const request = {...input, clientId:input.clientId ?? (retryExperience ? failed.clientId : crypto.randomUUID())};
     client.setQueryData(stateKey, {pending:request});
     try {
@@ -72,7 +74,9 @@ export function useChat(thread) {
   }
 
   return {
-    query, send, clear, resolveCandidates, pending:state?.pending ?? null, failure:state?.failure ?? null,
+    query, clear, resolveCandidates, pending:state?.pending ?? null, failure:state?.failure ?? null,
+    model, setModel:value => client.setQueryData(modelKey, value),
+    send:input => send(model ? {...input, model} : input),
     retry:() => currentState()?.failure ? send(currentState().failure.request) : Promise.resolve(null),
   };
 }

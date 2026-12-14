@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Sparkles, X} from 'lucide-react';
 import {useChat} from '../use-chat.js';
 import {IconButton} from './UI.jsx';
-import ChatComposer from './ChatComposer.jsx';
+import ChatComposer, {ReplyModel} from './ChatComposer.jsx';
 import ClearChatButton from './ClearChatButton.jsx';
 import ExperienceCandidates from './ExperienceCandidates.jsx';
 import {ServerState} from './ServerState.jsx';
@@ -38,7 +38,7 @@ export default function ExperienceChat({experienceQuery, onClose}) {
         <p className="chat-empty">경험을 편하게 말해 주세요. 빠진 내용은 AI가 물어볼게요.</p>}
       <div role="log" aria-label="경험 정리 대화" aria-live="polite">
         {messages.map(message => <div className={'chat-message '+message.role} key={message.id}>
-          {message.responder === 'preview' && <small className="chat-candidate-preview">예시</small>}
+          <ReplyModel message={message}/>
           <p>{message.text}</p>
           <ExperienceCandidates message={message} experienceQuery={experienceQuery} onResolve={chat.resolveCandidates}/>
         </div>)}
@@ -48,6 +48,7 @@ export default function ExperienceChat({experienceQuery, onClose}) {
         <button type="button" className="text-button" onClick={() => send(true)}>다시 시도</button></div>}
     </div>
     <ChatComposer value={input} onChange={setInput} onSend={() => send()} disabled={!!chat.pending || !chat.query.data}
+      model={chat.model} onModelChange={chat.setModel}
       placeholder="어떤 경험을 정리할까요?" label="AI에게 보낼 메시지"/>
   </section>;
 }

@@ -1,7 +1,7 @@
 import React, {useDeferredValue, useEffect, useMemo, useRef, useState} from 'react';
 import {Columns2, Sparkles} from 'lucide-react';
 import ExperienceCandidates from './ExperienceCandidates.jsx';
-import ChatComposer from './ChatComposer.jsx';
+import ChatComposer, {ReplyModel} from './ChatComposer.jsx';
 import {changeSummary, draftRequestBranch} from '../ai-review.js';
 
 // 요약을 계산하는 최근 수정안 수. 본문을 고칠 때마다 다시 비교하므로 오래된 수정안은 버튼만 둔다.
@@ -60,7 +60,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
           const origin = draftRequestBranch(messages, message);
           const originDraft = origin && origin !== draftId ? question.branches.find(branch => branch.id === origin)?.draft : null;
           return <div className={'chat-message ' + message.role} key={message.id}>
-            {message.responder === 'preview' && <small className="chat-candidate-preview">예시</small>}
+            <ReplyModel message={message}/>
             {message.text && <p>{message.text}</p>}
             {!!message.usedExperiences?.length && <details className="chat-used"><summary>사용한 경험 {message.usedExperiences.length}개</summary>
               <ul>{message.usedExperiences.map(item => <li key={item.id}>{item.title}</li>)}</ul></details>}
@@ -80,6 +80,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
       <div ref={scrollTarget}/>
     </div>
     <ChatComposer label="AI에게 보낼 메시지" placeholder="본문에 대해 질문하거나 수정을 요청하세요."
+      model={chat.model} onModelChange={chat.setModel}
       value={input} onChange={setInput} disabled={blocked} action={draftAction} onSend={() => send(input, chat.requestChat(input))}/>
   </>;
 }

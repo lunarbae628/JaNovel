@@ -29,21 +29,29 @@ public abstract class McpFlowSupport {
     @Autowired protected JsonMapper json;
 
     protected String register() throws Exception {
+        return register(CALLBACK);
+    }
+
+    protected String register(String callback) throws Exception {
         return body(mvc.perform(post("/oauth2/register")
                 .with(request -> { request.setRemoteAddr(UUID.randomUUID().toString()); return request; })
                 .contentType("application/json")
-                .content(json.writeValueAsBytes(Map.of("redirect_uris", List.of(CALLBACK),
+                .content(json.writeValueAsBytes(Map.of("redirect_uris", List.of(callback),
                         "token_endpoint_auth_method","none", "grant_types",List.of("authorization_code","refresh_token")))))
                 .andExpect(status().isCreated()).andReturn()).get("client_id").asString();
     }
 
     protected record Start(URI url, String verifier) {}
     protected Start start(String client) throws Exception {
+        return start(client, ISSUER, CALLBACK);
+    }
+
+    protected Start start(String client, String issuer, String callback) throws Exception {
         String verifier = UUID.randomUUID().toString()+UUID.randomUUID();
         String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
                 MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-        var url = UriComponentsBuilder.fromUriString(ISSUER+"/oauth2/authorize").queryParam("client_id",client)
-                .queryParam("redirect_uri",CALLBACK).queryParam("response_type","code").queryParam("state",UUID.randomUUID())
+        var url = UriComponentsBuilder.fromUriString(issuer+"/oauth2/authorize").queryParam("client_id",client)
+                .queryParam("redirect_uri",callback).queryParam("response_type","code").queryParam("state",UUID.randomUUID())
                 .queryParam("code_challenge",challenge).queryParam("code_challenge_method","S256")
                 .queryParam("scope", SCOPE+" postings.add schedule.add offline_access").build().encode().toUri();
         return new Start(url, verifier);

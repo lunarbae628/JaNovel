@@ -56,6 +56,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {"OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_DRAFT_MODEL=", "OPENAI_POSTING_MODEL=",
+        "janovel.ai.daily-budget-usd=",
         "janovel.ai.prices[partial].input=2", "janovel.ai.prices[partial].cached=0.1", "janovel.ai.prices[partial].output=10"})
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
@@ -74,7 +75,7 @@ class OpenAiUsageTests {
             "output_tokens":51},"output":[{"type":"message","content":[{"type":"output_text",
             "text":"{\\"company\\":\\"비공개회사\\",\\"sections\\":[],\\"stages\\":[],\\"questions\\":[],\\"positions\\":[]}"}]}]}
             """;
-    private static final ChatSend EXPERIENCE = new ChatSend("one", null, "비공개경험", null, null, List.of());
+    private static final ChatSend EXPERIENCE = new ChatSend("one", null, "비공개경험", null, null, List.of(), null);
     private static HttpServer server;
     private static final CountDownLatch RELEASE = new CountDownLatch(1);
     private static volatile String body;
@@ -145,7 +146,7 @@ class OpenAiUsageTests {
         jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, 'e', 'skill', '비공개경험')")
                 .param(owner).update();
         var request = new ChatSend("one", kind, "비공개요청", "비공개본문", null,
-                kind.equals("draft") ? List.of("e") : List.of());
+                kind.equals("draft") ? List.of("e") : List.of(), null);
         sender.send(owner, question, request);
         sender.send(owner, question, request);
 
@@ -315,7 +316,7 @@ class OpenAiUsageTests {
             sql.execute("LOCK TABLE ai_usage IN SHARE MODE");
             var usage = json.readTree(CHAT).path("usage");
             Runnable record = () -> recorder.record(owner, "chat", "gpt-6.2-sol", "medium", "completed",
-                    OffsetDateTime.now(), 1L, usage);
+                    OffsetDateTime.now(), 1L, usage, null, false);
             record.run();
             await().atMost(Duration.ofSeconds(3)).until(this::usageInsertWaiting);
             for (int i = 0; i < OpenAiUsageRecorder.QUEUE_CAPACITY; i++) {
