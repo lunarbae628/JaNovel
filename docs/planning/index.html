@@ -13,11 +13,11 @@
 </head>
 <body id="top">
 <div class="reading-line" aria-hidden="true"></div>
-<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.15 · v1.77</span></header>
+<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.15 · v1.78</span></header>
 <div class="layout"><aside aria-label="문서 목차"><div class="nav-label">CONTENTS</div><div class="toc-group"><a class="chapter-link" href="#plan">제품 기획</a><div class="sub-links"><a href="#plan-1">현재 구현</a><a href="#plan-2">확정한 제품 계획</a><a href="#plan-3">설계 선택과 미결 항목</a><a href="#plan-4">개발 순서와 완료 확인</a></div></div><div class="toc-group"><a class="chapter-link" href="#review">제품 검증 계획</a><div class="sub-links"><a href="#review-1">핵심 흐름 검증</a><a href="#review-2">개인 실사용</a><a href="#review-3">다른 사용자와 AI 평가</a><a href="#review-4">후속 추천 검증</a></div></div><div class="toc-group"><a class="chapter-link" href="#sources">조사 근거와 한계</a><div class="sub-links"><a href="#sources-1">티오와의 비교</a></div></div><div class="note">기능별 요구와 현재 브라우저 구현을 확인할 수 있습니다.</div></aside>
-<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.77</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
+<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.78</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
 <article id="plan"><div class="chapter-kicker">01 / PRODUCT PLAN<a href="01-product-plan.md" download>Markdown 원문 ↗</a></div><h1>JaNovel 제품 기획</h1>
-<p>작성일 2026-10-15 · 수정일 2026-12-15 · v1.77 · AI 호출별 원가와 요금제별 한도, 채팅 모델 선택</p>
+<p>작성일 2026-10-15 · 수정일 2026-12-15 · v1.78 · AI 호출별 원가와 요금제별 한도, 채팅 모델 선택, 공고 적합도와 마감 일정 배분 후보</p>
 <p>JaNovel은 공고, 자소서 수정 이력, 제출본, 일정과 면접 준비를 지원 건별로 관리한다. 핵심은 <strong>자소서에서 무엇이 바뀌었는지 빠르게 확인하고, 제출할 답변을 면접에 다시 쓰는 것</strong>이다. 첫 사용자는 여러 공고에 지원하며 자소서를 반복해서 수정하는 본인이다. <a href="../../frontend/README.md">프론트 실행</a> · <a href="../../backend/README.md">백엔드 실행</a> · <a href="../design/27-frontend-handoff-review.md">Figma 참고 화면</a></p>
 <h2 id="plan-1">현재 구현</h2>
 <p>개인 운영은 Cloudflare Pages에서 프론트를 제공하고 홈서버에서 두 API 서버를 교대로 실행한다. 첫 외부 백업을 확인한 뒤 Google 계정으로 가입과 로그인을 받는다. 사용자마다 자기 자료에만 접근할 수 있다. 외부 MCP 연결은 별도 검증 뒤 연다. <a href="../../infra/README.md">운영 가이드</a></p>
@@ -130,6 +130,7 @@
 <li><strong>요금 구조.</strong> 기본은 JaNovel AI 구독이다. Free·Light·Pro의 임시 한도와 월 가격은 문항당 원가와 유료 수요를 확인한 뒤 조정한다. 결제는 추후 연결한다. 기기 연결은 JaNovel 모델 비용이 들지 않으므로 무료로 둘지 구독에 넣을지 따로 정한다. 티오의 공개 요금(Free AI 일 5회, Lite 월 14,900원, Pro 월 19,900원)을 비교 기준으로 둔다. JaNovel AI도 초안을 쓰므로 티오와 기능이 겹친다. 차별점은 쓰던 AI에서 가져온 맥락으로 첫날부터 사용자를 아는 AI와, 수정 이력·제출 결과로 쌓이는 맥락에 둔다. <a href="#sources-1">티오 비교</a></li>
 <li><strong>비용과 배포.</strong> 개발 중에는 추가 지출을 피한다. 프론트는 Cloudflare Pages(<code>janovel.o-r.kr</code>), API는 홈서버(<code>api.janovel.o-r.kr</code>)에 배포한다. 녹음과 공고 이미지 저장에는 Cloudflare R2 Standard를 먼저 시험한다. 개발에는 MinIO를 쓴다. 배포 전에 HTTPS, 서버 자원, 백업·복구와 운영 비용을 확인한다. 서비스 비용과 공고 추출·AI 피드백·음성의 사용량과 호출 비용을 각각 추정한다.</li>
 <li><strong>주간 공고 추천.</strong> 후순위다. 기존 월요일 GPT 추천을 기준선으로 Java/Spring 적합성과 토스·네이버·카카오·LG CNS·삼성SDS의 관련 기회를 본다. 추천에 원문 링크·확인 시점·마감과 제외 조건을 표시하고 중복을 제거한다. 선택한 공고는 지원 건으로 이어지게 한다. 유료 추천과 방을 만든 사람이 회차권을 쓰고 초대받은 친구는 참가하는 과금 방식은 사용성·원가·지불 의사를 확인할 후보다. <a href="#review">추천 검증</a></li>
+<li><strong>공고 적합도와 마감 일정 배분.</strong> 후보다. 여러 공고의 마감이 겹칠 때 어디에 먼저 시간을 쓸지 정하기 어려운 문제를 푼다. ① 공고를 추가할 때 AI가 내 경험과 자격 요건·우대 사항을 한 번 비교해 맞는 요건과 근거가 되는 경험, 부족한 요건을 보여 준다. 합격 확률 점수는 내지 않는다. 찾은 경험은 초안의 경험 고르기로 잇는다. ② 사용자가 공고별로 고른 지원 의향과 적합도, 문항 수와 글자 수 제한, 처음에 물어본 문항당 작성 시간과 하루 가능 시간으로 여러 공고의 작성 일정을 나눈다. 일정은 미리 보여 주고 고른 것만 일정에 추가한다. ③ 작성 중인 글·스냅샷·제출본으로 진행을 판단해 일정이 밀리면 남은 일정을 다시 제안한다. 사용자가 직접 옮긴 일정은 바꾸지 않고, 시간이 모자라면 공통 자소서 활용 같은 대안을 제안한다. 다시 짜기는 AI 없이 규칙으로 계산하고 문항당 작성 시간은 실제 기록으로 보정한다. AI 사용 한도 작업 뒤 ①부터 설계한다.</li>
 <li><strong>초기 범위.</strong> 작성은 문항별 텍스트에 집중한다. 범용 이력서 편집기, 자동 지원·합격 확률 점수, 전체 채용 사이트 자동 수집, 그래프 직접 편집·자동 병합, 외부 캘린더 동기화는 초기 범위 밖에 둔다. 경험 입력은 내 경험 화면으로 들어온다. 다른 지원 건으로 답변을 복제하는 경로를 도입하면 원래 글·이력·제출본이 유지되는지 함께 검증한다.</li>
 </ul>
 <h2 id="plan-4">개발 순서와 완료 확인</h2>
