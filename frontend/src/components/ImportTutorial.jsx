@@ -28,11 +28,11 @@ export function ProviderChoices({address, onChoose, preview, loading}) {
   })}</div>;
 }
 
-export function GuideIntro({heading, children, connected}) {
+export function GuideIntro({heading, children}) {
   return <>
     <div className="kicker">내 AI 연결</div>
-    <h1 tabIndex={-1} ref={heading}>{connected?'연결한 AI로 시작하세요':'어떤 AI를 쓰고 있나요?'}</h1>
-    {!connected && <p>경험 가져오기부터 공고 등록, 일정 추가까지 대화로 부탁하세요. 허용할 작업은 직접 고를 수 있어요.</p>}
+    <h1 tabIndex={-1} ref={heading}>어떤 AI를 쓰고 있나요?</h1>
+    <p>경험 가져오기부터 공고 등록, 일정 추가까지 대화로 부탁하세요. 허용할 작업은 직접 고를 수 있어요.</p>
     {children}
   </>;
 }
@@ -57,13 +57,22 @@ export function SetupSteps({name,frame,selectFrame}) {
   </ol>;
 }
 
-export function TaskExamples({task, onChange, children, scopes, disabled}) {
+export function TaskExamples({task, onChange, children, scopes, disabled, foldPrompt}) {
+  const [expanded,setExpanded] = useState(false);
   return <>
     <div className="task-options" role="group" aria-label="요청할 작업">
       {tasks.filter(item=>!scopes || scopes.includes(item.scope)).map(item=>
         <button key={item.scope} disabled={disabled} aria-pressed={item===task} onClick={()=>onChange(item)}>{item.label}</button>)}
     </div>
-    <div className="request" key={task.scope}><p>{task.prompt}</p>{children}</div>
+    <div className="request" key={task.scope}>
+      <p className={foldPrompt && !expanded ? 'folded' : undefined}>{task.prompt}</p>
+      {foldPrompt ? <div className="request-tools">
+        <button className="toggle-prompt" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+          {expanded?'접기':'전체 보기'}
+        </button>
+        {children}
+      </div> : children}
+    </div>
   </>;
 }
 

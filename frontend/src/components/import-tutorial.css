@@ -42,9 +42,10 @@
 .import-tutorial .provider-list {display:grid;margin:20px 0 7px;gap:10px}
 .import-tutorial .provider {min-height:68px;padding:9px 16px;color:var(--ink);text-decoration:none;gap:14px;border:1px solid #d6deea;border-radius:10px;font-weight:650;text-align:left;box-shadow:0 2px 4px #14264c04}
 .import-tutorial .provider:hover {border-color:#8ca6d3;box-shadow:0 3px 10px #2746900b;background:#f9fbff}
-.import-tutorial .provider:hover svg {transform:translateX(3px)}
+.import-tutorial .provider:hover svg:last-child {transform:translateX(3px)}
 .import-tutorial .provider img {width:23px;height:23px}
-.import-tutorial .provider svg {transition:transform .2s ease;margin-left:auto;color:#7485a4}
+.import-tutorial .provider :is(img,svg) {flex:none}
+.import-tutorial .provider svg:last-child {transition:transform .2s ease;margin-left:auto;color:#7485a4}
 .import-tutorial .paste-link,.import-tutorial .defer {align-self:center;margin-top:6px}
 .import-tutorial .guide-alternatives {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .import-tutorial .guide-alternatives button {min-height:42px;font-size:13px}
@@ -145,6 +146,27 @@
 @keyframes guide-enter {from {opacity:.4;transform:translateY(4px)}}
 
 .import-tutorial .provider small {display:block;font-weight:450;font-size:12px;color:var(--gray);margin-top:3px;line-height:1.5}
+.modal.import-tutorial:has(.linked-chooser) {width:min(468px,100%)}
+.import-tutorial .linked-chooser {padding:28px 30px 15px}
+.import-tutorial .linked-chooser .checking {display:grid;place-items:center;min-height:160px;color:var(--gray);font-size:14px}
+.import-tutorial .linked-chooser h1 {font-size:22px;margin:0 24px 0 0}
+.import-tutorial .linked-chooser .back {margin:-12px 0 6px}
+.import-tutorial .linked-chooser h1+p {margin-top:6px}
+.import-tutorial .linked-chooser .request {margin:14px 0}
+.import-tutorial .request .folded {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.import-tutorial .request-tools {display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
+.import-tutorial .toggle-prompt {padding:0;min-height:38px;margin:6px 0 -6px;font-size:13px;color:var(--gray)}
+.import-tutorial .toggle-prompt:hover {text-decoration:underline}
+.import-tutorial .linked-chooser .request .copy-btn {font-size:13px}
+.import-tutorial .linked-chooser>.button {margin-bottom:10px}
+.import-tutorial .linked-chooser .provider-list {grid-template-columns:minmax(0,1fr);margin:21px 0 8px}
+.import-tutorial .linked-chooser .provider {padding:14px 18px;gap:16px;font-size:16px;border-radius:12px}
+.import-tutorial .linked-chooser .provider small {font-size:13px}
+.import-tutorial .linked-chooser .provider:hover {border-color:#97afe2;background:#f6f9ff}
+.import-tutorial .linked-chooser .provider:hover svg:last-child {color:var(--primary)}
+.import-tutorial .add-provider {display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;color:var(--gray);font-size:14px;font-weight:550;border-radius:9px}
+.import-tutorial .add-provider:hover {background:#f4f7fc;color:var(--primary)}
+.import-tutorial .linked-chooser .guide-alternatives {border-top:1px solid var(--line);margin-top:12px;padding-top:6px}
 .import-tutorial .instructions .manual-setup {margin:0 0 18px;font-size:13px;line-height:1.6;color:var(--gray)}
 .import-tutorial .manual-setup summary {cursor:pointer;padding:6px 0;color:var(--primary);font-weight:560}
 .import-tutorial .task-options {display:flex;flex-wrap:wrap;gap:0 18px;border-bottom:1px solid var(--line);margin-top:14px}
@@ -155,6 +177,10 @@
 .import-tutorial .story .paper-destination svg {flex-shrink:0}
 .import-tutorial .instructions .notice {margin-bottom:10px}
 @media(max-width:560px) {
+  .import-tutorial .linked-chooser {padding:22px 18px 10px}
+  .import-tutorial .linked-chooser h1 {font-size:20px}
+  .import-tutorial .linked-chooser .provider {gap:12px;padding:13px;font-size:15px}
+  .import-tutorial .linked-chooser .provider small {font-size:12px}
   .import-tutorial .task-options {gap:0 12px}
   .import-tutorial .task-options button {font-size:13px}
   .import-tutorial .guide-tools {margin-right:0}
