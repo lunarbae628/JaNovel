@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1·V2 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V3 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -42,6 +42,67 @@ Table "ai_usage" {
     (feature, called_at) [name: "ai_usage_feature_time_idx"]
   }
   Note: 'V2에서 세 집계 인덱스에 INCLUDE (cost_microusd)를 적용한다.'
+}
+
+Table ai_plans {
+  name varchar [pk]
+  monthly_price_krw integer [not null, default: 0, check: `monthly_price_krw >= 0`]
+  monthly_limit integer [check: `monthly_limit >= 0`]
+  monthly_draft_limit integer [check: `monthly_draft_limit >= 0`]
+  daily_limit integer [check: `daily_limit >= 0`]
+  daily_draft_limit integer [check: `daily_draft_limit >= 0`]
+  daily_chat_limit integer [check: `daily_chat_limit >= 0`]
+  daily_experience_limit integer [check: `daily_experience_limit >= 0`]
+  Note: '한도 NULL은 무제한, 0은 사용 불가. 월 가격은 결제 전 임시 기준이다.'
+}
+
+Table user_ai_plans {
+  user_id bigint [not null]
+  plan varchar [not null]
+  starts_at timestamptz [not null, default: `now()`]
+  ends_at timestamptz [check: `ends_at > starts_at`]
+  indexes {
+    (user_id, starts_at) [pk]
+  }
+}
+
+Table ai_events {
+  id bigint [pk, increment]
+  name varchar [not null]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null, check: `ends_at > starts_at`]
+  monthly_limit integer [check: `monthly_limit >= 0`]
+  monthly_draft_limit integer [check: `monthly_draft_limit >= 0`]
+  daily_limit integer [check: `daily_limit >= 0`]
+  daily_draft_limit integer [check: `daily_draft_limit >= 0`]
+  daily_chat_limit integer [check: `daily_chat_limit >= 0`]
+  daily_experience_limit integer [check: `daily_experience_limit >= 0`]
+}
+
+Table ai_quota_requests {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  client_id varchar(100) [not null]
+  feature varchar(10) [not null, check: `feature IN ('chat','draft','experience')`]
+  usage_day date [not null, note: '예약한 한국 날짜']
+  expires_at timestamptz [note: '답변이 저장되면 NULL']
+  indexes {
+    (user_id, client_id) [unique]
+    (user_id, usage_day) [name: 'ai_quota_user_day_idx']
+  }
+}
+
+Table ai_cost_reservations {
+  id bigint [pk, increment]
+  user_id bigint
+  feature varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting')`]
+  model varchar [not null]
+  called_at timestamptz [not null]
+  amount_microusd bigint [not null, check: `amount_microusd > 0`]
+  usage_id bigint [unique, note: '실제 원가를 알 수 없을 때 연결할 사용량 기록']
+  indexes {
+    called_at [name: 'ai_cost_reservations_time_idx']
+  }
 }
 
 Table "refresh_tokens" {
@@ -511,6 +572,11 @@ Ref: "users"."id" < "shared_posting_question_votes"."user_id" [delete: cascade]
 
 Ref: "users"."id" < "shared_posting_question_objections"."user_id" [delete: cascade]
 
+Ref: users.id < user_ai_plans.user_id [delete: cascade]
+Ref: ai_plans.name < user_ai_plans.plan
+Ref: users.id < ai_quota_requests.user_id [delete: cascade]
+Ref: users.id < ai_cost_reservations.user_id [delete: set null]
+Ref: ai_usage.id - ai_cost_reservations.usage_id
 Ref: "users"."id" < "ai_usage"."user_id" [delete: set null]
 
 Ref: "users"."id" < "refresh_tokens"."user_id" [delete: cascade]

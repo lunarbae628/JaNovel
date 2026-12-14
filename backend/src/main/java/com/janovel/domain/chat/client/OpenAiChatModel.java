@@ -26,6 +26,7 @@ public class OpenAiChatModel implements ChatModel {
 
     private static final String DEFAULT_MODEL = "gpt-6.2-sol";
     private static final String DEFAULT_DRAFT_MODEL = "gpt-6.3-astra";
+    private static final int MAX_OUTPUT_TOKENS = 8_000;
     private static final String EFFORT = "medium";
     private static final Duration TIMEOUT = Duration.ofSeconds(55);
     private static final String INSTRUCTIONS = """
@@ -114,7 +115,7 @@ public class OpenAiChatModel implements ChatModel {
                     "현재 대화 자료:\n" + request.materials() + "\n\n새 요청:\n" + request.request()));
             String selectedModel = draft ? draftModel : model;
             var body = Map.of("model", selectedModel, "store", false, "input", input,
-                    "reasoning", Map.of("effort", EFFORT), "max_output_tokens", 8_000,
+                    "reasoning", Map.of("effort", EFFORT), "max_output_tokens", MAX_OUTPUT_TOKENS,
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "writing_chat",
                             "strict", true, "schema", schema)));
             return readReply(requestModel(request.userId(), request.kind(), selectedModel, json.writeValueAsString(body)));
@@ -130,7 +131,8 @@ public class OpenAiChatModel implements ChatModel {
                 .header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         try {
-            var result = responses.send(http, request, userId, feature, selectedModel, EFFORT);
+            var result = responses.send(http, request, userId, feature, selectedModel, EFFORT,
+                    request.bodyPublisher().orElseThrow().contentLength(), MAX_OUTPUT_TOKENS);
             return switch (result.statusCode()) {
                 case 200 -> result.body();
                 case 408, 504 -> throw new CustomException(ChatErrorCode.WRITING_CHAT_TIMEOUT);

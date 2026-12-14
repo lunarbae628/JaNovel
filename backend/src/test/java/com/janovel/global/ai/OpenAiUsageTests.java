@@ -52,7 +52,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = {"OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_DRAFT_MODEL=", "OPENAI_POSTING_MODEL="})
+@SpringBootTest(properties = {"OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_DRAFT_MODEL=", "OPENAI_POSTING_MODEL=",
+        "janovel.ai.daily-budget-usd="})
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ExtendWith(OutputCaptureExtension.class)

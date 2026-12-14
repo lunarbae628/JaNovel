@@ -37,6 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class PostingModelClient {
 
     private static final String DEFAULT_MODEL = "gpt-5.4-mini-2026-03-17";
+    private static final int MAX_OUTPUT_TOKENS = 9_000;
+    private static final int IMAGE_TOKEN_ALLOWANCE = 16_384;
     private static final String EFFORT = "none";
     private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
@@ -189,12 +191,15 @@ public class PostingModelClient {
                 PostingErrorCode.POSTING_IMPORT_BUSY)) {
             var body = Map.of(
                     "model", model, "store", false,
-                    "reasoning", Map.of("effort", EFFORT), "max_output_tokens", 9_000,
+                    "reasoning", Map.of("effort", EFFORT), "max_output_tokens", MAX_OUTPUT_TOKENS,
                     "instructions", INSTRUCTIONS,
                     "input", List.of(Map.of("role", "user", "content", content)),
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "job_posting",
                             "strict", true, "schema", schema)));
-            return readResult(request(userId, json.writeValueAsString(body), deadline), sourceText);
+            // base64 전송 길이와 이미지 토큰 수는 무관하므로 이미지마다 보수적인 고정량을 잡는다.
+            long imageAdjustment = content.stream().filter(part -> part.containsKey("image_url"))
+                    .mapToLong(part -> IMAGE_TOKEN_ALLOWANCE - part.get("image_url").length()).sum();
+            return readResult(request(userId, json.writeValueAsString(body), imageAdjustment, deadline), sourceText);
         } catch (JacksonException exception) {
             throw new CustomException(PostingErrorCode.POSTING_MODEL_FAILED, exception);
         } finally {
@@ -234,7 +239,7 @@ public class PostingModelClient {
                 ? PostingErrorCode.POSTING_TIMEOUT : PostingErrorCode.POSTING_IMPORT_BUSY);
     }
 
-    private JsonNode request(long userId, String body, long deadline) {
+    private JsonNode request(long userId, String body, long imageAdjustment, long deadline) {
         long budget = Math.min(MAX_CALL_TIME.toNanos(), deadline - System.nanoTime());
         if (budget <= 0) {
             throw new CustomException(PostingErrorCode.POSTING_TIMEOUT);
@@ -245,7 +250,8 @@ public class PostingModelClient {
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         OpenAiResponses.Result response;
         try {
-            response = responses.send(client, request, userId, "posting", model, EFFORT);
+            response = responses.send(client, request, userId, "posting", model, EFFORT,
+                    request.bodyPublisher().orElseThrow().contentLength() + imageAdjustment, MAX_OUTPUT_TOKENS);
         } catch (TimeoutException exception) {
             throw new CustomException(PostingErrorCode.POSTING_TIMEOUT, exception);
         } catch (InterruptedException exception) {

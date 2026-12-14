@@ -1,5 +1,6 @@
 package com.janovel.global.ai;
 
+import java.net.ConnectException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -32,9 +33,12 @@ public class OpenAiResponses {
     public record Result(int statusCode, JsonNode body) {}
 
     /** 호출 결과는 도메인별 출력 검증 전에 확정한다. 미완료나 잘못된 출력에도 비용이 든다. */
-    public Result send(HttpClient client, HttpRequest request, long userId, String feature, String model, String effort)
+    public Result send(HttpClient client, HttpRequest request, long userId, String feature, String model, String effort,
+                       long inputEstimate, int maxOutputTokens)
             throws InterruptedException, ExecutionException, TimeoutException {
-        var calledAt = OffsetDateTime.now(ZoneOffset.UTC);
+        var reservation = recorder.reserve(userId, feature, model, inputEstimate, maxOutputTokens);
+        var calledAt = reservation == null ? OffsetDateTime.now(ZoneOffset.UTC) : reservation.calledAt();
+        boolean rejected = false;
         long start = System.nanoTime();
         long deadline = start + request.timeout().orElseThrow().toNanos();
         String status = "failed";
@@ -49,11 +53,14 @@ public class OpenAiResponses {
                 status = "timeout";
                 throw exception;
             } catch (ExecutionException exception) {
+                rejected = exception.getCause() instanceof ConnectException;
                 if (exception.getCause() instanceof HttpTimeoutException) {
                     status = "timeout";
                 }
                 throw exception;
             }
+            // 명시적인 요청 거절은 돌려주되 408, 5xx, 전송 도중 연결 종료는 과금 여부를 알 수 없다.
+            rejected = response.statusCode() >= 400 && response.statusCode() < 500 && response.statusCode() != 408;
             body = parse(response.body());
             status = switch (response.statusCode()) {
                 case 408, 504 -> "timeout";
@@ -68,7 +75,8 @@ public class OpenAiResponses {
         } finally {
             long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             try {
-                recorder.record(userId, feature, model, effort, status, calledAt, durationMs, body.path("usage"));
+                recorder.record(userId, feature, model, effort, status, calledAt, durationMs, body.path("usage"),
+                        reservation, rejected);
             } catch (RuntimeException exception) {
                 LOG.warn("OpenAI 사용량을 기록하지 못했습니다. ({})", exception.getClass().getSimpleName());
             }

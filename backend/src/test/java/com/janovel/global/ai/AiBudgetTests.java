@@ -1,0 +1,300 @@
+package com.janovel.global.ai;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.janovel.TestUsers;
+import com.janovel.TestcontainersConfiguration;
+import com.janovel.domain.application.client.PostingPageClient;
+import com.janovel.global.exception.CommonErrorCode;
+import com.janovel.global.exception.CustomException;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.jsoup.Jsoup;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_POSTING_MODEL=",
+        "janovel.ai.daily-budget-usd=1", "server.address=127.0.0.1"})
+@Import({TestcontainersConfiguration.class, TestUsers.class})
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+class AiBudgetTests {
+    private static final String CHAT = """
+            {"status":"completed","usage":{"input_tokens":100,"output_tokens":30},
+             "output":[{"type":"message","content":[{"type":"output_text",
+             "text":"{\\"reply\\":\\"답변\\",\\"candidate\\":\\"\\",\\"experienceCandidates\\":[]}"}]}]}
+            """;
+    private static final AtomicInteger calls = new AtomicInteger();
+    private static HttpServer server;
+    private static volatile int code;
+    private static volatile String body;
+    private static volatile CountDownLatch started;
+    private static volatile CountDownLatch release;
+
+    @DynamicPropertySource
+    static void endpoint(DynamicPropertyRegistry properties) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/responses", exchange -> {
+            try (exchange) {
+                calls.incrementAndGet();
+                exchange.getRequestBody().readAllBytes();
+                started.countDown();
+                release.await(5, TimeUnit.SECONDS);
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(code, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/responses";
+        properties.add("janovel.writing.model-endpoint", () -> url);
+        properties.add("janovel.postings.model-endpoint", () -> url);
+    }
+
+    @AfterAll
+    static void stop() {
+        server.stop(0);
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired OpenAiUsageRecorder recorder;
+    @Autowired TestUsers users;
+    @Autowired JdbcClient jdbc;
+    @Autowired JsonMapper json;
+    @MockitoBean PostingPageClient pages;
+    @LocalServerPort int port;
+    private long owner;
+
+    @BeforeEach
+    void prepare() {
+        owner = users.create();
+        calls.set(0);
+        code = 200;
+        body = CHAT;
+        started = new CountDownLatch(1);
+        release = new CountDownLatch(0);
+        jdbc.sql("DELETE FROM ai_cost_reservations").update();
+        jdbc.sql("DELETE FROM ai_events").update();
+        jdbc.sql("DELETE FROM ai_usage").update();
+    }
+
+    @Test
+    @DisplayName("운영자와 무제한 이벤트도 일 예산이 다 차면 채팅과 링크 및 이미지 추출을 호출하지 않는다")
+    void blocksAll() throws Exception {
+        charge(1_000_000);
+        jdbc.sql("INSERT INTO user_ai_plans(user_id,plan) VALUES (?,'operator')").param(owner).update();
+        jdbc.sql("INSERT INTO ai_events(name,starts_at,ends_at) VALUES ('무료',now(),now()+interval '1 hour')").update();
+        chat(owner, "a").andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("AI_BUDGET_EXCEEDED"));
+        chat(users.create(), "b").andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("AI_BUDGET_EXCEEDED"));
+        String url = "https://careers.example.com/jobs/budget";
+        when(pages.fetch(url)).thenReturn(Jsoup.parse("<main><h2>주요 업무</h2><p>백엔드 서비스 개발과 유지보수</p></main>", url));
+        mvc.perform(post("/api/postings/import").header("Authorization", users.bearerFor(owner))
+                .contentType("application/json").content("{\"url\":\"" + url + "\"}"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("AI_BUDGET_EXCEEDED"));
+        String location = mvc.perform(multipart("/api/postings/import-image").header("Authorization", users.bearerFor(owner))
+                .file(new MockMultipartFile("image", "posting.png", "image/png", new byte[]{1, 2})))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getHeader("Location");
+        await().untilAsserted(() -> mvc.perform(get(location).header("Authorization", users.bearerFor(owner)))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("AI_BUDGET_EXCEEDED")));
+        assertThat(calls.get()).isZero();
+        assertThat(quota()).isZero();
+    }
+
+    @Test
+    @DisplayName("예약액이 마지막 예산을 차지하면 다른 사용자 호출을 막고 실제 원가 정산 뒤 잔액을 다시 쓴다")
+    void concurrent() throws Exception {
+        release = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> chat(owner, "a"));
+            try {
+                assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+                long held = held();
+                assertThat(held).isGreaterThan(80_000).isLessThan(500_000);
+                charge(1_000_000 - held);
+                chat(users.create(), "b").andExpect(status().isServiceUnavailable())
+                        .andExpect(jsonPath("$.error").value("AI_BUDGET_EXCEEDED"));
+                assertThat(calls.get()).isOne();
+            } finally {
+                release.countDown();
+            }
+            first.get().andExpect(status().isOk());
+        }
+        assertThat(held()).isZero();
+        assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage WHERE user_id = ?").param(owner)
+                .query(Long.class).single()).isEqualTo(500);
+        jdbc.sql("UPDATE ai_usage SET cost_microusd = cost_microusd - 500 WHERE feature = 'posting'").update();
+        chat(users.create(), "c").andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("답변을 저장하지 못해도 확인한 원가는 정산하고 사용자의 횟수는 돌려준다")
+    void invalidReply() throws Exception {
+        body = """
+                {"status":"incomplete","usage":{"input_tokens":100,"output_tokens":10}}
+                """;
+        chat(owner, "a").andExpect(status().isBadGateway());
+        assertThat(held()).isZero();
+        assertThat(quota()).isZero();
+        assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage").query(Long.class).single()).isEqualTo(300);
+    }
+
+    @Test
+    @DisplayName("명확한 거절은 예약을 해제하고 응답 유실과 사용량 누락은 자동 재호출 없이 비용만 남긴다")
+    void unknownCost() throws Exception {
+        code = 429;
+        body = "{}";
+        chat(owner, "a").andExpect(status().isServiceUnavailable());
+        assertThat(held()).isZero();
+        code = 504;
+        chat(owner, "a").andExpect(status().isGatewayTimeout());
+        long held = held();
+        assertThat(held).isPositive();
+        assertThat(quota()).isZero();
+        body = CHAT.replace("\"usage\"", "\"missing\"");
+        code = 200;
+        chat(owner, "b").andExpect(status().isOk());
+        assertThat(held()).isGreaterThan(held);
+        assertThat(quota()).isOne();
+        assertThat(calls.get()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("실제 서버의 Swagger UI와 문항·경험·공고 응답 명세에 개인 한도와 비용 상한이 표시된다")
+    void swagger() throws Exception {
+        String base = "http://127.0.0.1:" + port;
+        try (var client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()) {
+            var ui = client.send(HttpRequest.newBuilder(URI.create(base + "/swagger-ui.html")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(ui.statusCode()).isEqualTo(200);
+            assertThat(ui.body()).contains("Swagger UI");
+            var doc = client.send(HttpRequest.newBuilder(URI.create(base + "/v3/api-docs")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            var paths = json.readTree(doc.body()).path("paths");
+            var question = paths.path("/api/questions/{questionId}/chat").path("post").path("responses");
+            assertThat(question.path("429").toString()).contains("AI_MONTHLY_LIMIT_EXCEEDED",
+                    "AI_DRAFT_LIMIT_EXCEEDED", "AI_DAILY_LIMIT_EXCEEDED");
+            assertThat(question.path("503").toString()).contains("AI_BUDGET_EXCEEDED");
+            assertThat(paths.path("/api/experience-chat").path("post").path("responses").path("503").toString())
+                    .contains("AI_BUDGET_EXCEEDED");
+            assertThat(paths.path("/api/postings/import").path("post").path("responses").path("503").toString())
+                    .contains("AI_BUDGET_EXCEEDED");
+            assertThat(paths.path("/api/postings/import-jobs/{jobId}").path("get").path("responses").path("503").toString())
+                    .contains("AI_BUDGET_EXCEEDED");
+        }
+    }
+
+    @Test
+    @DisplayName("한국 자정 전 사용액은 빼고 모델별 최대 입력 단가와 출력 상한을 올림해 예약한다")
+    void reservesMaximum() {
+        charge(1_000_000);
+        jdbc.sql("""
+                UPDATE ai_usage SET called_at =
+                    (date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul') - interval '1 second'
+                """).update();
+        recorder.reserve(owner, "draft", "gpt-6.3-astra", 100, 8_000);
+        assertThat(held()).isEqualTo(321_000);
+        recorder.reserve(owner, "chat", "gpt-6.2-sol", 101, 8_000);
+        assertThat(held()).isEqualTo(401_253);
+        assertThatThrownBy(() -> recorder.reserve(owner, "chat", "미등록", 100, 8_000))
+                .isInstanceOfSatisfying(CustomException.class,
+                        failure -> assertThat(failure.getErrorCode()).isEqualTo(CommonErrorCode.AI_BUDGET_EXCEEDED));
+    }
+
+    @Test
+    @DisplayName("정산 기록이 실패해도 답변은 한 번만 저장하고 미확정 비용을 대조할 수 있게 남긴다")
+    void settlementFailure() throws Exception {
+        jdbc.sql("ALTER TABLE ai_usage ADD CONSTRAINT reject_usage CHECK (user_id <> " + owner + ")").update();
+        try {
+            chat(owner, "saved").andExpect(status().isOk());
+            chat(owner, "saved").andExpect(status().isOk());
+            assertThat(held()).isPositive();
+            assertThat(quota()).isOne();
+            assertThat(calls.get()).isOne();
+        } finally {
+            jdbc.sql("ALTER TABLE ai_usage DROP CONSTRAINT reject_usage").update();
+        }
+    }
+
+    @Test
+    @DisplayName("독립된 DB 트랜잭션들이 동시에 한 자리를 요청해도 예산을 초과하지 않는다")
+    void racesForLastReservation() throws Exception {
+        charge(600_000);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var attempts = java.util.stream.IntStream.range(0, 4).mapToObj(i -> pool.submit(() -> {
+                start.await();
+                try {
+                    recorder.reserve(owner, "draft", "gpt-6.3-astra", 100, 8_000);
+                    return true;
+                } catch (CustomException ex) {
+                    assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.AI_BUDGET_EXCEEDED);
+                    return false;
+                }
+            })).toList();
+            start.countDown();
+            int accepted = 0;
+            for (var result : attempts) if (result.get(5, TimeUnit.SECONDS)) accepted++;
+            assertThat(accepted).isOne();
+            assertThat(held()).isEqualTo(321_000);
+        }
+    }
+
+    private ResultActions chat(long user, String key) throws Exception {
+        return mvc.perform(post("/api/experience-chat").header("Authorization", users.bearerFor(user))
+                .contentType("application/json").content("{\"clientId\":\"" + key + "\",\"text\":\"요청\"}"));
+    }
+
+    private void charge(long cost) {
+        jdbc.sql("""
+                INSERT INTO ai_usage(feature,model,effort,status,called_at,duration_ms,cost_microusd)
+                VALUES ('posting','test','none','completed',now(),10,?)
+                """).param(cost).update();
+    }
+
+    private long held() {
+        return jdbc.sql("SELECT coalesce(sum(amount_microusd),0) FROM ai_cost_reservations").query(Long.class).single();
+    }
+
+    private int quota() {
+        return jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id = ?").param(owner).query(Integer.class).single();
+    }
+}

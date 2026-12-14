@@ -38,10 +38,12 @@ public class ChatSender {
     private final ChatMaterials materials;
     private final ChatModel model;
     private final OperationLeases leases;
+    private final AiQuota quota;
 
     public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
                       EssayQuestionRepository questions, ChatMessages messages, ChatMaterials materials, ChatModel model,
-                      OperationLeases leases) {
+                      OperationLeases leases, AiQuota quota) {
+        this.quota = quota;
         this.leases = leases;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -71,6 +73,21 @@ public class ChatSender {
 
     private ChatExchange complete(long userId, Long questionId, ChatSend send) {
         var prepared = materials.prepare(userId, questionId, send);
+        Long reservation = "preview".equals(model.responder()) ? null : quota.reserve(userId, send);
+        try {
+            var reply = generate(questionId, send, prepared);
+            return transactions.execute(status -> {
+                var exchange = saveExchange(userId, questionId, send, prepared, reply);
+                if (reservation != null) quota.confirm(reservation);
+                return exchange;
+            });
+        } catch (RuntimeException exception) {
+            if (reservation != null) quota.release(reservation);
+            throw exception;
+        }
+    }
+
+    private ModelReply generate(Long questionId, ChatSend send, ChatMaterials.Prepared prepared) {
         ModelReply response;
         try (var slot = leases.acquire("model:chat", 4, java.time.Duration.ZERO,
                 ChatErrorCode.WRITING_CHAT_UNAVAILABLE)) {
@@ -83,7 +100,7 @@ public class ChatSender {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
         }
 
-        return transactions.execute(status -> saveExchange(userId, questionId, send, prepared, reply));
+        return reply;
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {

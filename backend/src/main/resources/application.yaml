@@ -55,6 +55,7 @@ janovel:
     access-key: ${JANOVEL_STORAGE_ACCESS_KEY:}
     secret-key: ${JANOVEL_STORAGE_SECRET_KEY:}
   ai:
+    daily-budget-usd: ${JANOVEL_AI_DAILY_BUDGET_USD:}
     # 표준 요금, 100만 토큰당 USD. 캐시 쓰기는 요청 기본값인 30분 기준이다.
     prices:
       "[gpt-6.3-astra]": { input: 8, cached: 0.40, write: 10, output: 40 }

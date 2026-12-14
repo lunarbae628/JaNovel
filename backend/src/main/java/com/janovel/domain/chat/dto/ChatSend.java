@@ -8,7 +8,7 @@ import java.util.List;
 
 @Schema(description = "보낼 메시지. 내 경험 정리 대화는 clientId와 text만 사용한다.")
 public record ChatSend(
-        @Schema(description = "재전송에 사용할 메시지 키")
+        @Schema(description = "계정별 요청 키. 같은 키로 재전송한 답변은 한 번만 집계한다.")
         @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId,
         @Schema(allowableValues = {"chat", "draft"}) String kind,
         @NotBlank @Size(max = 4000) @Pattern(regexp = "[^\\x00]*") String text,
