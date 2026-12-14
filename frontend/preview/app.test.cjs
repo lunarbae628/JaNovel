@@ -43,6 +43,93 @@ async function open(t,path,responses={}) {
   return page;
 }
 
+test('계정을 누르면 바로 설정이 열리고 연결 안내를 다녀와도 입력한 직무와 문체를 함께 저장한다',async t=>{
+  let stored={targetRole:'기획자',writingStyle:'간결하게',version:3};
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],
+    '/me/settings':route=>{
+      if(route.request().method()==='PUT') {
+        assert.equal(route.request().headers()['if-match'],'"3"');
+        stored={...route.request().postDataJSON(),version:4};
+      }
+      return route.fulfill({json:stored});
+    },
+    '/mcp/connections':[{clientId:'calendar',name:'달력 비서',scopes:['schedule.add'],connectedAt:'2026-12-10T00:00:00Z'}],
+  });
+  const account=page.getByRole('button',{name:/테스트.*계정 설정/});
+  const dialog=page.getByRole('dialog',{name:'개인 설정'});
+  await account.click();
+  await dialog.getByText(session.user.email,{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:/희망 직무.*기획자/}).click();
+  await dialog.getByLabel('희망 직무').fill('서비스 기획자');
+  await button(dialog,'연결된 AI').click();
+  await dialog.getByText('달력 비서').waitFor();
+  await button(dialog,'내 AI 연결').click();
+  await page.getByRole('dialog',{name:'내 AI 연결'}).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.getByText('달력 비서').waitFor();
+  await button(dialog,'계정').click();
+  assert.equal(await dialog.getByLabel('희망 직무').inputValue(),'서비스 기획자');
+  await dialog.getByLabel('문체 선호').fill('짧은 문장으로');
+  await button(dialog,'저장').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.deepEqual(stored,{targetRole:'서비스 기획자',writingStyle:'짧은 문장으로',version:4});
+  assert.ok(await account.evaluate(el=>el===document.activeElement));
+});
+
+test('모바일에서 뒤늦은 첫 안내가 계정 창을 가리지 않고 설정 조회가 실패해도 로그아웃을 재시도할 수 있다',async t=>{
+  const experiences=Promise.withResolvers();
+  t.after(()=>experiences.resolve());
+  let attempts=0;
+  const page=await open(t,'/applications',{
+    '/experiences':async route=>{await experiences.promise;await route.fulfill({json:[]})},
+    '/me/settings':route=>route.fulfill({status:503,json:{}}),
+    '/auth/logout':route=>route.fulfill({status:++attempts===1?503:204}),
+  });
+  await page.setViewportSize({width:360,height:700});
+  await button(page,'메뉴 열기').click();
+  await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+  const dialog=page.getByRole('dialog',{name:'개인 설정'});
+  await dialog.waitFor();
+  experiences.resolve();
+  await button(dialog,'다시 시도').waitFor();
+  assert.deepEqual(await page.getByRole('dialog').evaluateAll(nodes=>nodes.map(el=>el.ariaLabel)),['개인 설정']);
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await button(dialog,'로그아웃').click();
+  await dialog.getByText(/로그아웃하지 못했어요/).waitFor();
+  await button(dialog,'로그아웃').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(attempts,2);
+});
+
+test('접힌 사이드바에서도 문체를 고칠 수 있고 충돌 시 직접 최신 내용을 불러오거나 취소한다',async t=>{
+  let latest={targetRole:'마케팅',writingStyle:'간결하게',version:1};
+  const page=await open(t,'/schedule',{
+    '/me/settings':route=>route.request().method()==='PUT'
+      ? route.fulfill({status:409,json:{error:'SETTINGS_CONFLICT'}}) : route.fulfill({json:latest}),
+  });
+  await button(page,'사이드바 접기').click();
+  await button(page,'테스트 계정 설정').click();
+  const dialog=page.getByRole('dialog',{name:'개인 설정'});
+  await dialog.getByRole('button',{name:/문체 선호/}).click();
+  const style=dialog.getByLabel('문체 선호');
+  assert.ok(await style.evaluate(el=>el===document.activeElement));
+  await style.fill('내가 고친 문체');
+  latest={...latest,writingStyle:'다른 탭에서 저장한 문체',version:2};
+  await button(dialog,'저장').click();
+  const reload=button(dialog,'최신 내용 불러오기');
+  await reload.waitFor();
+  assert.equal(await style.inputValue(),'내가 고친 문체');
+  await reload.click();
+  await reload.waitFor({state:'hidden'});
+  assert.equal(await style.inputValue(),latest.writingStyle);
+  await style.fill('취소할 내용');
+  await button(dialog,'취소').click();
+  await dialog.getByText(latest.writingStyle).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+});
+
 test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표시하고 동작 줄이기를 따른다',async t=>{
   const refresh=Promise.withResolvers(), writingReady=Promise.withResolvers();
   t.after(()=>{refresh.resolve();writingReady.resolve()});

@@ -8,6 +8,13 @@
 - **결과와 한계** [OpenAI 대화 모델](../backend/src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java), [붙여넣기 요청 문구](../frontend/src/experience-import.js), [MCP 요청 예시](../frontend/src/mcp-guide.js)에서 지웠고 [테스트](../backend/src/test/java/com/janovel/domain/chat/client/OpenAiChatModelTests.java)는 대화 지시에 문장이 없음을 확인한다. 민감한 내용은 분류 제한과 저장 전 미리보기로만 거른다.
 
 ---
+### [2026-12-14] 계정 설정과 첫 연결 안내가 겹치는 문제
+
+- **문제** 첫 접속에서 경험 목록을 받기 전에 계정 설정을 열면 뒤늦게 빈 목록이 도착하면서 AI 연결 안내가 로그아웃 버튼을 가렸다. 두 창이 서로의 상태를 모른 채 열렸다.
+- **결정과 이유** 계정 이름을 누르면 [개인 설정](../frontend/src/components/SettingsDialog.jsx)을 바로 연다. [앱](../frontend/src/main.jsx)에서 두 창의 표시 순서를 관리해 설정을 닫을 때까지 첫 안내를 미룬다.
+- **결과와 한계** [모바일 회귀 테스트](../frontend/preview/app.test.cjs)에서 경험 목록이 늦게 도착하고 설정 조회가 실패해도 로그아웃을 다시 시도할 수 있었다. 희망 직무와 문체 선호는 기존 계정별 설정 API를 그대로 쓴다.
+
+---
 ### [2026-12-14] AI 제안 조정 · 자소서를 쓰는 햄스터와 사이드바 유지
 
 - **문제** 화면 코드를 기다리는 동안 앱 전체가 로딩 표시로 바뀌어 다른 메뉴를 쓸 수 없었다. 폴더와 진행 막대, 로고만 있는 화면, 머리띠를 두른 햄스터 순으로 제안하자 사용자는 더 작고 소박한 캐릭터에 소설가 느낌을 더해 달라고 했다.

@@ -11,6 +11,7 @@ import {Interviews, InterviewDetail} from './pages/Interviews.jsx';
 import Editor from './pages/Editor.jsx';
 import Merge from './pages/Merge.jsx';
 import {CareerLayout} from './components/CareerLayout.jsx';
+import SettingsDialog from './components/SettingsDialog.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} from './essay-template.js';
 import {readRoute, useRoute} from './navigation.js';
@@ -86,6 +87,7 @@ function App({user, route, navigate}) {
   const [templateReturnPath, setTemplateReturnPath] = useState('');
   const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'next'});
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [practiceSession, setPracticeSession] = useState(null);
   const [originalPath, originalSearch] = route.split('?');
   const legacyExperienceRoute = originalPath === '/context';
@@ -277,7 +279,7 @@ function App({user, route, navigate}) {
       route={pageRoute} pageHasMain={!careerPage} onToggleSidebar={() => setPreferences(previous => ({
         ...previous, sidebarCollapsed: !previous.sidebarCollapsed,
       }))}
-      inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)}
+      inboxOpen={inboxOpen} onOpenInbox={() => setInboxOpen(true)} onOpenSettings={() => setSettingsOpen(true)}
       unreadCount={socialPreview.inbox.filter(item => !item.read).length}>
       {content}
     </CareerLayout>;
@@ -301,7 +303,8 @@ function App({user, route, navigate}) {
       }}>{shouldReload ? '다시 불러오기' : '다시 시도'}</button>
     </div>}
     {content}
-    {introOpen && introPage && !importing && !organizing && <Suspense fallback={null}><ContextImport existing={experiences.query.data} importItems={experiences.importItems}
+    {settingsOpen && <SettingsDialog user={user} onClose={() => setSettingsOpen(false)}/>}
+    {!settingsOpen && introOpen && introPage && !importing && !organizing && <Suspense fallback={null}><ContextImport existing={experiences.query.data} importItems={experiences.importItems}
       onClose={closeIntro} onSaved={({created}) => {closeIntro(); setImportedCount(created); navigate('/experiences');}}/></Suspense>}
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>

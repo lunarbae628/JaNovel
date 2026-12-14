@@ -1,0 +1,69 @@
+.modal.account-settings {
+  position:relative;display:grid;grid-template-columns:210px minmax(0,1fr);
+  width:844px;height:min(500px,90dvh);padding:0;overflow:hidden;color:var(--ink);
+}
+.account-settings .modal-heading {
+  position:absolute;inset:14px 14px auto 26px;margin:0;pointer-events:none;
+}
+.account-settings .modal-heading button {pointer-events:auto;color:var(--hint)}
+.account-settings nav {
+  display:flex;flex-direction:column;gap:4px;padding:69px 14px 16px;
+  background:#f7f9fc;border-right:1px solid var(--line);overflow:auto;
+}
+.account-settings nav button {
+  display:flex;align-items:center;gap:10px;border-radius:9px;padding:0 13px;min-height:44px;
+  color:var(--hint);font-weight:550;
+}
+.account-settings nav button:hover {background:#eef2f9}
+.account-settings nav button[aria-current] {background:#e6eeff;color:var(--primary);font-weight:650}
+.settings-body {
+  min-width:0;overflow:auto;padding:52px clamp(40px,5vw,68px) 24px;
+  overscroll-behavior:contain;overflow-wrap:anywhere;
+}
+.settings-body h3 {margin:0;font-size:20px;line-height:1.35;letter-spacing:-.035em}
+.settings-profile {display:flex;align-items:center;gap:15px;margin-bottom:36px}
+.settings-profile .account-initial {width:52px;height:52px;font-size:21px}
+.settings-profile p,.settings-body>p:not(.notice) {color:var(--hint);margin:4px 0 0;line-height:1.5}
+.settings-body h4 {font-size:15px;font-weight:650;margin:0}
+.settings-body>p:not(.notice) {font-size:13px;margin-bottom:14px}
+.settings-rows {border-radius:14px;background:#f6f8fc}
+.settings-rows button {
+  display:flex;width:100%;align-items:center;gap:10px;min-height:60px;padding:0 20px;
+  font-weight:560;white-space:nowrap;border-radius:inherit;color:inherit;
+}
+.settings-rows button:hover,.settings-logout:hover {background:#edf2fb;color:var(--primary)}
+.settings-rows button span {
+  margin-left:auto;max-width:70%;color:var(--hint);font-weight:450;overflow:hidden;text-overflow:ellipsis;
+}
+.settings-rows button svg {flex:none;color:var(--muted)}
+.settings-logout {
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;
+  margin:22px auto 0;padding:0 15px;border-radius:9px;color:var(--hint);font-size:13px;
+}
+.settings-body .field {margin:14px 0}
+.settings-body textarea {resize:vertical;min-height:60px}
+.settings-body .form-actions {margin-top:16px}
+.mcp-connections header,.mcp-connections article {
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+}
+.mcp-connections header {margin-bottom:20px}
+.mcp-connections .button.small {min-height:36px;font-size:13px}
+.mcp-connections article {padding:18px 0;border-top:1px solid var(--line)}
+.mcp-connections small,.mcp-connections time {display:block;line-height:1.6;margin-top:4px;color:var(--hint);font-size:13px}
+.settings-empty {
+  display:grid;justify-items:center;gap:12px;padding:54px 12px;border-radius:14px;
+  background:var(--surface);color:var(--hint);
+}
+@media(max-width:680px) {
+  .modal.account-settings {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:min(570px,92dvh)}
+  .account-settings .modal-heading {inset:12px 12px auto 20px}
+  .account-settings nav {flex-direction:row;padding:55px 16px 12px;border:0;border-bottom:1px solid var(--line)}
+  .account-settings nav button {flex:1;justify-content:center;gap:7px;padding:0 5px}
+  .settings-body {padding:26px 20px}
+  .settings-profile {margin-bottom:28px;gap:12px}
+  .settings-profile .account-initial {width:44px;height:44px;font-size:18px}
+  .settings-rows button {display:grid;grid-template-columns:1fr 16px;gap:4px 8px;padding:12px 16px;text-align:left}
+  .settings-rows button span {grid-row:2;max-width:100%;margin-left:0;font-size:13px}
+  .settings-rows button svg {grid-area:1/2/3/3}
+  .mcp-connections article {align-items:flex-start;flex-direction:column;gap:8px}
+}

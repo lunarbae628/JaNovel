@@ -1,6 +1,6 @@
 # 내 AI에서 JaNovel 쓰기 · 화면 레퍼런스
 
-2026-12-09 · Task 7~8 구현 전 검토안. 2026-12-13에 4절의 연결 진입 방식을 갱신했다. 외부 서비스는 공개 가이드와 가이드에 실린 화면을 기준으로 조사했다. 실제 계정의 등록·로그인 확인은 Task 10에서 사용자가 진행한다. [구현 계획](../superpowers/plans/2026-12-09-janovel-mcp.md) · [승인한 앱 레이아웃](2026-12-06-app-layout-direction.md)
+2026-12-09 · Task 7~8 구현 전 검토안. 2026-12-13에 4절의 연결 진입 방식을, 2026-12-14에 2절의 연결 목록 위치를 갱신했다. 외부 서비스는 공개 가이드와 가이드에 실린 화면을 기준으로 조사했다. 실제 계정의 등록·로그인 확인은 Task 10에서 사용자가 진행한다. [구현 계획](../superpowers/plans/2026-12-09-janovel-mcp.md) · [승인한 앱 레이아웃](2026-12-06-app-layout-direction.md)
 
 ## 1. 연결할 앱과 허용할 작업
 
@@ -18,7 +18,7 @@ GitHub의 OAuth 안내에서는 승인을 요청한 앱과 앱이 접근할 수 
 
 ## 2. 개인 설정의 연결된 AI
 
-GitHub 설정은 승인한 앱을 한 줄씩 보여 주고 해당 앱의 행에서 권한을 회수한다. JaNovel에서는 기존 개인 설정의 희망 직무·문체 선호 폼 아래에 **연결된 AI** 목록을 둔다. 연결 끊기는 개인 설정 저장과 별개의 동작이다. [GitHub 승인 앱 관리 화면 예시](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-oauth-apps) · [JaNovel 개인 설정](../../frontend/src/components/SettingsDialog.jsx)
+GitHub 설정은 승인한 앱을 한 줄씩 보여 주고 해당 앱의 행에서 권한을 회수한다. JaNovel에서는 개인 설정에서 **계정**과 **연결된 AI**를 나란히 두고, 연결된 AI를 선택하면 앱별로 허용한 작업을 보여 준다. 연결 끊기는 개인 설정 저장과 별개의 동작이다. [GitHub 승인 앱 관리 화면 예시](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-oauth-apps) · [JaNovel 개인 설정](../../frontend/src/components/SettingsDialog.jsx)
 
 한 행에 **앱 이름**, **허용한 작업**, **연결한 날**, **연결 끊기**를 표시한다. 작은 화면에서는 날짜와 버튼을 다음 줄에 둔다. 끊으면 다음 호출과 토큰 갱신부터 차단되며 이미 등록한 공고·일정·경험은 그대로다. 서버가 성공을 반환하면 그 행을 제거하고, 실패하면 행에 오류와 재시도 동작을 둔다. 마지막 행까지 사라지면 “연결된 AI가 없어요.”를 표시한다.
 

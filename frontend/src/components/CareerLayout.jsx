@@ -1,8 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Bell, BriefcaseBusiness, CalendarDays, ChevronsUpDown, MessagesSquare, NotebookText, Menu, PanelLeftClose, PanelLeftOpen, UserRound, UsersRound, X} from 'lucide-react';
-import {auth} from '../auth.js';
-import SettingsDialog from './SettingsDialog.jsx';
-
+import {Bell, BriefcaseBusiness, CalendarDays, Menu, MessagesSquare, NotebookText, PanelLeftClose, PanelLeftOpen, Settings, UserRound, UsersRound, X} from 'lucide-react';
 
 const links = [
   ['/applications', '지원 현황', BriefcaseBusiness],
@@ -19,12 +16,8 @@ export function recentApplications({preferences, applications}) {
     .filter(application => application?.questionCount);
 }
 
-export function CareerLayout({section, view, user, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, children}) {
+export function CareerLayout({section, view, user, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, onOpenSettings, children}) {
   const recent = recentApplications(view);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
-
   const collapsed = view.preferences.sidebarCollapsed;
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [route]);
@@ -32,17 +25,6 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
   const Content = pageHasMain ? 'div' : 'main';
   const sidebarLabel = collapsed ? '사이드바 펼치기' : '사이드바 접기';
 
-  async function logout() {
-    setSigningOut(true);
-    setLogoutError('');
-    try {
-      await auth.logout();
-    } catch (error) {
-      setLogoutError(error.message);
-    } finally {
-      setSigningOut(false);
-    }
-  }
   return <div className={'career-layout' + (collapsed ? ' is-collapsed' : '')}>
     <aside className="career-sidebar" onKeyDown={event => {
       if (menuOpen && event.key === 'Escape') {
@@ -81,19 +63,15 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
             <Bell size={18} strokeWidth={1.5} aria-hidden="true"/><span>수신함</span>
             {unreadCount > 0 && <small aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</small>}
           </button>
-          {user ? <details className="career-account-menu">
-            <summary title={user.name || '계정'} aria-label={user.name || '계정'}><b className="account-initial" aria-hidden="true">{Array.from(user.name || '계정')[0]}</b>
-              <span>{user.name || '계정'}</span><ChevronsUpDown size={15} aria-hidden="true"/></summary>
-            <div className="career-account-actions">
-              <button type="button" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>설정</button>
-              <button type="button" disabled={signingOut} onClick={logout}>로그아웃</button>
-              {logoutError && <p role="alert">{logoutError}</p>}
-            </div>
-          </details> : <a href={'/login?return=' + encodeURIComponent(section)}>로그인</a>}
+          <button type="button" className="career-account-settings" title="계정 설정"
+            aria-label={user.name ? user.name + ' 계정 설정' : '계정 설정'} aria-haspopup="dialog"
+            onClick={onOpenSettings}>
+            <b className="account-initial" aria-hidden="true">{Array.from(user.name || '계정')[0]}</b>
+            <span>{user.name || '계정'}</span><Settings size={16} strokeWidth={1.6} aria-hidden="true"/>
+          </button>
         </footer>
       </div>
     </aside>
     <Content className="career-main">{children}</Content>
-    {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)}/>}
   </div>;
 }
