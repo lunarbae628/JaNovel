@@ -63,6 +63,7 @@ class AuthorizationServerConfig {
             McpProperties properties, AuthProperties auth, LockedTokenExchange exchange,
             RequestRateLimiter limits, McpApprovalValidator approvals) {
         var refresh = new PublicClientRefresh(clients);
+        var issuer = new McpAuthorizationResponses(properties);
         return http.securityMatcher("/.well-known/oauth-authorization-server", "/oauth2/register",
                         "/oauth2/authorize", "/oauth2/token")
                 .addFilterBefore(new RegistrationRateLimitFilter(limits), SecurityContextHolderFilter.class)
@@ -77,6 +78,7 @@ class AuthorizationServerConfig {
                 }))
                 .oauth2AuthorizationServer(server -> server
                         .authorizationServerMetadataEndpoint(endpoint -> endpoint.authorizationServerMetadataCustomizer(metadata -> {
+                            if (issuer.enabled()) metadata.claim("authorization_response_iss_parameter_supported", true);
                             McpScopes.ALL.forEach(metadata::scope);
                             metadata.tokenEndpointAuthenticationMethods(methods -> {
                                 methods.clear();
@@ -97,13 +99,18 @@ class AuthorizationServerConfig {
                                         configureRegistration(registration, properties);
                                     }
                                 })))
-                        .authorizationEndpoint(endpoint -> endpoint.authenticationProviders(providers -> providers.replaceAll(provider -> {
-                            if (!(provider instanceof OAuth2AuthorizationCodeRequestAuthenticationProvider)) return provider;
-                            return new AuthenticationProvider() {
-                                public boolean supports(Class<?> type) { return provider.supports(type); }
-                                public Authentication authenticate(Authentication request) { return approvals.authorize(provider, request); }
-                            };
-                        })))
+                        .authorizationEndpoint(endpoint -> {
+                            if (issuer.enabled()) {
+                                endpoint.authorizationResponseHandler(issuer::success).errorResponseHandler(issuer::failure);
+                            }
+                            endpoint.authenticationProviders(providers -> providers.replaceAll(provider -> {
+                                if (!(provider instanceof OAuth2AuthorizationCodeRequestAuthenticationProvider)) return provider;
+                                return new AuthenticationProvider() {
+                                    public boolean supports(Class<?> type) { return provider.supports(type); }
+                                    public Authentication authenticate(Authentication request) { return approvals.authorize(provider, request); }
+                                };
+                            }));
+                        })
                         .clientAuthentication(client -> client.authenticationConverter(PublicClientRefresh::convert)
                                 .authenticationProvider(refresh))
                         .tokenGenerator(new DelegatingOAuth2TokenGenerator(new OAuth2AccessTokenGenerator(), refresh::generate))
