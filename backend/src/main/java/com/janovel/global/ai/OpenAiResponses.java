@@ -46,7 +46,9 @@ public class OpenAiResponses {
                 response = call.get(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
             } catch (TimeoutException | InterruptedException exception) {
                 call.cancel(true);
-                status = "timeout";
+                if (exception instanceof TimeoutException) {
+                    status = "timeout";
+                }
                 throw exception;
             } catch (ExecutionException exception) {
                 if (exception.getCause() instanceof HttpTimeoutException) {

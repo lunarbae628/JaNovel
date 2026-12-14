@@ -26,10 +26,13 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +79,7 @@ class OpenAiUsageTests {
     private static final CountDownLatch RELEASE = new CountDownLatch(1);
     private static volatile String body;
     private static volatile int code;
+    private static volatile Runnable beforeResponse;
 
     @DynamicPropertySource
     static void fakeOpenAi(DynamicPropertyRegistry properties) throws IOException {
@@ -83,6 +87,7 @@ class OpenAiUsageTests {
         server.createContext("/responses", exchange -> {
             try (exchange) {
                 exchange.getRequestBody().readAllBytes();
+                beforeResponse.run();
                 byte[] response = body.getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(code, response.length);
                 exchange.getResponseBody().write(response);
@@ -111,8 +116,10 @@ class OpenAiUsageTests {
 
     @Autowired JsonMapper json;
     @Autowired OpenAiResponses responses;
+    @Autowired OpenAiUsageRecorder recorder;
     @Autowired TestUsers users;
     @Autowired JdbcClient jdbc;
+    @Autowired DataSource dataSource;
     @Autowired ChatSender sender;
     @Autowired PostingImportJobs jobs;
     @Autowired MockMvc mvc;
@@ -124,6 +131,7 @@ class OpenAiUsageTests {
         owner = users.create();
         code = 200;
         body = CHAT;
+        beforeResponse = () -> {};
     }
 
     @ParameterizedTest
@@ -278,12 +286,114 @@ class OpenAiUsageTests {
     }
 
     @Test
+    @DisplayName("사용량 테이블이 잠긴 동안에도 공고 이미지 추출은 완료되고 잠금 해제 후 사용량이 저장된다")
+    void postingDoesNotWaitForUsage() throws Exception {
+        body = POSTING;
+        try (var lock = dataSource.getConnection(); var sql = lock.createStatement()) {
+            lock.setAutoCommit(false);
+            sql.execute("LOCK TABLE ai_usage IN SHARE MODE");
+            var job = jobs.submitImage(owner, new byte[]{1, 2}, "image/png");
+            await().atMost(Duration.ofSeconds(4)).until(() ->
+                    jobs.find(owner, job.jobId()).status() == Status.COMPLETED
+                    && usageInsertWaiting());
+            assertThat(jobs.find(owner, job.jobId()).result().company()).isEqualTo("비공개회사");
+            lock.rollback();
+        }
+        assertThat(onlyCall()).containsEntry("status", "completed").containsEntry("cost_microusd", 845L);
+    }
+
+    private boolean usageInsertWaiting() {
+        return jdbc.sql("SELECT EXISTS (SELECT FROM pg_locks WHERE relation = 'ai_usage'::regclass AND NOT granted)")
+                .query(Boolean.class).single();
+    }
+
+    @Test
+    @DisplayName("사용량 대기열이 가득 차도 응답을 반환하고 이미 접수한 기록은 처리한다")
+    void queueFull(CapturedOutput log) throws Exception {
+        try (var lock = dataSource.getConnection(); var sql = lock.createStatement()) {
+            lock.setAutoCommit(false);
+            sql.execute("LOCK TABLE ai_usage IN SHARE MODE");
+            var usage = json.readTree(CHAT).path("usage");
+            Runnable record = () -> recorder.record(owner, "chat", "gpt-6.2-sol", "medium", "completed",
+                    OffsetDateTime.now(), 1L, usage);
+            record.run();
+            await().atMost(Duration.ofSeconds(3)).until(this::usageInsertWaiting);
+            for (int i = 0; i < OpenAiUsageRecorder.QUEUE_CAPACITY; i++) {
+                record.run();
+            }
+            configuredReply("gpt-6.2-sol");
+            assertThat(log.getAll()).contains("WARN", "RejectedExecutionException").doesNotContain("비공개", "fake-key");
+            lock.rollback();
+        }
+        await().until(() -> jdbc.sql("SELECT count(*) FROM ai_usage WHERE user_id = ?")
+                .param(owner).query(Integer.class).single() == OpenAiUsageRecorder.QUEUE_CAPACITY + 1);
+    }
+
+    @Test
+    @DisplayName("저장 잠금이 계속되면 경고 후 다음 사용량을 처리한다")
+    void lockTimeout(CapturedOutput log) throws Exception {
+        try (var lock = dataSource.getConnection(); var sql = lock.createStatement()) {
+            lock.setAutoCommit(false);
+            sql.execute("LOCK TABLE ai_usage IN SHARE MODE");
+            var reply = new FutureTask<>(() -> sender.send(owner, null, EXPERIENCE));
+            Thread.ofPlatform().start(reply);
+            assertThat(reply.get(4, TimeUnit.SECONDS).assistant().text()).isEqualTo("비공개답변");
+            await().atMost(Duration.ofSeconds(5)).until(() -> log.getAll().contains("사용량을 기록하지 못했습니다"));
+            lock.rollback();
+        }
+        configuredReply("gpt-6.1-terra");
+        assertThat(onlyCall()).containsEntry("model", "gpt-6.1-terra");
+    }
+
+    @Test
+    @DisplayName("모델 응답 전에 계정을 삭제해도 사용자 번호를 비워 사용량과 원가를 보존한다")
+    void accountDeletedDuringRequest() {
+        beforeResponse = () -> jdbc.sql("DELETE FROM users WHERE id = ?").param(owner).update();
+        assertChatError(ChatErrorCode.CHAT_NOT_FOUND);
+        await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+                assertThat(jdbc.sql("SELECT * FROM ai_usage WHERE user_id IS NULL").query().listOfRows())
+                        .singleElement().satisfies(row -> assertThat(row).containsEntry("feature", "experience")
+                                .containsEntry("status", "completed").containsEntry("cost_microusd", 2170L)));
+    }
+
+    @Test
+    @DisplayName("외부에서 응답 대기 스레드를 중단하면 인터럽트를 복원하고 시간 초과와 구분해 실패로 기록한다")
+    void interruptedCall() throws Exception {
+        var received = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        beforeResponse = () -> {
+            received.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        };
+        var task = new FutureTask<>(() -> {
+            assertThatThrownBy(() -> configuredReply("gpt-6.2-sol"))
+                    .isInstanceOfSatisfying(CustomException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(ChatErrorCode.WRITING_CHAT_UNAVAILABLE));
+            return Thread.currentThread().isInterrupted();
+        });
+        var waiting = Thread.ofPlatform().start(task);
+        try {
+            assertThat(received.await(3, TimeUnit.SECONDS)).isTrue();
+            waiting.interrupt();
+            assertThat(task.get(3, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            release.countDown();
+        }
+        assertThat(onlyCall()).containsEntry("status", "failed").containsEntry("cost_microusd", null);
+    }
+
+    @Test
     @DisplayName("사용량 저장이 실패해도 답변은 그대로 보내고 본문과 예외 메시지 없이 경고한다")
     void storageFailure(CapturedOutput log) {
         jdbc.sql("ALTER TABLE ai_usage ADD CONSTRAINT reject_test_call CHECK (user_id <> " + owner + ")").update();
         try {
             assertThat(sender.send(owner, null, EXPERIENCE).assistant().text()).isEqualTo("비공개답변");
-            assertThat(log.getAll()).contains("WARN", "사용량").doesNotContain("비공개", "fake-key", "reject_test_call");
+            await().untilAsserted(() -> assertThat(log.getAll()).contains("WARN", "사용량을 기록하지 못했습니다"));
+            assertThat(log.getAll()).doesNotContain("비공개", "fake-key", "reject_test_call");
         } finally {
             jdbc.sql("ALTER TABLE ai_usage DROP CONSTRAINT reject_test_call").update();
         }
@@ -295,7 +405,9 @@ class OpenAiUsageTests {
     }
 
     private Map<String, Object> onlyCall() {
-        var rows = jdbc.sql("SELECT * FROM ai_usage WHERE user_id = ?").param(owner).query().listOfRows();
+        var rows = await().pollInterval(Duration.ofMillis(20)).atMost(Duration.ofSeconds(3)).until(
+                () -> jdbc.sql("SELECT * FROM ai_usage WHERE user_id = ?").param(owner).query().listOfRows(),
+                result -> !result.isEmpty());
         assertThat(rows).hasSize(1);
         assertThat(rows.toString()).doesNotContain("비공개", "fake-key");
         return rows.getFirst();
