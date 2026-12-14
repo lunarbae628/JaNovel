@@ -187,6 +187,10 @@ JANOVEL_STORAGE_SECRET_KEY=
 | `/api/experience-chat` | GET·POST·DELETE 경험 정리 대화 |
 | `/api/chat-messages/{messageId}/experience-candidates` | POST 저장할 후보의 키 배열. 빈 배열은 넣지 않기 |
 
+문항 대화·초안·경험 정리 요청은 선택 필드 `model`에 `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra` 중 하나를 보낼 수 있다. 생략하면 작업별 기본 모델을 쓴다. 다른 값은 `400 INVALID_REQUEST`로 거절한다. 모델을 직접 골라도 개인 한도를 같이 쓰고, 비용은 선택한 모델의 단가로 예약·정산한다.
+
+응답과 조회 결과의 `model`에는 서버가 호출에 사용한 모델 ID를 담는다. 이전 답변과 예시에는 모델 ID가 없다. 같은 `clientId`로 재전송하면 모델을 바꿔도 첫 답변이 돌아오므로 다른 모델로 비교하려면 새 요청으로 보낸다.
+
 두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 문항 대화와 초안 요청에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙이고, 경험 정리 대화에는 붙이지 않는다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
 ### AI 요금제와 비용 상한
@@ -236,7 +240,7 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 #### 서비스 일일 예산
 
-두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 초기 시험 권장값은 `5`(하루 5달러)다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V3를 먼저 적용하고 두 서버가 모두 비용 예약을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
+두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 초기 시험 권장값은 `5`(하루 5달러)다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V3와 V4를 먼저 적용하고 두 서버가 모두 비용 예약과 모델 선택을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
 
 - `prod`에서는 미설정 시 전송을 차단한다. 다른 프로필은 비워 두면 비용을 기록만 한다. 0 이하는 모든 프로필에서 차단한다. 상한을 적용할 때 단가가 없는 모델도 차단한다.
 - 한국 자정부터의 `ai_usage.cost_microusd` 합계에 그날의 `ai_cost_reservations.amount_microusd` 합계와 새 호출의 예상 최대 비용을 더해 판단한다. 운영자와 이벤트, 링크·이미지 추출도 포함한다. 초과하면 채팅·링크는 `503 AI_BUDGET_EXCEEDED`를 반환한다. 이미지 작업은 202 접수 뒤 조회에서 같은 503을 반환한다. 직접 작성·저장과 공고 저장본 재사용은 가능하다.
@@ -262,7 +266,7 @@ ORDER BY r.called_at;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql), [V3 요금제·한도·예약](src/main/resources/db/migration/V3__ai_limits.sql)을 순서대로 적용한다. 기존 DB에는 적용하지 않은 버전만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql), [V3 요금제·한도·예약](src/main/resources/db/migration/V3__ai_limits.sql), [V4 답변별 모델](src/main/resources/db/migration/V4__chat_message_model.sql)을 순서대로 적용한다. 기존 DB에는 적용하지 않은 버전만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. V2는 새 테이블과 그 인덱스만 추가하므로 기존 서버와 새 서버가 같은 DB를 쓸 수 있다. 이전 서버로 복귀해도 V2는 유지한다.
 

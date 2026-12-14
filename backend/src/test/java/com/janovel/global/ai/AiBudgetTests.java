@@ -34,6 +34,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -65,6 +67,7 @@ class AiBudgetTests {
     private static HttpServer server;
     private static volatile int code;
     private static volatile String body;
+    private static volatile String sent;
     private static volatile CountDownLatch started;
     private static volatile CountDownLatch release;
 
@@ -75,7 +78,7 @@ class AiBudgetTests {
         server.createContext("/responses", exchange -> {
             try (exchange) {
                 calls.incrementAndGet();
-                exchange.getRequestBody().readAllBytes();
+                sent = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 started.countDown();
                 release.await(5, TimeUnit.SECONDS);
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -116,6 +119,74 @@ class AiBudgetTests {
         jdbc.sql("DELETE FROM ai_cost_reservations").update();
         jdbc.sql("DELETE FROM ai_events").update();
         jdbc.sql("DELETE FROM ai_usage").update();
+    }
+
+    @Test
+    @DisplayName("허용하지 않은 모델은 사용 횟수나 비용을 예약하지 않고 거절한다")
+    void unknownModel() throws Exception {
+        mvc.perform(post("/api/experience-chat").header("Authorization", users.bearerFor(owner))
+                        .contentType("application/json").content("""
+                                {"clientId":"bad","text":"요청","model":"unlisted"}
+                                """))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        assertThat(calls.get()).isZero();
+        assertThat(quota()).isZero();
+        assertThat(held()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"experience,gpt-6-luna,25", "draft,gpt-6-luna,25", "chat,gpt-6.1-terra,250",
+            "draft,gpt-6.2-sol,500", "chat,gpt-6.3-astra,2000"})
+    @DisplayName("선택한 모델로 호출하고 그 단가로 정산하며 재전송과 대화 조회에도 처음 답한 모델을 표시한다")
+    void modelChoice(String kind, String model, long cost) throws Exception {
+        String path = "/api/experience-chat";
+        if (!kind.equals("experience")) {
+            long id = jdbc.sql("""
+                    WITH s AS (INSERT INTO question_sets (user_id, kind) VALUES (?, 'template') RETURNING id)
+                    INSERT INTO essay_questions (set_id, prompt, position) SELECT id, '문항', 1 FROM s RETURNING id
+                    """).param(owner).query(Long.class).single();
+            path = "/api/questions/" + id + "/chat";
+        }
+        if (kind.equals("draft")) {
+            jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, 'e', 'skill', '경험')")
+                    .param(owner).update();
+            body = CHAT.replace("\\\"candidate\\\":\\\"\\\"", "\\\"candidate\\\":\\\"초안\\\"");
+        }
+        String request = """
+                {"clientId":"one","kind":"%s","text":"요청","model":"%s","experienceIds":%s}
+                """.formatted(kind, model, kind.equals("draft") ? "[\"e\"]" : "[]");
+        String token = users.bearerFor(owner);
+        for (String input : new String[]{request, request.replace(model, "gpt-6.2-sol")}) {
+            mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(input))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.assistant.model").value(model));
+        }
+        mvc.perform(get(path).header("Authorization", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].model").value(model));
+        assertThat(calls.get()).isOne();
+        assertThat(json.readTree(sent).path("model").asString()).isEqualTo(model);
+        assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage WHERE model = ? AND feature = ?")
+                .params(model, kind).query(Long.class).single()).isEqualTo(cost);
+        assertThat(held()).isZero();
+        assertThat(quota()).isOne();
+    }
+
+    @Test
+    @DisplayName("남은 예산이 적으면 비싼 모델을 차단하고 같은 한도에서 루나를 쓸 수 있다")
+    void reservesSelectedModel() throws Exception {
+        charge(990_000);
+        String token = users.bearerFor(owner);
+        String request = """
+                {"clientId":"choice","text":"요청","model":"gpt-6.3-astra"}
+                """;
+        mvc.perform(post("/api/experience-chat").header("Authorization", token)
+                        .contentType("application/json").content(request))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("AI_BUDGET_EXCEEDED"));
+        mvc.perform(post("/api/experience-chat").header("Authorization", token)
+                        .contentType("application/json").content(request.replace("gpt-6.3-astra", "gpt-6-luna")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.assistant.model").value("gpt-6-luna"));
+        assertThat(calls.get()).isOne();
+        assertThat(quota()).isOne();
+        assertThat(held()).isZero();
     }
 
     @Test
@@ -212,6 +283,9 @@ class AiBudgetTests {
             var doc = client.send(HttpRequest.newBuilder(URI.create(base + "/v3/api-docs")).build(),
                     HttpResponse.BodyHandlers.ofString());
             var paths = json.readTree(doc.body()).path("paths");
+            var schemas = json.readTree(doc.body()).path("components").path("schemas");
+            assertThat(schemas.path("ChatSend").path("properties").path("model").toString())
+                    .contains("gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra");
             var question = paths.path("/api/questions/{questionId}/chat").path("post").path("responses");
             assertThat(question.path("429").toString()).contains("AI_MONTHLY_LIMIT_EXCEEDED",
                     "AI_DRAFT_LIMIT_EXCEEDED", "AI_DAILY_LIMIT_EXCEEDED");

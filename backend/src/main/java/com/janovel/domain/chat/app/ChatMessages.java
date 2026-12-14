@@ -37,7 +37,7 @@ public class ChatMessages {
     public List<ChatMessageView> list(long userId, Long questionId) {
         requireQuestionOwner(userId, questionId);
         return thread("""
-                SELECT id, client_id, role, kind, responder, text, candidate, base_text, source,
+                SELECT id, client_id, role, kind, responder, model, text, candidate, base_text, source,
                        used_experiences, experience_candidates, candidates_status, created_at
                 FROM chat_messages
                 WHERE user_id = :userId AND %s
@@ -69,8 +69,9 @@ public class ChatMessages {
     public ChatMessageView map(ResultSet rs, int rowNum) throws SQLException {
         return new ChatMessageView(
                 rs.getLong("id"), rs.getString("client_id"), rs.getString("role"), rs.getString("kind"),
-                rs.getString("responder"), rs.getString("text"), rs.getString("candidate"), rs.getString("base_text"),
-                rs.getString("source"), json.readValue(rs.getString("used_experiences"), USED_EXPERIENCES),
+                rs.getString("responder"), rs.getString("model"), rs.getString("text"), rs.getString("candidate"),
+                rs.getString("base_text"), rs.getString("source"),
+                json.readValue(rs.getString("used_experiences"), USED_EXPERIENCES),
                 json.readValue(rs.getString("experience_candidates"), EXPERIENCE_CANDIDATES),
                 rs.getString("candidates_status"), rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }

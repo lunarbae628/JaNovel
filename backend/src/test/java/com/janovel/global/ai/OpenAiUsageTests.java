@@ -71,7 +71,7 @@ class OpenAiUsageTests {
             "output_tokens":51},"output":[{"type":"message","content":[{"type":"output_text",
             "text":"{\\"company\\":\\"비공개회사\\",\\"sections\\":[],\\"stages\\":[],\\"questions\\":[],\\"positions\\":[]}"}]}]}
             """;
-    private static final ChatSend EXPERIENCE = new ChatSend("one", null, "비공개경험", null, null, List.of());
+    private static final ChatSend EXPERIENCE = new ChatSend("one", null, "비공개경험", null, null, List.of(), null);
     private static HttpServer server;
     private static final CountDownLatch RELEASE = new CountDownLatch(1);
     private static volatile String body;
@@ -137,7 +137,7 @@ class OpenAiUsageTests {
         jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, 'e', 'skill', '비공개경험')")
                 .param(owner).update();
         var request = new ChatSend("one", kind, "비공개요청", "비공개본문", null,
-                kind.equals("draft") ? List.of("e") : List.of());
+                kind.equals("draft") ? List.of("e") : List.of(), null);
         sender.send(owner, question, request);
         sender.send(owner, question, request);
 

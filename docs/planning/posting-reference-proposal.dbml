@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V3 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V4 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -434,6 +434,7 @@ Table "chat_messages" {
   "role" varchar(10) [not null, check: `role IN ('user','assistant')`]
   "kind" varchar(10) [not null, check: `kind IN ('chat','draft','experience')`]
   "responder" varchar(20) [check: `responder IN ('janovel','preview')`]
+  "model" varchar [note: 'AI 답변에 사용한 모델 ID. 이전 기록과 예시는 비워 둔다.']
   "text" text [not null]
   "candidate" text [not null, default: '']
   "base_text" text

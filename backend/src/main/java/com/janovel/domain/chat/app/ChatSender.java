@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class ChatSender {
 
+    private static final Set<String> CHAT_MODELS = Set.of("gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra");
     private static final Set<String> STAR_CATEGORIES = Set.of("experience", "project");
     private static final Set<String> CONTENT_CATEGORIES = Set.of("education", "certificate", "award", "skill");
     private static final int MAX_CANDIDATES = 20;
@@ -94,7 +95,7 @@ public class ChatSender {
             response = model.reply(prepared.prompt());
         }
         var reply = new ModelReply(withoutNul(response.reply()), questionId == null ? "" : withoutNul(response.candidate()),
-                sanitizeCandidates(response.candidates()));
+                sanitizeCandidates(response.candidates()), response.model());
         boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();
         if (!visible || ("draft".equals(send.kind()) && reply.candidate().isBlank())) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
@@ -104,8 +105,11 @@ public class ChatSender {
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {
+        if (send.model() != null && !CHAT_MODELS.contains(send.model())) {
+            throw new CustomException(ChatErrorCode.INVALID_REQUEST);
+        }
         if (questionId == null) {
-            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of());
+            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of(), send.model());
         }
 
         List<String> experienceIds = Objects.requireNonNullElse(send.experienceIds(), List.of());
@@ -119,7 +123,7 @@ public class ChatSender {
         if (!validSelection || invalidText(send.baseText(), 100_000) || invalidText(send.source(), 100)) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         }
-        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds);
+        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds, send.model());
     }
 
     private boolean invalidText(String value, int maxLength) {
@@ -175,9 +179,9 @@ public class ChatSender {
                     ON CONFLICT (user_id, client_id) DO NOTHING
                     RETURNING *
                 ), answered AS (
-                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, responder, text, candidate,
+                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, responder, model, text, candidate,
                                                base_text, source, used_experiences, experience_candidates, candidates_status)
-                    SELECT user_id, question_id, :replyId, 'assistant', kind, :responder, :reply, :candidate,
+                    SELECT user_id, question_id, :replyId, 'assistant', kind, :responder, :model, :reply, :candidate,
                            base_text, source, CAST(:usedExperiences AS jsonb), CAST(:candidates AS jsonb), :candidatesStatus
                     FROM sent
                     RETURNING *
@@ -189,8 +193,8 @@ public class ChatSender {
                 """).param("userId", userId).param("questionId", questionId, Types.BIGINT)
                 .param("clientId", send.clientId()).param("kind", send.kind()).param("text", send.text())
                 .param("baseText", send.baseText()).param("source", send.source()).param("replyId", send.clientId() + ":reply")
-                .param("responder", model.responder()).param("reply", reply.reply())
-                .param("candidate", reply.candidate())
+                .param("responder", model.responder()).param("model", reply.model(), Types.VARCHAR)
+                .param("reply", reply.reply()).param("candidate", reply.candidate())
                 .param("usedExperiences", json.writeValueAsString(usedExperiences))
                 .param("candidates", json.writeValueAsString(reply.candidates()))
                 .param("candidatesStatus", reply.candidates().isEmpty() ? "none" : "pending")

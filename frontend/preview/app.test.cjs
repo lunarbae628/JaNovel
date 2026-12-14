@@ -43,6 +43,38 @@ async function open(t,path,responses={}) {
   return page;
 }
 
+for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat=1','/experience-chat']]) {
+  test(path+'에서 AI 모델을 선택해 보내고 새로고침 후에도 답변별 모델을 구분한다',async t=>{
+    const messages=[];
+    const page=await open(t,path,{
+      '/experiences':[saved],
+      [api]:route=>{
+        if(route.request().method()==='GET') return route.fulfill({json:messages});
+        const {text,clientId,model}=route.request().postDataJSON();
+        const user={id:messages.length+1,clientId,text,role:'user'};
+        const assistant={id:user.id+1,clientId:clientId+':reply',role:'assistant',model,text:'답변'};
+        messages.push(user,assistant);
+        return route.fulfill({json:{user,assistant}});
+      },
+    });
+    const selector=page.getByRole('combobox',{name:'AI 모델'});
+    const replies=page.getByRole('log').locator('.chat-reply-model');
+    assert.equal(await selector.inputValue(),'');
+    assert.deepEqual(await selector.locator('option').allTextContents(),['기본 모델','Luna','Terra','Sol','Astra']);
+    for (const model of ['gpt-6-luna','gpt-6.2-sol']) {
+      await selector.selectOption(model);
+      await page.getByLabel('AI에게 보낼 메시지').fill('같은 문장을 다듬어 줘');
+      await button(page,'보내기').click();
+      await replies.nth(model==='gpt-6-luna'?0:1).waitFor();
+      assert.equal(messages.at(-1).model,model);
+    }
+    await page.reload();
+    await replies.nth(1).waitFor();
+    assert.deepEqual(await replies.allTextContents(),['Luna','Sol']);
+    assert.equal(await selector.inputValue(),'');
+  });
+}
+
 test('계정을 누르면 바로 설정이 열리고 연결 안내를 다녀와도 입력한 직무와 문체를 함께 저장한다',async t=>{
   let stored={targetRole:'기획자',writingStyle:'간결하게',version:3};
   const page=await open(t,'/applications',{
