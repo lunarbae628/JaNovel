@@ -6,7 +6,7 @@ Java 21·Spring Boot 백엔드다. PostgreSQL 스키마와 JPA 엔티티, 공고
 
 [설치와 전환](../infra/README.md) · [백업과 복구](../infra/backup/README.md)
 
-홈서버의 `prod`는 HTTPS로 `https://janovel.o-r.kr` 한 출처만 허용한다. 이메일 인증이 완료된 Google 계정으로 로그인하면 첫 방문 때 해당 계정의 사용자를 만든다. Google에 등록할 URI는 `https://api.janovel.o-r.kr/login/oauth2/code/google`이다. 개발 로그인, 시드, Swagger는 운영에서 꺼진다. MCP는 앱에 등록돼 있지만 외부 프록시에서 닫아 둔다. 운영의 Google·R2·서명 키는 백엔드 전용 파일로 전달한다. AI 키는 기본으로 설치하지 않는다.
+홈서버의 `prod`는 HTTPS로 `https://janovel.o-r.kr` 한 출처만 허용한다. 이메일 인증이 완료된 Google 계정으로 로그인하면 첫 방문 때 해당 계정의 사용자를 만든다. Google에 등록할 URI는 `https://api.janovel.o-r.kr/login/oauth2/code/google`이다. 개발 로그인, 시드, Swagger는 운영에서 꺼진다. [MCP 연결](#연결-설정)에는 `https://api.janovel.o-r.kr/mcp`와 OAuth를 사용한다. 운영의 Google·R2·서명 키는 백엔드 전용 파일로 전달한다. AI 키는 기본으로 설치하지 않는다.
 
 공유 PostgreSQL에 두 서버의 로그인 대기, MCP 승인, 공고 이미지 작업의 요청자와 결과, 호출 횟수, 중복 실행 방지 기록을 둔다. 서버 교체 중에도 기존 서명 키와 데이터베이스를 유지한다. 외부 호출을 시작한 프로세스가 사라지면 처리 자체를 다른 서버가 이어받지는 않는다. 90초짜리 잠금이 풀린 뒤 재시도할 수 있다.
 
@@ -33,13 +33,14 @@ Google 로그인 대기는 전체 기본 1,000개 브라우저, 브라우저마�
 - `list_applications`는 마감 날짜와 시각을 함께 반환한다. `list_schedules`는 조회 기간 안에 날짜가 정해진 내 지원 마감을 일반 일정과 함께 반환한다. 마감은 공고에서 읽으며 별도 일정 행을 만들지 않는다.
 - 다섯 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
 - `add_posting`의 `deadline.kind`는 웹 API와 같은 소문자를 쓴다. `fixed`는 날짜가 필수이고 시각은 선택이다(`YYYY-MM-DD`, `HH:mm`). `rolling`, `until_filled`, `always_open`은 종류만 보낸다. 마감을 모르면 `deadline`을 생략한다.
-- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 단일 서버의 세션을 기준으로 관리한다.
+- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 PostgreSQL에 5분간 보관하고 승인한 브라우저에서 한 번만 쓸 수 있다.
 - `GET /api/experience-inbox`로 받은 경험을 읽고 `POST /api/experience-inbox/accept`와 `DELETE /api/experience-inbox`에 `{"ids":[1,2]}` 형식으로 선택한 번호를 보낸다. 재시도한 번호와 다른 계정의 번호는 무시한다. 내 경험 한도 초과(400)나 `inbox-{id}` 식별자 충돌(409)이면 묶음 전체가 받은 경험에 남는다. 두 보관함은 계정당 각각 1,000개다.
 
 ### 연결 설정
 
-- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. 이 주소를 `O`라고 할 때 아래의 단일 주소 터널 예시에서는 `janovel.auth.allowed-origins`를 `O`, `janovel.auth.frontend-url`을 `O/`로 맞춘다. [Pages와 API 주소를 분리하는 배포 계획](../docs/superpowers/specs/2026-12-13-janovel-deployment-design.md#주소-분리-전에-바꿀-부분)은 별도로 검증해야 한다. 기본 프론트 복귀 경로는 `/`다.
+- `janovel.mcp.public-url`은 발급자 겸 외부 주소다. 기본값은 `http://localhost:5173`이다. 끝에 슬래시나 `/mcp`를 붙이지 않는다. 이 주소를 `O`라고 할 때 아래의 단일 주소 터널 예시에서는 `janovel.auth.allowed-origins`를 `O`, `janovel.auth.frontend-url`을 `O/`로 맞춘다. [운영 설정](src/main/resources/application-prod.yaml)에서는 `API_ORIGIN`이 발급자이고 승인 화면은 `FRONTEND_ORIGIN`의 `/connect`에서 열린다.
 - `O/.well-known/oauth-authorization-server`의 `issuer`는 `O`, `O/.well-known/oauth-protected-resource/mcp`의 `resource`는 `O/mcp`여야 한다. 인증하지 않은 MCP 요청은 401과 `WWW-Authenticate`로 두 번째 주소를 안내한다.
+- HTTPS에서 고정 콜백을 쓰려면 `authorization_servers`에 같은 `O`가 있고 인가 서버 메타데이터에 `authorization_response_iss_parameter_supported: true`가 있어야 한다. 성공과 오류 콜백의 `iss`도 `O`와 정확히 일치해야 한다. [ChatGPT 콜백 선택 기준](https://developers.openai.com/plugins/build/auth#protect-callbacks-with-issuer-identification) · [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html#section-2)
 - `POST /oauth2/register`는 IP별 시간당 20회로 제한한다. 모든 콜백이 `janovel.mcp.allowed-redirect-uris`에 있어야 한다. 기본값은 `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect`다. 목록을 지정하면 기본값 전체를 대체한다.
 - 인가 코드 교환은 PKCE S256을 사용한다. `janovel.mcp.access-token-ttl`은 `PT1H`, `janovel.mcp.refresh-token-ttl`은 `P30D`다. `offline_access`를 승인하면 공개 클라이언트에도 매번 교체하는 리프레시 토큰을 발급한다.
 
