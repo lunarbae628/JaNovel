@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V4 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1·V2 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -23,7 +23,7 @@ Table "users" {
 Table "ai_usage" {
   "id" bigint [pk, increment]
   "user_id" bigint [note: '계정을 삭제하면 원가 합계는 유지하고 사용자 번호만 비운다.']
-  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting')`]
+  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow')`]
   "model" varchar [not null]
   "effort" varchar [not null]
   "status" varchar(10) [not null, check: `status IN ('completed','incomplete','failed','timeout')`]
@@ -95,7 +95,7 @@ Table ai_quota_requests {
 Table ai_cost_reservations {
   id bigint [pk, increment]
   user_id bigint
-  feature varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting')`]
+  feature varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow')`]
   model varchar [not null]
   called_at timestamptz [not null]
   amount_microusd bigint [not null, check: `amount_microusd > 0`]
@@ -439,6 +439,8 @@ Table "chat_messages" {
   "candidate" text [not null, default: '']
   "base_text" text
   "source" varchar(100)
+  "writing_action" varchar(16) [note: '문항 첨삭 작업 feedback, answer, proofread']
+  "feedback" jsonb [note: '피드백 구절, 근거, 질문 또는 수정 제안과 이전 항목 개선 여부']
   "used_experiences" jsonb [not null, default: `'[]'::jsonb`]
   "experience_candidates" jsonb [not null, default: `'[]'::jsonb`]
   "candidates_status" varchar(10) [not null, default: 'none', check: `candidates_status IN ('none','pending','saved','dismissed')`]
@@ -507,6 +509,7 @@ Table "interview_questions" {
   "position" int [not null]
   "prompt" text [not null]
   "answer" text [not null, default: '']
+  "answer_flow" jsonb [not null, default: `'[]'::jsonb`, note: '말할 순서대로 적은 키워드 최대 10개']
   "recording_file_id" uuid
 
   Indexes {
