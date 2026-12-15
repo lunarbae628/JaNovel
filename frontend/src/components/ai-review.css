@@ -5,7 +5,7 @@
   padding: 8px 10px 8px 14px; border: 1px solid #dde3f0; border-radius: 8px; background: #f3f5fa;
 }
 /* 첫 줄은 무엇을 검토 중인지와 진행 상황, 둘째 줄은 고른 변경 처리와 적용. 좁으면 각 줄 안에서만 접힌다. */
-.review-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.review-bar-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .review-spacer { flex: 1; }
 .review-bar-row > strong { color: var(--primary); font-size: 13px; }
 .review-bar-row > strong:focus { outline: none; }
@@ -18,15 +18,15 @@
 .review-views button { padding: 5px 10px; border-radius: 4px; color: #666; font-size: 12px; white-space: nowrap; }
 .review-views button[aria-selected=true] { background: #fff; color: var(--primary); font-weight: 600; box-shadow: 0 1px 2px #0002; }
 .review-cancel { color: #666; }
-.review-apply { position: relative; }
+.review-apply { margin-left: auto; }
 .review-confirm {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
-  display: grid; gap: 8px; width: 300px; padding: 12px;
+  display: grid; gap: 8px; width: min(300px, 100%); padding: 12px;
   border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: 0 14px 40px #1b264f26;
 }
 .review-confirm p { font-size: 13px; font-weight: 500; line-height: 1.6; }
 .review-confirm small { padding: 6px 9px; border-radius: 4px; background: #f3f5fa; color: #53627c; font-size: 11px; }
-.review-confirm div { display: flex; justify-content: flex-end; gap: 6px; }
+.review-confirm div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 
 .review-doc { position: relative; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 2; }
 .review-change { padding: 1px 0; border-radius: 3px; cursor: pointer; }

@@ -1,11 +1,14 @@
 import React, {useDeferredValue, useEffect, useMemo, useRef, useState} from 'react';
-import {Columns2, Sparkles} from 'lucide-react';
+import {BookOpenCheck, Columns2, Feather, SpellCheck} from 'lucide-react';
+import WritingFeedback from './WritingFeedback.jsx';
+import './writing-chat.css';
 import ExperienceCandidates from './ExperienceCandidates.jsx';
 import ChatComposer, {ReplyModel} from './ChatComposer.jsx';
 import {changeSummary, draftRequestBranch} from '../ai-review.js';
 
 // 요약을 계산하는 최근 수정안 수. 본문을 고칠 때마다 다시 비교하므로 오래된 수정안은 버튼만 둔다.
 const SUMMARY_LIMIT = 3;
+const replyTitles = {feedback:'문항 피드백', proofread:'맞춤법 검사', answer:'답변 반영'};
 
 function CandidateCard({message, draftText, summarize, reviewing, onReview}) {
   const summary = useMemo(() => summarize ? changeSummary(message.candidate, draftText) : null,
@@ -15,7 +18,7 @@ function CandidateCard({message, draftText, summarize, reviewing, onReview}) {
   const stale = !reviewing && !same && message.baseText != null && message.baseText !== draftText;
   return <div className={'chat-candidate' + (stale ? ' stale' : '')}>
     <div className="chat-candidate-heading">
-      <Sparkles size={14} aria-hidden="true"/><strong>{message.kind === 'draft' ? 'AI 초안' : 'AI 수정안'}</strong>
+      <strong>{message.kind === 'draft' ? 'AI 초안' : 'AI 수정안'}</strong>
       {stale && <small className="chat-candidate-preview" title="요청한 뒤 본문이 바뀌었어요. 검토하면 그 사이 바뀐 내용도 되돌리는 변경으로 보여요.">이전 본문 기준</small>}
       {summary && <span>{same ? '지금 본문과 같아요' : '변경 ' + summary.count + '곳'
         + (summary.delta ? ' · ' + (summary.delta > 0 ? '+' : '') + summary.delta.toLocaleString() + '자' : '')}</span>}
@@ -29,57 +32,104 @@ function CandidateCard({message, draftText, summarize, reviewing, onReview}) {
   </div>;
 }
 
-export default function AIChat({question, chat, contextQuery, draftId, draftText, reviewingId, onReview, onRetryDraft, draftAction, draftInChat = false}) {
+export default function AIChat({question, chat, contextQuery, draftId, draftText, reviewingId, onReview, canReview, onPassage, onRetryDraft, draftAction, draftInChat = false}) {
   const [input, setInput] = useState('');
   const scrollTarget = useRef(null);
+  const lastMessage = useRef(null);
   const {query, pending, failure} = chat;
   const messages = query.data ?? [];
-  const messageCount = useRef(messages.length);
+  const latest = messages.at(-1);
+  const lastId = useRef(latest?.id);
+  const retryAnswer = useRef(null);
   const deferredDraft = useDeferredValue(draftText);
   const summarized = new Set(messages.filter(message => message.candidate).slice(-SUMMARY_LIMIT).map(message => message.id));
 
   useEffect(() => {
-    if (pending || failure || messageCount.current !== messages.length) scrollTarget.current?.scrollIntoView({block:'nearest'});
-    messageCount.current = messages.length;
-  }, [pending, failure, messages.length]);
+    if (pending || failure) {
+      scrollTarget.current?.scrollIntoView({block:'nearest'});
+      return;
+    }
+    if (lastId.current === latest?.id) return;
+    lastId.current = latest?.id;
+    if (latest?.feedback) lastMessage.current?.scrollIntoView({block:'start'});
+    else scrollTarget.current?.scrollIntoView({block:'nearest'});
+  }, [pending, failure, latest]);
 
   async function send(inputAtSend, request) {
     const answer = await request;
     if (answer) setInput(current => current.trim() === inputAtSend.trim() ? '' : current);
   }
   const chatFailure = failure?.request.kind === 'chat' || (draftInChat && failure?.request.kind === 'draft') ? failure : null;
-  const blocked = query.isPending || query.isError || Boolean(pending);
+  // 문항마다 실패한 요청은 하나다. 재시도에도 처음 답변을 보낸 항목의 성공 처리를 쓴다.
+  async function sendAnswer(request, onSuccess) {
+    const result = await request;
+    retryAnswer.current = result ? null : onSuccess;
+    if (result) onSuccess?.();
+  }
+  function retry() {
+    const {kind, action, text} = chatFailure.request;
+    if (kind === 'draft') return onRetryDraft();
+    if (action === 'answer') return sendAnswer(chat.retry(), retryAnswer.current);
+    if (action) return chat.retry();
+    return send(text, chat.retry());
+  }
+  const blocked = query.isPending || query.isError || Boolean(pending) || chat.clearing;
+  const source = 'draft:'+draftId;
+  const again = messages.some(message=>message.source===source&&message.feedback);
+  const empty = !blocked && !messages.length && !failure;
 
   return <>
     <div className="chat-messages">
+      {empty && <div className="writing-chat-empty">
+        <span><Feather size={26} strokeWidth={1.6} aria-hidden="true"/></span>
+        <strong>{draftText?.trim()?'어디부터 다듬을까요?':'어떤 이야기를 담을까요?'}</strong>
+        <p>{draftText?.trim()?'피드백을 받거나 고치고 싶은 부분을 알려 주세요.':'문항에 어울리는 경험이나 글의 방향을 물어보세요.'}</p>
+      </div>}
       {query.isPending && <p role="status" className="muted">대화를 불러오는 중이에요.</p>}
       {query.isError && <div className="chat-failure" role="alert"><p>대화를 불러오지 못했어요.</p>
         <button type="button" className="text-button" onClick={() => query.refetch()}>다시 시도</button></div>}
       <div role="log" aria-label="이 문항의 대화" aria-live="polite">
-        {messages.length ? messages.map(message => {
+        {messages.map((message,index) => {
           const origin = draftRequestBranch(messages, message);
           const originDraft = origin && origin !== draftId ? question.branches.find(branch => branch.id === origin)?.draft : null;
-          return <div className={'chat-message ' + message.role} key={message.id}>
-            <ReplyModel message={message}/>
+          const current = message.source===source && message.baseText===draftText;
+          return <div ref={index===messages.length-1?lastMessage:null} className={'chat-message ' + message.role} key={message.id}>
+            {message.role==='assistant' && <div className="writing-reply-heading">
+              <strong>{message.kind==='draft'?'초안 작성':replyTitles[message.action] ?? 'AI 답변'}</strong>
+              <ReplyModel message={message} showModelId={false}/>
+            </div>}
             {message.text && <p>{message.text}</p>}
             {!!message.usedExperiences?.length && <details className="chat-used"><summary>사용한 경험 {message.usedExperiences.length}개</summary>
               <ul>{message.usedExperiences.map(item => <li key={item.id}>{item.title}</li>)}</ul></details>}
-            {message.candidate && <CandidateCard message={message} draftText={originDraft?.text ?? deferredDraft}
+            {message.feedback && <WritingFeedback message={message} draftText={draftText} sameVersion={message.source===source}
+              canReview={canReview} reviewingId={reviewingId} busy={blocked}
+              onPassage={onPassage} onReview={onReview} onAnswer={(point, answer, done) => sendAnswer(chat.answerFeedback(point, answer), done)}/>}
+            {message.candidate && message.action && !current && <small>이전 본문 기준</small>}
+            {message.candidate && (!message.action || current) && <CandidateCard message={message} draftText={originDraft?.text ?? deferredDraft}
               summarize={summarized.has(message.id)} reviewing={reviewingId === message.id} onReview={onReview}/>}
             <ExperienceCandidates message={message} experienceQuery={contextQuery} onResolve={chat.resolveCandidates}/>
           </div>;
-        }) : !blocked && !chatFailure && <p className="muted chat-empty">이 문항에 대해 질문하거나 수정을 요청해 보세요.</p>}
+        })}
       </div>
       {pending && <div className="chat-message user"><p>{pending.text}</p></div>}
-      {pending && <p role="status" className="chat-pending"><Sparkles size={15} aria-hidden="true"/>
-        {pending.kind === 'draft' ? '초안을 작성하고 있어요.' : '답변을 작성하고 있어요.'}</p>}
+      {pending && <p role="status" className="chat-pending">
+        {pending.action==='feedback'?'문항과 본문을 살펴보고 있어요.':pending.action==='proofread'?'맞춤법을 확인하고 있어요.':
+          pending.kind === 'draft' ? '초안을 작성하고 있어요.' : '답변을 작성하고 있어요.'}</p>}
       {chatFailure && <div role="alert" className="chat-failure">
         <p>{chatFailure.message}</p><button type="button" className="text-button" disabled={blocked}
-          onClick={() => chatFailure.request.kind === 'draft' ? onRetryDraft() : send(failure.request.text, chat.retry())}>다시 시도</button>
+          onClick={retry}>다시 시도</button>
       </div>}
       <div ref={scrollTarget}/>
     </div>
-    <ChatComposer label="AI에게 보낼 메시지" placeholder="본문에 대해 질문하거나 수정을 요청하세요."
+    {canReview && !reviewingId && <div className="writing-chat-actions">
+      <button type="button" disabled={blocked} onClick={()=>chat.requestFeedback(again)}>
+        <BookOpenCheck size={15} aria-hidden="true"/>{again?'다시 피드백 받기':'피드백 받기'}
+      </button>
+      <button type="button" disabled={blocked} onClick={()=>chat.proofread()}>
+        <SpellCheck size={16} aria-hidden="true"/>맞춤법 검사
+      </button>
+    </div>}
+    <ChatComposer writing label="AI에게 보낼 메시지" placeholder="이 문항에 대해 물어보세요"
       model={chat.model} onModelChange={chat.setModel}
       value={input} onChange={setInput} disabled={blocked} action={draftAction} onSend={() => send(input, chat.requestChat(input))}/>
   </>;

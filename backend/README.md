@@ -188,19 +188,23 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 ## AI 채팅
 
-인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안 요청은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
+인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
 
 | 경로 | 동작 |
 | --- | --- |
-| `/api/questions/{questionId}/chat` | GET 최근 200개 메시지, POST 일반 대화 또는 선택한 경험으로 초안 요청, DELETE 문항 대화 지우기 |
+| `/api/questions/{questionId}/chat` | GET 최근 200개 메시지, POST 대화·초안·피드백·답변 반영·맞춤법 요청, DELETE 문항 대화 지우기 |
 | `/api/experience-chat` | GET·POST·DELETE 경험 정리 대화 |
 | `/api/chat-messages/{messageId}/experience-candidates` | POST 저장할 후보의 키 배열. 빈 배열은 넣지 않기 |
 
-문항 대화·초안·경험 정리 요청은 선택 필드 `model`에 `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra` 중 하나를 보낼 수 있다. 생략하면 작업별 기본 모델을 쓴다. 다른 값은 `400 INVALID_REQUEST`로 거절한다. 모델을 직접 골라도 개인 한도를 같이 쓰고, 비용은 선택한 모델의 단가로 예약·정산한다.
+문항 대화와 경험 정리 모두 `local` 프로필에서만 요청의 `model`로 모델을 선택할 수 있다. 허용값은 `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`다. 생략하거나 `local`이 꺼져 있거나 `prod`가 켜져 있으면 서버가 작업별 기본 모델을 쓴다. 허용 목록 밖의 값은 모든 환경에서 `400 INVALID_REQUEST`로 거절한다. 개인 한도는 모델을 바꿔도 합산하며 비용은 실제 사용할 모델의 단가로 예약·정산한다.
 
-응답과 조회 결과의 `model`에는 서버가 호출에 사용한 모델 ID를 담는다. 이전 답변과 예시에는 모델 ID가 없다. 같은 `clientId`로 재전송하면 모델을 바꿔도 첫 답변이 돌아오므로 다른 모델로 비교하려면 새 요청으로 보낸다.
+문항의 `kind=chat`에는 선택 필드 `action`을 보낼 수 있다. `feedback`(피드백·재검토), `answer`(확인 질문에 답변), `proofread`(맞춤법 검사)는 `baseText`에 작성 중인 글, `source`에 `draft:server-version-{id}`를 전달한다. 본문·형식 오류는 400, 해당 문항 소유자의 버전이 아니면 404다. 세 작업 모두 문항 대화 한도와 예산을 적용한다.
 
-두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 문항 대화와 초안 요청에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙이고, 경험 정리 대화에는 붙이지 않는다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
+[피드백 지시](src/main/resources/prompts/writing-feedback.md)는 해당 버전의 최근 초안, 그때 고른 경험, 이전 피드백과 당시 본문을 참고한다. 응답의 `feedback.points`는 구절·이유와 확인 질문 또는 수정 제안, 유지할 점을 담고 `feedback.checks`는 직전 보완 항목별 개선 여부를 담는다. 인용한 구절이 본문에 없거나 확인 질문·수정 제안의 구절이 여러 곳에 나오면 502로 응답한다. 이때 대화는 저장하지 않고 개인 한도를 돌려준다. V2 적용 후 새 서버로 전환한 다음 프론트를 배포한다.
+
+서버는 응답에 사용한 모델 ID를 저장한다. `local`이 켜져 있고 `prod`가 꺼져 있을 때만 문항 대화와 경험 정리의 전송·재전송·조회 응답에 `model`을 포함한다. 사용자 메시지, 예시, 모델 기록이 없는 과거 답변에서는 이 필드를 생략한다. 같은 `clientId`로 재전송하면 첫 답변이 돌아오므로 로컬에서 다른 모델로 비교하려면 새 요청을 보낸다.
+
+두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 맞춤법 검사를 제외한 문항 대화와 초안 요청에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙이고, 경험 정리 대화에는 붙이지 않는다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
 ### AI 요금제와 비용 상한
 
@@ -249,7 +253,7 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 #### 서비스 일일 예산
 
-두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V3와 V4를 먼저 적용하고 두 서버가 모두 비용 예약과 모델 선택을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
+두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V2를 먼저 적용하고 두 서버가 모두 비용 예약과 답변별 모델 기록을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
 
 - `prod`에서는 미설정 시 전송을 차단한다. 다른 프로필은 비워 두면 비용을 기록만 한다. 0 이하는 모든 프로필에서 차단한다. 상한을 적용할 때 단가가 없거나 일부만 설정된 모델도 차단한다.
 - 한국 자정부터의 `ai_usage.cost_microusd` 합계에 그날의 `ai_cost_reservations.amount_microusd` 합계와 새 호출의 예상 최대 비용을 더해 판단한다. 운영자와 이벤트, 링크·이미지 추출도 포함한다. 초과하면 채팅·링크는 `503 AI_BUDGET_EXCEEDED`를 반환한다. 이미지 작업은 202 접수 뒤 조회에서 같은 503을 반환한다. 직접 작성·저장과 공고 저장본 재사용은 가능하다.
@@ -278,9 +282,13 @@ ORDER BY r.called_at;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [통합 V1 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 사용량 테이블](src/main/resources/db/migration/V2__ai_usage.sql), [V3 요금제·한도·예약](src/main/resources/db/migration/V3__ai_limits.sql), [V4 답변별 모델](src/main/resources/db/migration/V4__chat_message_model.sql)을 순서대로 적용한다. 기존 DB에는 적용하지 않은 버전만 추가한다. 적용된 마이그레이션은 변경하지 않는다. 통합 전 DB에서 옮길 때는 새 DB에 스키마를 적용한 뒤 기존 데이터와 시퀀스를 복사하고 이전 Flyway 이력은 원본 DB에 보존한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql)와 [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql)을 차례로 적용한다. 운영에 적용된 V1은 그대로 두고 V2만 추가한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
-운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. V2는 새 테이블과 그 인덱스만 추가하므로 기존 서버와 새 서버가 같은 DB를 쓸 수 있다. 이전 서버로 복귀해도 V2는 유지한다.
+V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 비용과 예약에만 `answerflow`로 기록한다.
+
+운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2는 유지한다.
+
+개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1·V2를 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
 
 엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 계정별 지원 상태, 일정(`domain/schedule`), 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 

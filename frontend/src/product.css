@@ -106,7 +106,6 @@ main.mcp-connect {margin:clamp(24px,10vh,100px) auto;width:min(94%,520px);paddin
 .editor-page .history-panel {background:#f5f8fd}
 .editor-page .option-choice[aria-current],.editor-page .option-row.active {background:#e5edfd;color:#1f438f}
 .editor-page .chat-panel {background:#f7f9fd}
-.editor-page .chat-compose textarea {border-radius:12px;box-shadow:var(--lift)}
 .editor-page .draft-starter {border:1px solid #dbe5f6;border-radius:15px;padding:22px;background:linear-gradient(132deg,#f7faff,#fbfcff)}
 .editor-page .draft-starter-heading {align-items:center;justify-content:space-between;flex-wrap:wrap}
 .editor-page .draft-starter-card {padding-block:16px;border-radius:10px;gap:7px;box-shadow:var(--lift);transition:border-color .16s,background-color .16s}

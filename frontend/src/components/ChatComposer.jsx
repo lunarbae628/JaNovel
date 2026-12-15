@@ -1,17 +1,17 @@
 import React from 'react';
-import {Send} from 'lucide-react';
+import {ArrowUp, Send} from 'lucide-react';
 
-const models = new Map([
+const models = import.meta.env.DEV ? new Map([
   ['gpt-6-luna', 'Luna'], ['gpt-6.1-terra', 'Terra'], ['gpt-6.2-sol', 'Sol'], ['gpt-6.3-astra', 'Astra'],
-]);
+]) : null;
 
-export function ReplyModel({message}) {
+export function ReplyModel({message, showModelId = true}) {
   if (message.responder === 'preview') return <small className="chat-candidate-preview">예시</small>;
-  if (!message.model) return null;
-  return <small className="chat-reply-model" title={message.model}>{models.get(message.model) ?? message.model}</small>;
+  if (!models || !message.model) return null;
+  return <small className="chat-reply-model" title={showModelId ? message.model : undefined}>{models.get(message.model) ?? message.model}</small>;
 }
 
-export default function ChatComposer({value, onChange, onSend, disabled, placeholder, label, action, model, onModelChange}) {
+export default function ChatComposer({value, onChange, onSend, disabled, placeholder, label, action, model, onModelChange, writing = false}) {
   return <form className="chat-compose" onSubmit={event => {
     event.preventDefault();
     if (!disabled && value.trim()) onSend();
@@ -25,13 +25,13 @@ export default function ChatComposer({value, onChange, onSend, disabled, placeho
       }}/>
     <div className="chat-submit">
       {action}
-      <select className="chat-model" aria-label="AI 모델" value={model} disabled={disabled}
+      {models && <select className="chat-model" aria-label="AI 모델" value={model} disabled={disabled}
         onChange={event => onModelChange(event.target.value)}>
         <option value="">기본 모델</option>
         {Array.from(models, ([id, name]) => <option value={id} key={id}>{name}</option>)}
-      </select>
+      </select>}
       <button type="submit" className="button primary" aria-label="보내기" title="보내기" disabled={disabled || !value.trim()}>
-        <Send size={14} aria-hidden="true"/><span>보내기</span>
+        {writing ? <ArrowUp size={18} strokeWidth={2.25} aria-hidden="true"/> : <Send size={14} aria-hidden="true"/>}<span>보내기</span>
       </button>
     </div>
   </form>;

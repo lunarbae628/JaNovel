@@ -3,6 +3,7 @@ package com.janovel.domain.chat.app;
 import com.janovel.domain.chat.dto.ChatMessageView;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.dto.UsedExperience;
+import com.janovel.domain.chat.dto.WritingFeedback;
 import com.janovel.domain.chat.exception.ChatErrorCode;
 import com.janovel.domain.writing.dao.EssayQuestionRepository;
 import com.janovel.global.exception.CustomException;
@@ -11,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,11 +28,17 @@ public class ChatMessages {
     private final JdbcClient jdbc;
     private final EssayQuestionRepository questions;
     private final JsonMapper json;
+    private final boolean localModelComparison;
 
-    public ChatMessages(JdbcClient jdbc, EssayQuestionRepository questions, JsonMapper json) {
+    public ChatMessages(JdbcClient jdbc, EssayQuestionRepository questions, JsonMapper json, Environment environment) {
         this.jdbc = jdbc;
         this.questions = questions;
         this.json = json;
+        this.localModelComparison = environment.matchesProfiles("local & !prod");
+    }
+
+    String localModel(String model) {
+        return localModelComparison ? model : null;
     }
 
     @Transactional(readOnly = true)
@@ -38,7 +46,7 @@ public class ChatMessages {
         requireQuestionOwner(userId, questionId);
         return thread("""
                 SELECT id, client_id, role, kind, responder, model, text, candidate, base_text, source,
-                       used_experiences, experience_candidates, candidates_status, created_at
+                       used_experiences, experience_candidates, candidates_status, writing_action, feedback, created_at
                 FROM chat_messages
                 WHERE user_id = :userId AND %s
                 ORDER BY id DESC
@@ -69,10 +77,12 @@ public class ChatMessages {
     public ChatMessageView map(ResultSet rs, int rowNum) throws SQLException {
         return new ChatMessageView(
                 rs.getLong("id"), rs.getString("client_id"), rs.getString("role"), rs.getString("kind"),
-                rs.getString("responder"), rs.getString("model"), rs.getString("text"), rs.getString("candidate"),
+                rs.getString("responder"), localModel(rs.getString("model")), rs.getString("text"), rs.getString("candidate"),
                 rs.getString("base_text"), rs.getString("source"),
                 json.readValue(rs.getString("used_experiences"), USED_EXPERIENCES),
                 json.readValue(rs.getString("experience_candidates"), EXPERIENCE_CANDIDATES),
-                rs.getString("candidates_status"), rs.getObject("created_at", OffsetDateTime.class).toInstant());
+                rs.getString("candidates_status"), rs.getString("writing_action"),
+                rs.getString("feedback") == null ? null : json.readValue(rs.getString("feedback"), WritingFeedback.class),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

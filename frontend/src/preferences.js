@@ -1,5 +1,8 @@
 import {isDateKey} from './schedule.js';
 
+export const MIN_CHAT_WIDTH = 260;
+export const MAX_CHAT_WIDTH = 900;
+
 const preferencesKey = accountId => 'janovel.preferences.' + accountId;
 
 function normalize(value) {
@@ -17,7 +20,7 @@ function normalize(value) {
     ...(value?.contextIntroClosed === true && {contextIntroClosed:true}),
     sidebarCollapsed: value?.sidebarCollapsed === true,
     leftWidth: Number.isFinite(left) && left >= 200 && left <= 620 ? left : 240,
-    rightWidth: Number.isFinite(right) && right >= 260 && right <= 500 ? right : 320,
+    rightWidth: Number.isFinite(right) && right >= MIN_CHAT_WIDTH && right <= MAX_CHAT_WIDTH ? right : 320,
     recentApplications: [...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 2),
   };
 }

@@ -50,6 +50,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -58,6 +59,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
+@ActiveProfiles("local")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_POSTING_MODEL=",
         "janovel.ai.prices[partial].input=1",
@@ -144,7 +146,7 @@ class AiBudgetTests {
     @ParameterizedTest
     @CsvSource({"experience,gpt-6-luna,25", "draft,gpt-6-luna,25", "chat,gpt-6.1-terra,250",
             "draft,gpt-6.2-sol,500", "chat,gpt-6.3-astra,2000"})
-    @DisplayName("선택한 모델로 호출하고 그 단가로 정산하며 재전송과 대화 조회에도 처음 답한 모델을 표시한다")
+    @DisplayName("로컬에서 선택한 모델로 호출하고 그 단가로 정산하며 재전송과 대화 조회에도 처음 답한 모델을 표시한다")
     void modelChoice(String kind, String model, long cost) throws Exception {
         String path = "/api/experience-chat";
         if (!kind.equals("experience")) {
@@ -295,7 +297,7 @@ class AiBudgetTests {
             var paths = json.readTree(doc.body()).path("paths");
             var schemas = json.readTree(doc.body()).path("components").path("schemas");
             assertThat(schemas.path("ChatSend").path("properties").path("model").toString())
-                    .contains("gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra");
+                    .contains("local 프로필에서만", "gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra");
             var question = paths.path("/api/questions/{questionId}/chat").path("post").path("responses");
             assertThat(question.path("429").toString()).contains("AI_MONTHLY_LIMIT_EXCEEDED",
                     "AI_DRAFT_LIMIT_EXCEEDED", "AI_DAILY_LIMIT_EXCEEDED");

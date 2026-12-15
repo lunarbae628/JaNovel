@@ -7,8 +7,8 @@ const chatPath = thread => thread === 'experience' ? '/api/experience-chat' : '/
 export function chatApi(request) {
   return {
     list: async (thread, options) => (await request('GET', chatPath(thread), undefined, undefined, options)).body,
-    async send(thread, {clientId, text, model, kind, baseText, source, experienceIds}) {
-      const body = thread === 'experience' ? {clientId, text, model} : {clientId, text, model, kind, baseText, source, experienceIds};
+    async send(thread, {clientId, text, model, kind, baseText, source, experienceIds, action}) {
+      const body = thread === 'experience' ? {clientId, text, model} : {clientId, text, model, kind, baseText, source, experienceIds, action};
       return (await request('POST', chatPath(thread), body, undefined, {timeoutMs:65_000})).body;
     },
     clear: thread => request('DELETE', chatPath(thread)),
