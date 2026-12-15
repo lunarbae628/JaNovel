@@ -17,6 +17,16 @@ export function useInterview(application, enabled) {
     onSaved:view=>{client.setQueryData(interviewKey(id),view);client.invalidateQueries({queryKey:['interviews']});},
   })) : null;
   useEffect(()=>{if(query.data)editor?.receive(query.data);},[query.data,editor]);
+  const unsaved=sessions.unsaved();
+  useEffect(()=>{
+    if(!unsaved)return;
+    function warn(event) {
+      event.preventDefault();
+      event.returnValue=true;
+    }
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[unsaved]);
   useEffect(()=>()=>{
     active.current=false;
     timers.current.forEach(clearTimeout);
@@ -38,6 +48,15 @@ export function useInterview(application, enabled) {
       timers.current.set(id,setTimeout(()=>flush().catch(()=>{}),700));
     },
     flush,
+    discard(applicationId) {
+      clearTimeout(timers.current.get(applicationId));
+      timers.current.delete(applicationId);
+      errors.current.delete(applicationId);
+      saving.current.delete(applicationId);
+      sessions.remove(applicationId);
+      client.removeQueries({queryKey:interviewKey(applicationId),exact:true});
+      if(active.current)render(value=>value+1);
+    },
     recordingChanged(questionId,hasRecording) {
       editor?.recordingChanged(questionId,hasRecording);
       client.setQueryData(interviewKey(id),editor?.saved());

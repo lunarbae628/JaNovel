@@ -308,8 +308,12 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         </div>}
       </header>
       {!addingQuestion && <AnswerFlow key={question.id} question={question}
+        supported={offline || sync?.saved?.().questions.every(item => Array.isArray(item.answerFlow))}
         suggest={!offline && send && (() => interviewApi(send).suggestFlow(serverId, answer))}
-        onChange={answerFlow => updateQuestion({answerFlow})}/>}
+        onChange={answerFlow => {
+          updateQuestion({answerFlow});
+          preparation.flush().catch(() => {});
+        }}/>}
       {!keywordsOnly && <textarea ref={answerInput} id="interview-answer" aria-label="답변" placeholder="답변을 작성해 보세요." maxLength={12000}
         value={answer} onChange={event => addingQuestion
           ? setEditing({...editing, answer: event.target.value}) : updateQuestion({answer: event.target.value})}/>}

@@ -104,6 +104,17 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
     setConfirmation('');
     setPhase('requesting');
     try {
+      await serverRef.current.ensureQuestionSynced();
+    } catch (problem) {
+      if (!active.current) return;
+      // 면접 저장 오류는 창 뒤의 다시 불러오기·다시 시도로 해결한다.
+      if (problem.code !== 'QUESTION_NOT_SYNCED') return onClose();
+      setPhase('idle');
+      setError(problem.message);
+      return;
+    }
+    if (!active.current) return;
+    try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('unavailable');
       const input = await navigator.mediaDevices.getUserMedia({audio: true});
       if (!active.current) {

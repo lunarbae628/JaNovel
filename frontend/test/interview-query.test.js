@@ -95,3 +95,72 @@ test('질문별 답변 흐름과 명시적으로 비운 배열을 저장하고 �
   assert.deepEqual(body.questions, questions);
   assert.deepEqual(body.records[0].questions[0], {id:'q1',prompt:'첫째'});
 });
+
+test('키워드 내용과 순서가 같으면 구버전 응답에도 본문만 저장한 것으로 처리한다', async () => {
+  const initial=view();
+  initial.questions[0].answerFlow=['문제','해결'];
+  const editor=createInterviewEditor({save:async()=>view(5,'본문만 수정')},7,initial);
+  editor.change(v=>({...v,questions:[{...v.questions[0],answer:'본문만 수정',answerFlow:['문제','해결']}]}));
+  await editor.flush();
+  assert.equal(editor.saved().questions[0].answer,'본문만 수정');
+  assert.equal(editor.unsaved(),false);
+});
+
+test('본문 저장 중 구버전 서버로 바뀌어도 대기 중인 키워드 삭제를 저장 완료로 보지 않는다', async () => {
+  const initial=view();
+  initial.questions[0].answerFlow=['기존'];
+  const gate=Promise.withResolvers();
+  const editor=createInterviewEditor({save:async(id,body,version)=>{
+    await gate.promise;
+    return view(version+1,'본문 수정');
+  }},7,initial);
+  editor.change(v=>({...v,questions:[{...v.questions[0],answer:'본문 수정'}]}));
+  const saving=editor.flush();
+  editor.change(v=>({...v,questions:[{...v.questions[0],answerFlow:[]}]}));
+  gate.resolve();
+  await assert.rejects(saving,{code:'ANSWER_FLOW_UNSUPPORTED'});
+  assert.deepEqual(editor.value().questions[0].answerFlow,[]);
+  assert.ok(editor.unsaved());
+});
+
+test('지원 기록을 삭제하면 해당 면접의 대기 입력과 늦게 온 저장 응답만 버린다', async () => {
+  const {createInterviewSessions}=await import('../src/interview-query.js');
+  const sessions=createInterviewSessions(), gate=Promise.withResolvers(), started=Promise.withResolvers();
+  const requests=[], saved=[];
+  const editor=sessions.open(7,()=>createInterviewEditor({save:async(id,body)=>{
+    requests.push(body.source);started.resolve();await gate.promise;return view(5);
+  }},7,view(),{onSaved:value=>saved.push(value)}));
+  const other=sessions.open(8,()=>createInterviewEditor({},8,view()));
+  other.change(v=>({...v,source:'다른 지원 건'}));
+  editor.change(v=>({...v,source:'보내는 중'}));
+  const saving=editor.flush();
+  await started.promise;
+  editor.change(v=>({...v,source:'대기 중'}));
+  sessions.remove(7);
+  gate.resolve();await saving;
+  assert.deepEqual(requests,['보내는 중']);
+  assert.deepEqual(saved,[]);
+  assert.ok(sessions.unsaved());
+  assert.equal(sessions.open(8).value().source,'다른 지원 건');
+  sessions.remove(8);
+  assert.equal(sessions.unsaved(),false);
+});
+
+for (const answerFlow of [['새 키워드'], []]) {
+  test('서버가 키워드 '+(answerFlow.length?'변경을':'삭제를')+' 무시하면 입력을 보존하고 응답 버전으로 재시도한다', async () => {
+    const versions=[];
+    const initial=view();
+    initial.questions[0].answerFlow=['기존'];
+    const editor=createInterviewEditor({save:async(id,body,version)=>{
+      versions.push(version);
+      return versions.length===1 ? view(5) : {...body,version:6};
+    }},7,initial);
+    editor.change(v=>({...v,questions:[{...v.questions[0],answerFlow}]}));
+    await assert.rejects(editor.flush(),{code:'ANSWER_FLOW_UNSUPPORTED'});
+    editor.receive(view(7,'다른 탭'));
+    assert.deepEqual(editor.value().questions[0].answerFlow,answerFlow);
+    await editor.flush();
+    assert.deepEqual(versions,[4,5]);
+    assert.deepEqual(editor.saved().questions[0].answerFlow,answerFlow);
+  });
+}

@@ -17,6 +17,7 @@ export function useApplications(chains) {
   const query = {
     isPending: !isError && (list.isPending || statusQuery.isPending),
     isError,
+    isRefetchError: list.isRefetchError && Boolean(statusQuery.data),
     error: list.error ?? statusQuery.error,
   };
   function changeStatuses(request, apply, change) {
@@ -183,8 +184,9 @@ export function useApplication(id, statuses, chains) {
       await client.invalidateQueries({queryKey: statusesKey});
       return result;
     }, 'status', expectedVersion),
-    remove: expectedVersion => run(id, async (_current, version) => {
+    remove: (expectedVersion, onRemoved) => run(id, async (_current, version) => {
       const result = await api.remove(id, version);
+      onRemoved?.(id);
       client.removeQueries({queryKey: applicationKey(id)});
       client.setQueryData(applicationsKey, rows => rows?.filter(item => item.id !== id));
       void client.invalidateQueries({queryKey: applicationsKey});

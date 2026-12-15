@@ -12,30 +12,34 @@ export function FlowKeywords({keywords}) {
   </span>;
 }
 
-export function AnswerFlow({question, suggest, onChange}) {
+export function AnswerFlow({question, supported, suggest, onChange}) {
   const [editing, setEditing] = useState(false);
   const filled = question.answerFlow?.length > 0;
   return <div className="answer-flow">
     <div className="flow-heading">
       <span><ListOrdered size={16} aria-hidden="true"/>답변 흐름</span>
-      <button type="button" onClick={() => setEditing(true)} aria-label={filled ? '답변 흐름 편집' : '키워드 추가'}>
+      <button type="button" disabled={!supported} onClick={() => setEditing(true)} aria-label={filled ? '답변 흐름 편집' : '키워드 추가'}>
         {filled ? <><Pencil size={13} aria-hidden="true"/>편집</> : <><Plus size={15} aria-hidden="true"/>키워드 추가</>}
       </button>
     </div>
+    {!supported && <small>서버 업데이트 후 키워드를 편집할 수 있어요.</small>}
     <FlowKeywords keywords={question.answerFlow}/>
-    {editing && <FlowEditor question={question} suggest={suggest} onClose={() => setEditing(false)}
-      apply={keywords => {onChange(keywords); setEditing(false);}}/>}
+    {editing && <FlowEditor question={question} supported={supported} suggest={suggest} onClose={() => setEditing(false)}
+      apply={keywords => {
+        if (JSON.stringify(keywords) !== JSON.stringify(question.answerFlow ?? [])) onChange(keywords);
+        setEditing(false);
+      }}/>}
   </div>;
 }
 
-function FlowEditor({question, suggest, apply, onClose}) {
+function FlowEditor({question, supported, suggest, apply, onClose}) {
   const [initial] = useState(question);
   const [rows, setRows] = useState(initial.answerFlow?.length ? initial.answerFlow : ['']);
   const [beforeAI, setBeforeAI] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const list = useRef(null);
-  const stale = initial.answer !== question.answer || initial.prompt !== question.prompt ||
+  const stale = !supported || initial.answer !== question.answer || initial.prompt !== question.prompt ||
     JSON.stringify(initial.answerFlow ?? []) !== JSON.stringify(question.answerFlow ?? []);
   const keywords = rows.map(row => row.trim()).filter(Boolean);
 
