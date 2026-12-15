@@ -186,7 +186,7 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
   const request = stage==='request' && <>
     {back(name?'connect':'choose')}
     <h1 tabIndex={-1} ref={heading}>{connected?.name || name || '내 AI'}에 보낼 {clientId ? '요청' : '첫 요청'}</h1>
-    <p>{connected?'아래 요청을 복사해 ':'허용한 작업을 골라 '}{experience?'경험을 이야기한 대화에':task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
+    <p>{connected?'아래 요청을 복사해 ':'허용한 작업을 골라 '}{task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
     <TaskExamples task={task} scopes={connected?.scopes} foldPrompt={clientId && experience}
       onChange={item=>{setSelected(item);setStatus('');}}>
       <CopyButton text={task.prompt} label="요청 문구 복사"/>

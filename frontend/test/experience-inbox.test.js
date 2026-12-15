@@ -128,6 +128,19 @@ test('공개 주소가 있을 때만 AI 선택에서 바로 열고 오프라인 
   assert.doesNotMatch(render({address,preview:true}), /href=/);
 });
 
+test('경험 가져오기 요청은 새 채팅에서도 기억과 이전 대화를 활용하고 보낼 항목이 없을 때만 되묻는다', async t => {
+  const {TaskExamples} = await load(t, '/src/components/ImportTutorial.jsx');
+  const {tasks} = await import('../src/mcp-guide.js');
+  const task = tasks.find(item=>item.scope==='experiences.import');
+  const html = renderToStaticMarkup(createElement(TaskExamples,{task,scopes:[task.scope]}));
+  assert.ok(html.includes(task.prompt));
+  assert.match(task.prompt, /기억/);
+  assert.match(task.prompt, /이전 대화/);
+  assert.match(task.prompt, /JaNovel.*보내/);
+  assert.match(task.prompt, /기간.*수치.*결과.*비워/);
+  assert.match(task.prompt, /없을 때만.*물어/);
+});
+
 test('연결 예시는 실제 권한 세 가지를 사용하며 일정만 선택하면 공고와 경험 요청을 보여 주지 않는다', async t => {
   const {TaskExamples} = await load(t, '/src/components/ImportTutorial.jsx');
   const {tasks} = await import('../src/mcp-guide.js');
