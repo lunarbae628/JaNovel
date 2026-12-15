@@ -1,6 +1,6 @@
 import React, {useRef, useState} from 'react';
 import {useScene} from './LandingDemos.jsx';
-import {FileText, GitCompareArrows, History, PenLine, Star} from 'lucide-react';
+import {Check, FileText, GitCompareArrows, History, PenLine, Sparkles, Star, Undo2} from 'lucide-react';
 
 const versions = [
   {
@@ -28,6 +28,42 @@ export function SubmittedExample() {
     <h4>사람들이 겪는 불편을 해결한 경험을 들려주세요.</h4>
     <p>{opening} {action} {prefix}{after}{suffix}</p>
   </article>;
+}
+
+const edits = [
+  {label:'내가 한 일', before:'동선을 개선했습니다.', after:versions[0].action},
+  {label:'결과', before:'크게', after:versions[0].after},
+];
+
+export function LandingAI() {
+  const [applied,setApplied] = useState([false,false]);
+  const {opening,prefix,suffix} = versions[0];
+  const phrase = i => <mark data-applied={applied[i]}>{applied[i] ? edits[i].after : edits[i].before}</mark>;
+  return <section id="janovel-ai" aria-labelledby="ai-title">
+    <div className="versions-intro">
+      <div><span className="ai-label">JaNovel AI <small>OpenAI API 기반</small></span>
+        <h2 id="ai-title">내 경험으로 초안을 쓰고<br/>한 문장씩 다듬으세요</h2></div>
+      <p>외부 AI 계정을 연결하지 않아도 돼요. JaNovel AI가 공고와 문항, 고른 경험과 선호하는 문체에 맞춰 초안을 써 드려요. 첨삭은 필요한 부분만 반영하세요.</p>
+    </div>
+    <div className="ai-demo">
+      <article aria-label="자소서 본문 예시">
+        <header><FileText size={18} aria-hidden="true"/>소담식품 · 마케팅 <small>1번 문항 · 500자 이내</small></header>
+        <h3>사람들이 겪는 불편을 해결한 경험을 들려주세요.</h3>
+        <p aria-live="polite" aria-atomic="true">{opening} {phrase(0)} {prefix}{phrase(1)}{suffix}</p>
+      </article>
+      <div className="ai-edits" role="group" aria-label="AI 첨삭 예시">
+        <header><Sparkles size={18} aria-hidden="true"/>JaNovel AI <small>첨삭 예시</small></header>
+        {edits.map(({label,after},i)=><div key={label} data-applied={applied[i]}>
+          <strong>{label}</strong>
+          <button aria-label={label+' '+(applied[i]?'되돌리기':'반영하기')}
+            onClick={()=>setApplied(applied.map((value,index)=>index===i ? !value : value))}>
+            {applied[i] ? <><Undo2 size={15} aria-hidden="true"/>되돌리기</> : <><Check size={16} aria-hidden="true"/>반영하기</>}
+          </button>
+          <p>{i===0 ? after : prefix+after+suffix}</p>
+        </div>)}
+      </div>
+    </div>
+  </section>;
 }
 
 function VersionMap({index,view,onSelect}) {

@@ -4,6 +4,7 @@
 .land-nav,.landing footer,.land-nav nav,.land-hero>div,.land-cta,.land-hero button,.tour-nav button,.tour-note,.tour-note button,.tour-title,.tour-list>div,.tour-document span,#faq summary {display:flex;align-items:center;gap:10px}
 .land-nav,.landing footer {width:var(--land-width);margin:auto;height:84px;gap:30px;font-weight:600;font-size:15px}
 .land-nav nav {margin-right:auto;gap:24px}
+.land-nav nav button {min-height:44px}
 .land-nav a:not(.land-cta),.land-nav button {color:inherit}
 .land-nav .land-logo,.auth-wordmark,.landing footer strong,.tour-nav>strong {letter-spacing:-.06em;font-size:26px;font-weight:800;color:#192956}
 .land-nav .land-logo {margin-right:24px}
@@ -23,7 +24,7 @@
 .land-hero button {padding:16px 12px;font-weight:580;font-size:16px;color:#293e6b;gap:6px}
 .land-hero button:hover {color:var(--brand);text-decoration:underline;text-underline-offset:4px}
 .small-break {display:none}
-.land-connection,#versions,.land-writing,.land-agent,.product-tour,#faq,.land-end {width:var(--land-width);margin:auto;scroll-margin-top:32px}
+.land-connection,#janovel-ai,#versions,.land-writing,.land-agent,.product-tour,#faq,.land-end {width:var(--land-width);margin:auto;scroll-margin-top:32px}
 .tour-frame {background:#f6f8fd;display:grid;grid-template-columns:clamp(190px,18vw,232px) minmax(0,1fr);border-radius:21px;overflow:hidden;box-shadow:0 6px 22px #122f6510;border:1px solid #dfe7f6;min-height:435px}
 .tour-nav {background:white;padding:28px 15px;border-right:1px solid #e4e9f2}
 .tour-nav>strong {display:block;margin:0 12px 26px;font-size:23px}
@@ -49,6 +50,9 @@
 .tour-document h4,.tour-experience h4 {font-size:18px}
 .tour-document h4 {margin:34px 0 20px}
 .tour-document p,.tour-experience p {max-width:76ch}
+.tour-keywords {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:18px;font-weight:580;color:var(--quiet)}
+.tour-keywords strong {width:100%;color:var(--ink)}
+.tour-keywords small {margin-left:4px;color:var(--brand)}
 .tour-interview-link {display:inline-flex;align-items:center;gap:7px;color:var(--brand);font-weight:630;min-height:44px;margin-top:12px}
 .tour-interview-link:hover {text-decoration:underline;text-underline-offset:4px}
 .tour-document p,.tour-experience p,.tour-note p,.land-writing p,#faq p {font-size:16px;color:var(--quiet);line-height:1.7;margin-top:8px}
@@ -61,9 +65,30 @@
 .landing-story>div {position:sticky;top:var(--pin-top,auto)}
 #versions {margin-block:110px 130px;scroll-margin-top:var(--pin-top,32px)}
 .versions-intro {display:flex;align-items:end;justify-content:space-between;gap:28px;margin-bottom:36px}
-.versions-intro span {font-weight:680;color:var(--brand);font-size:16px}
+.versions-intro span,.ai-label {font-weight:680;color:var(--brand);font-size:16px}
 .versions-intro p {width:42%;max-width:385px;font-size:17px;line-height:1.7;color:var(--quiet);text-wrap:pretty}
 .versions-intro strong {font-weight:660;color:var(--ink)}
+.ai-label small {margin-left:8px;padding-left:12px;border-left:1px solid #c6d4ed;color:var(--quiet);font-size:14px;font-weight:540}
+#janovel-ai .versions-intro p {max-width:430px}
+.ai-demo {
+  display:grid;grid-template-columns:1.32fr 1fr;border:1px solid #d3dfef;border-radius:20px;
+  box-shadow:0 18px 54px #1b3e7614;overflow:hidden;background:white;
+}
+.ai-demo article {padding:34px 7%}
+.ai-demo header,.ai-edits button {display:flex;align-items:center;gap:7px;color:var(--brand);font-weight:670;font-size:16px}
+.ai-demo header small {margin-left:auto;color:var(--quiet);font-weight:530;font-size:13px}
+.ai-demo h3 {margin:32px 0 22px;padding-bottom:22px;border-bottom:1px solid #e4ebf5;font-size:21px;line-height:1.5;letter-spacing:-.035em}
+.ai-demo article p {color:#304466;font-size:18px;line-height:2}
+.ai-demo mark {background:#fff2c8;color:#6f4b0d;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:2px 3px;border-radius:4px}
+.ai-demo mark[data-applied=true] {color:#07624d;background:#d7f3e9}
+.ai-edits {display:grid;gap:14px;padding:34px 7%;background:#f0f5ff;border-left:1px solid #dce6f8}
+.ai-edits header {margin-bottom:5px}
+.ai-edits>div {display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 18px 17px;background:white;border:1px solid #d8e2f6;border-radius:13px}
+.ai-edits strong {font-size:14px;font-weight:650}
+.ai-edits p {grid-column:1/-1;color:#304466;line-height:1.65;font-size:15px}
+.ai-edits button {min-height:44px;padding:0 7px;font-size:14px;gap:4px;border-radius:5px;outline-offset:-1px}
+.ai-edits button:hover {text-decoration:underline;text-underline-offset:4px}
+.ai-edits [data-applied=true] button {color:#087a70}
 .version-demo {
   display:grid;grid-template-columns:42% minmax(0,1fr);border:1px solid #d3dfef;
   border-radius:20px;box-shadow:0 18px 54px #1b3e7614;overflow:hidden;background:white;
@@ -161,13 +186,22 @@
   .version-reading {min-height:406px;padding:24px 5%}
   .version-excerpt {font-size:15px}
 }
-@media(max-width:1020px) {
+@media(max-width:1160px) {
   .land-nav {gap:18px;font-size:14px}
   .land-nav nav {gap:16px}
   .land-nav .land-logo {margin-right:4px}
+}
+@media(max-width:1020px) {
   .landing:before {background-size:1200px 100%}
   .tour-frame {grid-template-columns:175px minmax(0,1fr)}
   .tour-content {padding:26px 20px}
+}
+@media(min-width:801px) and (max-width:1020px) {
+  .land-nav {gap:10px}
+  .land-nav nav {gap:10px;font-size:13px}
+  .land-nav nav button {padding:0}
+  .land-nav .land-logo {font-size:23px;margin-right:0}
+  .land-nav .land-cta {padding-inline:13px}
 }
 @media(max-width:800px) {
   .land-nav {height:70px;gap:18px;font-size:14px}
@@ -182,7 +216,13 @@
   #versions {margin-block:72px 84px}
   .versions-intro {display:block;margin-bottom:25px}
   .versions-intro p {width:auto;margin-top:14px;max-width:460px;font-size:15px}
-  .versions-intro span,.version-reading header>span {font-size:14px}
+  .versions-intro span,.ai-label,.version-reading header>span {font-size:14px}
+  #janovel-ai .versions-intro p {max-width:none}
+  .ai-demo {grid-template-columns:1fr}
+  .ai-demo article,.ai-edits {padding:22px}
+  .ai-edits {gap:10px;border:0;border-top:1px solid #dce6f8}
+  .ai-demo h3 {font-size:17px;margin:16px 0 12px;padding-bottom:12px}
+  .ai-demo article p {font-size:16px}
   .tour-heading {font-size:26px;text-align:left;text-wrap:balance;margin-bottom:20px}
   .version-demo {grid-template-columns:1fr}
   .version-canvas {padding:6px 12px;border:0;border-bottom:1px solid #dfe7f4}
@@ -231,15 +271,21 @@
   .tour-experience article,.tour-document {padding:18px}
   .tour-document h4,.tour-experience h4 {font-size:16px}
   .tour-document p,.tour-experience p {font-size:14px}
+  .ai-demo article,.ai-edits {padding:18px 15px}
+  .ai-demo header,.ai-demo article p {font-size:15px}
+  .ai-demo header small {font-size:12px}
+  .ai-edits>div {padding:2px 12px 12px}
+  .ai-edits p {font-size:14px}
+  .tour-keywords {font-size:12px;gap:4px}
   .tour-note p,.land-writing>div>p,#faq p {font-size:15px}
   #faq summary {font-size:16px}
   .land-end {margin-block:72px 24px;padding:52px 18px}
   .land-end h2 {font-size:24px}
 }
 @media(max-width:600px) and (max-height:730px) {
-  .land-hero {padding:25px 8px 20px}
+  .land-hero {padding:17px 8px 16px}
   .land-hero:before {display:none}
-  .land-hero p {margin:12px auto 16px;font-size:14px}
+  .land-hero p {margin:10px auto 12px;font-size:14px}
   .land-nav {height:58px}
 }
 @media(max-width:379px) {
