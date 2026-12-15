@@ -10,17 +10,31 @@ const stepHeight = .32;
 
 // 한 장면이 화면에 전부 들어올 때만 짧게 고정한다. 휠과 터치 스크롤은 가로채지 않는다.
 function useScrollTrack({track, last, reduce, manual, visible, setStep}) {
-  const [pinned, setPinned] = useState(false);
+  const [stride, setStride] = useState(0);
   useEffect(() => {
-    if (!track || reduce) return;
+    if (!track) return;
+    if (reduce) {
+      setStride(0);
+      return;
+    }
     const section = track.current;
     const panel = section.firstElementChild;
+    function recheck() {
+      if (section.getBoundingClientRect().top >= 0) measure();
+    }
     function measure() {
+      // 지나가던 구간에 고정 여백을 더하거나 빼면 다음 내용이 한 화면씩 튄다.
+      // 데스크톱에서는 구간 시작점으로 돌아온 뒤에 새 높이를 적용한다.
+      if (innerWidth > 800 && section.getBoundingClientRect().top < 0) {
+        window.addEventListener('scroll', recheck, {passive:true});
+        return;
+      }
+      window.removeEventListener('scroll', recheck);
       const space = innerHeight - panel.offsetHeight;
-      const fits = innerWidth > 800 && space >= 32;
-      setPinned(fits);
-      section.style.setProperty('--pin-top', fits ? space / 2 + 'px' : '');
-      section.style.setProperty('--travel', fits ? (last + .35) * stepHeight * innerHeight + 'px' : '');
+      const distance = innerWidth > 800 && space >= 32 ? stepHeight * innerHeight : 0;
+      setStride(distance);
+      section.style.setProperty('--pin-top', distance ? space / 2 + 'px' : '');
+      section.style.setProperty('--travel', distance ? (last + .35) * distance + 'px' : '');
     }
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
@@ -28,6 +42,7 @@ function useScrollTrack({track, last, reduce, manual, visible, setStep}) {
     measure();
     return () => {
       observer.disconnect();
+      window.removeEventListener('scroll', recheck);
       window.removeEventListener('resize', measure);
       section.style.removeProperty('--pin-top');
       section.style.removeProperty('--travel');
@@ -35,7 +50,7 @@ function useScrollTrack({track, last, reduce, manual, visible, setStep}) {
   }, [track, last, reduce]);
 
   useEffect(() => {
-    if (!pinned || reduce) return;
+    if (!stride || reduce) return;
     const section = track.current;
     const panel = section.firstElementChild;
     const distance = () => panel.offsetTop - parseFloat(getComputedStyle(section).paddingTop);
@@ -48,7 +63,7 @@ function useScrollTrack({track, last, reduce, manual, visible, setStep}) {
     let frame = 0;
     function advance() {
       frame = 0;
-      const next = Math.floor(distance() / (innerHeight * stepHeight) + .25);
+      const next = Math.floor(distance() / stride + .25);
       setStep(Math.min(last, Math.max(0, next)));
     }
     function schedule() {
@@ -60,8 +75,8 @@ function useScrollTrack({track, last, reduce, manual, visible, setStep}) {
       window.removeEventListener('scroll', schedule);
       cancelAnimationFrame(frame);
     };
-  }, [track, last, pinned, manual, visible, reduce, setStep]);
-  return pinned && !reduce;
+  }, [track, last, stride, manual, visible, reduce, setStep]);
+  return stride > 0 && !reduce;
 }
 
 // 자동 재생은 화면에 보일 때만 진행한다. 직접 선택하면 스크롤보다 해당 장면을 우선한다.

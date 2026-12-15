@@ -300,6 +300,46 @@ test('스크롤로 면접 질문부터 피드백까지 넘기고 직접 고른 �
   assert.equal(await active(),'내 답변');
 });
 
+test('면접을 지나 다음 구간을 읽을 때 창 높이가 고정 기준을 넘어도 면접으로 돌아가지 않는다',async t=>{
+  const page=await open(t,1366,768);
+  const panel=page.locator('.interview-showcase');
+  await page.evaluate(()=>document.fonts.ready);
+  const height=await panel.evaluate(el=>el.offsetHeight);
+  const resize=async extra=>{
+    await page.setViewportSize({width:1366,height:height+extra});
+    await scrollByViewport(page,0);
+  };
+  await resize(31);
+  const next=page.locator('#tour');
+  await next.evaluate(el=>window.scrollBy(0,el.getBoundingClientRect().top-innerHeight*.4));
+  await scrollByViewport(page,0);
+  const before=(await next.boundingBox()).y;
+  await resize(33);
+  assert.ok(Math.abs((await next.boundingBox()).y-before)<5);
+  await scrollByViewport(page,.15);
+  assert.ok((await next.boundingBox()).y<before-80);
+  // 위로 돌아와 새로 진입할 때는 넓어진 화면에서 다시 스크롤로 진행한다.
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await scrollByViewport(page,0);
+  await page.getByRole('navigation').getByRole('button',{name:'AI 모의면접'}).click();
+  await scrollByViewport(page,.32);
+  assert.equal(await panel.locator('.rehearsal-controls [aria-pressed=true]').innerText(),'내 답변');
+});
+
+test('피드백 글이 한 줄 더 길어져도 스크롤 구간이 사라지지 않는다',async t=>{
+  const page=await open(t,1366,650);
+  await page.evaluate(()=>document.fonts.ready);
+  await page.addStyleTag({content:'.rehearsal-turn p {font-size:160%}'});
+  await page.getByRole('navigation').getByRole('button',{name:'AI 모의면접'}).click();
+  const next=page.locator('#tour');
+  await scrollByViewport(page,.64);
+  const before=(await next.boundingBox()).y;
+  await scrollByViewport(page,.32);
+  await scrollByViewport(page,0);
+  assert.equal(await page.locator('.rehearsal-controls [aria-pressed=true]').innerText(),'피드백');
+  assert.ok((await next.boundingBox()).y>before-300);
+});
+
 test('경험 폴더가 시야에 절반 들어오면 재생하고 화면 밖에서는 멈춘다',async t=>{
   const page=await open(t,1440,900);
   const scene=page.locator('.file-scene');
