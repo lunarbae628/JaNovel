@@ -109,10 +109,15 @@ export function useScene(last, delay, {timedSteps = last, firstScreen = false, r
   function replay() {setStep(reduce ? null : 0); setPaused(false); setManual(true);}
   function finish() {setStep(last); setPaused(false);}
   const canPlay = paused || scrolling || !visible;
+  function togglePlayback() {
+    if (!visible) ref.current.scrollIntoView({block:'center'});
+    setManual(true);
+    setPaused(!canPlay);
+  }
   const label = done ? '다시 재생' : canPlay ? '재생' : '일시정지';
   const Icon = done ? RotateCcw : canPlay ? Play : Pause;
   const control = !reduce && <button type="button" className="scene-control" aria-label={label}
-    title={label} onClick={done ? replay : () => {setManual(true);setPaused(!canPlay);}}><Icon size={16}/></button>;
+    title={label} onClick={done ? replay : togglePlayback}><Icon size={16}/></button>;
   return {ref,step,control,replay,finish,seek,visible,paused:!visible || paused || reduce};
 }
 

@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {ArrowRight, BriefcaseBusiness, ChevronDown, CircleCheck, FileText, Laptop, MessagesSquare, NotebookText} from 'lucide-react';
 import {BoardTour, ChatTransfer, ExperienceTransfer} from './LandingDemos.jsx';
+import LandingSchedule from './LandingSchedule.jsx';
 import LandingVersions, {showVersions, SubmittedExample} from './LandingVersions.jsx';
 import LandingInterview, {showInterview} from './LandingInterview.jsx';
 import './landing.css';
@@ -42,7 +43,13 @@ export default function Landing() {
   return <div className="landing">
     <header className="land-nav">
       <a className="land-logo" href="/" onClick={()=>window.scrollTo(0,0)}>JaNovel.</a>
-      <nav><button onClick={tour}>기능 둘러보기</button><button onClick={showVersions}>자소서 버전 관리</button><button onClick={showInterview}>AI 모의면접</button><button onClick={()=>document.getElementById('faq').scrollIntoView()}>자주 묻는 질문</button></nav>
+      <nav>
+        <button onClick={tour}>기능 둘러보기</button>
+        <button onClick={()=>document.getElementById('posting-schedule').scrollIntoView({block:'center'})}>공고·일정 관리</button>
+        <button onClick={showVersions}>자소서 버전 관리</button>
+        <button onClick={showInterview}>AI 모의면접</button>
+        <button onClick={()=>document.getElementById('faq').scrollIntoView()}>자주 묻는 질문</button>
+      </nav>
       <a href="/login">로그인</a><a className="land-cta" href="/signup">회원가입</a>
     </header>
     <main>
@@ -60,6 +67,7 @@ export default function Landing() {
           <p>ChatGPT나 Claude가 보낸 경험 중 필요한 것만 저장하세요. 다른 회사에 지원할 때도 문항에 맞춰 꺼내 쓸 수 있어요.</p></div>
         <ExperienceTransfer/>
       </section>
+      <LandingSchedule/>
       <LandingVersions/>
       <LandingInterview/>
       <section id="tour" className="product-tour" aria-label="JaNovel 기능 둘러보기">

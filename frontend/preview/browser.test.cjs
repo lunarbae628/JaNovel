@@ -279,3 +279,132 @@ test('면접 방식을 바꾼 뒤에는 스크롤이 첫 질문이나 직접 재
   assert.equal(await active(),'공통 질문');
   await demo.getByRole('button',{name:'일시정지'}).click();
 });
+
+test('공고 원문을 읽은 뒤 문항과 마감을 채우고 이미지 예시로 전환한다',async t=>{
+  const page=await open(t,1366,768);
+  await page.getByRole('navigation').getByRole('button',{name:'공고·일정 관리'}).click();
+  const posting=page.getByRole('region',{name:'공고 자동 추출'});
+  const result=posting.getByRole('group',{name:'추출한 공고'});
+  await posting.locator('.scan-beam').waitFor({timeout:2000});
+  await posting.getByRole('button',{name:'다시 재생'}).waitFor({timeout:6000});
+  assert.match(await result.innerText(),/소담식품[^]*마케팅[^]*3월 20일[^]*500자/);
+  await posting.getByRole('button',{name:'이미지',exact:true}).click();
+  await posting.getByRole('button',{name:'다시 재생'}).waitFor({timeout:6000});
+  assert.match(await result.innerText(),/다정문구[^]*상품 기획[^]*3월 18일[^]*700자/);
+  assert.match(await page.locator('[data-day="18"]').innerText(),/다정문구[^]*마감/);
+});
+
+test('공고 아래 달력이 조금만 보일 때 재생을 누르면 달력으로 이동해 시연을 시작한다',async t=>{
+  const page=await open(t,1600,1180);
+  await page.evaluate(()=>document.fonts.ready);
+  await page.getByRole('navigation').getByRole('button',{name:'공고·일정 관리'}).click();
+  const calendar=page.getByRole('region',{name:'달력에서 일정 관리'});
+  await calendar.getByRole('button',{name:'재생',exact:true}).click({timeout:2000});
+  await calendar.getByRole('button',{name:'일시정지'}).waitFor({timeout:1500});
+  const box=await calendar.locator('.demo-dates').boundingBox();
+  assert.ok(box.y>=0 && box.y+box.height<=1180);
+  assert.equal(await calendar.locator('.calendar-hand').evaluate(el=>getComputedStyle(el).animationPlayState),'running');
+});
+
+test('달력은 한 번의 재생으로 면접 이동, 준비 기간, 매주 스터디까지 이어서 보여 준다',async t=>{
+  const page=await open(t,1440,900);
+  const calendar=page.getByRole('region',{name:'달력에서 일정 관리'});
+  await calendar.evaluate(el=>el.scrollIntoView({block:'center'}));
+  assert.equal(await calendar.locator('.plan-options').count(),0);
+  const day=n=>calendar.locator('[data-day="'+n+'"]');
+  const ticket=calendar.locator('.calendar-ticket');
+  const before=await ticket.boundingBox();
+  const start=await day(17).boundingBox();
+  assert.ok(before.x>=start.x && before.x<start.x+start.width);
+  assert.ok(await ticket.locator('svg').evaluate(icon=>{
+    const holder=icon.parentElement.getBoundingClientRect();
+    const handle=icon.getBoundingClientRect();
+    return handle.top>=holder.top && handle.bottom<=holder.bottom;
+  }), '드래그 손잡이가 움직이는 면접 일정 안에 있어야 한다');
+  await calendar.getByRole('button',{name:'일시정지'}).click();
+  const hand=calendar.locator('.calendar-hand');
+  assert.equal(await hand.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+  await calendar.getByRole('button',{name:'재생'}).click();
+  const replay=calendar.getByRole('button',{name:'다시 재생'});
+  await replay.waitFor({timeout:8500});
+  assert.match(await day(19).innerText(),/봄날여행/);
+  assert.match(await day(16).innerText(),/면접 준비/);
+  for(const n of [10,17,24]) assert.match(await day(n).innerText(),/스터디/);
+  await replay.click();
+  await calendar.getByRole('button',{name:'일시정지'}).waitFor({timeout:1000});
+  await calendar.getByRole('button',{name:'일시정지'}).click();
+  const source=await ticket.boundingBox();
+  assert.ok(source.x<start.x+start.width);
+  await page.mouse.move(source.x+24,source.y+14);
+  await page.mouse.down();
+  await page.mouse.move(source.x+48,source.y+14,{steps:5});
+  assert.ok(Math.abs((await ticket.boundingBox()).x-source.x-24)<2,'재생 도중 일정을 잡으면 현재 위치에서부터 움직여야 한다');
+  await page.mouse.up();
+});
+
+test('같은 달력에서 면접을 옮긴 뒤 기간과 매주 반복을 끌어 정해도 앞서 바꾼 일정이 남는다',async t=>{
+  const page=await open(t,1440,900);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const calendar=page.getByRole('region',{name:'달력에서 일정 관리'});
+  await calendar.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const day=n=>calendar.locator('[data-day="'+n+'"]');
+  assert.equal(await calendar.locator('[data-day]').evaluateAll(nodes=>nodes.some(node=>getComputedStyle(node).cursor==='crosshair')),false);
+  const ticket=calendar.locator('.calendar-ticket');
+  assert.equal(await ticket.evaluate(node=>getComputedStyle(node).cursor),'grab');
+  await ticket.dragTo(day(15));
+  await day(10).dragTo(day(12));
+  await day(12).dragTo(day(26));
+  assert.match(await day(15).innerText(),/봄날여행/);
+  assert.doesNotMatch(await day(19).innerText(),/봄날여행/);
+  const bars=await calendar.locator('.month-study').evaluateAll(nodes=>nodes.map(node=>[node.parentElement.dataset.day,node.getBoundingClientRect().top]));
+  assert.deepEqual(bars.map(([day])=>day),['10','11','12']);
+  assert.equal(new Set(bars.map(([,y])=>y)).size,1,'다른 일정이 있는 날에도 기간 막대가 한 줄로 이어져야 한다');
+  assert.deepEqual(await calendar.locator('.month-weekly').evaluateAll(nodes=>nodes.map(node=>node.parentElement.dataset.day)),['12','19','26']);
+});
+
+test('동작 줄이기에서는 최종 일정을 바로 보여 주고 키보드로 면접을 옮길 수 있다',async t=>{
+  const page=await open(t,375,667);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const calendar=page.getByRole('region',{name:'달력에서 일정 관리'});
+  const day=n=>calendar.locator('[data-day="'+n+'"]');
+  await day(19).press('Enter');
+  await day(16).press('Enter');
+  assert.match(await day(16).innerText(),/봄날여행/);
+  assert.match(await day(16).innerText(),/면접 준비/);
+  assert.match(await day(17).innerText(),/스터디/);
+  await day(16).press('Enter');
+  await day(17).press('Enter');
+  assert.ok(await day(17).evaluate(el=>el.lastElementChild.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom),
+    '면접과 준비 기간, 스터디가 겹쳐도 일정이 다음 주까지 넘치지 않아야 한다');
+  assert.equal(await calendar.locator('.scene-control,.calendar-hand').count(),0);
+  for (const name of ['달력에서 일정 관리','공고 자동 추출']) {
+    assert.ok(await page.getByRole('region',{name}).evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+});
+
+test('작은 태블릿에서도 메뉴와 달력 날짜를 한 줄로 표시한다',async t=>{
+  const page=await open(t,820,700);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('.demo-day').first().waitFor();
+  const wrapped=await page.locator('.land-nav a,.land-nav button,.demo-day').evaluateAll(items=>items.filter(item=>{
+    const range=document.createRange();
+    range.selectNodeContents(item);
+    return range.getClientRects().length>1;
+  }).map(item=>item.textContent));
+  assert.deepEqual(wrapped,[]);
+});
+
+test('터치 화면에서 첫날과 마지막 날을 탭하면 방향에 맞춰 기간과 매주 반복을 구분한다',async t=>{
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'});
+  t.after(()=>page.close());
+  await page.goto(pathToFileURL(resolve(__dirname,'../../_workspace/JaNovel.html')).href);
+  const calendar=page.getByRole('region',{name:'달력에서 일정 관리'});
+  const tap=n=>calendar.locator('[data-day="'+n+'"]').tap();
+  await tap(25);
+  await tap(23);
+  await tap(9);
+  await tap(23);
+  const dates=selector=>calendar.locator(selector).evaluateAll(nodes=>nodes.map(node=>node.parentElement.dataset.day));
+  assert.deepEqual(await dates('.month-study'),['23','24','25']);
+  assert.deepEqual(await dates('.month-weekly'),['9','16','23']);
+});
