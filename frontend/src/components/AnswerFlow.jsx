@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ArrowRight, ChevronDown, ChevronUp, ListOrdered, Pencil, Plus, Sparkles, X} from 'lucide-react';
 import {IconButton, Modal, Notice} from './UI.jsx';
 import './answer-flow.css';
@@ -39,6 +39,14 @@ function FlowEditor({question, supported, suggest, apply, onClose}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const list = useRef(null);
+  const cancel = useRef(null);
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (pending || !request.current) return;
+    request.current = null;
+    if (document.activeElement === cancel.current) list.current.querySelector('input')?.focus();
+  }, [pending]);
   const stale = !supported || initial.answer !== question.answer || initial.prompt !== question.prompt ||
     JSON.stringify(initial.answerFlow ?? []) !== JSON.stringify(question.answerFlow ?? []);
   const keywords = rows.map(row => row.trim()).filter(Boolean);
@@ -63,22 +71,31 @@ function FlowEditor({question, supported, suggest, apply, onClose}) {
     setRows(rows.length === 1 ? [''] : rows.filter((_, i) => i !== index));
     focus(Math.max(0, Math.min(index, rows.length - 2)));
   }
+  function close() {
+    request.current?.abort();
+    onClose();
+  }
   async function extract() {
+    const controller = new AbortController();
+    request.current = controller;
+    cancel.current.focus();
     setPending(true);
     setError('');
     try {
-      const result = await suggest();
+      const result = await suggest(controller.signal);
+      if (controller.signal.aborted) return;
       setBeforeAI(rows);
       setRows(result);
     } catch (problem) {
+      if (controller.signal.aborted) return;
       setError(problem.status === 429 && problem.body?.message
         ? problem.body.message : '키워드를 추출하지 못했어요. 직접 입력하거나 다시 시도해 주세요.');
     } finally {
-      setPending(false);
+      if (!controller.signal.aborted) setPending(false);
     }
   }
 
-  return <Modal title="답변 흐름" className="flow-editor" onClose={onClose}>
+  return <Modal title="답변 흐름" className="flow-editor" onClose={close}>
     <p className="flow-question">{initial.prompt}</p>
     {suggest && initial.answer.trim() && <div className="flow-assist">
       {beforeAI ? <>
@@ -117,7 +134,7 @@ function FlowEditor({question, supported, suggest, apply, onClose}) {
       <Plus size={16} aria-hidden="true"/>키워드 추가 <span>{keywords.length}/10</span>
     </button>
     <div className="form-actions">
-      <button type="button" className="button" onClick={onClose}>취소</button>
+      <button ref={cancel} type="button" className="button" onClick={close}>취소</button>
       <button type="button" className="button primary" disabled={pending || stale || (!keywords.length && !initial.answerFlow?.length)}
         onClick={() => apply(keywords)}>{keywords.length ? '적용' : '모두 지우기'}</button>
     </div>

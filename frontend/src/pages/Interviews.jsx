@@ -309,7 +309,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       </header>
       {!addingQuestion && <AnswerFlow key={question.id} question={question}
         supported={offline || sync?.saved?.().questions.every(item => Array.isArray(item.answerFlow))}
-        suggest={!offline && send && (() => interviewApi(send).suggestFlow(serverId, answer))}
+        suggest={!offline && send && (signal => interviewApi(send).suggestFlow(serverId, answer, signal))}
         onChange={answerFlow => {
           updateQuestion({answerFlow});
           preparation.flush().catch(() => {});

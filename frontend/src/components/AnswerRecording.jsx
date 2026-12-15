@@ -26,6 +26,7 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
   const startTime = useRef(0);
   const active = useRef(false);
   const pending = useRef(null);
+  const guide = useRef(null);
   const serverRef = useRef(server);
   serverRef.current = server;
   // 서명 주소는 재생 직전에 새로 받을 수 있다. 바꾼 주소는 audio에 바로 넣고 화면 상태에는 두지 않는다.
@@ -147,6 +148,7 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
       startTime.current = Date.now();
       setElapsed(0);
       media.start();
+      if (guide.current) guide.current.scrollTop = 0;
       setPhase('recording');
     } catch (problem) {
       stopTracks(stream.current);
@@ -246,8 +248,10 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
         </button>
       </div>
     </> : <>
-      {prompt && <p className="recording-prompt">{prompt}</p>}
-      <FlowKeywords keywords={answerFlow}/>
+      <div className="recording-guide" ref={guide}>
+        {prompt && <p className="recording-prompt">{prompt}</p>}
+        <FlowKeywords keywords={answerFlow}/>
+      </div>
       {url && <audio ref={audio} src={url} preload="metadata" onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onTimeUpdate={event => setPosition(Math.floor(event.currentTarget.currentTime))}

@@ -19,6 +19,7 @@
   border-color: #aabfe4; box-shadow: var(--lift);
 }
 .interview-active-card:not(:has(#interview-answer)) .answer-flow { border-bottom: none; }
+.recording-guide { min-height: 0; overflow-y: auto; }
 .recording-modal .flow-keywords { margin-top: 10px; }
 .recording-modal .flow-keywords > span > span { font-size: 15px; }
 .modal.flow-editor { width: 500px; max-height: calc(100dvh - 44px); }

@@ -744,6 +744,55 @@ test('면접 회귀 · 다른 탭이 먼저 저장하면 키워드 충돌 해결
   await button(dialog,'녹음 끝내기').waitFor();
 });
 
+test('면접 회귀 · 인증 갱신 중 추출을 취소하고 이동하면 이전 답변을 재전송하지 않는다',async t=>{
+  const resume=Promise.withResolvers(), posts=[];
+  t.after(()=>resume.resolve());
+  let signedIn=false;
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:route=>{
+      posts.push(route.request().postDataJSON());
+      return route.fulfill(posts.length===1?{status:401,json:{error:'AUTH_REQUIRED'}}:{json:{answerFlow:['추천']}});
+    },
+    '/auth/refresh':async route=>{
+      if(signedIn) await resume.promise;
+      signedIn=true;
+      return route.fulfill({json:session});
+    },
+  });
+  const dialog=await editFlow(page);
+  const refresh=page.waitForRequest(r=>r.url().endsWith('/auth/refresh'));
+  await button(dialog,'AI 추출').click();
+  await refresh;
+  await button(dialog,'취소').click();
+  await page.getByText('결과는요?',{exact:true}).click();
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/auth/refresh'));
+  resume.resolve();
+  await refreshed;
+  await frames(page);
+  assert.deepEqual(posts,[{answer:'검증했어요.'}]);
+});
+
+test('면접 회귀 · 키보드 추출 중과 제안 수신 후에 편집 창 안에서 Escape를 쓸 수 있다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:async route=>{await gate.promise;return route.fulfill({json:{answerFlow:['추천']}});},
+  });
+  const dialog=await editFlow(page);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await button(dialog,'추출 중').waitFor();
+  assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
+  gate.resolve();
+  await button(dialog,'되돌리기').waitFor();
+  await frames(page);
+  assert.ok(await firstKeyword(dialog).evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+});
+
 for (const recording of [false,true]) {
   test('면접 회귀 · 백그라운드 재조회가 두 번 실패해도 '+(recording?'녹음':'키워드 편집')+'을 이어간다',async t=>{
     let unavailable=false, uploads=0;
@@ -781,6 +830,29 @@ for (const recording of [false,true]) {
     }
   });
 }
+
+test('면접 회귀 · 320px에서 긴 키워드 열 개를 넣어도 질문과 첫 키워드부터 녹음한다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(Array.from({length:10},(_,i)=>i+'가'.repeat(39))),
+    [recordingPath]:noRecording,
+  });
+  await page.setViewportSize({width:320,height:568});
+  await mockMicrophone(page);
+  const dialog=page.getByRole('dialog');
+  await button(page,'답변 녹음').click();
+  await button(dialog,'녹음 시작').waitFor();
+  const inView=locator=>locator.evaluate(el=>{
+    const rect=el.getBoundingClientRect(), parent=el.closest('[role=dialog]').getBoundingClientRect();
+    return rect.top>=parent.top && rect.bottom<=parent.bottom;
+  });
+  assert.ok(await inView(dialog.getByText('무엇을 했나요?')));
+  await dialog.getByRole('listitem').last().scrollIntoViewIfNeeded();
+  await button(dialog,'녹음 시작').click();
+  await button(dialog,'녹음 끝내기').waitFor();
+  assert.ok(await inView(dialog.getByText('무엇을 했나요?')));
+  assert.ok(await inView(dialog.getByRole('listitem').first()));
+  assert.ok(await inView(button(dialog,'녹음 끝내기')));
+});
 
 test('답변 흐름을 추가하고 순서를 바꿔 저장하면 키워드 보기와 녹음 창에서 본문 없이 연습한다',async t=>{
   let view={version:1,source:'',records:[],questions:[
