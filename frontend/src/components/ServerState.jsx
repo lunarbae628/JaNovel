@@ -2,8 +2,8 @@ import React from 'react';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {Notice} from './UI.jsx';
 
-export function LoadingScreen({label='불러오는 중'}) {
-  return <div className="app-loading" role="status" aria-label={label}>
+export function LoadingScreen({label='불러오는 중', initial=false}) {
+  return <div className={initial ? 'app-loading' : 'app-loading is-delayed'} role="status" aria-label={label}>
     <i aria-hidden="true"/>
     <strong aria-hidden="true">JaNovel<span>.</span></strong>
   </div>;

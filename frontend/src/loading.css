@@ -4,6 +4,10 @@
 body:has(#root>.app-loading) {margin:0}
 #root>.app-loading {min-height:100dvh;background:white;flex-direction:column;gap:10px}
 .career-main>.app-loading {flex:1;min-height:160px}
+:is(#root,.career-main,.experience-library)>.app-loading.is-delayed {
+  animation:loading-enter 0s ease-out 250ms backwards;
+}
+@keyframes loading-enter {from {opacity:0} to {opacity:1}}
 :is(#root,.career-main)>.app-loading i {
   position:relative;width:88px;aspect-ratio:5/4;
   background:center/contain no-repeat url(./assets/writing-hamster.svg);
@@ -30,6 +34,7 @@ body:has(#root>.app-loading) {margin:0}
   width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:-12px 0,12px 0;
 }
 @media (prefers-reduced-motion:no-preference) {
+  :is(#root,.career-main,.experience-library)>.app-loading.is-delayed {animation-duration:150ms}
   :not(#root,.career-main)>.app-loading i {animation:loading-pulse 1.4s ease-in-out infinite}
   @keyframes loading-pulse {0%,100% {opacity:.3} 50% {opacity:1}}
 }

@@ -25,6 +25,10 @@ const history = {questionId:2,activeVersionId:3,versions:[{id:3,name:'기본',po
 const button = (area,name) => area.getByRole('button',{name,exact:true});
 
 const frames=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+const loadingStyle=loading=>loading.evaluate(el=>{
+  const style=getComputedStyle(el);
+  return [style.opacity,style.animationDelay,style.animationDuration];
+});
 
 async function open(t,path,responses={},origin=url) {
   const page = await browser.newPage({viewport:{width:1440,height:800},reducedMotion:'reduce'});
@@ -196,6 +200,17 @@ test('접힌 사이드바에서도 문체를 고칠 수 있고 충돌 시 직접
   await dialog.waitFor({state:'hidden'});
 });
 
+test('첫 화면의 햄스터는 로그인이 빨리 끝나도 첫 표시부터 최소 300ms 동안 보인다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  const shown=await page.waitForFunction(()=>{
+    const first=performance.getEntriesByName('first-contentful-paint')[0];
+    if(first && !document.querySelector('#root > .app-loading')) return performance.now()-first.startTime;
+  });
+  const elapsed=await shown.jsonValue();
+  assert.ok(elapsed>=300, '첫 화면 표시 시간 '+elapsed+'ms');
+  await page.getByRole('navigation',{name:'전역 메뉴'}).waitFor();
+});
+
 test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표시하고 동작 줄이기를 따른다',async t=>{
   const refresh=Promise.withResolvers(), writingReady=Promise.withResolvers();
   t.after(()=>{refresh.resolve();writingReady.resolve()});
@@ -259,6 +274,9 @@ test('지원 현황에서 면접을 열면 사이드바가 유지되고 목록 �
   assert.equal(await menu('면접 준비').getAttribute('aria-current'),'page');
   assert.ok(await sidebar.isVisible());
   const loading=page.locator('.career-main').getByRole('status',{name:'불러오는 중'});
+  assert.deepEqual(await loadingStyle(loading),['0','0.25s','0s']);
+  await loading.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
+  assert.equal(await loading.evaluate(el=>getComputedStyle(el).opacity),'1');
   assert.ok(await loading.locator('i').evaluate(el=>getComputedStyle(el).backgroundImage!=='none'));
   assert.ok(!(await loading.getByText('JaNovel.',{exact:true}).isVisible()));
   assert.notEqual(await loading.locator('i').evaluate(el=>getComputedStyle(el,'::after').backgroundImage),'none');
@@ -280,14 +298,17 @@ test('내 경험을 처음 열 때도 목록이 오기 전에 메뉴와 제목�
   });
   const nav=page.getByRole('navigation',{name:'전역 메뉴'});
   const link=nav.getByRole('link',{name:'내 경험'});
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.route('**/assets/Experiences-*.js',async route=>{await ready.promise;await route.continue()});
   await link.click();
   await page.getByRole('heading',{name:'내 경험',exact:true}).waitFor();
   assert.equal(await link.getAttribute('aria-current'),'page');
   assert.ok(await nav.isVisible());
-  assert.ok(await page.locator('.career-main').getByRole('status',{name:'불러오는 중'}).isVisible());
+  const loading=page.locator('.career-main').getByRole('status',{name:'불러오는 중'});
+  assert.deepEqual(await loadingStyle(loading),['0','0.25s','0.15s']);
   ready.resolve();
   await page.getByText(saved.title,{exact:true}).waitFor();
+  assert.equal(await loading.count(),0);
 });
 
 test('메뉴에서 아직 받지 못한 화면을 열어도 사이드바는 그대로 쓸 수 있다',async t=>{

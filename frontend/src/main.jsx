@@ -342,6 +342,16 @@ function Root() {
 
   useEffect(() => {
     let active = true;
+    let timer;
+    const startedAt = performance.now();
+    function finishLoading() {
+      // index.html이 먼저 보인 시간도 센다. 첫 응답이 화면 표시보다 빠르면 타이머가 끝날 때 다시 확인한다.
+      const firstPaint = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? startedAt;
+      const remaining = Math.ceil(firstPaint + 300 - performance.now());
+      if (attempt || remaining <= 0) setLoading(false);
+      else timer = setTimeout(finishLoading, remaining);
+    }
+
     let current = auth.user();
     const unsubscribe = auth.subscribe((next, reason) => {
       if (reason === 'expired' && current) navigate('/login?expired=1', {replace:true});
@@ -360,10 +370,11 @@ function Root() {
     }).catch(error => {
       if (active) setError(error);
     }).finally(() => {
-      if (active) setLoading(false);
+      if (active) finishLoading();
     });
     return () => {
       active = false;
+      clearTimeout(timer);
       unsubscribe();
     };
   }, [attempt, navigate]);
@@ -381,7 +392,7 @@ function Root() {
     }
   }, [view, path, route, navigate]);
   if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
-    return <LoadingScreen/>;
+    return <LoadingScreen initial={loading && !attempt}/>;
   }
   if (view === 'landing') return <Landing/>;
   if (view === 'unreachable') {
