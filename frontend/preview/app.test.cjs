@@ -1905,6 +1905,57 @@ test('작성 화면에서 별로 제출본 교체를 확인하는 사이 다른 
   assert.deepEqual(tags,['"'+draft.updatedAt+'"']);
 });
 
+test('문항 재시도 · 공통 문항 일부만 저장되면 실패한 문항부터 다시 저장한다',async t=>{
+  let template={version:0,questions:[]};
+  const writes=[];
+  const page=await open(t,'/essay-template',{
+    '/me/essay-template':route=>route.fulfill({json:template}),
+    '/me/essay-template/questions':route=>{
+      const q={...route.request().postDataJSON(),id:template.version+2};
+      writes.push([q.prompt,route.request().headers()['if-match']]);
+      if(writes.length===2)return route.fulfill({status:503,json:{}});
+      if(route.request().headers()['if-match']!=='"'+template.version+'"')return route.fulfill({status:409,json:{}});
+      template={version:template.version+1,questions:[...template.questions,q]};
+      return route.fulfill({json:q,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"'+template.version+'"'}});
+    },
+  });
+  await page.getByLabel('문항 1',{exact:true}).fill('첫 질문');
+  await button(page,'문항 추가').click();
+  await page.getByLabel('문항 2',{exact:true}).fill('두 번째 질문');
+  await button(page,'작성 시작').click();
+  await page.getByText(/문항을 저장하지 못했어요/).waitFor();
+  await button(page,'작성 시작').click();
+  await page.getByRole('heading',{name:'첫 질문'}).or(button(page,'다시 불러오기')).first().waitFor();
+  assert.deepEqual(writes,[['첫 질문','"0"'],['두 번째 질문','"1"'],['두 번째 질문','"1"']]);
+  assert.equal(template.questions.length,2);
+});
+
+test('문항 재시도 · 추가 응답이 유실되면 같은 문항을 한 번 더 만들기 전에 기존 문항을 열 수 있다',async t=>{
+  let current={...writing,questionSetVersion:1};
+  const writes=[];
+  const page=await open(t,'/write/1/2',{
+    '/applications/1':route=>route.fulfill({json:current}),
+    '/applications/1/questions':route=>{
+      writes.push(route.request().headers()['if-match']);
+      if(writes.length===1) {
+        current={...writing,questionSetVersion:2,questions:[...writing.questions,{id:7,...route.request().postDataJSON()}]};
+        return route.abort();
+      }
+      return route.fulfill({status:409,json:{error:'QUESTION_SET_CONFLICT'}});
+    },
+    '/questions/7/writing':{...history,questionId:7},
+  });
+  await button(page,'문항 추가').click();
+  await page.getByLabel('문항 내용',{exact:true}).fill('새 질문');
+  await button(page,'추가하고 쓰기').click();
+  await page.getByText(/문항을 저장하지 못했어요/).waitFor();
+  await button(page,'추가하고 쓰기').click();
+  await button(page,'다시 불러오기').click();
+  await button(page,'기존 문항 열기').click();
+  await page.waitForURL(url+'/write/1/7');
+  assert.deepEqual(writes,['"1"','"1"']);
+});
+
 test('미지정 상태에서 제출할 버전을 고르면 원본의 작성 중인 글과 미지정 조건을 보낸다',async t=>{
   const writes=[];
   let submissions=[];
@@ -1923,6 +1974,40 @@ test('미지정 상태에서 제출할 버전을 고르면 원본의 작성 중�
   await button(dialog,'제출본 수정').waitFor();
   assert.deepEqual(writes,[['"none"',{versionId:3,versionBody:draft.body}]]);
 });
+
+for(const lost of [false,true]){
+  test('문항 재시도 · 첫 공통 문항 '+(lost?'응답 유실':'성공')+' 뒤 충돌로 다시 불러와도 남은 입력을 지키고 최신 버전을 쓴다',async t=>{
+    let template={version:0,questions:[]};
+    const writes=[];
+    const page=await open(t,'/essay-template',{
+      '/me/essay-template':route=>route.fulfill({json:template}),
+      '/me/essay-template/questions':route=>{
+        const q={...route.request().postDataJSON(),id:template.version+2};
+        writes.push([q.prompt,route.request().headers()['if-match']]);
+        if(writes.length===2) {
+          template={version:2,questions:[...template.questions,{id:3,prompt:'다른 창에서 저장'}]};
+          return route.fulfill({status:409,json:{error:'QUESTION_SET_CONFLICT'}});
+        }
+        template={version:template.version+1,questions:[...template.questions,q]};
+        if(lost && writes.length===1)return route.abort();
+        return route.fulfill({json:q,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"'+template.version+'"'}});
+      },
+    });
+    await page.getByLabel('문항 1',{exact:true}).fill('첫 질문');
+    await button(page,'문항 추가').click();
+    const second=page.getByLabel('문항 2',{exact:true});
+    await second.fill('남은 질문');
+    await button(page,'작성 시작').click();
+    if(lost){
+      await page.getByText(/문항을 저장하지 못했어요/).waitFor();
+      await button(page,'작성 시작').click();
+    }
+    await button(page,'다시 불러오기').click();
+    await button(page,'작성 시작').click();
+    await page.getByRole('heading',{name:'첫 질문'}).waitFor();
+    assert.deepEqual(writes,[['첫 질문','"0"'],lost?['첫 질문','"0"']:['남은 질문','"1"'],['남은 질문','"2"']]);
+  });
+}
 
 test('제출본 교체를 확인하는 동안 원본이 바뀌어도 처음 고른 글을 저장하고 PDF는 저장 응답을 즉시 쓴다',async t=>{
   let source=history, savedBody;
@@ -1972,4 +2057,56 @@ test('사본 보호 · 브라우저 저장소 접근이 막혀도 로그인 확�
   await sent;
   await page.getByText('저장됨',{exact:true}).waitFor();
   assert.equal(await text.inputValue(),'서버에 저장할 글');
+});
+for(const [name,path] of [['일정','/schedule-items'],['지원 목록','/applications'],['공고 상세','/applications/1']]) {
+  test('공고 문항 편집 중 '+name+' 재조회가 실패해도 입력과 포커스를 보존한다',async t=>{
+    let fail=false;
+    const page=await open(t,'/application/1?edit=questions',{
+      [path]:route=>fail ? route.fulfill({status:503,json:{}})
+        :route.fulfill({json:path==='/applications/1'?writing:path==='/applications'?[writing]:[]}),
+    });
+    const input=page.getByLabel('문항 1',{exact:true});
+    await input.fill('미저장 공고 문항');
+    fail=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    const retry=button(page,'다시 시도').first();
+    await retry.waitFor({timeout:6500});
+    assert.ok(await input.isVisible());
+    assert.equal(await input.evaluate(node=>node===document.activeElement),true);
+    fail=false;
+    await retry.click();
+    await retry.waitFor({state:'hidden'});
+    assert.equal(await input.inputValue(),'미저장 공고 문항');
+  });
+}
+
+test('공고 삭제를 확인한 뒤 재조회가 다시 실패해도 이전 편집란이 나타나지 않는다',async t=>{
+  let status=200;
+  const page=await open(t,'/application/1?edit=questions',{
+    '/applications/1':route=>route.fulfill({status,json:status===200?writing:{}}),
+  });
+  const input=page.getByLabel('문항 1',{exact:true});
+  await input.waitFor();
+  status=404;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('요청한 내용을 찾을 수 없어요.').waitFor();
+  status=503;
+  await button(page,'다시 시도').click();
+  await page.getByText('서버에 연결하지 못했어요. 다시 시도해 주세요.').waitFor();
+  assert.equal(await input.count(),0);
+});
+
+test('지원 현황에서 연 공고 수정 창도 일정 재조회 실패 후 입력을 유지한다',async t=>{
+  let fail=false;
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],'/schedule-items':route=>route.fulfill({status:fail?503:200,json:[]}),
+  });
+  await button(page,'소담식품 공고 수정').click();
+  const input=page.getByRole('dialog',{name:'공고 수정'}).getByPlaceholder('회사명');
+  await input.fill('수정 중인 회사');
+  fail=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await button(page,'다시 시도').first().waitFor({timeout:6500});
+  assert.ok(await input.isVisible());
+  assert.equal(await input.inputValue(),'수정 중인 회사');
 });

@@ -17,6 +17,7 @@ export function useApplications(chains) {
   const query = {
     isPending: !isError && (list.isPending || statusQuery.isPending),
     isError,
+    isRefetchError: list.isRefetchError && Boolean(statusQuery.data),
     error: list.error ?? statusQuery.error,
   };
   function changeStatuses(request, apply, change) {

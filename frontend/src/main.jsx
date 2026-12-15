@@ -294,15 +294,18 @@ function App({user, route, navigate}) {
   }
 
   const needsSchedule = postingEntry || ['applications', 'schedule', 'interviews', 'application'].includes(kind) || !kind;
+  const posting = kind === 'application' || careerSection === '/applications';
   if (detailRoute && id == null) {
     content = <Empty title="지원 기록을 찾을 수 없어요" action={<a className="button" href="/applications">지원 현황</a>}/>;
+  } else if (detailRoute && posting) {
+    content = <ServerState key={id} query={detail.query} onRetry={detail.query.refetch} refreshLabel="공고 상세">{content}</ServerState>;
   } else if (detailRoute && (detail.query.isPending || detail.query.isError)) {
     content = <ServerState query={detail.query} onRetry={detail.query.refetch}/>;
   } else if (interviewRoute && (preparation.query.isPending || preparation.query.isError)) {
     content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
   }
-  if (needsSchedule) content = <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState>;
-  if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload}>{content}</ServerState>;
+  if (needsSchedule) content = <ServerState query={schedules.query} onRetry={posting ? schedules.query.refetch : schedules.reload} refreshLabel={posting && "일정"}>{content}</ServerState>;
+  if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload} refreshLabel={posting && "지원 목록"}>{content}</ServerState>;
   // 메뉴를 계속 쓸 수 있도록 전환 중인 본문만 로딩 표시로 교체한다.
   content = <Suspense fallback={<LoadingScreen/>}>{content || <Empty title="페이지를 찾을 수 없어요"
     action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>;
