@@ -113,7 +113,8 @@ main.mcp-connect {margin:clamp(24px,10vh,100px) auto;width:min(94%,520px);paddin
 .editor-page .draft-starter-card strong {font-size:14px}
 .editor-page .draft-starter-summary {color:#50607b;font-size:13px}
 .editor-page .experience-reasons {color:#596987}
-.editor-page .record-tools .icon-button {border-radius:7px}
+.editor-page .record-tools .icon-button {border-radius:7px;color:var(--hint)}
+.editor-page .record-tools .icon-button:is(:hover,[data-designated=true]) {color:var(--primary);background:#eef4ff}
 .editor-page textarea.body-editor,.editor-page .document-body {line-height:1.95}
 .merge-page .merge-title-row h1 {color:var(--ink)}
 .career-layout .career-main:has(>.community-content) {background:var(--surface)}
@@ -153,8 +154,6 @@ main.mcp-connect {margin:clamp(24px,10vh,100px) auto;width:min(94%,520px);paddin
  .schedule-day.today>span {min-width:19px;height:19px;font-size:11px}
  .career-main .context-empty {padding:38px 18px}
  .context-page .context-actions {flex-wrap:wrap}
- .editor-page .question-heading {flex-wrap:wrap;gap:6px}
- .editor-page .question-heading .essay-question-title {flex-basis:100%;gap:4px}
  .editor-page .draft-starter {padding:14px}
  .editor-page .draft-starter-actions {gap:8px;flex-wrap:wrap}
  .editor-page .draft-starter-actions .primary {flex:auto}

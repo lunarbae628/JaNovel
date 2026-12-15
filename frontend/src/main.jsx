@@ -15,7 +15,7 @@ import SettingsDialog from './components/SettingsDialog.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} from './essay-template.js';
 import {readRoute, useRoute} from './navigation.js';
-import {BackLink, Modal, Notice, Empty} from './components/UI.jsx';
+import {BackLink, Notice, Empty} from './components/UI.jsx';
 import {forgetLegacyStorage} from './storage.js';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
@@ -25,7 +25,7 @@ import {useExperiences} from './use-experiences.js';
 import {shouldShowExperienceIntro} from './experience-import.js';
 import {useSchedule} from './use-schedule.js';
 import {scheduleStore} from './schedule-query.js';
-import {applicationKey, routeId} from './applications-query.js';
+import {applicationKey, applicationsApi, applicationsKey, routeId} from './applications-query.js';
 import {useApplication, useApplications} from './use-applications.js';
 import {LoadingScreen, ServerState} from './components/ServerState.jsx';
 import {serverErrorMessage} from './server-errors.js';
@@ -41,6 +41,7 @@ import './styles.css';
 import './career.css';
 import './workspace.css';
 import './product.css';
+import './essay.css';
 
 const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
@@ -83,7 +84,6 @@ function App({user, route, navigate}) {
   const listing = useApplications(applicationChains);
   const schedules = useSchedule(listing.applications);
   const scheduleView = {...schedules.view, preferences};
-  const [templateQuestionsOpen, setTemplateQuestionsOpen] = useState(false);
   const [templateReturnPath, setTemplateReturnPath] = useState('');
   const [dashboard, setDashboard] = useState({layout: 'list', group: '', filter: '', search: '', sort: 'next'});
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -129,6 +129,8 @@ function App({user, route, navigate}) {
     queryKey: templateKey,
     queryFn: ({signal}) => templateApi.get({signal}),
     enabled: templateRoute,
+    // 첫 문항을 입력하는 동안 다른 탭의 추가로 입력 화면이 교체되지 않게 한다.
+    refetchOnWindowFocus: query => query.state.data?.questions.length !== 0,
   });
   const templateView = templateQuery.data;
   const interviewRoute = kind === 'interviews' && (aid || query.get('application'));
@@ -194,6 +196,26 @@ function App({user, route, navigate}) {
     const result = await templateQuery.refetch({throwOnError: true});
     return result.data;
   };
+  async function saveQuestion(questionId, input, version) {
+    const api = templateRoute ? templateApi : applicationsApi(serverRequest());
+    const adding = questionId == null;
+    const result = templateRoute
+      ? await (adding ? api.add(input, version) : api.update(questionId, input, version))
+      : await (adding ? api.addQuestion(id, input, version) : api.updateQuestion(id, questionId, input, version));
+    const key = templateRoute ? templateKey : applicationKey(id);
+    const versionField = templateRoute ? 'version' : 'questionSetVersion';
+    await queryClient.cancelQueries({queryKey:key});
+    queryClient.setQueryData(key, current => {
+      if (!current || current[versionField] > result.version) return current;
+      const saved = result.body;
+      const questions = adding && !current.questions.some(item => item.id === saved.id)
+        ? [...current.questions, saved]
+        : current.questions.map(item => item.id === saved.id ? {...item, ...saved} : item);
+      return {...current, [versionField]:result.version, questions};
+    });
+    if (!templateRoute) void queryClient.invalidateQueries({queryKey:applicationsKey});
+    return result.body.id;
+  }
   const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
   const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
   const practice = kind === 'interviews' && qid === 'practice' && application && !preparation.query.isPending && !preparation.query.isError;
@@ -234,9 +256,12 @@ function App({user, route, navigate}) {
       <BackLink className="page-back" to={templateReturnPath || '/applications'}>
         {templateReturnPath ? '이전 자소서' : '지원 현황'}
       </BackLink>
-      <h1>내 공통 자소서</h1>
+      <header className="template-intro">
+        <h1>내 공통 자소서</h1>
+        <p>자주 쓰는 문항과 답변을 저장해 두면 새 공고에서 불러올 수 있어요.</p>
+      </header>
       <ServerState query={templateQuery} onRetry={templateQuery.refetch}>
-        <button type="button" className="button primary" onClick={() => setTemplateQuestionsOpen(true)}>문항 추가</button>
+        {templateView && <EssayTemplateQuestions view={templateView} api={templateApi} reload={reloadTemplate}/>}
       </ServerState>
     </main>;
   } else if (application) {
@@ -245,10 +270,13 @@ function App({user, route, navigate}) {
         save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}
         savePosting={detail.savePosting} reloadPosting={detail.reloadPosting}/>;
     } else if (question && (kind === 'write' || kind === 'essay-template')) {
-      content = <Editor key={application.id + '/' + question.id + search} application={application} question={question} query={query}
+      content = <Editor key={application.id} questionKey={question.id + '/' + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
-        navigate={navigate} userId={user.id} sessions={writingSessions} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
-        essayTemplate={templateRoute} onEditTemplateQuestions={() => setTemplateQuestionsOpen(true)} templateReturnPath={templateReturnPath}
+        navigate={navigate} sessions={writingSessions} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
+        essayTemplate={templateRoute} templateReturnPath={templateReturnPath}
+        user={user} onOpenSettings={() => setSettingsOpen(true)} settingsOpen={settingsOpen}
+        questionSetVersion={templateRoute ? templateView.version : application.questionSetVersion}
+        onSaveQuestion={saveQuestion} onReloadQuestions={templateRoute ? reloadTemplate : () => detail.reloadPosting(id)}
         onPreferences={change => setPreferences(previous => ({...previous, ...change}))}/>;
     } else if (question && kind === 'merge') {
       content = <Merge key={aid + '/' + question.id + search} application={application} question={question} query={query}
@@ -309,10 +337,6 @@ function App({user, route, navigate}) {
     {inboxOpen && <Suspense fallback={null}>
       <Inbox preview={socialPreview} setPreview={setSocialPreview} onClose={() => setInboxOpen(false)}/>
     </Suspense>}
-    {templateRoute && templateQuestionsOpen && templateView && <Modal title="공통 자소서 문항" wide onClose={() => setTemplateQuestionsOpen(false)}>
-      <EssayTemplateQuestions view={templateView} api={templateApi} reload={reloadTemplate}
-        onClose={() => setTemplateQuestionsOpen(false)}/>
-    </Modal>}
   </>;
 }
 

@@ -1,0 +1,191 @@
+/* 공통 자소서 문항 */
+.career-main > .essay-template-page {
+  max-width:1080px;margin-inline:auto;padding:clamp(24px,5vh,60px) clamp(24px,4vw,64px) 72px;
+}
+.template-intro {position:relative;margin:clamp(24px,5vh,60px) 0 30px}
+.template-intro h1 {font-size:clamp(28px,2.5vw,36px);letter-spacing:-.05em;line-height:1.3;color:var(--ink);font-weight:740}
+.template-intro p {font-size:16px;line-height:1.65;color:var(--hint);word-break:keep-all;margin-top:10px}
+.template-intro::after {
+  content:"";position:absolute;right:4%;bottom:-30px;width:180px;height:115px;
+  background:url('./assets/template-paper.svg') center bottom/contain no-repeat;pointer-events:none;
+}
+.essay-template-page .template-form {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,28%);background:white;
+  border-radius:19px;border:1px solid var(--line);box-shadow:0 9px 32px #16377208,0 2px 4px #19376305;
+}
+.template-sheet {min-width:0;display:flex;flex-direction:column}
+.template-items {min-width:0;flex:1}
+.template-item {padding:24px 32px}
+.template-item + .template-item {border-top:1px solid var(--line)}
+.template-row,.template-limit,.template-limit span,.template-actions,.template-samples button {display:flex;align-items:center}
+.template-row {justify-content:space-between;height:32px}
+.template-number {color:var(--primary);font-size:17px;font-weight:720;letter-spacing:-.03em}
+.template-item textarea {
+  display:block;margin:10px 0 14px;resize:vertical;field-sizing:content;min-height:88px;max-height:36vh;
+  border:0;padding:3px 0;line-height:1.65;letter-spacing:-.025em;font-size:18px;color:var(--ink);font-weight:560;
+}
+.template-item textarea:focus {outline:0}
+.template-item textarea:focus-visible {box-shadow:0 2px var(--primary);border-radius:0}
+.template-item textarea::placeholder {color:#77859d;font-weight:450}
+.template-limit {gap:12px;width:fit-content;font-size:14px;font-weight:550;color:var(--hint)}
+.template-limit span {border-radius:8px;border:1px solid #d9e1ed;background:white;width:110px;padding:0 10px;gap:4px}
+.template-limit span:focus-within {outline:2px solid var(--primary)}
+.template-limit input {appearance:textfield;padding:0;min-height:38px;border:0;outline:0;text-align:right;color:var(--ink)}
+.template-limit input::placeholder {text-align:center;color:#64748c;font-weight:420}
+.template-limit input::-webkit-inner-spin-button,.template-limit input::-webkit-outer-spin-button {appearance:none}
+.template-actions {padding:18px 32px;gap:10px;border-top:1px solid var(--line)}
+.template-actions button {min-height:44px;font-size:14px}
+.template-actions .text-button {margin-right:auto;font-weight:610}
+.template-actions .primary {padding-inline:21px;gap:12px}
+.template-sheet .notice {margin:10px 20px}
+.template-samples {border-left:1px solid #e4eaf4;padding:32px 22px;background:#fbfcff;border-radius:0 19px 19px 0}
+.template-samples h2 {font-size:14px;font-weight:640;color:var(--hint);margin:0 10px 14px}
+.template-samples button {
+  justify-content:space-between;text-align:left;padding:0 11px;font-size:15px;font-weight:560;color:var(--ink);
+  width:100%;min-height:48px;border-radius:8px;
+}
+.template-samples button svg {color:#6980a1}
+.template-samples button:hover:not(:disabled) {background:#eaf1ff;color:var(--primary)}
+.template-samples button:disabled {opacity:1;color:#74819a}
+.template-samples button:disabled svg {color:#24745d}
+@media(max-width:1000px) {
+  .template-intro::after {width:128px;right:5%}
+  .template-intro {padding-right:138px}
+  .template-item,.template-actions {padding-inline:22px}
+  .template-samples {padding-inline:12px}
+}
+@media(max-width:880px) {
+  .career-main > .essay-template-page {padding:18px 18px 44px}
+  .template-intro {padding-right:0;margin:14px 0 22px}
+  .template-intro::after {display:none}
+  .template-intro p {font-size:15px;margin-top:8px}
+  .essay-template-page .template-form {grid-template-columns:minmax(0,1fr)}
+  .template-samples {border:0;border-top:1px solid var(--line);border-radius:0 0 18px 18px;padding:20px;display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .template-samples h2 {grid-column:1/-1;margin:0 0 6px}
+  .template-samples button {min-height:44px;font-size:14px;background:#fff;border:1px solid var(--line)}
+}
+@media(max-width:580px) {
+  .template-item {padding:16px 18px}
+  .template-item textarea,.template-limit input {font-size:16px}
+  .template-limit span {width:112px}
+  .template-limit input {min-height:42px}
+  .template-actions {padding:12px 16px;gap:6px;flex-wrap:wrap}
+  .template-actions .button {padding:8px 12px;font-size:13px}
+  .template-samples {padding:18px}
+}
+
+/* 작성 화면 */
+.editor-page .editor-toolbar,.editor-page .panel-toolbar {height:56px;min-height:56px}
+.editor-page .editor-actions {flex:none;gap:6px}
+.editor-actions .compare-action,.editor-actions .return-writing {font-size:13px;min-height:36px;color:var(--hint)}
+.editor-actions .snapshot-action {min-height:34px;margin:0;padding-inline:12px;font-size:13px}
+.writing-menu .dropdown-trigger {min-height:36px;width:36px;justify-content:center;padding:0;background:none;border:0;border-radius:8px}
+.writing-menu .dropdown-menu {border-radius:12px;min-width:212px;padding:6px}
+.writing-menu .dropdown-menu button {border-radius:7px;padding-left:38px;font-size:14px}
+.writing-menu .dropdown-menu button svg {color:var(--hint);left:11px}
+.editor-page .question-tabs {position:relative;height:100%;gap:2px;scrollbar-width:thin}
+.editor-page .question-tabs>button:not(.icon-button) {height:100%;font-weight:570;color:var(--hint)}
+.editor-page .question-tabs>button[aria-current] {color:var(--primary);font-weight:700}
+.editor-page .question-tabs .icon-button {position:sticky;right:0;background:#fff;color:var(--hint)}
+.editor-page .question-tabs .icon-button:hover {background:var(--surface)}
+.editor-page .writing-content {padding-top:26px}
+.history-panel .essay-company {margin:20px 16px 6px;font-size:16px}
+.essay-position {display:flex;flex-direction:column;min-width:0;gap:2px}
+.essay-position > * {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.history-panel .essay-company a {margin-left:auto}
+.editor-page .body-editor {font-size:16px;line-height:1.95;letter-spacing:-.01em}
+.body-columns:not(.comparing) .body-editor {scrollbar-width:none}
+.body-columns:not(.comparing) .body-editor::-webkit-scrollbar {display:none}
+.editor-page .draft-starter .context-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.writing-foot {
+  display:flex;align-items:center;justify-content:space-between;min-height:50px;gap:8px;padding:8px 28px;border-top:1px solid #ebeff6;
+  color:var(--hint);background:#fff;font-size:13px;
+}
+.writing-foot .essay-position {flex-flow:row wrap;align-items:center;gap:0 6px}
+.writing-foot .company-initial {width:28px;height:28px;border-radius:8px;font-size:14px}
+@media(min-width:901px) {
+  .editor-layout:not(.left-closed) .writing-foot {display:none}
+}
+.writing-meta {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.writing-meta .draft-sync-status,.writing-count {display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap}
+.writing-count {min-width:0;color:var(--hint);font-size:13px;font-variant-numeric:tabular-nums}
+.writing-count progress {width:72px;min-width:0;height:5px;appearance:none;border:0;background:#e8eef8;color:var(--primary);border-radius:8px;overflow:hidden}
+.writing-count progress::-webkit-progress-bar {background:#e8eef8}
+.writing-count progress::-webkit-progress-value {background:currentColor;border-radius:8px}
+.writing-count progress::-moz-progress-bar {background:currentColor}
+.writing-count[data-over=true],.writing-count[data-over=true] progress {color:#b33d2e}
+.editor-page .option-list {padding:14px 10px 8px}
+.editor-page .option-row {border-radius:9px;border-left:0}
+.editor-page .option-choice {align-items:center;padding:13px}
+.editor-page .option-choice i {width:8px;height:8px;margin:0}
+.editor-page .option-choice strong {font-weight:620;font-size:14px}
+.editor-page .option-choice small {color:var(--hint);font-size:12px}
+.editor-page .option-add {font-size:13px;padding-inline:12px;font-weight:550}
+.editor-page .option-history-heading strong {color:var(--hint);font-size:12px;font-weight:600}
+.editor-page .option-record.selected {background:#eaf0fb;color:var(--primary)}
+.editor-page .option-record :is(span,strong) {font-size:13px;color:inherit}
+.editor-page .option-history-empty {font-size:13px;color:var(--hint)}
+.editor-page .chat-compose {background:white;border:1px solid #d6dfef;border-radius:15px;margin:14px;padding:10px;box-shadow:var(--lift)}
+.editor-page .chat-compose:focus-within {border-color:var(--primary);box-shadow:0 0 0 2px #284fa412}
+.editor-page .chat-compose textarea {font-size:14px;min-height:68px;line-height:1.6;padding:4px;border:none;outline:none}
+.editor-page .chat-compose textarea::placeholder {color:#6a7891}
+.editor-page .chat-submit .button {padding:0;width:36px;min-height:36px;border-radius:11px}
+.editor-page .chat-draft-action {font-size:13px;font-weight:570;padding:6px}
+@media(max-width:900px) {
+  .editor-page .writing-content {padding-top:16px}
+  .editor-page .writing-panel {min-height:calc(100dvh - 48px);overflow:clip}
+  .editor-page .editor-toolbar {min-height:50px;height:50px}
+  .editor-page .editor-actions {gap:2px}
+  .editor-page .essay-context {margin-top:4px}
+  .editor-page .question-heading {padding-bottom:6px;margin-bottom:6px}
+  .editor-page .chat-compose textarea {font-size:16px}
+  .editor-page .chat-submit .button {width:44px;min-height:44px}
+  .editor-page .writing-foot {position:sticky;bottom:0;padding-inline:16px}
+}
+@media(max-width:620px) {
+  .editor-page .writing-content {padding-top:10px}
+  .editor-page .question-tabs>button:not(.icon-button) {min-width:36px}
+  .editor-page .compare-action span,.writing-foot .company-initial {display:none}
+  .writing-foot .essay-company {gap:5px}
+  .editor-page .record-tools {gap:0}
+  .editor-page .record-tools .icon-button {width:32px;height:40px}
+  .editor-page .writing-count progress {width:48px}
+  .template-intro p {text-wrap:balance}
+}
+
+.history-panel .career-account {flex:none;margin:auto 10px 8px;padding-top:8px;border-color:var(--line)}
+.history-panel .career-account-settings {gap:9px;min-height:48px;font-size:14px;font-weight:600;border-radius:9px;color:var(--ink)}
+.history-panel .career-account-settings:hover {background:#e9eff9}
+.history-panel .career-account-settings svg {color:var(--hint)}
+.left-closed .history-panel .career-account {margin-inline:0}
+.left-closed .history-panel .career-account-settings {padding:0;justify-content:center}
+.left-closed .history-panel .career-account-settings :is(span,svg) {display:none}
+.new-question-tab::before {content:"";position:absolute;right:2px;top:calc(50% - 10px);width:5px;height:5px;border-radius:50%;background:var(--primary)}
+.question-title {padding:0;font:inherit;color:inherit;letter-spacing:inherit;text-align:left;overflow-wrap:anywhere;border-radius:5px}
+.question-title svg {color:var(--hint);vertical-align:middle;margin:0 3px 2px 10px;stroke-width:1.7}
+.question-title:hover svg,.question-title:focus-visible svg {color:var(--primary)}
+.question-form {padding-bottom:20px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.question-form>label {display:block;font-weight:650;font-size:15px;margin-bottom:12px;color:var(--ink)}
+.question-form textarea {
+  display:block;width:100%;font-size:18px;line-height:1.55;letter-spacing:-.025em;
+  padding:14px 16px;resize:vertical;min-height:106px;max-height:42dvh;field-sizing:content;
+  border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink);font-weight:550;
+}
+.question-form textarea::placeholder {font-weight:420;color:#7584a0}
+.question-form textarea:focus {outline:2px solid var(--primary);outline-offset:-1px}
+.question-form-actions,.question-form-actions>div {display:flex;align-items:center;gap:8px}
+.question-form-actions {margin-top:16px;gap:16px;flex-wrap:wrap}
+.question-form-actions>div {margin-left:auto}
+.question-form-actions .button {min-height:40px;font-size:14px}
+.question-form .notice {margin-top:14px}
+.editor-page .chat-submit .button span {display:none}
+.editor-page .chat-panel>.chat-empty {padding:18px 16px;line-height:1.6;word-break:keep-all}
+@container (max-width:245px) {
+  .editor-page .chat-submit {gap:4px}
+  .editor-page .chat-submit .chat-draft-action {padding-inline:0;gap:3px;font-size:12px}
+  .editor-page .chat-submit .chat-draft-action svg {display:none}
+}
+@media(max-width:900px) {
+  .question-form textarea {font-size:16px}
+  .question-form-actions .button {min-height:44px}
+}

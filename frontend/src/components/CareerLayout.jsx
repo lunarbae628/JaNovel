@@ -16,6 +16,15 @@ export function recentApplications({preferences, applications}) {
     .filter(application => application?.questionCount);
 }
 
+export function AccountButton({user, onOpenSettings}) {
+  return <button type="button" className="career-account-settings" title="계정 설정"
+    aria-label={user.name ? user.name + ' 계정 설정' : '계정 설정'} aria-haspopup="dialog"
+    onClick={onOpenSettings}>
+    <b className="account-initial" aria-hidden="true">{Array.from(user.name || '계정')[0]}</b>
+    <span>{user.name || '계정'}</span><Settings size={16} strokeWidth={1.6} aria-hidden="true"/>
+  </button>;
+}
+
 export function CareerLayout({section, view, user, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, onOpenSettings, children}) {
   const recent = recentApplications(view);
   const collapsed = view.preferences.sidebarCollapsed;
@@ -63,12 +72,7 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
             <Bell size={18} strokeWidth={1.5} aria-hidden="true"/><span>수신함</span>
             {unreadCount > 0 && <small aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</small>}
           </button>
-          <button type="button" className="career-account-settings" title="계정 설정"
-            aria-label={user.name ? user.name + ' 계정 설정' : '계정 설정'} aria-haspopup="dialog"
-            onClick={onOpenSettings}>
-            <b className="account-initial" aria-hidden="true">{Array.from(user.name || '계정')[0]}</b>
-            <span>{user.name || '계정'}</span><Settings size={16} strokeWidth={1.6} aria-hidden="true"/>
-          </button>
+          <AccountButton user={user} onOpenSettings={onOpenSettings}/>
         </footer>
       </div>
     </aside>
