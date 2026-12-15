@@ -38,11 +38,20 @@ public record InterviewPreparationWrite(
         return items.stream().allMatch(item -> seen.add(id.apply(item)));
     }
 
-    @Schema(description = "면접 질문과 내 답변")
+    @Schema(name = "InterviewQuestionWrite", description = "면접 질문과 내 답변")
     public record Question(
             @Schema(description = "화면이 정한 질문 식별자. 영문·숫자·`_`·`-` 1~100자") @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String id,
             @Schema(description = "질문. 1~1,000자") @NotBlank @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String prompt,
-            @Schema(description = "내 답변. 최대 12,000자") @Size(max = 12000) @Pattern(regexp = "[^\\x00]*") String answer) {
+            @Schema(description = "내 답변. 최대 12,000자") @Size(max = 12000) @Pattern(regexp = "[^\\x00]*") String answer,
+            @Schema(description = "말할 순서대로 적은 키워드. 최대 10개, 각각 1~40자. 생략하면 유지하고 빈 배열이면 지운다.")
+            @Size(max = 10) List<@NotNull @Size(max = 40) @Pattern(regexp = Question.KEYWORD) String> answerFlow) {
+
+        // 공백만 있는 값, 제어 문자, 짝이 없는 서로게이트와 유니코드 줄·문단 구분자를 제외한다.
+        public static final String KEYWORD = "(?U)(?=.*\\S)[^\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]+";
+
+        public Question(String id, String prompt, String answer) {
+            this(id, prompt, answer, null);
+        }
 
         public Question {
             answer = answer == null ? "" : answer;

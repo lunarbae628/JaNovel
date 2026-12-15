@@ -57,6 +57,19 @@ test('면접 목록의 질문 수가 실제 문항 수와 같고 자료를 접�
   assert.equal(await answer.inputValue(),'현장을 직접 관찰했습니다.');
 });
 
+test('오프라인에서도 키워드 순서를 보고 직접 고칠 수 있고 외부 AI 추출은 제공하지 않는다', async t=>{
+  const page=await open(t,320,640,'JaNovel-interview.html');
+  page.setDefaultTimeout(3500);
+  await page.getByText('예상 질문 열기').click();
+  await page.getByRole('button',{name:'키워드만 보기'}).click();
+  await page.getByRole('button',{name:'답변 흐름 편집'}).click();
+  const dialog=page.getByRole('dialog');
+  assert.equal(await dialog.getByText('AI 추출').count(),0);
+  await dialog.getByLabel('키워드 1',{exact:true}).fill('관찰');
+  await dialog.getByRole('button',{name:'적용'}).click();
+  await page.getByText('관찰',{exact:true}).waitFor();
+});
+
 test('오프라인 모의면접에서 추가한 PDF 본문이 연습 질문에 반영된다', async t=>{
   const source=await browser.newPage();
   t.after(()=>source.close());
@@ -124,6 +137,11 @@ test('랜딩의 JaNovel AI에서 원하는 첨삭만 반영하고 개별 수정�
   assert.match(await essay.innerText(),/동선을 개선했습니다[^]*20분에서 5분/);
   await undo.click();
   assert.equal(await essay.innerText(),original);
+  const faq=page.locator('#faq details').filter({hasText:'AI가 고친 문장'});
+  await faq.locator('summary').click();
+  const answer=await faq.locator('p').innerText();
+  assert.match(answer,/구절/);
+  assert.doesNotMatch(answer,/준비 중/);
 });
 
 test('랜딩에서 제출본과 답변에 이어지는 꼬리 질문과 피드백을 혼자 연습한다',async t=>{
@@ -143,7 +161,10 @@ test('랜딩에서 제출본과 답변에 이어지는 꼬리 질문과 피드�
   assert.match(await demo.innerText(),/측정/);
   assert.doesNotMatch(await page.locator('.landing').textContent(),/친구|커뮤니티/);
   await page.locator('.tour-nav').getByRole('button',{name:'면접 준비'}).click();
-  assert.match(await page.locator('.tour-content').innerText(),/답변 흐름[^]*준비 중/);
+  const keywords=await page.locator('.tour-keywords').innerText();
+  assert.match(keywords,/AI로 답변 흐름 정리/);
+  assert.doesNotMatch(keywords,/준비 중/);
+  assert.match(await demo.innerText(),/AI 음성 모의면접\s*준비 중/);
 });
 
 test('작은 화면에서 동작 줄이기를 켜도 면접 장면을 직접 선택할 수 있다',async t=>{

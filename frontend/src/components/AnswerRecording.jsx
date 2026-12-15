@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Pause, Play} from 'lucide-react';
 import {Modal, Notice} from './UI.jsx';
+import {FlowKeywords} from './AnswerFlow.jsx';
 import {timecode} from '../interview.js';
 import {recordingErrorMessage, saveRecording} from '../recording-api.js';
 
@@ -9,7 +10,7 @@ function stopTracks(stream) {
 }
 
 // 녹음은 서버에 올리고 실패한 파일은 이 화면에서만 유지한다.
-export default function AnswerRecording({server, prompt, onClose}) {
+export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
   const [saved, setSaved] = useState(null);
   const [phase, setPhase] = useState('loading');
   const [confirmation, setConfirmation] = useState('');
@@ -235,6 +236,7 @@ export default function AnswerRecording({server, prompt, onClose}) {
       </div>
     </> : <>
       {prompt && <p className="recording-prompt">{prompt}</p>}
+      <FlowKeywords keywords={answerFlow}/>
       {url && <audio ref={audio} src={url} preload="metadata" onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onTimeUpdate={event => setPosition(Math.floor(event.currentTarget.currentTime))}

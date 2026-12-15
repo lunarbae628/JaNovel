@@ -90,11 +90,11 @@ class McpInterviewTests extends McpEssaySupport {
     }
 
     @Test
-    @DisplayName("질문은 기존 답변과 녹음, 출처와 연습 기록을 보존하고 추가하며 재전송해도 수정한 질문을 유지한다")
+    @DisplayName("질문은 기존 답변과 답변 흐름, 녹음, 출처와 연습 기록을 보존하고 추가하며 재전송해도 수정한 질문을 유지한다")
     void preservesWebWork() throws Exception {
         long user = users.create();
         long app = application(user).id();
-        var prior = new Question("web", "질문", "나의 답변");
+        var prior = new Question("web", "질문", "나의 답변", List.of("원인", "해결"));
         var record = new InterviewPreparationWrite.Record("first", java.time.Instant.EPOCH, 30,
                 "expected", "메모", List.of(new InterviewPreparationWrite.RecordQuestion("web", "질문")));
         interviews.save(user, app, 0L, new InterviewPreparationWrite("근거", List.of(prior), List.of(record)));
@@ -111,6 +111,7 @@ class McpInterviewTests extends McpEssaySupport {
         assertEquals(2, current.version());
         assertTrue(current.questions().getFirst().hasRecording());
         assertEquals("나의 답변", current.questions().getFirst().answer());
+        assertEquals(prior.answerFlow(), current.questions().getFirst().answerFlow());
         assertEquals("근거", current.source());
         assertEquals(List.of(record), current.records());
         assertEquals("셋째", current.questions().getLast().prompt());
@@ -159,13 +160,14 @@ class McpInterviewTests extends McpEssaySupport {
         denied(connect(users.create(), "interview.questions").access(), "update_interview_question", args);
         denied(connect(user, "schedule.add").access(), "update_interview_question", args);
         assertEquals(2, read(token, "update_interview_question", args).get("version").asLong());
-        var edit = new InterviewPreparationWrite("", List.of(new Question(id, "가?", "웹에서 수정")), List.of());
+        var edit = new InterviewPreparationWrite("", List.of(new Question(id, "가?", "웹에서 수정", List.of("선택 이유"))), List.of());
         interviews.save(user, app, 2L, edit);
         denied(token, "update_interview_question", args);
         assertEquals("웹에서 수정", interviews.get(user, app).questions().getFirst().answer());
         var result = read(token, "update_interview_question",
                 Map.of("applicationId", app, "version", 3, "questionId", id, "prompt", "질문만 수정"));
         assertEquals(4, result.get("version").asLong());
+        assertEquals(List.of("선택 이유"), interviews.get(user, app).questions().getFirst().answerFlow());
         assertEquals("웹에서 수정", read(token, "list_interview_questions", Map.of("applicationId", app))
                 .at("/questions/0/answer").asString());
     }

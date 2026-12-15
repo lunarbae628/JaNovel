@@ -147,11 +147,13 @@ public class InterviewPreparations {
         int position = 0;
         for (var question : write.questions()) {
             jdbc.sql("""
-                    INSERT INTO interview_questions (application_id, client_id, position, prompt, answer)
-                    VALUES (:id, :clientId, :position, :prompt, :answer)
+                    INSERT INTO interview_questions (application_id, client_id, position, prompt, answer, answer_flow)
+                    VALUES (:id, :clientId, :position, :prompt, :answer, coalesce(CAST(:flow AS jsonb), '[]'::jsonb))
                     ON CONFLICT (application_id, client_id) DO UPDATE SET position = EXCLUDED.position,
-                        prompt = EXCLUDED.prompt, answer = EXCLUDED.answer
+                        prompt = EXCLUDED.prompt, answer = EXCLUDED.answer,
+                        answer_flow = coalesce(CAST(:flow AS jsonb), interview_questions.answer_flow)
                     """).param("id", applicationId).param("clientId", question.id()).param("position", position++)
+                    .param("flow", question.answerFlow() == null ? null : json.writeValueAsString(question.answerFlow()))
                     .param("prompt", question.prompt())
                     .param("answer", question.answer()).update();
         }
@@ -192,11 +194,12 @@ public class InterviewPreparations {
             return new InterviewPreparationView("", List.of(), List.of(), 0);
         }
         var questions = jdbc.sql("""
-                SELECT client_id, prompt, answer, recording_file_id IS NOT NULL AS has_recording
+                SELECT client_id, prompt, answer, answer_flow, recording_file_id IS NOT NULL AS has_recording
                 FROM interview_questions WHERE application_id = :id ORDER BY position
                 """).param("id", applicationId)
                 .query((row, index) -> new QuestionView(row.getString("client_id"), row.getString("prompt"),
-                        row.getString("answer"), row.getBoolean("has_recording"))).list();
+                        row.getString("answer"), json.readValue(row.getString("answer_flow"), new TypeReference<List<String>>() {}),
+                        row.getBoolean("has_recording"))).list();
         var records = jdbc.sql("""
                 SELECT client_id, created_at, duration_seconds, mode, note, questions
                 FROM interview_practice_records WHERE application_id = :id ORDER BY position
@@ -208,7 +211,7 @@ public class InterviewPreparations {
         return new InterviewPreparationView(head.get().source(), questions, records, head.get().version());
     }
 
-    private void requireOwned(long userId, long applicationId) {
+    void requireOwned(long userId, long applicationId) {
         long count = jdbc.sql("SELECT count(*) FROM applications WHERE id = :id AND user_id = :userId")
                 .param("id", applicationId).param("userId", userId).query(Long.class).single();
         if (count == 0) {

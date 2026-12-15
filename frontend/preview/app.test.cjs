@@ -325,6 +325,91 @@ test('면접 주소를 직접 열고 새로고침하거나 뒤로 가도 같은 
   assert.equal(await records.getAttribute('aria-current'),'page');
 });
 
+test('답변 흐름을 추가하고 순서를 바꿔 저장하면 키워드 보기와 녹음 창에서 본문 없이 연습한다',async t=>{
+  let view={version:1,source:'',records:[],questions:[
+    {id:'first',prompt:'어떤 문제를 해결했나요?',answer:'본문을 숨깁니다.',answerFlow:[]},
+    {id:'second',prompt:'결과는요?',answer:'다른 답변입니다.',answerFlow:['응답 시간 단축']},
+  ]};
+  const page=await open(t,'/interviews/1',{
+    '/applications/1/interview':route=>{
+      if(route.request().method()==='PUT') view={...route.request().postDataJSON(),version:view.version+1};
+      return route.fulfill({json:view});
+    },
+    '/applications/1/interview/questions/first/recording':route=>route.fulfill({status:404,json:{error:'RECORDING_NOT_FOUND'}}),
+  });
+  await page.setViewportSize({width:375,height:760});
+  await button(page,'키워드 추가').click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('키워드 1',{exact:true}).fill('보상\u2028 처리');
+  assert.equal(await dialog.getByLabel('키워드 1',{exact:true}).inputValue(),'보상 처리');
+  await dialog.getByLabel('키워드 1',{exact:true}).press('Enter');
+  await dialog.getByLabel('키워드 2',{exact:true}).fill('부분 실패');
+  await button(dialog,'2번 키워드 위로').click();
+  const saved=page.waitForResponse(response=>response.request().method()==='PUT' && response.url().endsWith('/interview'));
+  await button(dialog,'적용').click();
+  await saved;
+  assert.deepEqual(view.questions[0].answerFlow,['부분 실패','보상 처리']);
+  await page.reload();
+  await button(page,'키워드만 보기').click();
+  await page.getByText('응답 시간 단축',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('답변',{exact:true}).count(),0);
+  assert.doesNotMatch(await page.locator('.interview-question-sheet').innerText(),/본문을 숨깁니다|다른 답변입니다/);
+  await button(page,'답변 녹음').click();
+  await button(dialog,'녹음 시작').waitFor();
+  assert.match(await dialog.innerText(),/부분 실패[^]*보상 처리/);
+  await button(dialog,'닫기').click();
+  await page.getByText('결과는요?').click();
+  assert.equal(await button(page,'키워드만 보기').getAttribute('aria-pressed'),'true');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await button(page,'전체').click();
+  assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'다른 답변입니다.');
+});
+
+test('좁은 화면에서도 긴 키워드와 녹음 재생 버튼이 창 안에 들어간다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    '/applications/1/interview':{version:1,source:'',records:[],questions:[
+      {id:'q',prompt:'무엇을 했나요?',answer:'',hasRecording:true,answerFlow:['대기 시간 측정','가'.repeat(40)]},
+    ]},
+    '/applications/1/interview/questions/q/recording':{url:'data:audio/wav;base64,',expiresAt:'2099-12-30T14:00:00Z'},
+  });
+  await page.setViewportSize({width:320,height:640});
+  await button(page,'녹음 듣기').click();
+  const dialog=page.getByRole('dialog');
+  await button(dialog,'다시 녹음').waitFor();
+  const bounds=await dialog.boundingBox();
+  for(const name of ['다시 녹음','삭제','닫기']){
+    const box=await button(dialog,name).boundingBox();
+    assert.ok(box.x>=bounds.x && box.x+box.width<=bounds.x+bounds.width,name);
+  }
+  assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth));
+});
+
+test('AI가 제안한 답변 흐름을 취소하거나 추출이 실패하면 직접 쓴 키워드를 유지한다',async t=>{
+  let sent;
+  const page=await open(t,'/interviews/1',{
+    '/applications/1/interview':{version:1,source:'',records:[],questions:[
+      {id:'q',prompt:'무엇을 했나요?',answer:'검증했습니다.',answerFlow:['내 키워드']},
+    ]},
+    '/applications/1/interview/answer-flow':route=>{
+      if(sent) return route.fulfill({status:503,json:{error:'WRITING_CHAT_UNAVAILABLE'}});
+      sent=route.request().postDataJSON();
+      return route.fulfill({json:{answerFlow:['검증']}});
+    },
+  });
+  const dialog=page.getByRole('dialog');
+  await button(page,'답변 흐름 편집').click();
+  assert.doesNotMatch(await dialog.innerText(),/문항 대화|1회 사용/);
+  await button(dialog,'AI 추출').click();
+  await dialog.locator('input[value="검증"]').waitFor();
+  assert.deepEqual(sent,{answer:'검증했습니다.'});
+  await button(dialog,'취소').click();
+  await page.getByText('내 키워드',{exact:true}).waitFor();
+  await button(page,'답변 흐름 편집').click();
+  await button(dialog,'AI 추출').click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await dialog.getByLabel('키워드 1',{exact:true}).inputValue(),'내 키워드');
+});
+
 test('로그인 뒤 원래 열었던 면접 기록 탭으로 돌아온다',async t=>{
   let signedIn=false;
   const path='/interviews?tab=records';

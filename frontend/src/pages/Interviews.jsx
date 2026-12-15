@@ -7,6 +7,7 @@ import {ArrowLeft, ArrowRight, AudioLines, Building2, CalendarDays, ChevronRight
 import {BackLink, IconButton, Modal, Notice} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
+import {AnswerFlow, FlowKeywords} from '../components/AnswerFlow.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
@@ -173,7 +174,7 @@ function InterviewMaterials({application, submissions, designated, source, onSel
   </aside>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, sync, preparation}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, sync, preparation, offline}) {
   const interview = interviewFor(application);
   const total = interview.questions.length;
   const answered = interview.questions.filter(item => item.hasRecording || item.answer.trim()).length;
@@ -193,11 +194,13 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const settledEdit = useRef(null);
   const addButton = useRef(null);
   const addingQuestion = editing?.adding === true;
-  const [summary, setSummary] = useState(false);
+  const [display, setDisplay] = useState('full');
+  const summary = display === 'summary';
+  const keywordsOnly = display === 'keywords';
   const answerInput = useRef(null);
   const focusAnswer = useRef(null);
   function addQuestion() {
-    setSummary(false);
+    setDisplay('full');
     setEditing({adding: true, prompt: '', answer: ''});
   }
   useEffect(() => { setEditing(null); }, [preparation.reloadCount, query.get('question'), tab]);
@@ -232,8 +235,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
 
   function go(path) {leaveInterview(preparation.flush,navigate,path);}
   function select(id) {
-    focusAnswer.current = id;
-    setSummary(false);
+    focusAnswer.current = keywordsOnly ? null : id;
+    if (summary) setDisplay('full');
     setEditing(null);
     go(root + '?question=' + encodeURIComponent(id));
   }
@@ -304,15 +307,18 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           <IconButton label="질문 삭제" onClick={() => setDialog('delete')}><Trash2 size={15}/></IconButton>
         </div>}
       </header>
-      <textarea ref={answerInput} id="interview-answer" aria-label="답변" placeholder="답변을 작성해 보세요." maxLength={12000}
+      {!addingQuestion && <AnswerFlow key={question.id} question={question}
+        suggest={!offline && send && (() => interviewApi(send).suggestFlow(serverId, answer))}
+        onChange={answerFlow => updateQuestion({answerFlow})}/>}
+      {!keywordsOnly && <textarea ref={answerInput} id="interview-answer" aria-label="답변" placeholder="답변을 작성해 보세요." maxLength={12000}
         value={answer} onChange={event => addingQuestion
-          ? setEditing({...editing, answer: event.target.value}) : updateQuestion({answer: event.target.value})}/>
+          ? setEditing({...editing, answer: event.target.value}) : updateQuestion({answer: event.target.value})}/>}
       <footer className="interview-card-footer">
         <button type="button" className="interview-record-answer" disabled={addingQuestion || !recordingServer} onClick={() => setDialog('audio')}>
           {!addingQuestion && question.hasRecording ? <><AudioLines size={16}/>녹음 듣기</> : <><Mic size={15}/>답변 녹음</>}
         </button>
         <span role="status">{preparation.error ? '저장 실패' : preparation.saving ? '저장 중' : ''}</span>
-        <span>{answer.length.toLocaleString('ko-KR')}자</span>
+        {!keywordsOnly && <span>{answer.length.toLocaleString('ko-KR')}자</span>}
       </footer>
     </section>;
   }
@@ -359,8 +365,10 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           <div className="interview-sheet-toolbar">
             <h2>질문 목록</h2>
             {interview.questions.length > 0 && <div className="interview-density" role="group" aria-label="질문 보기">
-              <button type="button" aria-pressed={!summary} onClick={() => setSummary(false)}>전체</button>
-              <button type="button" aria-pressed={summary} disabled={addingQuestion} onClick={() => setSummary(true)}>요약</button>
+              <button type="button" aria-pressed={display === 'full'} onClick={() => setDisplay('full')}>전체</button>
+              <button type="button" aria-label="키워드만 보기" aria-pressed={keywordsOnly} disabled={addingQuestion}
+                onClick={() => setDisplay('keywords')}>키워드</button>
+              <button type="button" aria-pressed={summary} disabled={addingQuestion} onClick={() => setDisplay('summary')}>요약</button>
             </div>}
             {(question || addingQuestion) && <button type="button" className="career-button interview-add" ref={addButton} disabled={addingQuestion} onClick={addQuestion}>
               <Plus size={16} aria-hidden="true"/>질문 추가
@@ -376,7 +384,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
                     {item.hasRecording && <AudioLines className="answer-audio" size={17} role="img" aria-label="녹음 있음"/>}
                     <ChevronRight size={15} aria-hidden="true"/>
                   </span>
-                  {!summary && <span className="interview-preview-answer">
+                  {keywordsOnly ? <FlowKeywords keywords={item.answerFlow}/> : !summary && <span className="interview-preview-answer">
                     {item.answer.trim() || (item.hasRecording ? '녹음한 답변' : '답변 미작성')}
                   </span>}
                 </button>}
@@ -394,7 +402,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       <div className="form-actions"><button className="button" onClick={()=>setDialog('')}>취소</button><button className="button danger" onClick={removeQuestion}>삭제</button></div></Modal>}
 
     {dialog === 'audio' && question && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
-      prompt={question.prompt} server={recordingServer} onClose={() => setDialog('')}/>}
+      prompt={question.prompt} answerFlow={question.answerFlow} server={recordingServer} onClose={() => setDialog('')}/>}
   </>;
 }
 

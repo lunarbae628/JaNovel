@@ -52,7 +52,6 @@
 .tour-document p,.tour-experience p {max-width:76ch}
 .tour-keywords {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:18px;font-weight:580;color:var(--quiet)}
 .tour-keywords strong {width:100%;color:var(--ink)}
-.tour-keywords small {margin-left:4px;color:var(--brand)}
 .tour-interview-link {display:inline-flex;align-items:center;gap:7px;color:var(--brand);font-weight:630;min-height:44px;margin-top:12px}
 .tour-interview-link:hover {text-decoration:underline;text-underline-offset:4px}
 .tour-document p,.tour-experience p,.tour-note p,.land-writing p,#faq p {font-size:16px;color:var(--quiet);line-height:1.7;margin-top:8px}

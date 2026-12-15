@@ -3,7 +3,8 @@ import {todayKey} from './schedule.js';
 
 export const interviewKey = id => ['interview',id];
 export function interviewBody(view) {
-  return {source:view.source, questions:view.questions.map(({id,prompt,answer}) => ({id,prompt,answer})),
+  return {source:view.source, questions:view.questions.map(({id,prompt,answer,answerFlow}) =>
+    ({id,prompt,answer,...(answerFlow && {answerFlow})})),
     records:view.records.map(({id,createdAt,duration,mode,note,questions}) => ({id,createdAt,duration,mode,note,
       questions:questions.map(({id,prompt}) => ({id,prompt}))}))};
 }
@@ -12,6 +13,9 @@ export function interviewApi(send) {
   return {
     async list() {return (await send('GET','/api/interviews')).body;},
     async get(id) {return (await send('GET',path(id))).body;},
+    async suggestFlow(id,answer) {
+      return (await send('POST',path(id)+'/answer-flow',{answer},undefined,{timeoutMs:35000})).body.answerFlow;
+    },
     async save(id,body,version) {
       if (!Number.isInteger(id)) throw new Error('지원 건을 서버에 저장한 뒤 다시 시도해 주세요.');
       return (await send('PUT',path(id),interviewBody(body),version)).body;
