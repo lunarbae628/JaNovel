@@ -10,6 +10,7 @@ import {clearRecordings, submitted} from './posting-api.js';
 
 const questions = [
   {id:'a',prompt:'줄을 두 개로 나누면 더 빨라질 거라고 어떻게 알았나요?',
+    answerFlow:['수령 지연','주문 줄 관찰','수령 창구 분리'],
     answer:'음식이 다 나왔는데도 앞사람이 메뉴를 고를 때까지 기다리는 손님들이 보였어요. 수령 창구를 따로 두면 그분들이 먼저 음식을 받아 갈 수 있겠다고 생각했습니다.'},
   {id:'b',prompt:'대기 시간은 어떤 방법으로 측정했나요?',answer:'같은 시간대에 줄을 선 순간부터 음식을 받기까지 걸린 시간을 쟀습니다.'},
   {id:'c',prompt:'현장에서 다른 팀원들의 동의는 어떻게 얻었나요?',answer:''},
@@ -50,7 +51,7 @@ export default function InterviewPreview({route,navigate}) {
       </aside>
       <main className="career-main">
         <div className="preview-caption"><ShieldCheck size={15}/>오프라인 미리보기<span>답변과 녹음은 이 화면을 떠나면 사라져요.</span></div>
-        {path.startsWith('/interviews/1') ? <InterviewDetail application={application} query={query} navigate={navigate}
+        {path.startsWith('/interviews/1') ? <InterviewDetail offline application={application} query={query} navigate={navigate}
           onChange={change} record={interview.records.find(row=>path==='/interviews/1/'+row.id)}
           sync={{flush,saved:()=>interview}} preparation={{flush,recordingChanged:(id,hasRecording)=>
             change(current=>patchInterviewQuestion(current,id,{hasRecording}))}}

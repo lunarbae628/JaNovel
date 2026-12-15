@@ -85,3 +85,13 @@ test('면접 준비 저장 요청에는 질문의 참고 내용(basis)을 보내
   const body = interviewBody({source:'', questions:[{id:'q1',prompt:'질문',basis:'예전 값',answer:'답',hasRecording:false}], records:[]});
   assert.deepEqual(body.questions, [{id:'q1',prompt:'질문',answer:'답'}]);
 });
+
+test('질문별 답변 흐름과 명시적으로 비운 배열을 저장하고 연습 기록에는 넣지 않는다', () => {
+  const questions = [
+    {id:'q1',prompt:'첫째',answer:'내 글',answerFlow:['장애 확인','보상 처리']},
+    {id:'q2',prompt:'둘째',answer:'',answerFlow:[]},
+  ];
+  const body = interviewBody({source:'',questions,records:[{id:'r',questions}]});
+  assert.deepEqual(body.questions, questions);
+  assert.deepEqual(body.records[0].questions[0], {id:'q1',prompt:'첫째'});
+});

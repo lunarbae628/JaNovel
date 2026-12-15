@@ -1,0 +1,70 @@
+.answer-flow { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.flow-heading, .flow-heading > *, .flow-assist, .flow-assist button, .flow-add {
+  display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;
+}
+.flow-heading, .flow-assist { justify-content: space-between; }
+.flow-heading > span { color: var(--hint); }
+.flow-heading > span svg { color: var(--primary); }
+.flow-heading button, .flow-assist button { min-height: 32px; padding: 0 9px; border-radius: 7px; color: var(--primary); }
+.flow-heading button:hover, .flow-assist button:hover:not(:disabled) { background: var(--surface); }
+.flow-keywords { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; counter-reset: step; }
+.flow-keywords > span { display: inline-flex; max-width: 100%; align-items: center; gap: 8px; color: #8296b9; }
+.flow-keywords > span > span {
+  min-width: 0; padding: 5px 11px; color: var(--primary); background: #edf3ff; border-radius: 8px;
+  font-size: 14px; font-weight: 600; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere;
+}
+.interview-question-preview .flow-keywords { padding: 0 0 13px 32px; }
+.interview-active-card:has(.answer-flow):not(:has(#interview-answer)) {
+  border-color: #aabfe4; box-shadow: var(--lift);
+}
+.interview-active-card:not(:has(#interview-answer)) .answer-flow { border-bottom: none; }
+.recording-modal .flow-keywords { margin-top: 10px; }
+.recording-modal .flow-keywords > span > span { font-size: 15px; }
+.modal.flow-editor { width: 500px; max-height: calc(100dvh - 44px); }
+.flow-editor .modal-heading { margin-bottom: 8px; }
+.flow-editor .flow-question { color: var(--hint); line-height: 1.6; overflow-wrap: anywhere; font-size: 14px; }
+.flow-assist {
+  padding: 7px 9px 7px 14px; margin-top: 16px; border-radius: 10px;
+  background: var(--surface); color: var(--hint); font-size: 12px; font-weight: 500; line-height: 1.5;
+}
+.flow-assist button { flex: none; border: 1px solid var(--line); background: white; box-shadow: var(--lift); }
+.flow-rows { display: grid; gap: 8px; margin: 18px 0 10px; }
+.flow-row { display: flex; align-items: center; gap: 3px; }
+.flow-row > span {
+  flex: none; width: 22px; text-align: center; color: var(--primary); font-weight: 650;
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.flow-row input { margin: 0 5px; border-color: var(--line); border-radius: 8px; color: var(--ink); }
+.flow-row .icon-button { color: var(--hint); }
+.flow-row .icon-button:disabled { opacity: .3; background: none; }
+.flow-add {
+  width: 100%; min-height: 40px; justify-content: center; padding: 0 12px; border-radius: 9px;
+  color: var(--primary); border: 1px dashed #b4c5e1;
+}
+.flow-add:hover:not(:disabled) { background: var(--surface); }
+.flow-add span { color: var(--hint); font-size: 12px; font-weight: 500; }
+@container (max-width: 380px) {
+  .interview-sheet-toolbar h2 { flex-basis: 100%; }
+  .interview-sheet-toolbar .interview-add { margin-left: auto; }
+  .interview-question-preview .flow-keywords { padding-left: 0; }
+}
+@media (max-width: 760px) {
+  .flow-heading button, .flow-assist button, .flow-add, .flow-editor .button { min-height: 44px; }
+  .flow-keywords { gap: 6px; }
+  .flow-keywords svg { display: none; }
+  .flow-keywords > span { counter-increment: step; }
+  .flow-keywords > span > span { display: flex; align-items: baseline; gap: 6px; padding: 5px 9px; }
+  .flow-keywords > span > span::before { content: counter(step); font-size: 12px; font-weight: 650; }
+  .modal-backdrop:has(.flow-editor, .recording-modal) { padding: 10px; }
+  .modal.flow-editor, .modal.recording-modal { padding: 16px; }
+  .recording-modal .form-actions { flex-wrap: wrap; gap: 6px; }
+  .recording-modal .form-actions .button { min-width: 0; min-height: 44px; padding-inline: 10px; flex: 1; }
+  .flow-row { gap: 0; }
+  .flow-row > span { width: 16px; }
+  .flow-row input { font-size: 16px; padding: 10px 8px; }
+  .flow-row .icon-button { width: 40px; height: 44px; }
+}
+@media (max-width: 360px) {
+  .modal.flow-editor { padding: 12px; }
+  .flow-row .icon-button { width: 34px; }
+}

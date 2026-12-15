@@ -57,6 +57,19 @@ test('면접 목록의 질문 수가 실제 문항 수와 같고 자료를 접�
   assert.equal(await answer.inputValue(),'현장을 직접 관찰했습니다.');
 });
 
+test('오프라인에서도 키워드 순서를 보고 직접 고칠 수 있고 외부 AI 추출은 제공하지 않는다', async t=>{
+  const page=await open(t,320,640,'JaNovel-interview.html');
+  page.setDefaultTimeout(3500);
+  await page.getByText('예상 질문 열기').click();
+  await page.getByRole('button',{name:'키워드만 보기'}).click();
+  await page.getByRole('button',{name:'답변 흐름 편집'}).click();
+  const dialog=page.getByRole('dialog');
+  assert.equal(await dialog.getByText('AI 추출').count(),0);
+  await dialog.getByLabel('키워드 1',{exact:true}).fill('관찰');
+  await dialog.getByRole('button',{name:'적용'}).click();
+  await page.getByText('관찰',{exact:true}).waitFor();
+});
+
 test('오프라인 모의면접에서 추가한 PDF 본문이 연습 질문에 반영된다', async t=>{
   const source=await browser.newPage();
   t.after(()=>source.close());
