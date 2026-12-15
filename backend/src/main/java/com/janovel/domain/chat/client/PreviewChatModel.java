@@ -1,6 +1,7 @@
 package com.janovel.domain.chat.client;
 
 import com.janovel.domain.chat.dto.ExperienceCandidate;
+import com.janovel.domain.chat.dto.WritingFeedback;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -36,6 +37,28 @@ public class PreviewChatModel implements ChatModel {
             return new ModelReply("고른 경험의 상황, 한 일, 결과 순서로 초안을 만들었어요.", candidate, List.of());
         }
         String request = prompt.request().strip();
+        if (prompt.action() != null) {
+            String body = materials.path("baseText").asString("");
+            if ("proofread".equals(prompt.action())) {
+                String fixed = body.replace("할수", "할 수").replace("됬", "됐");
+                return fixed.equals(body) ? new ModelReply("예시 검사에서 발견한 오탈자가 없어요.", "", List.of())
+                        : new ModelReply("맞춤법과 띄어쓰기를 살펴봤어요.", fixed, List.of());
+            }
+            if ("answer".equals(prompt.action())) {
+                int start = request.lastIndexOf("\n답변: ");
+                String answer = start < 0 ? request : request.substring(start + "\n답변: ".length());
+                return new ModelReply("답변을 덧붙인 예시예요.", body + " " + answer, List.of());
+            }
+            var checks = materials.path("previousFeedback").valueStream().map(previous ->
+                    new WritingFeedback.Check(previous.path("title").asString(),
+                            !body.contains(previous.path("quote").asString()))).toList();
+            String quote = body.lines().filter(line -> !line.isBlank()).findFirst().orElse(body).strip();
+            if (body.indexOf(quote) != body.lastIndexOf(quote)) quote = body.strip();
+            var point = new WritingFeedback.Point("ask", "내 역할", quote,
+                    "직접 내린 판단을 더하면 팀의 성과와 내 역할을 구분할 수 있어요.", "직접 결정한 일은 무엇인가요?", "");
+            return new ModelReply("본인이 한 일에 초점을 맞춰 볼까요?", "", List.of(), null,
+                    new WritingFeedback(List.of(point), checks));
+        }
         var history = prompt.history();
         boolean followingUp = history.size() >= 2 && history.getLast().role().equals("assistant")
                 && history.getLast().text().equals(ASK_RESULT) && history.get(history.size() - 2).role().equals("user");

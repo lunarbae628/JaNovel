@@ -4,6 +4,7 @@ import com.janovel.domain.chat.client.ChatPrompt;
 import com.janovel.domain.chat.client.Turn;
 import com.janovel.domain.chat.dto.ChatSend;
 import com.janovel.domain.chat.dto.UsedExperience;
+import com.janovel.domain.chat.dto.WritingFeedback;
 import com.janovel.domain.chat.exception.ChatErrorCode;
 import com.janovel.domain.experience.dto.ExperienceView;
 import com.janovel.domain.settings.app.UserSettings;
@@ -33,7 +34,7 @@ public class ChatMaterials {
         this.json = json;
     }
 
-    public record Prepared(ChatPrompt prompt, List<UsedExperience> usedExperiences) {}
+    public record Prepared(ChatPrompt prompt, List<UsedExperience> usedExperiences, List<String> previousTitles) {}
 
     @Transactional(readOnly = true)
     public Prepared prepare(long userId, Long questionId, ChatSend send) {
@@ -41,6 +42,7 @@ public class ChatMaterials {
         var preferences = settings.find(userId);
         materials.put("settings", Map.of("targetRole", preferences.targetRole(), "writingStyle", preferences.writingStyle()));
         List<ExperienceView> selected = List.of();
+        List<String> previousTitles = List.of();
         if (questionId == null) {
             materials.put("storedExperienceTitles", jdbc.sql("""
                     SELECT category, title FROM experiences WHERE user_id = ? ORDER BY id
@@ -48,23 +50,36 @@ public class ChatMaterials {
         } else {
             questionMaterials(userId, questionId, materials);
             materials.put("baseText", Objects.requireNonNullElse(send.baseText(), ""));
+            if (send.action() != null) {
+                boolean exists = jdbc.sql("""
+                        SELECT EXISTS(SELECT 1 FROM writing_versions
+                        WHERE question_id = ? AND 'draft:server-version-' || id = ?)
+                        """).params(questionId, send.source()).query(Boolean.class).single();
+                if (!exists) throw new CustomException(ChatErrorCode.CHAT_NOT_FOUND);
+            }
+            if ("feedback".equals(send.action())) {
+                previousTitles = addPreviousFeedback(userId, questionId, send.source(), materials);
+            }
             boolean draft = send.kind().equals("draft");
-            var ids = draft ? send.experienceIds() : lastDraftExperienceIds(userId, questionId);
+            List<String> ids = draft ? send.experienceIds() : "proofread".equals(send.action())
+                    ? List.of() : lastDraftExperienceIds(userId, questionId, send, materials);
             selected = selectedExperiences(userId, ids, draft);
             materials.put("experiences", selected.stream().map(e -> Map.of(
                     "category", e.category(), "title", e.title(), "organization", e.organization(), "period", e.period(),
                     "situation", e.situation(), "task", e.task(), "action", e.action(), "result", e.result(),
                     "content", e.content())).toList());
         }
-        var history = jdbc.sql("""
-                SELECT role, concat_ws(E'\\n', nullif(text, ''), nullif(candidate, ''),
+        List<Turn> history = "proofread".equals(send.action()) ? List.of() : jdbc.sql("""
+                SELECT role, concat_ws(E'\\n', nullif(text, ''), nullif(candidate, ''), feedback::text,
                     CASE WHEN role = 'assistant' AND experience_candidates <> '[]'::jsonb
                          THEN '경험 후보 (' || candidates_status || '): ' || experience_candidates::text END) AS text
                 FROM chat_messages WHERE user_id = :user AND question_id IS NOT DISTINCT FROM :question
+                  AND source IS NOT DISTINCT FROM :source
                 ORDER BY id DESC LIMIT 8
-                """).param("user", userId).param("question", questionId, Types.BIGINT).query(Turn.class).list().reversed();
-        return new Prepared(new ChatPrompt(userId, send.kind(), json.writeValueAsString(materials), send.text(), history, send.model()),
-                selected.stream().map(e -> new UsedExperience(e.clientId(), e.title())).toList());
+                """).param("user", userId).param("question", questionId, Types.BIGINT)
+                .param("source", send.source(), Types.VARCHAR).query(Turn.class).list().reversed();
+        return new Prepared(new ChatPrompt(userId, send.kind(), json.writeValueAsString(materials), send.text(), history, send.model(), send.action()),
+                selected.stream().map(e -> new UsedExperience(e.clientId(), e.title())).toList(), previousTitles);
     }
 
     private record Question(String prompt, Integer charLimit, Long applicationId) {}
@@ -89,15 +104,32 @@ public class ChatMaterials {
         }
     }
 
-    private List<String> lastDraftExperienceIds(long userId, long questionId) {
+    private List<String> addPreviousFeedback(long userId, long questionId, String source, Map<String, Object> materials) {
         return jdbc.sql("""
-                SELECT element->>'id' FROM (
-                    SELECT used_experiences FROM chat_messages
-                    WHERE user_id = ? AND question_id = ? AND role = 'assistant' AND kind = 'draft'
-                    ORDER BY id DESC LIMIT 1
-                ) latest, jsonb_array_elements(latest.used_experiences) WITH ORDINALITY AS used(element, position)
-                ORDER BY used.position
-                """).params(userId, questionId).query(String.class).list();
+                SELECT feedback, base_text FROM chat_messages
+                WHERE user_id = ? AND question_id = ? AND source = ? AND feedback IS NOT NULL
+                ORDER BY id DESC LIMIT 1
+                """).params(userId, questionId, source).query((rs, row) -> {
+            var previous = json.readValue(rs.getString("feedback"), WritingFeedback.class);
+            var pending = previous.points().stream().filter(point -> !"keep".equals(point.type())).toList();
+            materials.put("previousText", rs.getString("base_text"));
+            materials.put("previousFeedback", pending);
+            return pending.stream().map(WritingFeedback.Point::title).toList();
+        }).optional().orElse(List.of());
+    }
+
+    private List<String> lastDraftExperienceIds(long userId, long questionId, ChatSend send, Map<String, Object> materials) {
+        return jdbc.sql("""
+                SELECT candidate, used_experiences FROM chat_messages
+                WHERE user_id = :user AND question_id = :question AND role = 'assistant' AND kind = 'draft'
+                  AND source IS NOT DISTINCT FROM :source
+                ORDER BY id DESC LIMIT 1
+                """).param("user", userId).param("question", questionId)
+                .param("source", send.source(), Types.VARCHAR).query((rs, row) -> {
+                    if ("feedback".equals(send.action())) materials.put("draftReference", rs.getString("candidate"));
+                    return json.readTree(rs.getString("used_experiences")).valueStream()
+                            .map(item -> item.path("id").asString()).toList();
+                }).optional().orElse(List.of());
     }
 
     private List<ExperienceView> selectedExperiences(long userId, List<String> ids, boolean requireAll) {

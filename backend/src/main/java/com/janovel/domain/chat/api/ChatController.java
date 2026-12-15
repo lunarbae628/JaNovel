@@ -27,8 +27,8 @@ public class ChatController {
         this.messages = messages;
     }
 
-    @Operation(summary = "문항 대화 조회", description = "해당 문항의 최근 메시지 200개를 오래된 순서로 조회한다.")
-    @ApiResponse(responseCode = "200", description = "문항 대화 메시지 목록")
+    @Operation(summary = "문항 대화 조회", description = "해당 문항의 최근 메시지 200개와 구절별 피드백, 지난 항목의 개선 여부를 오래된 순서로 조회한다.")
+    @ApiResponse(responseCode = "200", description = "문항 대화 메시지 목록. 답변의 모델 ID는 local 프로필에서만 제공한다.")
     @ApiResponse(responseCode = "400", description = "문항 번호 형식 오류")
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "CHAT_NOT_FOUND. 없거나 내 것이 아닌 문항")
@@ -38,7 +38,7 @@ public class ChatController {
     }
 
     @Operation(summary = "내 경험 정리 대화 조회", description = "최근 메시지 200개를 오래된 순서로 조회한다.")
-    @ApiResponse(responseCode = "200", description = "내 경험 정리 대화 메시지 목록")
+    @ApiResponse(responseCode = "200", description = "내 경험 정리 대화 메시지 목록. 답변의 모델 ID는 local 프로필에서만 제공한다.")
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요 또는 토큰 만료")
     @GetMapping("/api/experience-chat")
     public ResponseEntity<List<ChatMessageView>> experienceChat(@LoginUser long userId) {

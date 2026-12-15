@@ -39,6 +39,36 @@ class OpenAiChatModelTests {
     }
 
     @Test
+    @DisplayName("피드백에는 초안 모델과 전용 지시·구조를 쓰고 직접 고른 모델을 우선한다")
+    void reviewsCurrentWriting() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"검토","points":[{"type":"ask","title":"사실 확인","quote":"오류",
+                  "reason":"발생 여부가 모호해요","question":"실제로 발생했나요?","suggestion":""}],"checks":[]}
+                """));
+        var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"오류\"}", "피드백", List.of(), null, "feedback");
+        assertThat(model.reply(prompt).feedback().points().getFirst().type()).isEqualTo("ask");
+        assertThat(request.get().path("model").asString()).isEqualTo("test-draft-model");
+        assertThat(developer(request.get())).contains("previousFeedback", "baseText", "면접");
+        assertThat(request.get().at("/text/format/schema/properties/points/type").asString()).isEqualTo("array");
+        model.reply(new ChatPrompt(1L, "chat", prompt.materials(), "점검", List.of(), "gpt-6.2-sol", "feedback"));
+        assertThat(request.get().path("model").asString()).isEqualTo("gpt-6.2-sol");
+    }
+
+    @Test
+    @DisplayName("맞춤법 검사는 루나를 기본으로 쓰고 추가 답변은 해당 구절만 고치게 한다")
+    void separatesProofreadingAndFollowUp() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"고쳤어요","candidate":"했습니다.","experienceCandidates":[]}
+                """));
+        model.reply(new ChatPrompt(1L, "chat", "본문", "검사", List.of(), null, "proofread"));
+        assertThat(request.get().path("model").asString()).isEqualTo("gpt-6-luna");
+        assertThat(developer(request.get())).contains("맞춤법", "띄어쓰기");
+        model.reply(new ChatPrompt(1L, "chat", "본문", "답변", List.of(), null, "answer"));
+        assertThat(developer(request.get())).contains("추가 답변");
+        assertThat(request.get().path("model").asString()).isEqualTo("test-model");
+    }
+
+    @Test
     @DisplayName("초안은 초안 모델로 보내고 고정 지시를 첫 developer 메시지에 담아 캐시되게 한다")
     void sendsInstructionsAndReadsDraft() throws IOException {
         var model = startModel(200, modelResponse("""

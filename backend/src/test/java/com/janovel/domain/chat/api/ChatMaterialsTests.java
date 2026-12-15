@@ -2,8 +2,10 @@ package com.janovel.domain.chat.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,6 +17,7 @@ import com.janovel.domain.chat.client.ChatModel;
 import com.janovel.domain.chat.client.ChatPrompt;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
+import com.janovel.domain.chat.dto.WritingFeedback;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +73,121 @@ class ChatMaterialsTests {
         return mvc.perform(post("/api/questions/{id}/chat", questionId).header(AUTHORIZATION, token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                         "clientId", id, "kind", kind, "text", "도와줘", "experienceIds", ids, "baseText", "현재 본문"))));
+    }
+
+    private String version(int position) {
+        return "draft:server-version-" + jdbc.sql("""
+                INSERT INTO writing_versions(question_id, name, position) VALUES (?, ?, ?) RETURNING id
+                """).params(question, "버전" + position, position).query(Long.class).single();
+    }
+
+    private ResultActions action(String client, String source, String body, String action) throws Exception {
+        return mvc.perform(post("/api/questions/{id}/chat", question).header(AUTHORIZATION, token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                        "clientId", client, "kind", "chat", "action", action, "text", "검토해 줘",
+                        "source", source, "baseText", body))));
+    }
+
+    @Test
+    @DisplayName("같은 문항의 다른 버전에서 쓴 경험과 대화를 제외하고 이전 피드백을 저장·조회·재검토한다")
+    void feedbackBelongsToVersion() throws Exception {
+        var first = version(14);
+        var second = version(15);
+        for (var source : List.of(first, second)) {
+            String title = source.equals(first) ? "복구 경험" : "다른 소재";
+            jdbc.sql("INSERT INTO experiences(user_id,client_id,category,title) VALUES(?,?,'project',?)")
+                    .params(user, source, title).update();
+            mvc.perform(post("/api/questions/{id}/chat", question).header(AUTHORIZATION, token)
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                            "clientId", "draft" + source.substring(source.lastIndexOf('-') + 1), "kind", "draft",
+                            "source", source, "text", title, "experienceIds", List.of(source)))))
+                    .andExpect(status().isOk());
+        }
+        var point = new WritingFeedback.Point("ask", "기여도", "팀에서", "역할이 모호해요", "무엇을 맡았나요?", "");
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            var checks = prompts.size() == 3 ? List.<WritingFeedback.Check>of()
+                    : List.of(new WritingFeedback.Check("기여도", true));
+            return new ModelReply("검토 결과", "", List.of(), "gpt-6.3-astra", new WritingFeedback(List.of(point), checks));
+        }).when(model).reply(any());
+        jdbc.sql("""
+                INSERT INTO chat_messages(user_id,question_id,client_id,source,role,kind,text)
+                SELECT ?, ?, 'detail-' || n, ?, 'user', 'chat', '설명' || n FROM generate_series(1,8) n
+                """).params(user, question, first).update();
+        action("check", first, "팀에서 해결", "feedback").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.feedback.points[0].question").value("무엇을 맡았나요?"));
+        assertThat(prompts.getLast().materials()).contains("복구 경험", "팀에서 해결", "draftReference", "수정안").doesNotContain("다른 소재");
+        assertThat(prompts.getLast().history()).noneMatch(turn -> turn.text().contains("다른 소재"));
+        action("again", first, "팀에서 복구 담당", "feedback").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.feedback.checks[0].resolved").value(true));
+        assertThat(prompts.getLast().materials()).contains("previousFeedback", "기여도", "팀에서 해결");
+        mvc.perform(get("/api/questions/{id}/chat", question).header(AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[15].feedback.checks[0].title").value("기여도"));
+        action("check", first, "팀에서 해결", "feedback").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.feedback.points[0].type").value("ask"));
+        assertThat(prompts).hasSize(4);
+    }
+
+    @Test
+    @DisplayName("일치하지 않거나 위치가 모호한 구절과 존재하지 않는 이전 피드백의 개선 판정을 거절한다")
+    void guardsFeedbackAnchors() {
+        var point = new WritingFeedback.Point("improve", "성과", "증가", "수치 근거 필요", "", "늘어남");
+        var feedback = new WritingFeedback(List.of(point), List.of());
+        assertThat(feedback.validFor("감소", List.of())).isFalse();
+        assertThat(feedback.validFor("증가 후 증가", List.of())).isFalse();
+        assertThat(feedback.validFor("증가", List.of())).isTrue();
+        var checks = List.of(new WritingFeedback.Check("성과", true));
+        assertThat(new WritingFeedback(List.of(point), checks).validFor("증가", List.of())).isFalse();
+    }
+
+    @Test
+    @DisplayName("여러 곳에 나오는 구절을 인용한 질문은 저장하지 않고 사용자 횟수를 돌려준다")
+    void rejectsAmbiguousFeedbackQuestion() throws Exception {
+        var point = new WritingFeedback.Point("ask", "기여도", "검증", "담당 범위가 모호해요.", "무엇을 맡았나요?", "");
+        when(model.reply(any())).thenReturn(new ModelReply("검토 결과", "", List.of(), "gpt-6.3-astra",
+                new WritingFeedback(List.of(point), List.of())));
+
+        action("ambiguous", version(16), "검증 절차를 만들고 검증 결과를 기록했습니다.", "feedback")
+                .andExpect(status().isBadGateway());
+        mvc.perform(get("/api/questions/{id}/chat", question).header(AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?").param(user)
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("피드백 결과가 없으면 저장과 사용자 횟수 차감을 모두 취소한다")
+    void invalidFeedbackReleasesQuota() throws Exception {
+        action("no_points", version(16), "현재 본문", "feedback").andExpect(status().isBadGateway());
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?").param(user)
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("피드백에는 본문이 필요하며 다른 사용자의 버전은 검토하지 않는다")
+    void checksFeedbackSource() throws Exception {
+        var source = version(11);
+        action("empty", source, "  ", "feedback").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        action("missing", "draft:server-version-99999999", "본문", "feedback").andExpect(status().isNotFound());
+        action("unknown", source, "본문", "other").andExpect(status().isBadRequest());
+        token = users.bearerFor(users.create());
+        action("foreign", source, "본문", "feedback").andExpect(status().isNotFound());
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    @DisplayName("맞춤법과 피드백 답변은 현재 버전의 첨삭으로 저장하고 재전송해도 한 번만 차감한다")
+    void storesWritingActionsOnce() throws Exception {
+        var source = version(12);
+        for (var name : List.of("proofread", "answer", "answer")) {
+            action(name, source, "현재 본문", name).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assistant.action").value(name))
+                    .andExpect(jsonPath("$.assistant.candidate").value("수정안"));
+        }
+        assertThat(prompts).hasSize(2);
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=? AND feature='chat' AND expires_at IS NULL")
+                .param(user).query(Long.class).single()).isEqualTo(2);
     }
 
     @Test

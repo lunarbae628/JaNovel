@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.janovel.TestUsers;
@@ -133,6 +135,39 @@ class OpenAiUsageTests {
         code = 200;
         body = CHAT;
         beforeResponse = () -> {};
+    }
+
+    @ParameterizedTest
+    @CsvSource({"experience,gpt-6.2-sol,2170", "chat,gpt-6.2-sol,2170", "draft,gpt-6.3-astra,8680"})
+    @DisplayName("로컬 외 환경에서는 기본 모델로 정산하고 전송·재전송·조회 응답에서 모델 ID를 제외한다")
+    void ignoresModelOutsideLocal(String kind, String expected, long cost) throws Exception {
+        String path = "/api/experience-chat";
+        if (!kind.equals("experience")) {
+            long question = jdbc.sql("""
+                    WITH s AS (INSERT INTO question_sets (user_id, kind) VALUES (?, 'template') RETURNING id)
+                    INSERT INTO essay_questions (set_id, prompt, position) SELECT id, '문항', 1 FROM s RETURNING id
+                    """).param(owner).query(Long.class).single();
+            path = "/api/questions/" + question + "/chat";
+        }
+        if (kind.equals("draft")) {
+            jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, 'e', 'skill', '경험')")
+                    .param(owner).update();
+        }
+        String request = """
+                {"clientId":"choice","kind":"%s","text":"요청","model":"gpt-6-luna","experienceIds":%s}
+                """.formatted(kind, kind.equals("draft") ? "[\"e\"]" : "[]");
+        String token = users.bearerFor(owner);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(request))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.assistant.text").value("비공개답변"))
+                    .andExpect(jsonPath("$.assistant.model").doesNotHaveJsonPath());
+        }
+        mvc.perform(get(path).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[1].text").value("비공개답변"))
+                .andExpect(jsonPath("$[1].model").doesNotHaveJsonPath());
+        assertThat(jdbc.sql("SELECT model FROM chat_messages WHERE user_id = ? AND role = 'assistant'")
+                .param(owner).query(String.class).single()).isEqualTo(expected);
+        assertThat(onlyCall()).containsEntry("model", expected).containsEntry("cost_microusd", cost);
     }
 
     @ParameterizedTest

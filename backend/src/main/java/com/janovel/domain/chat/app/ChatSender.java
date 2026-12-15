@@ -94,8 +94,14 @@ public class ChatSender {
                 ChatErrorCode.WRITING_CHAT_UNAVAILABLE)) {
             response = model.reply(prepared.prompt());
         }
+        if ("feedback".equals(send.action())) {
+            if (response.feedback() == null || !response.feedback().validFor(send.baseText(), prepared.previousTitles())) {
+                throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
+            }
+            return new ModelReply(withoutNul(response.reply()), "", List.of(), response.model(), response.feedback());
+        }
         var reply = new ModelReply(withoutNul(response.reply()), questionId == null ? "" : withoutNul(response.candidate()),
-                sanitizeCandidates(response.candidates()), response.model());
+                send.action() == null ? sanitizeCandidates(response.candidates()) : List.of(), response.model());
         boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();
         if (!visible || ("draft".equals(send.kind()) && reply.candidate().isBlank())) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
@@ -105,11 +111,18 @@ public class ChatSender {
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {
+        if (send.action() != null && (questionId == null || !"chat".equals(send.kind())
+                || !List.of("feedback", "answer", "proofread").contains(send.action())
+                || send.baseText() == null || send.baseText().isBlank()
+                || send.source() == null || !send.source().matches("draft:server-version-[1-9][0-9]{0,18}"))) {
+            throw new CustomException(ChatErrorCode.INVALID_REQUEST);
+        }
         if (send.model() != null && !CHAT_MODELS.contains(send.model())) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         }
+        String selectedModel = messages.localModel(send.model());
         if (questionId == null) {
-            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of(), send.model());
+            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of(), selectedModel);
         }
 
         List<String> experienceIds = Objects.requireNonNullElse(send.experienceIds(), List.of());
@@ -123,7 +136,7 @@ public class ChatSender {
         if (!validSelection || invalidText(send.baseText(), 100_000) || invalidText(send.source(), 100)) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         }
-        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds, send.model());
+        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds, selectedModel, send.action());
     }
 
     private boolean invalidText(String value, int maxLength) {
@@ -171,18 +184,20 @@ public class ChatSender {
                     .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
         }
 
-        var usedExperiences = "draft".equals(send.kind()) ? prepared.usedExperiences() : List.of();
+        var usedExperiences = "draft".equals(send.kind()) || "feedback".equals(send.action())
+                ? prepared.usedExperiences() : List.of();
         List<ChatMessageView> inserted = jdbc.sql("""
                 WITH sent AS (
-                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, text, base_text, source)
-                    VALUES (:userId, :questionId, :clientId, 'user', :kind, :text, :baseText, :source)
+                    INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, text, base_text, source, writing_action)
+                    VALUES (:userId, :questionId, :clientId, 'user', :kind, :text, :baseText, :source, :action)
                     ON CONFLICT (user_id, client_id) DO NOTHING
                     RETURNING *
                 ), answered AS (
                     INSERT INTO chat_messages (user_id, question_id, client_id, role, kind, responder, model, text, candidate,
-                                               base_text, source, used_experiences, experience_candidates, candidates_status)
+                                               base_text, source, writing_action, feedback, used_experiences, experience_candidates, candidates_status)
                     SELECT user_id, question_id, :replyId, 'assistant', kind, :responder, :model, :reply, :candidate,
-                           base_text, source, CAST(:usedExperiences AS jsonb), CAST(:candidates AS jsonb), :candidatesStatus
+                           base_text, source, writing_action, CAST(:feedback AS jsonb),
+                           CAST(:usedExperiences AS jsonb), CAST(:candidates AS jsonb), :candidatesStatus
                     FROM sent
                     RETURNING *
                 )
@@ -194,6 +209,8 @@ public class ChatSender {
                 .param("clientId", send.clientId()).param("kind", send.kind()).param("text", send.text())
                 .param("baseText", send.baseText()).param("source", send.source()).param("replyId", send.clientId() + ":reply")
                 .param("responder", model.responder()).param("model", reply.model(), Types.VARCHAR)
+                .param("action", send.action(), Types.VARCHAR)
+                .param("feedback", reply.feedback() == null ? null : json.writeValueAsString(reply.feedback()), Types.VARCHAR)
                 .param("reply", reply.reply()).param("candidate", reply.candidate())
                 .param("usedExperiences", json.writeValueAsString(usedExperiences))
                 .param("candidates", json.writeValueAsString(reply.candidates()))

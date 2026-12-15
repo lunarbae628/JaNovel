@@ -12,6 +12,30 @@ class PreviewChatModelTests {
     private final PreviewChatModel model = new PreviewChatModel(JsonMapper.builder().build());
 
     @Test
+    @DisplayName("로컬 피드백은 본문을 인용하고 지난 항목과 추가 답변을 구분한다")
+    void reviewsWithoutProvider() {
+        String materials = """
+                {"baseText":"장애에 대응했습니다.","previousText":"장애에 대응했습니다.",
+                 "previousFeedback":[{"title":"내 역할","quote":"장애에 대응했습니다."}]}
+                """;
+        var review = model.reply(new ChatPrompt(1L, "chat", materials, "피드백", List.of(), null, "feedback"));
+        assertThat(review.feedback().validFor("장애에 대응했습니다.", List.of("내 역할"))).isTrue();
+        assertThat(review.feedback().checks().getFirst().resolved()).isFalse();
+        var answer = model.reply(new ChatPrompt(1L, "chat", materials, "질문: 무엇을 맡았나요?\n답변: 원인을 찾았습니다.",
+                List.of(), null, "answer"));
+        assertThat(answer.candidate()).contains("원인을 찾았습니다.").doesNotContain("무엇을 맡았나요");
+        var proof = model.reply(new ChatPrompt(1L, "chat", materials, "검사", List.of(), null, "proofread"));
+        assertThat(proof.candidate()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("로컬 피드백은 첫 줄이 반복돼도 한 곳만 가리키는 구절을 인용한다")
+    void quotesUniquePassage() {
+        var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"검증\\n검증\"}", "피드백", List.of(), null, "feedback");
+        assertThat(model.reply(prompt).feedback().validFor("검증\n검증", List.of())).isTrue();
+    }
+
+    @Test
     @DisplayName("정리할 경험에 수치가 없으면 결과를 되묻는다")
     void asksForResult() {
         var reply = model.reply(new ChatPrompt(1L, "experience", "{}", "결제 오류를 줄였다", List.of()));
