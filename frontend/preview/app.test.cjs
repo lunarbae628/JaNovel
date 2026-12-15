@@ -2186,6 +2186,60 @@ test('사본 보호 · 브라우저 저장소 접근이 막혀도 로그인 확�
   await page.getByText('저장됨',{exact:true}).waitFor();
   assert.equal(await text.inputValue(),'서버에 저장할 글');
 });
+function reviewInterview(count=1,answer='첫 답변') {
+  return {version:1,source:'',records:[],questions:Array.from({length:count},(_,i)=>({
+    id:'q'+i,prompt:'예상 질문 '+(i+1),answer,answerFlow:[],
+  }))};
+}
+const interviewPut=response=>response.request().method()==='PUT' && response.url().endsWith('/interview');
+
+test('면접 답변 충돌 후 내 입력과 최신 내용을 비교하고 직접 버릴 때만 교체한다',async t=>{
+  let view=reviewInterview();
+  const requests=[];
+  const responses={'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      const version=route.request().headers()['if-match'];
+      requests.push(version);
+      if(version!=='"'+view.version+'"')return route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}});
+      view={...route.request().postDataJSON(),version:view.version+1};
+    }
+    return route.fulfill({json:view});
+  }};
+  const a=await open(t,'/interviews/1',responses);
+  await a.setViewportSize({width:320,height:720});
+  const input=a.locator('#interview-answer');
+  await input.waitFor();
+  const b=await open(t,'/interviews/1',responses);
+  const saved=b.waitForResponse(interviewPut);
+  await b.locator('#interview-answer').fill('다른 탭의 답변');
+  await saved;
+  await input.fill('이 탭에서 쓴 답변');
+  await button(a,'다시 불러오기').click();
+  const compare=a.getByRole('dialog',{name:'면접 준비 변경 내용 비교'});
+  await compare.waitFor();
+  assert.ok(await compare.evaluate(dialog=>[...dialog.querySelectorAll('button')].every(button=>{
+    const box=button.getBoundingClientRect(), bounds=dialog.getBoundingClientRect();
+    return box.left>=bounds.left && box.right<=bounds.right;
+  })));
+  assert.match(await compare.getByLabel('내 입력').inputValue(),/이 탭에서 쓴 답변/);
+  assert.match(await compare.getByLabel('서버 내용').inputValue(),/다른 탭의 답변/);
+  await button(compare,'내 입력 유지').click();
+  assert.equal(await input.inputValue(),'이 탭에서 쓴 답변');
+  await input.fill('비교 후에도 남길 답변');
+  await button(a,'다시 불러오기').click();
+  await compare.waitFor();
+  assert.match(await compare.getByLabel('내 입력').inputValue(),/비교 후에도 남길 답변/);
+  await a.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
+  await button(compare,'내 입력 복사').click();
+  assert.match(await a.evaluate(()=>window.copied),/비교 후에도 남길 답변/);
+  await button(compare,'내 입력 버리고 서버 내용 사용').click();
+  assert.equal(await input.inputValue(),'다른 탭의 답변');
+  const again=a.waitForResponse(interviewPut);
+  await input.fill('최신 버전에서 수정');
+  await again;
+  assert.deepEqual(requests,['"1"','"1"','"2"']);
+});
+
 for(const [name,path] of [['일정','/schedule-items'],['지원 목록','/applications'],['공고 상세','/applications/1']]) {
   test('공고 문항 편집 중 '+name+' 재조회가 실패해도 입력과 포커스를 보존한다',async t=>{
     let fail=false;
@@ -2208,6 +2262,96 @@ for(const [name,path] of [['일정','/schedule-items'],['지원 목록','/applic
   });
 }
 
+test('면접 질문 200개에서는 추가를 막고 기존 답변을 그대로 수정할 수 있다',async t=>{
+  let view=reviewInterview(200);
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT')view={...route.request().postDataJSON(),version:view.version+1};
+    return route.fulfill({json:view});
+  }});
+  assert.ok(await button(page,'질문 추가').isDisabled());
+  await page.getByText(/질문은 .*200개까지/).waitFor();
+  const saved=page.waitForResponse(interviewPut);
+  await page.locator('#interview-answer').fill('기존 답변 수정');
+  await saved;
+  assert.equal(view.questions.length,200);
+  assert.equal(view.questions[0].answer,'기존 답변 수정');
+});
+
+test('면접 답변 저장 대기 중 새로고침하면 경고하고 즉시 저장한다',async t=>{
+  let view=reviewInterview();
+  const writes=[];
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      view={...route.request().postDataJSON(),version:view.version+1};
+      writes.push(view.questions[0].answer);
+    }
+    return route.fulfill({json:view});
+  }});
+  const input=page.locator('#interview-answer');
+  await input.click();
+  await input.fill('새로고침 직전 입력');
+  const pending=await page.locator('.interview-card-footer [role=status]').innerText();
+  const dialogs=[];
+  page.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.accept();});
+  await page.waitForTimeout(160);
+  await page.reload();
+  await input.waitFor();
+  assert.deepEqual(dialogs,['beforeunload']);
+  assert.deepEqual(writes,['새로고침 직전 입력']);
+  assert.equal(pending,'저장 대기 중');
+  assert.equal(await input.inputValue(),'새로고침 직전 입력');
+  await page.reload();
+  assert.equal(dialogs.length,1);
+});
+
+test('면접 답변 저장 대기 중 탭을 숨기면 700ms 전에 한 번만 전송한다',async t=>{
+  let view=reviewInterview();
+  const writes=[];
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      view={...route.request().postDataJSON(),version:view.version+1};
+      writes.push(view.questions[0].answer);
+    }
+    return route.fulfill({json:view});
+  }});
+  await page.locator('#interview-answer').fill('탭 전환 직전 입력');
+  const saved=page.waitForResponse(interviewPut,{timeout:500});
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'visibilityState',{value:'hidden'});
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pagehide'));
+  });
+  await saved;
+  await page.waitForTimeout(750);
+  assert.deepEqual(writes,['탭 전환 직전 입력']);
+});
+
+test('면접 저장 용량이 부족하면 남은 용량과 초과분을 알리고 입력을 줄인 뒤 저장한다',async t=>{
+  let view=reviewInterview(59,'가'.repeat(12000));
+  view.questions[0].answer='';
+  const sizes=[];
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      sizes.push(route.request().postDataBuffer().length);
+      view={...route.request().postDataJSON(),version:view.version+1};
+    }
+    return route.fulfill({json:view});
+  }});
+  const input=page.locator('#interview-answer');
+  await input.fill('한'.repeat(12000));
+  await page.getByText(/2 MiB.*초과/).first().waitFor();
+  assert.equal((await input.inputValue()).length,12000);
+  await page.waitForTimeout(800);
+  assert.deepEqual(sizes,[]);
+  const saved=page.waitForResponse(interviewPut);
+  await input.fill('용량을 줄인 글');
+  await saved;
+  await page.getByText(/면접 준비 저장 용량.*남았어요/).waitFor();
+  assert.equal(sizes.length,1);
+  assert.ok(sizes[0]<=2*1024*1024);
+  assert.equal(view.questions[0].answer,'용량을 줄인 글');
+});
+
 test('공고 삭제를 확인한 뒤 재조회가 다시 실패해도 이전 편집란이 나타나지 않는다',async t=>{
   let status=200;
   const page=await open(t,'/application/1?edit=questions',{
@@ -2222,6 +2366,30 @@ test('공고 삭제를 확인한 뒤 재조회가 다시 실패해도 이전 편
   await button(page,'다시 시도').click();
   await page.getByText('서버에 연결하지 못했어요. 다시 시도해 주세요.').waitFor();
   assert.equal(await input.count(),0);
+});
+
+test('면접 충돌 비교를 위한 조회가 실패해도 재시도만으로 내 입력을 버리지 않는다',async t=>{
+  let status=200;
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT')return route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}});
+    return route.fulfill({status,json:status===200?reviewInterview():{}});
+  }});
+  const input=page.locator('#interview-answer');
+  await input.fill('보존할 문장');
+  status=503;
+  await button(page,'다시 불러오기').click();
+  const retry=button(page,'다시 시도');
+  await retry.waitFor();
+  status=200;
+  await retry.click();
+  await button(page,'다시 불러오기').waitFor();
+  assert.equal(await input.inputValue(),'보존할 문장');
+});
+
+test('면접 준비가 이미 2 MiB를 넘으면 편집 전에 용량을 안내한다',async t=>{
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':reviewInterview(60,'가'.repeat(12000))});
+  await page.locator('#interview-answer').waitFor();
+  assert.ok(await page.getByText(/2 MiB.*초과/).isVisible());
 });
 
 test('지원 현황에서 연 공고 수정 창도 일정 재조회 실패 후 입력을 유지한다',async t=>{

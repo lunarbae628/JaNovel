@@ -58,8 +58,9 @@ export function timecode(seconds) {
   return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
 }
 
+export const maxInterviewQuestions = 200;
 export function addQuestionFromDraft(interview, draft) {
-  if (!draft.prompt.trim()) return null;
+  if (!draft.prompt.trim() || interview.questions.length >= maxInterviewQuestions) return null;
   return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,answer:draft.answer || ''}]};
 }
 export function materialAnswers(rows) {

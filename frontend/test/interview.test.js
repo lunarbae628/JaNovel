@@ -99,3 +99,10 @@ test('모의면접 자료 추가는 문항 요약에서 각 문항의 활성 작
   ]);
   assert.equal(await practiceWritingText(questions, id => histories.get(id)), '선택한 버전 본문\n다음 문항의 본문');
 });
+
+test('199개에서는 마지막 질문을 추가하고 편집 중 이미 200개가 됐으면 더 추가하지 않는다',async()=>{
+  const {addQuestionFromDraft}=await import('../src/interview.js');
+  const full=addQuestionFromDraft({...interview,questions:Array(199).fill(a)},{prompt:'마지막 질문'});
+  assert.equal(full.questions.length,200);
+  assert.equal(addQuestionFromDraft(full,{prompt:'초과 질문'}),null);
+});

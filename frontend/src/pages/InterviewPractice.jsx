@@ -100,6 +100,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
       await saveRecord(finishedRecord.current);
       navigate(root + '/' + finishedRecord.current.id);
     } catch(cause) {
+      setEnding(false);
       setError(cause.message || '연습 기록을 저장하지 못했어요. 다시 시도해 주세요.');
     } finally {finishing.current=false;}
   }

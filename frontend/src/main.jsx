@@ -17,6 +17,7 @@ import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} f
 import {readRoute, useRoute} from './navigation.js';
 import {BackLink, Notice, Empty} from './components/UI.jsx';
 import {forgetLegacyStorage} from './storage.js';
+import InterviewConflict from './components/InterviewConflict.jsx';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
 import {appendPracticeRecord} from './interview-query.js';
@@ -302,7 +303,7 @@ function App({user, route, navigate}) {
   } else if (detailRoute && (detail.query.isPending || detail.query.isError)) {
     content = <ServerState query={detail.query} onRetry={detail.query.refetch}/>;
   } else if (interviewRoute && (preparation.query.isPending || preparation.query.isError)) {
-    content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
+    content = <ServerState query={preparation.query} onRetry={preparation.query.refetch}/>;
   }
   if (needsSchedule) content = <ServerState query={schedules.query} onRetry={posting ? schedules.query.refetch : schedules.reload} refreshLabel={posting && "일정"}>{content}</ServerState>;
   if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload} refreshLabel={posting && "지원 목록"}>{content}</ServerState>;
@@ -327,9 +328,11 @@ function App({user, route, navigate}) {
   const statusUnavailable = problem?.error.code === 'STATUS_NOT_FOUND';
   const shouldReload = problem?.error.status === 409 || statusUnavailable;
   return <>
-    {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
-      <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
-        {preparation.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
+    {preparation.editor && !detail.query.isError && !preparation.query.isError && preparation.error &&
+      preparation.error.code !== 'INTERVIEW_TOO_LARGE' && (preparation.error.status === 409 ?
+      <InterviewConflict key={id} preparation={preparation}/> :
+      <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
+        <button onClick={() => preparation.flush().catch(()=>{})}>다시 시도</button></div>)}
     {schedules.error && <div className="storage-banner" role="alert">{schedules.errorMessage}
       <button onClick={schedules.reload}>다시 불러오기</button></div>}
     {problem && problem.kind !== 'remove' && <div className="storage-banner" role="alert">

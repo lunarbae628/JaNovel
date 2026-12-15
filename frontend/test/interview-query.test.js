@@ -81,6 +81,57 @@ test('녹음 갱신은 답변과 저장 기준 버전을 유지하고 녹음 여
   assert.equal(editor.value().source,'편집 중');assert.equal(editor.value().questions[0].hasRecording,false);
   assert.equal(editor.saved().version,4);
 });
+test('면접 저장 가능 용량은 키워드·메모·이스케이프까지 포함한 실제 UTF-8 본문으로 계산한다',async()=>{
+  const {interviewRemainingBytes}=await import('../src/interview-query.js');
+  const initial=view(1,'한글😀"\n');
+  const record={id:'r',note:'기록',duration:1,createdAt:'2026-12-16T00:00:00Z',questions:initial.questions};
+  const changed={...initial,questions:[...initial.questions,{id:'q2',prompt:'두 번째',answer:'',answerFlow:['단계']}],
+    records:[record,{...record,id:'r2'}]};
+  for(const value of [initial,changed,{...changed,questions:[],records:[]}]) {
+    assert.equal(interviewRemainingBytes(value),2*1024*1024-Buffer.byteLength(JSON.stringify(interviewBody(value))));
+  }
+});
+
+test('면접 본문 2 MiB 경계까지 허용하고 초과한 답변과 연습 기록은 보내지 않는다',async()=>{
+  let calls=0;
+  const api=interviewApi(async()=>{calls++;return {body:{}};});
+  const full={source:'',questions:Array.from({length:59},(_,i)=>({id:'q'+i,prompt:'질문',answer:i?'가'.repeat(12000):''})),records:[]};
+  const extra=2*1024*1024-Buffer.byteLength(JSON.stringify(interviewBody(full)));
+  const exact={...full,questions:[{...full.questions[0],answer:'a'.repeat(extra)},...full.questions.slice(1)]};
+  await api.save(1,exact,1);
+  await assert.rejects(api.save(1,{...exact,source:'a'},2),{status:413});
+  assert.equal(calls,1);
+  assert.throws(()=>appendPracticeRecord(exact,{id:'r',questions:exact.questions}),/2 MiB/);
+  assert.equal(exact.records.length,0);
+});
+
+test('면접 화면 이탈 시 기존 버전으로 한 번만 저장하며 다음 일반 저장에는 keepalive를 넘기지 않는다',async()=>{
+  const calls=[];
+  const editor=createInterviewEditor(interviewApi(async(method,path,body,version,options)=>{
+    calls.push([version,Boolean(options?.keepalive)]);
+    return {body:{...body,version:version+1}};
+  }),1,view());
+  editor.change(v=>({...v,source:'변경'}));
+  await Promise.all([editor.flush({keepalive:true}),editor.flush({keepalive:true})]);
+  editor.change(v=>({...v,source:'후속 변경'}));
+  await editor.flush();
+  assert.deepEqual(calls,[[4,true],[5,false]]);
+});
+
+test('탭을 숨길 때 전송이 실패하면 같은 입력 재시도는 일반 저장으로 인증 갱신을 허용한다',async()=>{
+  const attempts=[];
+  const editor=createInterviewEditor(interviewApi(async(method,path,body,version,options)=>{
+    attempts.push([version,Boolean(options?.keepalive)]);
+    if(attempts.length===1)throw Object.assign(new Error('갱신 필요'),{status:401});
+    return {body:{...body,version:version+1}};
+  }),1,view());
+  editor.change(v=>({...v,source:'저장할 입력'}));
+  await assert.rejects(editor.flush({keepalive:true}),{status:401});
+  await editor.flush();
+  assert.deepEqual(attempts,[[4,true],[4,false]]);
+  assert.equal(editor.unsaved(),false);
+});
+
 test('면접 준비 저장 요청에는 질문의 참고 내용(basis)을 보내지 않는다', () => {
   const body = interviewBody({source:'', questions:[{id:'q1',prompt:'질문',basis:'예전 값',answer:'답',hasRecording:false}], records:[]});
   assert.deepEqual(body.questions, [{id:'q1',prompt:'질문',answer:'답'}]);
