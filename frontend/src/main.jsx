@@ -47,9 +47,9 @@ import './essay.css';
 const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
 const InterviewPractice = lazy(() => import('./pages/InterviewPractice.jsx').then(module => ({default: module.InterviewPractice})));
-const Community = lazy(() => import('./pages/Community.jsx'));
+const Community = import.meta.env.DEV ? lazy(() => import('./pages/Community.jsx')) : null;
 const Inbox = lazy(() => import('./pages/Inbox.jsx'));
-const Social = lazy(() => import('./pages/Social.jsx'));
+const Social = import.meta.env.DEV ? lazy(() => import('./pages/Social.jsx')) : null;
 
 const pageTitles = {
   experiences: '내 경험', applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
@@ -71,7 +71,7 @@ class ErrorBoundary extends React.Component {
 }
 
 function App({user, route, navigate}) {
-  const [socialPreview, setSocialPreview] = usePreviewState('social', initialSocial);
+  const [socialPreview, setSocialPreview] = usePreviewState('social', import.meta.env.DEV ? initialSocial : {inbox:[]});
   const [writingSessions] = useState(createWritingSessions);
   useEffect(() => () => writingSessions.dispose(), [writingSessions]);
   const [preferencesStorage] = useState(() => {
@@ -92,11 +92,13 @@ function App({user, route, navigate}) {
   const [practiceSession, setPracticeSession] = useState(null);
   const [originalPath, originalSearch] = route.split('?');
   const legacyExperienceRoute = originalPath === '/context';
-  const legacySocialRoute = originalPath === '/chat' || originalPath === '/inbox';
+  const hiddenSocial = import.meta.env.PROD && /^\/(community|friends|chat|inbox)(\/|$)/.test(originalPath);
+  const legacySocialRoute = hiddenSocial || originalPath === '/chat' || originalPath === '/inbox';
   const legacyPosting = originalPath === '/applications' ? new URLSearchParams(originalSearch).get('posting') : null;
   const postingRoute = legacyPosting !== null ? '/application/' + encodeURIComponent(legacyPosting)
     : /^\/posting\/[^/]+$/.test(originalPath) ? originalPath.replace('/posting/', '/application/') + '?edit=basics' : null;
   const pageRoute = postingRoute ?? (legacyExperienceRoute ? '/experiences' + (originalSearch ? '?' + originalSearch : '')
+    : hiddenSocial ? '/applications'
     : legacySocialRoute ? '/friends' + (originalPath === '/chat' && originalSearch ? '?' + originalSearch : '') : route);
   const [path, search] = pageRoute.split('?');
   const [, kind, aid, qid] = path.split('/');

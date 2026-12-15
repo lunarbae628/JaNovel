@@ -19,12 +19,7 @@ export const demoComments = {'jian/e1': [scheduleComment]};
 
 export const initialSocial = {
   friendIds: ['jian', 'minjun'], invites: [], comments: {}, chat: demoChat,
-  inbox: [
-    {id: 'request-harin', kind: 'request', personId: 'harin', text: '친구 요청을 보냈어요.'},
-    {id: 'message-j1', kind: 'message', personId: 'jian', target: 'jian', text: demoChat.jian[0].text},
-    {id: 'comment-c1', kind: 'comment', personId: 'minjun', target: 'jian', eventId: 'e1',
-      subject: '면접 답변 초안 정리', text: scheduleComment.text},
-  ],
+  inbox: [],
 };
 
 export function markInboxRead(state, matches) {

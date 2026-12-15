@@ -518,11 +518,72 @@ test('내 경험을 처음 열 때도 목록이 오기 전에 메뉴와 제목�
   assert.equal(await loading.count(),0);
 });
 
-test('메뉴에서 아직 받지 못한 화면을 열어도 사이드바는 그대로 쓸 수 있다',async t=>{
+test('연결된 AI에서 현재 허용한 작업과 앱별 권한 추가 순서를 구분하고 연결을 유지한다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved],'/mcp/connections':['Claude','ChatGPT'].map(name=>({
+    clientId:name,name,scopes:['experiences.import','postings.add','schedule.add'],connectedAt:'2026-12-14T00:00:00Z',
+  }))});
+  await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+  const dialog=page.getByRole('dialog',{name:'개인 설정'});
+  await button(dialog,'연결된 AI').click();
+  for(const [name,width] of [['Claude',1280],['ChatGPT',375]]){
+    await page.setViewportSize({width,height:800});
+    const row=dialog.getByRole('article').filter({hasText:name});
+    await row.getByText(name,{exact:true}).first().waitFor();
+    assert.match(await row.innerText(),/허용한 작업[^]*경험 가져오기 · 공고 등록 · 일정 추가/);
+    assert.doesNotMatch(await row.innerText(),/제출본 변경/);
+    await row.locator('summary').first().click();
+    const guide=row.locator('.scope-guide');
+    assert.match(await guide.innerText(),new RegExp(name+'[^]*다시 연결'));
+    assert.match(await guide.innerText(),/허용할 작업[^]*연결/);
+    assert.match(await guide.innerText(),/제출본 조회[^]*면접 질문·답변[^]*자소서 작성[^]*제출본 변경/);
+    assert.ok((await button(row,'연결 끊기').boundingBox()).y < (await guide.boundingBox()).y);
+    assert.ok(await row.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+  assert.equal(await dialog.getByRole('article').count(),2);
+});
+
+test('배포 화면에서는 커뮤니티와 친구를 숨기고 예전 주소에서도 지원 현황으로 돌아온다',async t=>{
   const page=await open(t,'/applications',{'/experiences':[saved]});
+  const nav=page.getByRole('navigation',{name:'전역 메뉴'});
+  await nav.waitFor();
+  assert.equal(await nav.getByRole('link',{name:/커뮤니티|친구/}).count(),0);
+  for(const path of ['/community/write','/friends?friend=jian','/chat?conversation=jian','/#/community']){
+    await page.goto(url+path);
+    await page.waitForURL(url+'/applications');
+    await nav.waitFor();
+    assert.equal(await page.locator('.friends-layout,.community-board').count(),0);
+  }
+});
+
+for(const local of [false,true]){
+  test((local?'로컬':'배포')+' 수신함은 예시 알림을 새로 만들지 않고 저장된 예시만 정리한다',async t=>{
+    const origin=local?'http://127.0.0.1:'+dev.httpServer.address().port:url;
+    const page=await open(t,'/applications',{'/experiences':[saved]},origin);
+    const nav=page.getByRole('navigation',{name:'전역 메뉴'});
+    await nav.waitFor();
+    assert.equal(await nav.getByRole('link',{name:/커뮤니티|친구/}).count(),local?2:0);
+    const inbox=page.locator('.career-inbox-link');
+    assert.equal(await inbox.getAttribute('aria-label'),'수신함');
+    await page.evaluate(()=>{
+      const key='janovel.preview.social';
+      localStorage.setItem(key,JSON.stringify({...JSON.parse(localStorage.getItem(key)),invites:['keep@example.com'],
+        inbox:['request-harin','message-j1','comment-c1'].map(id=>({id,kind:'message',personId:'jian',text:'예시 알림'}))}));
+    });
+    await page.goto(origin+'/inbox');
+    await page.getByRole('dialog',{name:'수신함'}).getByText('아직 받은 알림이 없어요.').waitFor();
+    const data=await page.evaluate(()=>JSON.parse(localStorage.getItem('janovel.preview.social')));
+    assert.deepEqual(data.inbox,[]);
+    assert.deepEqual(data.invites,['keep@example.com']);
+    assert.equal(await inbox.getAttribute('aria-label'),'수신함');
+    if(!local)assert.equal(page.url(),origin+'/applications');
+  });
+}
+
+test('로컬 메뉴에서 아직 받지 못한 화면을 열어도 사이드바는 그대로 쓸 수 있다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]},'http://127.0.0.1:'+dev.httpServer.address().port);
   const ready=Promise.withResolvers();
   t.after(()=>ready.resolve());
-  await page.route('**/assets/Community-*.js',async route=>{await ready.promise;await route.continue()});
+  await page.route('**/src/pages/Community.jsx*',async route=>{await ready.promise;await route.continue()});
   const nav=page.getByRole('navigation',{name:'전역 메뉴'});
   await nav.getByRole('link',{name:'커뮤니티'}).click();
   await page.getByRole('status',{name:'불러오는 중'}).waitFor();

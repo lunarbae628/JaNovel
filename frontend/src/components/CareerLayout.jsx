@@ -6,8 +6,10 @@ const links = [
   ['/schedule', '일정', CalendarDays],
   ['/interviews', '면접 준비', MessagesSquare],
   ['/experiences', '내 경험', NotebookText],
-  ['/community', '커뮤니티', UsersRound],
-  ['/friends', '친구', UserRound],
+  ...(import.meta.env.DEV ? [
+    ['/community', '커뮤니티', UsersRound],
+    ['/friends', '친구', UserRound],
+  ] : []),
 ];
 
 export function recentApplications({preferences, applications}) {

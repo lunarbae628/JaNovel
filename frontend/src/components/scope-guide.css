@@ -1,4 +1,9 @@
-.scope-guide {margin-top:12px;font-size:13px;line-height:1.65;color:var(--hint);word-break:keep-all;overflow-wrap:anywhere}
-.scope-guide summary {cursor:pointer;color:var(--primary);font-weight:600;padding-block:4px}
-.scope-guide p {margin:6px 0 0}
-.scope-guide strong {color:var(--ink);font-weight:600}
+.scope-guide {margin-top:6px;font-size:13px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+.scope-guide summary {cursor:pointer;color:var(--primary);font-weight:600;padding-block:4px;width:fit-content}
+.scope-steps {margin-top:6px;background:var(--surface);border-radius:10px;padding:14px 16px}
+.scope-steps p {margin:0}
+.scope-steps strong {font-weight:600}
+.scope-steps ol {list-style:decimal;margin:10px 0 6px;padding-left:1.35em}
+.scope-steps ol:first-child {margin-top:0}
+.scope-steps li+li {margin-top:5px}
+.scope-steps details p {color:var(--hint)}

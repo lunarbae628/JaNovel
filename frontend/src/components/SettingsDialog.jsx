@@ -122,19 +122,22 @@ function Connections({onAdd}) {
     <ServerState query={query} onRetry={() => query.refetch()}>
       {query.data?.length === 0 && <div className="settings-empty"><Link2 size={26}/>아직 연결된 AI가 없어요.</div>}
       {query.data?.map(row => <article key={row.clientId}>
-        <div>
-          <strong>{row.name}</strong>
-          <small>{row.scopes.map(scope => workScopes[scope]?.[0]).join(' · ')}
+        <div className="connection-heading">
+          <div>
+            <strong><bdi>{row.name}</bdi></strong>
             <time dateTime={row.connectedAt}>{new Date(row.connectedAt).toLocaleDateString('ko-KR')} 연결</time>
-          </small>
-          <ScopeGuide scopes={row.scopes} scopeSets={row.scopeSets}/>
-          {disconnect.isError && disconnect.variables === row.clientId &&
-            <Notice type="error">연결을 끊지 못했어요. 다시 시도해 주세요.</Notice>}
+          </div>
+          <button type="button" className="button small" disabled={disconnect.isPending}
+            onClick={() => disconnect.mutate(row.clientId)}>
+            {disconnect.isPending && disconnect.variables === row.clientId ? '끊는 중…' : '연결 끊기'}
+          </button>
         </div>
-        <button type="button" className="button small" disabled={disconnect.isPending}
-          onClick={() => disconnect.mutate(row.clientId)}>
-          {disconnect.isPending && disconnect.variables === row.clientId ? '끊는 중…' : '연결 끊기'}
-        </button>
+        <p className="connection-permissions"><span>허용한 작업</span>
+          {row.scopes.map(scope => workScopes[scope]?.[0]).join(' · ')}
+        </p>
+        <ScopeGuide name={row.name} scopes={row.scopes} scopeSets={row.scopeSets}/>
+        {disconnect.isError && disconnect.variables === row.clientId &&
+          <Notice type="error">연결을 끊지 못했어요. 다시 시도해 주세요.</Notice>}
       </article>)}
     </ServerState>
   </section>;
