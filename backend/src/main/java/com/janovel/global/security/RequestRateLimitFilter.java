@@ -27,6 +27,8 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
             .matcher(HttpMethod.POST, "/api/questions/{id}/chat");
     private static final PathPatternRequestMatcher EXPERIENCE_CHAT = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/experience-chat");
+    private static final PathPatternRequestMatcher ANSWER_FLOW = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/applications/{id}/interview/answer-flow");
 
     private final RequestRateLimiter limiter;
     private final JsonMapper json;
@@ -42,6 +44,8 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
         Target target = LINK.matches(request) ? Target.LINK : IMAGE.matches(request) ? Target.IMAGE : null;
         if (QUESTION_CHAT.matches(request) || EXPERIENCE_CHAT.matches(request)) {
             target = Target.CHAT;
+        } else if (ANSWER_FLOW.matches(request)) {
+            target = Target.ANSWER_FLOW;
         }
         if (target != null && request.getUserPrincipal() instanceof JwtAuthenticationToken principal) {
             long retryAfter = limiter.recordRequest(Long.parseLong(principal.getToken().getSubject()), target);

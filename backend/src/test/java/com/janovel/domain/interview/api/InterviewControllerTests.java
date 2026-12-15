@@ -140,6 +140,42 @@ class InterviewControllerTests {
     }
 
     @Test
+    @DisplayName("질문마다 답변 흐름의 순서를 저장하고 생략한 흐름은 유지하며 빈 배열로만 지운다")
+    void savesAnswerFlow() throws Exception {
+        var key = testUsers.bearer();
+        var id = register(key);
+        var body = BODY.replace("\"answer\":\"안녕하세요.\"", """
+                "answer":"안녕하세요.","answerFlow":["부분 실패","보상 처리"]""");
+        putInterview(key, id, body, "0").andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[0].answerFlow[0]").value("부분 실패"))
+                .andExpect(jsonPath("$.questions[1].answerFlow", hasSize(0)));
+        putInterview(key, id, body.replace("\"부분 실패\",\"보상 처리\"", "\"보상 처리\",\"재시도\""), "1")
+                .andExpect(status().isOk());
+        putInterview(key, id, BODY, "2").andExpect(status().isOk());
+        mvc.perform(get("/api/applications/" + id + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.questions[0].answerFlow[0]").value("보상 처리"))
+                .andExpect(jsonPath("$.questions[0].answerFlow[1]").value("재시도"));
+        putInterview(key, id, body.replace("[\"부분 실패\",\"보상 처리\"]", "[]"), "3")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.questions[0].answerFlow", hasSize(0)))
+                .andExpect(jsonPath("$.questions[0].answer").value("안녕하세요."));
+    }
+
+    @Test
+    @DisplayName("답변 흐름은 빈 항목과 줄바꿈을 거부하며 한 항목 40자, 질문당 10개까지 저장한다")
+    void validatesAnswerFlow() throws Exception {
+        var key = testUsers.bearer();
+        var id = register(key);
+        for (String values : new String[]{"null", "\" \"", "\"줄\\n바꿈\"", "\"\\u0000\"",
+                "\"\\uD800\"", "\"줄\\u2028바꿈\"", "\"\\u00A0\"",
+                "\"" + "가".repeat(41) + "\"", "\"말\",".repeat(10) + "\"끝\""}) {
+            putInterview(key, id, ONLY_FIRST.replace("\"prompt\":", "\"answerFlow\":[" + values + "],\"prompt\":"), "0")
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+        }
+        putInterview(key, id, ONLY_FIRST.replace("\"prompt\":", "\"answerFlow\":[\"완료 ✅🚀\"],\"prompt\":"), "0")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.questions[0].answerFlow[0]").value("완료 ✅🚀"));
+    }
+
+    @Test
     @DisplayName("버전이 다르면 409 INTERVIEW_CONFLICT")
     void rejectsStaleVersion() throws Exception {
         var key = testUsers.bearer();
