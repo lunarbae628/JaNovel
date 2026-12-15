@@ -3,7 +3,7 @@ import {ArrowRight, Check, Plus, X} from 'lucide-react';
 import {IconButton, Notice} from './UI.jsx';
 import {saveTemplateQuestions, templateQuestionChanges} from '../essay-template.js';
 import {QuestionLimit} from './QuestionForm.jsx';
-import {uid} from '../model.js';
+import {normalizeQuestionLimit, uid} from '../model.js';
 
 const suggestions = [
   ['지원 동기', '이 회사와 직무에 지원한 이유를 알려 주세요.'],
@@ -55,12 +55,17 @@ export default function EssayTemplateQuestions({view, api, reload}) {
       setError('문항을 하나 이상 입력해 주세요.');
       return;
     }
-    const changes = templateQuestionChanges([], fields);
+    const pending = fields.filter(field => field.savedId == null && field.prompt.trim());
+    const changes = templateQuestionChanges([], pending);
     request.current = true;
     setSaving(true);
     setError('');
     try {
-      await saveTemplateQuestions(api, changes, version);
+      await saveTemplateQuestions(api, changes, version, (index, result) => {
+        setVersion(result.version);
+        setFields(current => current.map(field => field.key === pending[index].key
+          ? {...field, savedId:result.body.id} : field));
+      });
       await reload();
     } catch (problem) {
       if (problem.status === 409) setConflict(true);
@@ -77,7 +82,19 @@ export default function EssayTemplateQuestions({view, api, reload}) {
     setSaving(true);
     setError('');
     try {
-      const latest = await reload();
+      // 첫 응답이 유실되면 성공한 ID가 없어도 다음 문항이 남아 있다. 조회 캐시를 바꾸면 폼이 닫힌다.
+      const keepForm = fields.some(field => field.savedId != null) || fields.filter(field => field.prompt.trim()).length > 1;
+      const latest = keepForm ? await api.get() : await reload();
+      if (keepForm) {
+        const known = new Set(fields.map(field => field.savedId));
+        const added = latest.questions.filter(q => !known.has(q.id));
+        const next = fields.map(field => {
+          if (field.savedId != null) return field;
+          const index = added.findIndex(q => q.prompt === field.prompt.trim() && (q.limit ?? null) === normalizeQuestionLimit(field.limit));
+          return index < 0 ? field : {...field, savedId:added.splice(index,1)[0].id};
+        });
+        setFields(next);
+      }
       setVersion(latest.version);
       setConflict(false);
     } catch {
@@ -96,16 +113,16 @@ export default function EssayTemplateQuestions({view, api, reload}) {
           return <div className="template-item" key={field.key}>
             <div className="template-row">
               <span className="template-number">Q{index+1}</span>
-              {fields.length>1 &&
+              {field.savedId != null ? <span>저장됨</span> : fields.length>1 &&
                 <IconButton label={label+' 삭제'} disabled={saving} onClick={()=>{
                   setFields(current=>current.filter(item=>item.key!==field.key));
                   setError('');
                 }}><X size={17}/></IconButton>}
             </div>
             <textarea rows={2} aria-label={label} data-question={field.key} placeholder="자소서 문항을 입력하세요"
-              value={field.prompt} maxLength={2000} disabled={saving}
+              value={field.prompt} maxLength={2000} disabled={saving || field.savedId != null}
               onChange={event=>change(field.key,{prompt:event.target.value})}/>
-            <QuestionLimit label={label+' 글자 수 제한'} limit={field.limit} disabled={saving}
+            <QuestionLimit label={label+' 글자 수 제한'} limit={field.limit} disabled={saving || field.savedId != null}
               onChange={limit=>change(field.key,{limit})}/>
           </div>;
         })}

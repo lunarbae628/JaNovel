@@ -14,7 +14,7 @@ export function serverRequest(send = auth.bindFetch()) {
     const response = await send(path, {method, headers, body: sentBody, cache: 'no-store',
       keepalive: keepalive && !multipart && new TextEncoder().encode(sentBody).length < 60 * 1024,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout}, {allowRefresh: !keepalive});
-    const tag = response.headers.get('ETag');
+    const tag = response.headers.get('ETag')?.replace(/^(?:W\/)?"|"$/g, '');
     const text = await response.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
@@ -25,6 +25,7 @@ export function serverRequest(send = auth.bindFetch()) {
       error.body = data;
       throw error;
     }
-    return {body: data, version: tag ? Number(tag.replace(/\D/g, '')) : null};
+    // 일반 버전은 숫자이고 녹음 버전은 UUID다.
+    return {body: data, version: /^\d+$/.test(tag) ? Number(tag) : tag || null};
   };
 }

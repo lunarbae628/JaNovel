@@ -17,6 +17,7 @@ import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} f
 import {readRoute, useRoute} from './navigation.js';
 import {BackLink, Notice, Empty} from './components/UI.jsx';
 import {forgetLegacyStorage} from './storage.js';
+import InterviewConflict from './components/InterviewConflict.jsx';
 import {useInterview} from './use-interview.js';
 import {emptyInterview} from './interview.js';
 import {appendPracticeRecord} from './interview-query.js';
@@ -155,9 +156,17 @@ function App({user, route, navigate}) {
   const template = templateRoute && templateView ? templateApplication(templateView) : null;
   const baseApplication = templateRoute ? template : detail.application && scheduleStore({applications: [detail.application]}, schedules.query.data ?? []).applications[0];
   const preparation = useInterview(baseApplication, Boolean(interviewRoute));
+  // 면접 창을 교체하면 입력 중인 키워드와 녹음이 사라진다. 접근 거부·삭제는 그대로 차단한다.
+  const failedRefreshes = interviewRoute ? [detail.query, preparation.query, schedules.query, listing.query].filter(q => {
+    const status = q.error?.status;
+    return q.isRefetchError && (status == null || status >= 500 || status === 408 || status === 429);
+  }) : [];
+  const pageQuery = q => failedRefreshes.includes(q) ? {...q, isError:false} : q;
   const application = baseApplication && {...baseApplication, interview: preparation.value ?? emptyInterview()};
   const questionId = templateRoute ? qid : routeId(qid);
-  const question = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
+  const explicitQuestion = Boolean(qid) && ['write', 'merge', 'essay-template'].includes(kind);
+  const question = explicitQuestion ? application?.questions.find(item => item.id === questionId)
+    : application?.questions.find(item => item.id === application.lastQuestionId) ?? application?.questions[0];
   const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
   const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
@@ -218,7 +227,7 @@ function App({user, route, navigate}) {
   }
   const updateInterview = (id, action) => { if (id === baseApplication?.id) preparation.change(action); };
   const interviewRecord = application && kind === 'interviews' && (qid || query.get('record')) && interviewFor(application).records.find(item => item.id === (qid || query.get('record')));
-  const practice = kind === 'interviews' && qid === 'practice' && application && !preparation.query.isPending && !preparation.query.isError;
+  const practice = kind === 'interviews' && qid === 'practice' && application && !preparation.query.isPending && !pageQuery(preparation.query).isError;
   const materialMode = query.get('mode') === 'materials';
   const matchingSession = practiceSession && practiceSession.applicationId === aid &&
     practiceSession.mode === (materialMode ? 'materials' : 'expected')
@@ -232,7 +241,7 @@ function App({user, route, navigate}) {
   } else if (careerPage) {
     content = <>
       {careerSection === '/experiences' ? <Experiences experiences={experiences} inbox={experienceInbox}
-        importedCount={importedCount} onDismiss={() => setImportedCount(0)} hasApplications={listing.applications.length>0} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
+        importedCount={importedCount} onDismiss={() => setImportedCount(0)} hasApplications={listing.applications.length>0} importing={importing} organizing={organizing} navigate={navigate}/> : careerSection === '/applications' ? <Applications profile={user} register={detail.register} postingEntry={postingEntry} setBoardPreferences={setPreferences} dashboard={dashboard} setDashboard={setDashboard} onRemove={(id, version) => detail.saveFor(id).remove(version, preparation.discard)} view={scheduleView} navigate={navigate} onApplicationChange={changeApplication} schedules={schedules}
         applicationChains={applicationChains} statuses={listing.statuses} statusEditor={listing.statusEditor} onStatusChange={changeStatus} reloadApplication={detail.reload}/> : careerSection === '/schedule' ?
         <Schedule key={search} view={scheduleView} setPreferences={setPreferences} initialDate={query.get('date')} navigate={navigate}
           onApplicationChange={changeApplication} schedules={schedules} reloadApplication={detail.reload}/> : careerSection === '/community' ?
@@ -251,6 +260,12 @@ function App({user, route, navigate}) {
         <Interviews view={scheduleView} navigate={navigate} query={query}
           schedules={schedules} onInterviewChange={updateInterview}/>}
     </>;
+  } else if (application && explicitQuestion && !question) {
+    content = <Empty title="문항을 찾을 수 없어요" action={<div className="form-actions">
+      {application.questions.map(item => <a key={item.id} className="button"
+        href={'/write/' + application.id + '/' + item.id}>{item.prompt}</a>)}
+      {!application.questions.length && <a className="button" href={templateRoute ? '/essay-template' : '/application/' + id}>문항 관리</a>}
+    </div>}>삭제된 문항이거나 잘못된 주소예요.</Empty>;
   } else if (templateRoute && (templateQuery.isPending || templateQuery.isError || !question)) {
     content = <main className="page essay-template-page">
       <BackLink className="page-back" to={templateReturnPath || '/applications'}>
@@ -281,20 +296,23 @@ function App({user, route, navigate}) {
     } else if (question && kind === 'merge') {
       content = <Merge key={aid + '/' + question.id + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
-        userId={user.id} sessions={writingSessions} navigate={navigate}/>;
+        accountId={user.accountId} sessions={writingSessions} navigate={navigate}/>;
     }
   }
 
   const needsSchedule = postingEntry || ['applications', 'schedule', 'interviews', 'application'].includes(kind) || !kind;
+  const posting = kind === 'application' || careerSection === '/applications';
   if (detailRoute && id == null) {
     content = <Empty title="지원 기록을 찾을 수 없어요" action={<a className="button" href="/applications">지원 현황</a>}/>;
-  } else if (detailRoute && (detail.query.isPending || detail.query.isError)) {
+  } else if (detailRoute && posting) {
+    content = <ServerState key={id} query={detail.query} onRetry={detail.query.refetch} refreshLabel="공고 상세">{content}</ServerState>;
+  } else if (detailRoute && (detail.query.isPending || pageQuery(detail.query).isError)) {
     content = <ServerState query={detail.query} onRetry={detail.query.refetch}/>;
-  } else if (interviewRoute && (preparation.query.isPending || preparation.query.isError)) {
-    content = <ServerState query={preparation.query} onRetry={preparation.reload}/>;
+  } else if (interviewRoute && (preparation.query.isPending || pageQuery(preparation.query).isError)) {
+    content = <ServerState query={preparation.query} onRetry={preparation.query.refetch}/>;
   }
-  if (needsSchedule) content = <ServerState query={schedules.query} onRetry={schedules.reload}>{content}</ServerState>;
-  if (needsSchedule || detailRoute) content = <ServerState query={listing.query} onRetry={listing.reload}>{content}</ServerState>;
+  if (needsSchedule) content = <ServerState query={pageQuery(schedules.query)} onRetry={posting ? schedules.query.refetch : schedules.reload} refreshLabel={posting && "일정"}>{content}</ServerState>;
+  if (needsSchedule || detailRoute) content = <ServerState query={pageQuery(listing.query)} onRetry={listing.reload} refreshLabel={posting && "지원 목록"}>{content}</ServerState>;
   // 메뉴를 계속 쓸 수 있도록 전환 중인 본문만 로딩 표시로 교체한다.
   content = <Suspense fallback={<LoadingScreen/>}>{content || <Empty title="페이지를 찾을 수 없어요"
     action={<button className="button" onClick={() => navigate('/applications')}>지원 현황</button>}/>}</Suspense>;
@@ -316,11 +334,15 @@ function App({user, route, navigate}) {
   const statusUnavailable = problem?.error.code === 'STATUS_NOT_FOUND';
   const shouldReload = problem?.error.status === 409 || statusUnavailable;
   return <>
-    {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
-      <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
-        {preparation.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
-    {schedules.error && <div className="storage-banner" role="alert">{serverErrorMessage(schedules.error)}
-      <button onClick={schedules.reload}>{schedules.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
+    {failedRefreshes.length > 0 && <div className="storage-banner" role="alert">최신 정보를 불러오지 못했어요.
+      <button onClick={() => failedRefreshes.forEach(q => q === listing.query ? listing.reload() : q.refetch())}>다시 시도</button></div>}
+    {preparation.editor && !detail.query.isError && !preparation.query.isError && preparation.error &&
+      preparation.error.code !== 'INTERVIEW_TOO_LARGE' && (preparation.error.status === 409 ?
+      <InterviewConflict key={id} preparation={preparation}/> :
+      <div className="storage-banner" role="alert">{preparation.error.code === 'ANSWER_FLOW_UNSUPPORTED' ? preparation.error.message : serverErrorMessage(preparation.error)}
+        <button onClick={() => preparation.flush().catch(()=>{})}>다시 시도</button></div>)}
+    {schedules.error && <div className="storage-banner" role="alert">{schedules.errorMessage}
+      <button onClick={schedules.reload}>다시 불러오기</button></div>}
     {problem && problem.kind !== 'remove' && <div className="storage-banner" role="alert">
       {problem.error.status === 409 ? '다른 곳에서 바뀌었어요' : serverErrorMessage(problem.error)}
       <button onClick={() => {

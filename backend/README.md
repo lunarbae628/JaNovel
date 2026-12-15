@@ -131,11 +131,12 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 
 - **일정.** `GET /api/schedule-items`, `PUT·DELETE /api/schedule-items/{clientId}`. 개인 일정과 지원 건 일정(`applicationId`)을 한 테이블에 둔다. `clientId`는 브라우저가 만든 id다. PUT의 `If-Match` 0은 생성만, 양수는 기존 일정 수정만 허용한다. DELETE에도 읽은 버전을 보내며 없거나 달라졌으면 409다. 일정 PUT·DELETE에 헤더가 없으면 400 `INVALID_VERSION`이다. 일정마다 버전이 있어, `If-Match`가 지금 버전과 다르면 `409 SCHEDULE_CONFLICT`다. 내 것이 아닌 지원 건을 가리키면 `404 APPLICATION_NOT_FOUND`, 만든 일정의 지원 건을 바꾸면 `400 SCHEDULE_APPLICATION_FIXED`다. 지원 건 일정은 날짜 없이 저장할 수 있고 개인 일정은 날짜가 필요하다. 지원 마감일과 제목·메모·색은 지원 건 기본 정보의 `deadline`으로 저장한다. 일정 API와 MCP `add_schedule`에서 지원 건에 연결할 때는 `kind=event`만 허용한다. `type`은 면접·과제·코딩테스트·기타 중 하나이며 지원 건에서 생략하면 기타로 저장한다. 종료 시각을 넣으려면 시작 시각이 필요하며 같은 날 종료 시각이 더 빠르면 거절한다. `마감`을 새로 지정하면 일정 API는 400 `SCHEDULE_DEADLINE_RESERVED`를 반환한다. 기존 마감 일정은 같은 유형으로 수정하거나 다른 유형으로 바꿀 수 있다.
 - **면접 목록 요약.** `GET /api/interviews`는 내 지원 건별 질문 수와 최신순 연습 기록(id·createdAt·duration·mode)을 반환한다. 같은 시각은 저장 순서를 유지하고 질문·답변·메모 본문은 제외한다. 준비가 없으면 0과 빈 배열이다.
-- **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 면접 PUT은 `If-Match`가 없으면 `400 INVALID_VERSION`이며 처음 생성은 0이다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다(화면 입력 제한과 같거나 넓게). 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
+- **반복 일정 한 날짜 수정.** `PUT /api/schedule-items/{clientId}/occurrences/{date}`에 원본의 양수 버전(`If-Match`), 새 일정 ID(`replacementId`), 반복 없는 개인 일정(`replacement`)을 보낸다. 회차 제외와 새 일정 생성을 한 트랜잭션에서 처리하고 `original`과 `replacement`를 반환한다. 원본 버전·회차가 유효하지 않거나 새 ID가 중복되면 `409 SCHEDULE_CONFLICT`로 두 변경 모두 취소한다. 제외일 1,000개를 넘으면 `400 SCHEDULE_SKIP_LIMIT`이다.
+- **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 면접 PUT은 `If-Match`가 없으면 `400 INVALID_VERSION`이며 처음 생성은 0이다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다. 각 항목의 한도와 별도로 UTF-8 JSON 요청 전체가 2 MiB를 넘으면 413으로 거절한다. 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
 - **답변 흐름**은 질문의 `answerFlow` 배열에 말할 순서대로 보낸다. 항목은 한 줄에 1~40자, 질문당 최대 10개다. 빈 배열을 보내면 지우고 필드를 생략하면 이전 값을 유지한다. [V2](src/main/resources/db/migration/V2__ai_features.sql)는 기존 질문에 빈 배열을 추가한다. 서버를 먼저 갱신한 뒤 화면을 배포한다.
 - **AI 추출**은 `POST /api/applications/{id}/interview/answer-flow`에 `{"answer":"현재 답변"}`을 보내 `{"answerFlow":["주문·수령 혼재","창구 분리"]}` 형태로 제안받는다. 현재 답변만 모델에 보내며 면접 준비와 대화 이력은 바꾸지 않는다. `OPENAI_ANSWER_FLOW_MODEL`(기본 `gpt-6-luna`, 추론 강도 `low`)과 `OPENAI_API_KEY`를 쓴다. 키가 없으면 `local`에서도 503을 반환한다. [모델 비교](../docs/planning/11-ai-experiments.md#면접-답변-흐름-모델-비교)
 - **추출 한도**는 사용자별로 최근 60초간 10회다. 초과하면 `429 TOO_MANY_REQUESTS`와 `Retry-After`를 반환한다. 대화의 분당 제한과 요금제별 하루·월 횟수에는 포함하지 않는다. 채팅과 동시 호출 4자리를 공유하고 호출별 원가를 기록한다.
-- **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소 `{url, expiresAt}`를 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다.
+- **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소와 녹음 버전 `{url, expiresAt, version}`을 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다. `If-Match`에는 최초 PUT이면 `0`, 교체와 DELETE에는 조회한 녹음 UUID 또는 직전 PUT 응답의 `ETag`를 보낸다. 없거나 형식이 틀리면 `400 INVALID_RECORDING_VERSION`, 녹음이 바뀌었으면 `409 RECORDING_CONFLICT`다.
 
 ### 파일 저장소
 
@@ -172,6 +173,8 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 내 공통 자소서(`/api/me/essay-template`)는 모든 프로필에서 로그인한 계정의 문항 묶음을 사용한다. 첫 문항을 추가할 때 `If-Match: 0`을 보내고 이후 문항 수정에는 응답의 `version`을 보낸다. 회사 문항과 같은 작성 이력 API로 버전과 스냅샷을 관리한다. 공통 문항의 제출본 지정·해제는 `400 SUBMISSION_NOT_ALLOWED`다. 회사 문항들의 현재 제출본은 `GET /api/applications/{id}/submissions`로 한 번에 받는다. [문항 묶음](../docs/planning/16-question-sets.md) · [API 문서](#api-문서)
 
+웹에서 `PUT·DELETE /api/questions/{questionId}/submission`을 호출할 때 `If-Match`에 편집을 시작할 때의 제출본 `updatedAt`을 그대로 보낸다. 제출본이 없으면 `"none"`을 보낸다. 헤더 누락·형식 오류는 `400 INVALID_VERSION`, 다른 곳에서 먼저 바꿨으면 `409 SUBMISSION_CONFLICT`다.
+
 ## 내 경험과 개인 설정
 
 로그인한 사용자는 계정당 경험을 1,000개까지 저장한다. 경험과 프로젝트는 STAR 칸을 쓰고, 학력·자격증·수상·기술은 내용 칸을 쓴다. 개발 계정을 처음 채울 때 경험 목록이 비어 있으면 예시 32건을 추가하고, 개인 설정이 없으면 희망 직무와 문체 선호를 넣는다. [경험 API](src/main/java/com/janovel/domain/experience/api/ExperienceController.java) · [개발 예시](src/main/java/com/janovel/global/devseed/DevSeed.java)
@@ -191,7 +194,7 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 ## AI 채팅
 
-인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
+인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 요청 도중 같은 대화를 지우면 서버는 늦은 응답을 저장하지 않고 `409 CHAT_CLEARED`를 반환한다. 이미 모델에 보낸 요청은 취소되지 않는다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
 
 | 경로 | 동작 |
 | --- | --- |
@@ -270,13 +273,15 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql)와 [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql)을 차례로 적용한다. 운영에 적용된 V1은 그대로 두고 V2만 추가한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql)를 차례로 적용한다. 기존 V1과 V2는 그대로 둔다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 `ai_usage`에 `answerflow`로 기록한다. 이미 적용한 V2의 체크섬을 유지하기 위해 `ai_cost_reservations` 테이블은 남겨 두며 앱에서는 사용하지 않는다.
 
-운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2는 유지한다.
+V3는 `users.experience_chat_generation`과 `essay_questions.chat_generation`을 0으로 초기화한다. 대화를 지울 때 해당 값을 1 올리고 답변 저장 직전 같은 행을 잠가 요청 당시 값과 비교한다.
 
-개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1·V2를 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
+운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2와 V3는 유지한다.
+
+개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1부터 V3까지 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
 
 엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 계정별 지원 상태, 일정(`domain/schedule`), 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 
@@ -291,7 +296,7 @@ V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블
 
 새 API는 컨트롤러에 `@Tag`, `@Operation`, 성공·오류 `@ApiResponse`를 달고 요청·응답 DTO에 `@Schema`로 설명을 적는다. 일반 오류는 자동으로 `ErrorResponse` 형식으로 표시된다. 작성 중인 글 저장 충돌은 서버의 최신 글(`currentDraft`)이 포함된 `DraftConflictResponse`로 표시된다. 이름이 같은 중첩 DTO는 `@Schema(name = ...)`로 구분한다. Swagger는 업무 API의 인증 방식으로 `bearerJwt`를 표시한다. 배포 서버에는 RSA PKCS#8 서명 키를 `JANOVEL_AUTH_SIGNING_KEY`로 설정한다. 로컬에서 키가 비어 있으면 임시 서명 키를 사용한다. 배포하기 전에 Swagger UI를 끄도록 설정한다.
 
-파일 업로드가 아닌 요청 본문은 2MB로 제한한다. 넘으면 인증 검사와 JSON 파싱 전에 `413 REQUEST_TOO_LARGE`로 거절한다. 파일 업로드는 11MB 제한을 따른다. [요청 크기 제한](src/main/java/com/janovel/global/web/RequestSizeLimitFilter.java)
+파일 업로드가 아닌 요청 본문은 2 MiB(2,097,152바이트)로 제한한다. 넘으면 인증 검사와 JSON 파싱 전에 `413 REQUEST_TOO_LARGE`로 거절한다. 파일 업로드는 11MB 제한을 따른다. [요청 크기 제한](src/main/java/com/janovel/global/web/RequestSizeLimitFilter.java)
 
 ### 요청 확인
 

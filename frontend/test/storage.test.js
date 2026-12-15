@@ -43,3 +43,12 @@ function memoryStorage(entries) {
     removeItem: key => items.delete(key),
   };
 }
+
+test('저장소 자체에 접근이 거부되어도 정리와 로그인 확인을 이어간다', t => {
+  for (const name of ['localStorage','indexedDB']) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, {configurable:true, get() { throw new DOMException('차단','SecurityError'); }});
+    t.after(() => previous ? Object.defineProperty(globalThis,name,previous) : delete globalThis[name]);
+  }
+  assert.doesNotThrow(() => forgetLegacyStorage());
+});

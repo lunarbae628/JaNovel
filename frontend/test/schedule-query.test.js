@@ -89,14 +89,49 @@ test('같은 일정의 이동·수정·삭제는 앞 응답 버전을 이어받�
   await Promise.all([writer.save('s1',{...scheduleBody(item),startDate:'2026-12-12'},1),writer.save('s1',{...scheduleBody(item),startDate:'2026-12-13'},1),writer.remove('s1',1)]);
   assert.deepEqual(s.calls.map(c=>c.version),[0,1,2,3]); assert.equal(rows.length,0);
 });
-test('대체 일정 저장 실패 시 원래 반복 회차를 제외하지 않는다', async () => {
-  const {replaceScheduleOccurrence}=await import('../src/schedule-query.js');
+test('반복 회차 수정은 원본 버전으로 한 번 요청하고 두 일정을 함께 반영한다', async () => {
+  const original={...item,version:5}, replacement={...item,id:'single',title:'휴식',repeat:false,repeatUntil:'',skipped:[]};
+  const before={...scheduleBody(original),clientId:'s1',version:5};
+  const saved={original:{...before,version:6,skippedDates:['2026-12-11','2026-12-10']},
+    replacement:{...scheduleBody(replacement),clientId:'single',version:1}};
+  const calls=[], snapshots=[];
+  const api=scheduleApi(async (...args)=>{calls.push(args);return {body:saved};});
+  const writer=createScheduleWriter(api,{read:()=>[before],update:fn=>snapshots.push(fn([before]))});
+  await writer.replaceOccurrence(original,'2026-12-10',replacement);
+  assert.deepEqual(calls,[['PUT','/api/schedule-items/s1/occurrences/2026-12-10',
+    {replacementId:'single',replacement:scheduleBody(replacement)},5]]);
+  assert.deepEqual(snapshots,[[saved.original,saved.replacement]]);
+});
+
+test('다른 탭이 원본을 먼저 바꾸면 처음 연 회차 버전으로 충돌하고 두 일정 모두 반영하지 않는다', async () => {
+  const calls=[], updates=[];
+  const api=scheduleApi(async (...args)=>{calls.push(args);throw Object.assign(new Error('충돌'),{status:409});});
+  const writer=createScheduleWriter(api,{read:()=>[{...scheduleBody(item),clientId:'s1',version:6}],update:fn=>updates.push(fn)});
+  await assert.rejects(writer.replaceOccurrence({...item,version:5},'2026-12-10',{...item,id:'single',repeat:false}),{status:409});
+  assert.deepEqual(calls.map(call=>call[3]),[5]);
+  assert.equal(updates.length,0);
+});
+
+test('완료 표시 직후 회차를 옮기면 직전 저장 버전과 완료 표시를 함께 이어받는다', async () => {
   const calls=[];
-  await assert.rejects(replaceScheduleOccurrence(async value=>{calls.push(value);throw Error('업로드 실패');},item,'2026-12-12',{...item,id:'replacement',repeat:false}));
-  assert.equal(calls.length,1); assert.equal(calls[0].id,'replacement'); assert.equal(calls[0].version,0);
-  calls.length=0;
-  await replaceScheduleOccurrence(async value=>{calls.push(value);return {...value,version:1};},item,'2026-12-12',{...item,id:'replacement'});
-  assert.deepEqual(calls.map(v=>v.id),['replacement','s1']); assert.ok(calls[1].skipped.includes('2026-12-12'));
+  const initial={...scheduleBody(item),clientId:'s1',version:1,completedDates:[]};
+  const checked={...initial,version:2,completedDates:['2026-12-12']};
+  let rows=[initial];
+  const api=scheduleApi(async (...args)=>{
+    calls.push(args);
+    if(args[1]==='/api/schedule-items/s1') return {body:checked};
+    return {body:{original:{...checked,version:3,skippedDates:['2026-12-11','2026-12-12']},
+      replacement:{...args[2].replacement,clientId:'single',version:1}}};
+  });
+  const writer=createScheduleWriter(api,{read:()=>rows,update:fn=>{rows=fn(rows);}});
+  await Promise.all([
+    writer.change('s1',row=>({...row,completedDates:['2026-12-12']})),
+    writer.replaceOccurrence({...item,version:1,completed:[]},'2026-12-12',{...item,id:'single',start:'2026-12-15',end:'2026-12-15'}),
+  ]);
+  assert.deepEqual(calls.map(call=>call[3]),[1,2]);
+  assert.deepEqual(calls[1][2].replacement.completedDates,['2026-12-15']);
+  assert.deepEqual(calls[1][2].replacement.skippedDates,[]);
+  assert.equal(calls[1][2].replacement.repeat,'none');
 });
 
 test('캐시가 다른 탭 버전으로 바뀌어도 열린 폼의 오래된 버전은 승격하지 않는다',async()=>{

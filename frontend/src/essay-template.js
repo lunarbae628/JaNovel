@@ -42,12 +42,13 @@ export function templateQuestionChanges(questions, fields) {
   });
 }
 
-export async function saveTemplateQuestions(api, changes, version) {
-  for (const change of changes) {
+export async function saveTemplateQuestions(api, changes, version, onSaved) {
+  for (const [index, change] of changes.entries()) {
     const result = change.kind === 'add' ? await api.add(change.input, version)
       : await api.update(change.questionId, change.input, version);
     if (!Number.isSafeInteger(result.version)) throw new Error('INVALID_VERSION');
     version = result.version;
+    onSaved?.(index, result);
   }
   return version;
 }

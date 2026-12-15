@@ -30,8 +30,8 @@ const loadingStyle=loading=>loading.evaluate(el=>{
   return [style.opacity,style.animationDelay,style.animationDuration];
 });
 
-async function open(t,path,responses={},origin=url) {
-  const page = await browser.newPage({viewport:{width:1440,height:800},reducedMotion:'reduce'});
+async function open(t,path,responses={},origin=url,context=browser) {
+  const page = await context.newPage({viewport:{width:1440,height:800},reducedMotion:'reduce'});
   t.after(()=>page.close());
   page.setDefaultTimeout(3500);
   await page.route('**/.well-known/**',route=>route.fulfill({json:{resource:'https://ja.example/mcp'}}));
@@ -551,6 +551,334 @@ test('면접 주소를 직접 열고 새로고침하거나 뒤로 가도 같은 
   await page.reload();
   await heading.waitFor();
   assert.equal(await records.getAttribute('aria-current'),'page');
+});
+
+const interviewPath='/applications/1/interview';
+const recordingPath=interviewPath+'/questions/q/recording';
+const flowView=(answerFlow=['기존'])=>({version:1,source:'',records:[],questions:[
+  {id:'q',prompt:'무엇을 했나요?',answer:'검증했어요.',answerFlow},
+  {id:'next',prompt:'결과는요?',answer:'다른 답변',answerFlow:[]},
+]});
+const noRecording=route=>route.fulfill({status:404,json:{error:'RECORDING_NOT_FOUND'}});
+const firstKeyword=dialog=>dialog.getByLabel('키워드 1',{exact:true});
+async function editFlow(page) {
+  await button(page,'답변 흐름 편집').click();
+  const dialog=page.getByRole('dialog');
+  await firstKeyword(dialog).waitFor();
+  return dialog;
+}
+
+async function mockMicrophone(page) {
+  await page.evaluate(()=>{
+    window.micRequests=0;
+    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+      window.micRequests++;
+      return new MediaStream();
+    }}});
+    window.MediaRecorder=class {
+      mimeType='audio/webm';
+      start(){this.state='recording';}
+      stop(){
+        this.state='inactive';
+        this.ondataavailable?.({data:new Blob(['audio'])});
+        this.onstop?.();
+      }
+    };
+  });
+}
+
+for (const value of ['변경','']) {
+  test('면접 회귀 · '+(value?'적용':'모두 지우기')+' 즉시 저장하고 응답 대기 중에만 이탈을 경고한다',async t=>{
+    let view=flowView();
+    const gate=Promise.withResolvers();
+    t.after(()=>gate.resolve());
+    const page=await open(t,'/interviews/1',{[interviewPath]:async route=>{
+      if(route.request().method()==='PUT') {
+        view={...route.request().postDataJSON(),version:2};
+        await gate.promise;
+      }
+      return route.fulfill({json:view});
+    }});
+    const shouldWarn=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    const dialog=await editFlow(page);
+    await firstKeyword(dialog).fill(value);
+    await button(dialog,value?'적용':'모두 지우기').click();
+    const status=page.locator('.interview-card-footer [role=status]');
+    assert.equal(await status.innerText(),'저장 중');
+    assert.equal(await shouldWarn(),true);
+    gate.resolve();
+    await page.waitForFunction(()=>!document.querySelector('.interview-card-footer [role=status]').textContent);
+    assert.equal(await shouldWarn(),false);
+    assert.deepEqual(view.questions[0].answerFlow,value?[value]:[]);
+    await page.reload();
+    await button(page,value?'답변 흐름 편집':'키워드 추가').waitFor();
+    assert.deepEqual(await page.locator('.answer-flow [role=listitem]').allInnerTexts(),value?[value]:[]);
+  });
+}
+
+test('면접 회귀 · 같은 키워드나 AI 되돌리기를 적용하고 질문을 옮겨도 저장하지 않는다',async t=>{
+  let puts=0;
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:route=>{
+      if(route.request().method()==='PUT') puts++;
+      return route.fulfill({json:flowView()});
+    },
+    [interviewPath+'/answer-flow']:{answerFlow:['추천']},
+  });
+  let dialog=await editFlow(page);
+  await firstKeyword(dialog).fill(' 기존 ');
+  await button(dialog,'적용').click();
+  dialog=await editFlow(page);
+  await button(dialog,'AI 추출').click();
+  await button(dialog,'되돌리기').click();
+  await button(dialog,'적용').click();
+  await page.getByText('결과는요?',{exact:true}).click();
+  await frames(page);
+  assert.equal(puts,0);
+});
+
+test('면접 회귀 · 구버전 서버에서 편집을 막고 저장 도중 지원이 사라져도 적용한 키워드를 남긴다',async t=>{
+  const legacy=flowView();
+  for(const q of legacy.questions) delete q.answerFlow;
+  const page=await open(t,'/interviews/1',{[interviewPath]:route=>
+    route.fulfill({json:route.request().method()==='GET'?flowView():{...legacy,version:2}})});
+  const dialog=await editFlow(page);
+  await firstKeyword(dialog).fill('살릴 입력');
+  await button(dialog,'적용').click();
+  await page.getByRole('alert').filter({hasText:'답변 흐름'}).waitFor();
+  await page.getByText('살릴 입력',{exact:true}).waitFor();
+  const old=await open(t,'/interviews/1',{[interviewPath]:legacy});
+  await old.getByLabel('답변',{exact:true}).waitFor();
+  assert.equal(await button(old,'키워드 추가').isEnabled(),false);
+  assert.equal(await old.getByLabel('답변',{exact:true}).isEditable(),true);
+});
+
+for (const [endpoint,denied] of [['/applications/1',404],[interviewPath,403]]) {
+  test('면접 재검토 · '+denied+' 후 재조회가 실패해도 정상 응답 전까지 이전 질문을 다시 열지 않는다',async t=>{
+    let status=200;
+    const page=await open(t,'/interviews/1',{
+      [interviewPath]:flowView(),
+      [endpoint]:route=>status===200 ? route.fulfill({json:endpoint===interviewPath?flowView():writing})
+        : route.fulfill({status,json:{error:status===404?'APPLICATION_NOT_FOUND':'UNAVAILABLE'}}),
+    });
+    const answer=page.getByLabel('답변',{exact:true});
+    await answer.waitFor();
+    status=denied;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('alert').filter({hasText:denied===404?'찾을 수 없어요':'접근 권한이 없어요'}).waitFor();
+    assert.equal(await answer.count(),0);
+    status=503;
+    await button(page,'다시 시도').click();
+    await page.getByRole('alert').filter({hasText:/연결하지 못했어요|최신 정보를 불러오지 못했어요/}).waitFor();
+    assert.equal(await answer.count(),0);
+    status=200;
+    await button(page,'다시 시도').click();
+    await answer.waitFor();
+  });
+}
+
+test('면접 재검토 · 빈 키워드를 그대로 두고 본문만 저장하면 구버전 서버에서도 녹음을 시작한다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    [recordingPath]:noRecording,
+    [interviewPath]:route=>{
+      if(route.request().method()==='GET') return route.fulfill({json:flowView([])});
+      const body=route.request().postDataJSON();
+      for(const question of body.questions) delete question.answerFlow;
+      return route.fulfill({json:{...body,version:2}});
+    },
+  });
+  await mockMicrophone(page);
+  const saved=page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/interview'));
+  const answer=page.getByLabel('답변',{exact:true});
+  await answer.fill('본문만 수정');
+  await saved;
+  await frames(page);
+  assert.equal(await page.locator('.interview-card-footer [role=status]').innerText(),'');
+  assert.equal(await answer.inputValue(),'본문만 수정');
+  await button(page,'답변 녹음').click();
+  const dialog=page.getByRole('dialog');
+  await button(dialog,'녹음 시작').click();
+  await button(dialog,'녹음 끝내기').waitFor();
+});
+
+test('면접 재검토 · 저장 충돌 뒤 지원 기록 삭제에 성공한 경우에만 이탈 경고를 해제한다',async t=>{
+  const application={...writing,version:1};
+  let removed=false, fail=true;
+  const page=await open(t,'/interviews/1',{
+    '/experiences':[saved],
+    '/applications':route=>route.fulfill({json:removed?[]:[application]}),
+    '/applications/1':route=>{
+      if(route.request().method()!=='DELETE') return route.fulfill({json:application});
+      if(fail) return route.fulfill({status:503,json:{error:'UNAVAILABLE'}});
+      removed=true;
+      return route.fulfill({status:204});
+    },
+    [interviewPath]:route=>route.request().method()==='PUT'
+      ? route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}}) : route.fulfill({json:flowView()}),
+  });
+  const shouldWarn=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  const dialog=await editFlow(page);
+  await firstKeyword(dialog).fill('저장 충돌');
+  await button(dialog,'적용').click();
+  await page.locator('.storage-banner').waitFor();
+  await page.getByRole('link',{name:'JaNovel 지원 현황'}).click();
+  await button(page,'소담식품 더보기').click();
+  await page.getByRole('menuitem',{name:'지원 기록 삭제'}).click();
+  await button(dialog,'삭제').click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await shouldWarn(),true);
+  fail=false;
+  await button(dialog,'삭제').click();
+  await dialog.waitFor({state:'hidden'});
+  await frames(page);
+  assert.ok(removed);
+  assert.equal(await shouldWarn(),false);
+});
+
+test('면접 회귀 · 다른 탭이 먼저 저장하면 키워드 충돌 해결 전에 마이크를 열지 않는다',async t=>{
+  let view=flowView();
+  const responses={
+    [recordingPath]:noRecording,
+    [interviewPath]:route=>{
+      if(route.request().method()==='PUT'){
+        if(route.request().headers()['if-match']!=='"'+view.version+'"') {
+          return route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}});
+        }
+        view={...route.request().postDataJSON(),version:view.version+1};
+      }
+      return route.fulfill({json:view});
+    },
+  };
+  const a=await open(t,'/interviews/1',responses);
+  await mockMicrophone(a);
+  const dialog=await editFlow(a);
+  await firstKeyword(dialog).fill('중요');
+  const b=await open(t,'/interviews/1',responses);
+  const saved=b.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/interview'));
+  await b.getByLabel('답변',{exact:true}).fill('다른 탭의 답변');
+  await saved;
+  await button(dialog,'적용').click();
+  await button(a,'답변 녹음').click();
+  await button(dialog,'녹음 시작').click();
+  await a.locator('.storage-banner').waitFor();
+  await frames(a);
+  assert.equal(await a.evaluate(()=>window.micRequests),0);
+  await button(a,'다시 불러오기').click();
+  await button(a,'내 입력 버리고 서버 내용 사용').click();
+  await a.waitForFunction(()=>document.querySelector('#interview-answer')?.value==='다른 탭의 답변');
+  await button(a,'답변 녹음').click();
+  await button(dialog,'녹음 시작').click();
+  await button(dialog,'녹음 끝내기').waitFor();
+});
+
+test('면접 회귀 · 인증 갱신 중 추출을 취소하고 이동하면 이전 답변을 재전송하지 않는다',async t=>{
+  const resume=Promise.withResolvers(), posts=[];
+  t.after(()=>resume.resolve());
+  let signedIn=false;
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:route=>{
+      posts.push(route.request().postDataJSON());
+      return route.fulfill(posts.length===1?{status:401,json:{error:'AUTH_REQUIRED'}}:{json:{answerFlow:['추천']}});
+    },
+    '/auth/refresh':async route=>{
+      if(signedIn) await resume.promise;
+      signedIn=true;
+      return route.fulfill({json:session});
+    },
+  });
+  const dialog=await editFlow(page);
+  const refresh=page.waitForRequest(r=>r.url().endsWith('/auth/refresh'));
+  await button(dialog,'AI 추출').click();
+  await refresh;
+  await button(dialog,'취소').click();
+  await page.getByText('결과는요?',{exact:true}).click();
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/auth/refresh'));
+  resume.resolve();
+  await refreshed;
+  await frames(page);
+  assert.deepEqual(posts,[{answer:'검증했어요.'}]);
+});
+
+test('면접 회귀 · 키보드 추출 중과 제안 수신 후에 편집 창 안에서 Escape를 쓸 수 있다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:async route=>{await gate.promise;return route.fulfill({json:{answerFlow:['추천']}});},
+  });
+  const dialog=await editFlow(page);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await button(dialog,'추출 중').waitFor();
+  assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
+  gate.resolve();
+  await button(dialog,'되돌리기').waitFor();
+  await frames(page);
+  assert.ok(await firstKeyword(dialog).evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+});
+
+for (const recording of [false,true]) {
+  test('면접 회귀 · 백그라운드 재조회가 두 번 실패해도 '+(recording?'녹음':'키워드 편집')+'을 이어간다',async t=>{
+    let unavailable=false, uploads=0;
+    const page=await open(t,'/interviews/1',{
+      [interviewPath]:route=>unavailable ? route.fulfill({status:503,json:{error:'UNAVAILABLE'}}) : route.fulfill({json:flowView()}),
+      [recordingPath]:route=>{
+        if(route.request().method()==='GET') return noRecording(route);
+        uploads++;
+        return route.fulfill({status:204});
+      },
+    });
+    const dialog=page.getByRole('dialog');
+    if(recording) {
+      await mockMicrophone(page);
+      await button(page,'답변 녹음').click();
+      await button(dialog,'녹음 시작').click();
+      await button(dialog,'녹음 끝내기').waitFor();
+    } else {
+      await editFlow(page);
+      await firstKeyword(dialog).fill('편집 중');
+    }
+    unavailable=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('alert').filter({hasText:'최신 정보를 불러오지 못했어요'}).waitFor();
+    assert.equal(await dialog.isVisible(),true);
+    unavailable=false;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('alert').filter({hasText:'최신 정보를 불러오지 못했어요'}).waitFor({state:'hidden'});
+    if(recording) {
+      await button(dialog,'녹음 끝내기').click();
+      await button(dialog,'다시 녹음').waitFor();
+      assert.equal(uploads,1);
+    } else {
+      assert.equal(await firstKeyword(dialog).inputValue(),'편집 중');
+    }
+  });
+}
+
+test('면접 회귀 · 320px에서 긴 키워드 열 개를 넣어도 질문과 첫 키워드부터 녹음한다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(Array.from({length:10},(_,i)=>i+'가'.repeat(39))),
+    [recordingPath]:noRecording,
+  });
+  await page.setViewportSize({width:320,height:568});
+  await mockMicrophone(page);
+  const dialog=page.getByRole('dialog');
+  await button(page,'답변 녹음').click();
+  await button(dialog,'녹음 시작').waitFor();
+  const inView=locator=>locator.evaluate(el=>{
+    const rect=el.getBoundingClientRect(), parent=el.closest('[role=dialog]').getBoundingClientRect();
+    return rect.top>=parent.top && rect.bottom<=parent.bottom;
+  });
+  assert.ok(await inView(dialog.getByText('무엇을 했나요?')));
+  await dialog.getByRole('listitem').last().scrollIntoViewIfNeeded();
+  await button(dialog,'녹음 시작').click();
+  await button(dialog,'녹음 끝내기').waitFor();
+  assert.ok(await inView(dialog.getByText('무엇을 했나요?')));
+  assert.ok(await inView(dialog.getByRole('listitem').first()));
+  assert.ok(await inView(button(dialog,'녹음 끝내기')));
 });
 
 test('답변 흐름을 추가하고 순서를 바꿔 저장하면 키워드 보기와 녹음 창에서 본문 없이 연습한다',async t=>{
@@ -1743,4 +2071,666 @@ test('문항 수정 중 충돌이 나면 입력을 보존하고 최신 문항만
   await button(page,'다시 불러오기').click();
   await page.getByRole('heading',{name:'다른 탭의 질문'}).waitFor();
   assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),'첫 글');
+});
+
+test('사본 보호 · 같은 버전에서 B가 저장해도 새로고침한 A는 자신의 글을 복구한다',async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  let current=history;
+  const responses={
+    '/questions/2/writing':route=>route.fulfill({json:current}),
+    '/versions/3/draft':route=>{
+      const {body}=route.request().postDataJSON();
+      if(body==='A의 글')return route.fulfill({status:503,json:{}});
+      const saved={...draft,body,revision:2};
+      current={...history,versions:[{...history.versions[0],draft:saved}]};
+      return route.fulfill({json:saved});
+    },
+  };
+  const a=await open(t,'/write/1/2',responses,url,context);
+  const b=await open(t,'/write/1/2',responses,url,context);
+  const body=page=>page.getByLabel('자소서 본문',{exact:true});
+  await body(b).waitFor();
+  await body(a).fill('A의 글');
+  await a.getByText(/브라우저에 글이 남아/).waitFor();
+  await body(b).fill('B의 글');
+  await b.getByText('저장됨',{exact:true}).waitFor();
+  await a.reload();
+  await body(a).waitFor();
+  assert.equal(await body(a).inputValue(),'B의 글');
+  await button(a,'복구').click();
+  await a.waitForFunction(()=>document.querySelector('textarea[aria-label="자소서 본문"]').value==='A의 글');
+});
+
+test('사본 보호 · 계정 번호가 재사용되어도 이전 계정의 사본을 열지 않는다',async t=>{
+  const responses={'/versions/3/draft':route=>route.fulfill({status:503,json:{}})};
+  const page=await open(t,'/write/1/2',responses);
+  const body=page.getByLabel('자소서 본문',{exact:true});
+  await body.fill('이전 계정의 내용');
+  await page.getByText(/브라우저에 글이 남아/).waitFor();
+  responses['/auth/refresh']={...session,user:{...session.user,accountId:'00000000-0000-4000-8000-000000000002'}};
+  await page.reload();
+  await body.waitFor();
+  await frames(page);
+  assert.equal(await button(page,'복구').count(),0);
+});
+
+test('사본 보호 · 저장 공간과 서버가 모두 실패하면 이탈 위험과 복사 방법을 알린다',async t=>{
+  const page=await open(t,'/write/1/2',{'/versions/3/draft':route=>route.fulfill({status:503,json:{}})});
+  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')};});
+  await page.getByLabel('자소서 본문',{exact:true}).fill('여기에만 있는 글');
+  const alert=page.getByRole('alert').filter({hasText:'다시 시도'});
+  await alert.waitFor();
+  assert.match(await alert.innerText(),/사라질 수/);
+  await page.evaluate(()=>{navigator.clipboard.writeText=async value=>{window.copied=value;};});
+  await button(alert,'내 글 복사').click();
+  await page.getByText('복사했어요',{exact:true}).first().waitFor();
+  assert.equal(await page.evaluate(()=>window.copied),'여기에만 있는 글');
+});
+
+test('문항 경로 보호 · 지운 문항 번호로 접근하면 다른 문항을 열지 않는다',async t=>{
+  const paths=[];
+  const page=await open(t,'/write/1/99',{'/questions/2/writing':r=>{paths.push(r.request().url());return r.fulfill({json:history})}});
+  await page.getByText('문항을 찾을 수 없어요',{exact:true}).or(page.getByLabel('자소서 본문',{exact:true})).first().waitFor();
+  assert.deepEqual(paths,[]);
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).count(),0);
+  await page.getByText('지원 동기',{exact:true}).click();
+  await page.getByLabel('자소서 본문',{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).pathname,'/write/1/2');
+});
+
+test('제출본 조회와 PDF는 지원 건 목록을 공유하고 버전 선택에서만 해당 문항 이력을 읽는다',async t=>{
+  const questions=Array.from({length:30},(_,i)=>({id:i+2,prompt:'문항 '+(i+1)}));
+  const submissions=questions.map((q,i)=>({questionId:q.id,position:i+1,prompt:q.prompt,
+    body:'제출한 글 '+(i+1),sourceVersionId:null,sourceSnapshotId:null,label:'직접 수정',updatedAt:draft.updatedAt}));
+  const reads=[];
+  let lists=0;
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1':{...writing,questions},
+    '/applications/1/submissions':route=>{lists++;return route.fulfill({json:submissions})},
+    ...Object.fromEntries(questions.map(q=>['/questions/'+q.id+'/writing',route=>{
+      reads.push(q.id);
+      return q.id===3?route.fulfill({status:503,json:{}}):route.fulfill({json:{...history,questionId:q.id}});
+    }])),
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await dialog.getByText('제출한 글 30',{exact:true}).waitFor();
+  await button(dialog,'내보내기').click();
+  await button(page,'미리보기').click();
+  await page.getByRole('dialog',{name:'PDF 미리보기'}).getByText('제출한 글 1',{exact:true}).waitFor();
+  await button(page,'돌아가기').click();
+  await button(page,'제출본으로').click();
+  await button(dialog,'제출본 수정').nth(1).click();
+  await dialog.getByLabel('Q2 제출본 본문').fill('고친 글');
+  assert.deepEqual(reads,[]);
+  assert.equal(lists,1);
+  await button(dialog,'버전 선택').click();
+  await button(dialog,'다시 불러오기').waitFor();
+  assert.deepEqual([...new Set(reads)],[3]);
+  await dialog.getByText('제출한 글 30',{exact:true}).waitFor();
+  await button(dialog,'본문 수정').click();
+  assert.equal(await dialog.getByLabel('Q2 제출본 본문').inputValue(),'고친 글');
+});
+
+test('제출본 편집 중 목록이 갱신돼도 처음 본 시각으로 저장하고 충돌하면 내 입력과 최신 본문을 함께 보여 준다',async t=>{
+  const initial={questionId:2,position:1,prompt:writing.questions[0].prompt,body:'처음 지정한 글',
+    sourceVersionId:3,sourceSnapshotId:null,label:'작성 중 · 기본',updatedAt:'2026-12-10T01:02:03.123456Z'};
+  let current=initial;
+  const changes=[];
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1/submissions':route=>route.fulfill({json:[current]}),
+    '/questions/2/writing':route=>route.fulfill({json:{...history,submission:current}}),
+    '/questions/2/submission':route=>{
+      const request=route.request();
+      const tag=request.headers()['if-match'];
+      changes.push([tag,request.postDataJSON()]);
+      if(tag!=='"'+current.updatedAt+'"')return route.fulfill({status:409,json:{error:'SUBMISSION_CONFLICT'}});
+      current={...current,body:request.postDataJSON().body,updatedAt:'2026-12-10T01:02:05Z'};
+      return route.fulfill({json:current});
+    },
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await button(dialog,'제출본 수정').click();
+  const edit=dialog.getByLabel('Q1 제출본 본문');
+  await edit.fill('B가 입력한 글');
+  current={...initial,body:'A가 먼저 저장한 글',updatedAt:'2026-12-10T01:02:04Z'};
+  const refreshed=page.waitForResponse(r=>/\/(submissions|writing)$/.test(r.url()));
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await frames(page);
+  await button(dialog,'수정 저장').click();
+  await dialog.getByText('A가 먼저 저장한 글',{exact:true}).waitFor();
+  assert.deepEqual(changes,[['"'+initial.updatedAt+'"',{body:'B가 입력한 글'}]]);
+  assert.equal(await edit.inputValue(),'B가 입력한 글');
+  await edit.fill('두 글을 합친 본문');
+  await button(dialog,'내 글로 교체').click();
+  await dialog.getByText('두 글을 합친 본문',{exact:true}).waitFor();
+  assert.deepEqual(changes[1],['"2026-12-10T01:02:04Z"',{body:'두 글을 합친 본문'}]);
+});
+
+test('작성 화면에서 별로 제출본 교체를 확인하는 사이 다른 탭이 저장하면 교체를 멈추고 두 본문을 보여 준다',async t=>{
+  let current={body:'처음 제출본',label:'직접 수정',sourceVersionId:3,sourceSnapshotId:null,updatedAt:draft.updatedAt};
+  const tags=[];
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':route=>route.fulfill({json:{...history,submission:current}}),
+    '/applications/1/submissions':route=>route.fulfill({json:[{...current,questionId:2,position:1,prompt:writing.questions[0].prompt}]}),
+    '/questions/2/submission':route=>{
+      tags.push(route.request().headers()['if-match']);
+      return route.fulfill({status:409,json:{error:'SUBMISSION_CONFLICT'}});
+    },
+  });
+  await button(page,'제출본 지정').click();
+  const dialog=page.getByRole('dialog',{name:'제출본 교체'});
+  await dialog.waitFor();
+  current={...current,body:'다른 탭의 제출본',updatedAt:'2026-12-10T01:02:04Z'};
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/questions/2/writing'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await frames(page);
+  await button(dialog,'제출본 교체').click();
+  await dialog.getByText('다른 탭의 제출본',{exact:true}).waitFor();
+  await dialog.getByText(draft.body,{exact:true}).waitFor();
+  assert.deepEqual(tags,['"'+draft.updatedAt+'"']);
+});
+
+const weeklyTask={clientId:'series',version:3,applicationId:null,kind:'task',type:null,title:'주간리뷰',
+  startDate:'2026-12-10',endDate:'2026-12-10',startTime:null,endTime:null,color:'green',note:'',
+  repeat:'weekly',repeatUntil:'2026-12-17',completedDates:[],skippedDates:[]};
+
+test('이 날짜만 수정할 때 원본 버전 충돌로 새 일정만 남지 않는다',async t=>{
+  const rows=[weeklyTask], writes=[];
+  const page=await open(t,'/schedule?date=2026-12-17',{'/schedule-items':route=>route.fulfill({json:rows})});
+  await page.route('**/api/schedule-items/**',route=>{
+    const request=route.request(), path=new URL(request.url()).pathname;
+    writes.push([path,request.headers()['if-match']]);
+    if (path.startsWith('/api/schedule-items/series')) return route.fulfill({status:409,json:{error:'SCHEDULE_CONFLICT'}});
+    const row={...request.postDataJSON(),clientId:path.split('/').at(-1),version:1};
+    rows.push(row);
+    return route.fulfill({json:row});
+  });
+  const week=page.locator('[data-week-day="2026-12-17"]');
+  await button(week,'주간리뷰').click();
+  await button(page,'수정').click();
+  await button(page,'이 날짜만 수정').click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('제목').fill('바꾼 리뷰');
+  await button(dialog,'확인').click();
+  await button(dialog,'다시 불러오기').waitFor();
+  assert.equal(await dialog.getByLabel('제목').inputValue(),'바꾼 리뷰');
+  await page.reload();
+  await button(week,'주간리뷰').waitFor();
+  assert.deepEqual(await week.locator('.schedule-week-main').allTextContents(),['주간리뷰']);
+  assert.deepEqual(writes,[['/api/schedule-items/series/occurrences/2026-12-17','"3"']]);
+});
+
+test('완료 표시가 저장되지 않으면 변경을 되돌리고 다시 불러오기가 조회임을 알린다',async t=>{
+  const requests=[];
+  const page=await open(t,'/schedule?date=2026-12-17',{
+    '/schedule-items':route=>{requests.push(route.request().method());return route.fulfill({json:[weeklyTask]});},
+    '/schedule-items/series':route=>{requests.push(route.request().method());return route.fulfill({status:503,json:{}});},
+  });
+  const check=page.locator('[data-week-day="2026-12-17"]').getByRole('checkbox',{name:'주간리뷰 완료'});
+  await check.click();
+  const banner=page.locator('.storage-banner[role="alert"]');
+  await banner.waitFor();
+  assert.equal(await check.getAttribute('aria-checked'),'false');
+  assert.match(await banner.innerText(),/완료 표시.*저장하지 못했어요/);
+  await button(banner,'다시 불러오기').click();
+  await banner.waitFor({state:'hidden'});
+  assert.deepEqual(requests,['GET','PUT','GET']);
+  assert.equal(await check.getAttribute('aria-checked'),'false');
+});
+
+test('대화 삭제 보호 · 늦은 답변이 거절되면 다른 탭에서 지운 대화를 화면에서도 비운다',async t=>{
+  let cleared=false;
+  const page=await open(t,'/experiences?chat=1',{
+    '/experiences':[saved],
+    '/experience-chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:cleared?[]:[{id:1,role:'assistant',text:'지우기 전의 대화'}]});
+      cleared=true;
+      return route.fulfill({status:409,json:{error:'CHAT_CLEARED',message:'대화를 지워 답변을 저장하지 않았어요.'}});
+    },
+  });
+  const previous=page.getByText('지우기 전의 대화');
+  await previous.waitFor();
+  await page.getByLabel('AI에게 보낼 메시지').fill('다음 답변');
+  await button(page,'보내기').click();
+  await page.getByText(/대화를 지워 답변을/).waitFor();
+  assert.equal(await previous.count(),0);
+});
+
+test('문항 재시도 · 공통 문항 일부만 저장되면 실패한 문항부터 다시 저장한다',async t=>{
+  let template={version:0,questions:[]};
+  const writes=[];
+  const page=await open(t,'/essay-template',{
+    '/me/essay-template':route=>route.fulfill({json:template}),
+    '/me/essay-template/questions':route=>{
+      const q={...route.request().postDataJSON(),id:template.version+2};
+      writes.push([q.prompt,route.request().headers()['if-match']]);
+      if(writes.length===2)return route.fulfill({status:503,json:{}});
+      if(route.request().headers()['if-match']!=='"'+template.version+'"')return route.fulfill({status:409,json:{}});
+      template={version:template.version+1,questions:[...template.questions,q]};
+      return route.fulfill({json:q,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"'+template.version+'"'}});
+    },
+  });
+  await page.getByLabel('문항 1',{exact:true}).fill('첫 질문');
+  await button(page,'문항 추가').click();
+  await page.getByLabel('문항 2',{exact:true}).fill('두 번째 질문');
+  await button(page,'작성 시작').click();
+  await page.getByText(/문항을 저장하지 못했어요/).waitFor();
+  await button(page,'작성 시작').click();
+  await page.getByRole('heading',{name:'첫 질문'}).or(button(page,'다시 불러오기')).first().waitFor();
+  assert.deepEqual(writes,[['첫 질문','"0"'],['두 번째 질문','"1"'],['두 번째 질문','"1"']]);
+  assert.equal(template.questions.length,2);
+});
+
+test('문항 재시도 · 추가 응답이 유실되면 같은 문항을 한 번 더 만들기 전에 기존 문항을 열 수 있다',async t=>{
+  let current={...writing,questionSetVersion:1};
+  const writes=[];
+  const page=await open(t,'/write/1/2',{
+    '/applications/1':route=>route.fulfill({json:current}),
+    '/applications/1/questions':route=>{
+      writes.push(route.request().headers()['if-match']);
+      if(writes.length===1) {
+        current={...writing,questionSetVersion:2,questions:[...writing.questions,{id:7,...route.request().postDataJSON()}]};
+        return route.abort();
+      }
+      return route.fulfill({status:409,json:{error:'QUESTION_SET_CONFLICT'}});
+    },
+    '/questions/7/writing':{...history,questionId:7},
+  });
+  await button(page,'문항 추가').click();
+  await page.getByLabel('문항 내용',{exact:true}).fill('새 질문');
+  await button(page,'추가하고 쓰기').click();
+  await page.getByText(/문항을 저장하지 못했어요/).waitFor();
+  await button(page,'추가하고 쓰기').click();
+  await button(page,'다시 불러오기').click();
+  await button(page,'기존 문항 열기').click();
+  await page.waitForURL(url+'/write/1/7');
+  assert.deepEqual(writes,['"1"','"1"']);
+});
+
+test('미지정 상태에서 제출할 버전을 고르면 원본의 작성 중인 글과 미지정 조건을 보낸다',async t=>{
+  const writes=[];
+  let submissions=[];
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1/submissions':route=>route.fulfill({json:submissions}),
+    '/questions/2/submission':route=>{
+      writes.push([route.request().headers()['if-match'],route.request().postDataJSON()]);
+      const submission={body:draft.body,label:'작성 중 · 기본',sourceVersionId:3,sourceSnapshotId:null,updatedAt:draft.updatedAt};
+      submissions=[{...submission,questionId:2,position:1,prompt:writing.questions[0].prompt}];
+      return route.fulfill({json:submission});
+    },
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await button(dialog,'제출본 지정').click();
+  await button(dialog,'제출본으로 지정').click();
+  await button(dialog,'제출본 수정').waitFor();
+  assert.deepEqual(writes,[['"none"',{versionId:3,versionBody:draft.body}]]);
+});
+
+for (const method of ['DELETE','PUT']) {
+  test('녹음 충돌 · '+(method==='DELETE'?'삭제가 거절되면 최신 녹음을 다시 보여 준다':'내 녹음을 유지하고 최신 녹음을 확인한 뒤에만 교체한다'),async t=>{
+    const first='a7eff321-23cf-4ec2-b77b-b02bc8e92117';
+    const second='bd33e042-ee3a-423c-8e57-5959b20d2d61';
+    const third='1545ad05-50f8-435e-bc5d-ca1f60c67aad';
+    const writes=[];
+    const page=await open(t,'/interviews/1',{
+      '/applications/1/interview':{version:1,source:'',records:[],questions:[
+        {id:'q',prompt:'어떤 문제를 해결했나요?',answer:'',hasRecording:true,answerFlow:[]},
+      ]},
+      '/applications/1/interview/questions/q/recording':route=>{
+        const request=route.request();
+        if(request.method()==='GET') {
+          const version=writes.length ? second : first;
+          return route.fulfill({json:{version,url:'data:audio/wav;base64,#'+version,expiresAt:'2099-12-30T14:00:00Z'}});
+        }
+        writes.push([request.method(),request.headers()['if-match']]);
+        if(writes.length===1) return route.fulfill({status:409,json:{error:'RECORDING_CONFLICT'}});
+        return route.fulfill({status:204,headers:{ETag:'"'+third+'"'}});
+      },
+    });
+    const dialog=page.getByRole('dialog');
+    const remove=async()=>{
+      await button(dialog,'삭제').click();
+      await dialog.getByText('저장된 답변 녹음을 삭제합니다.').waitFor();
+      await button(dialog,'삭제').click();
+    };
+    await button(page,'녹음 듣기').click();
+    if(method==='DELETE') {
+      await remove();
+    } else {
+      await page.evaluate(()=>{
+        const context=new AudioContext();
+        const source=context.createOscillator(), destination=context.createMediaStreamDestination();
+        source.connect(destination);
+        source.start();
+        Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>destination.stream}});
+      });
+      await button(dialog,'다시 녹음').click();
+      await button(dialog,'녹음 시작').click();
+      await button(dialog,'녹음 끝내기').click();
+      await button(dialog,'최신 녹음 확인').waitFor();
+      assert.match(await dialog.locator('audio').getAttribute('src'),/^blob:/);
+      await button(dialog,'최신 녹음 확인').click();
+    }
+    await dialog.locator('audio[src$="'+second+'"]').waitFor({state:'attached'});
+    assert.match(await dialog.getByRole('alert').innerText(),/최신 녹음/);
+    assert.deepEqual(writes,[[method,'"'+first+'"']]);
+    if(method==='PUT') {
+      await button(dialog,'내 녹음 확인').click();
+      await dialog.locator('audio[src^="blob:"]').waitFor({state:'attached'});
+      await button(dialog,'최신 녹음 확인').click();
+      await button(dialog,'내 녹음으로 교체').click();
+      await dialog.getByText('저장됨',{exact:true}).waitFor();
+      assert.deepEqual(writes[1],['PUT','"'+second+'"']);
+    }
+    await remove();
+    await button(dialog,'녹음 시작').waitFor();
+    assert.deepEqual(writes.at(-1),['DELETE','"'+(method==='DELETE'?second:third)+'"']);
+  });
+}
+
+for(const lost of [false,true]){
+  test('문항 재시도 · 첫 공통 문항 '+(lost?'응답 유실':'성공')+' 뒤 충돌로 다시 불러와도 남은 입력을 지키고 최신 버전을 쓴다',async t=>{
+    let template={version:0,questions:[]};
+    const writes=[];
+    const page=await open(t,'/essay-template',{
+      '/me/essay-template':route=>route.fulfill({json:template}),
+      '/me/essay-template/questions':route=>{
+        const q={...route.request().postDataJSON(),id:template.version+2};
+        writes.push([q.prompt,route.request().headers()['if-match']]);
+        if(writes.length===2) {
+          template={version:2,questions:[...template.questions,{id:3,prompt:'다른 창에서 저장'}]};
+          return route.fulfill({status:409,json:{error:'QUESTION_SET_CONFLICT'}});
+        }
+        template={version:template.version+1,questions:[...template.questions,q]};
+        if(lost && writes.length===1)return route.abort();
+        return route.fulfill({json:q,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"'+template.version+'"'}});
+      },
+    });
+    await page.getByLabel('문항 1',{exact:true}).fill('첫 질문');
+    await button(page,'문항 추가').click();
+    const second=page.getByLabel('문항 2',{exact:true});
+    await second.fill('남은 질문');
+    await button(page,'작성 시작').click();
+    if(lost){
+      await page.getByText(/문항을 저장하지 못했어요/).waitFor();
+      await button(page,'작성 시작').click();
+    }
+    await button(page,'다시 불러오기').click();
+    await button(page,'작성 시작').click();
+    await page.getByRole('heading',{name:'첫 질문'}).waitFor();
+    assert.deepEqual(writes,[['첫 질문','"0"'],lost?['첫 질문','"0"']:['남은 질문','"1"'],['남은 질문','"2"']]);
+  });
+}
+
+test('제출본 교체를 확인하는 동안 원본이 바뀌어도 처음 고른 글을 저장하고 PDF는 저장 응답을 즉시 쓴다',async t=>{
+  let source=history, savedBody;
+  const initial={questionId:2,position:1,prompt:writing.questions[0].prompt,body:'이전 제출본',
+    sourceVersionId:3,sourceSnapshotId:null,label:'직접 수정',updatedAt:draft.updatedAt};
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1/submissions':route=>savedBody?route.fulfill({status:503,json:{}}):route.fulfill({json:[initial]}),
+    '/questions/2/writing':route=>route.fulfill({json:source}),
+    '/questions/2/submission':route=>{
+      savedBody=route.request().postDataJSON().versionBody;
+      return route.fulfill({json:{body:savedBody,sourceVersionId:3,sourceSnapshotId:null,
+        label:'작성 중 · 기본',updatedAt:'2026-12-11T01:02:03Z'}});
+    },
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await button(dialog,'제출본 수정').click();
+  await button(dialog,'버전 선택').click();
+  await button(dialog,'제출본으로 지정').click();
+  await button(dialog,'제출본 교체').waitFor();
+  source={...history,versions:[{...history.versions[0],draft:{...draft,body:'다른 탭에서 수정한 원본',revision:2}}]};
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/questions/2/writing'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await frames(page);
+  await button(dialog,'제출본 교체').click();
+  await button(dialog,'제출본 수정').waitFor();
+  assert.equal(savedBody,'첫 글');
+  await button(dialog,'내보내기').click();
+  await button(page,'미리보기').click();
+  await page.getByRole('dialog',{name:'PDF 미리보기'}).getByText('첫 글',{exact:true}).waitFor();
+});
+
+test('사본 보호 · 브라우저 저장소 접근이 막혀도 로그인 확인과 서버 저장을 계속한다', async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  await context.addInitScript(()=>{
+    for (const name of ['localStorage','indexedDB']) {
+      Object.defineProperty(window,name,{get(){throw new DOMException('차단','SecurityError')}});
+    }
+  });
+  const page=await open(t,'/write/1/2',{
+    '/versions/3/draft':r=>r.fulfill({json:{...draft,body:r.request().postDataJSON().body,revision:2}}),
+  },url,context);
+  const text=page.getByLabel('자소서 본문',{exact:true});
+  const sent=page.waitForResponse('**/versions/3/draft');
+  await text.fill('서버에 저장할 글');
+  await sent;
+  await page.getByText('저장됨',{exact:true}).waitFor();
+  assert.equal(await text.inputValue(),'서버에 저장할 글');
+});
+function reviewInterview(count=1,answer='첫 답변') {
+  return {version:1,source:'',records:[],questions:Array.from({length:count},(_,i)=>({
+    id:'q'+i,prompt:'예상 질문 '+(i+1),answer,answerFlow:[],
+  }))};
+}
+const interviewPut=response=>response.request().method()==='PUT' && response.url().endsWith('/interview');
+
+test('면접 답변 충돌 후 내 입력과 최신 내용을 비교하고 직접 버릴 때만 교체한다',async t=>{
+  let view=reviewInterview();
+  const requests=[];
+  const responses={'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      const version=route.request().headers()['if-match'];
+      requests.push(version);
+      if(version!=='"'+view.version+'"')return route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}});
+      view={...route.request().postDataJSON(),version:view.version+1};
+    }
+    return route.fulfill({json:view});
+  }};
+  const a=await open(t,'/interviews/1',responses);
+  await a.setViewportSize({width:320,height:720});
+  const input=a.locator('#interview-answer');
+  await input.waitFor();
+  const b=await open(t,'/interviews/1',responses);
+  const saved=b.waitForResponse(interviewPut);
+  await b.locator('#interview-answer').fill('다른 탭의 답변');
+  await saved;
+  await input.fill('이 탭에서 쓴 답변');
+  await button(a,'다시 불러오기').click();
+  const compare=a.getByRole('dialog',{name:'면접 준비 변경 내용 비교'});
+  await compare.waitFor();
+  assert.ok(await compare.evaluate(dialog=>[...dialog.querySelectorAll('button')].every(button=>{
+    const box=button.getBoundingClientRect(), bounds=dialog.getBoundingClientRect();
+    return box.left>=bounds.left && box.right<=bounds.right;
+  })));
+  assert.match(await compare.getByLabel('내 입력').inputValue(),/이 탭에서 쓴 답변/);
+  assert.match(await compare.getByLabel('서버 내용').inputValue(),/다른 탭의 답변/);
+  await button(compare,'내 입력 유지').click();
+  assert.equal(await input.inputValue(),'이 탭에서 쓴 답변');
+  await input.fill('비교 후에도 남길 답변');
+  await button(a,'다시 불러오기').click();
+  await compare.waitFor();
+  assert.match(await compare.getByLabel('내 입력').inputValue(),/비교 후에도 남길 답변/);
+  await a.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}}));
+  await button(compare,'내 입력 복사').click();
+  assert.match(await a.evaluate(()=>window.copied),/비교 후에도 남길 답변/);
+  await button(compare,'내 입력 버리고 서버 내용 사용').click();
+  assert.equal(await input.inputValue(),'다른 탭의 답변');
+  const again=a.waitForResponse(interviewPut);
+  await input.fill('최신 버전에서 수정');
+  await again;
+  assert.deepEqual(requests,['"1"','"1"','"2"']);
+});
+
+for(const [name,path] of [['일정','/schedule-items'],['지원 목록','/applications'],['공고 상세','/applications/1']]) {
+  test('공고 문항 편집 중 '+name+' 재조회가 실패해도 입력과 포커스를 보존한다',async t=>{
+    let fail=false;
+    const page=await open(t,'/application/1?edit=questions',{
+      [path]:route=>fail ? route.fulfill({status:503,json:{}})
+        :route.fulfill({json:path==='/applications/1'?writing:path==='/applications'?[writing]:[]}),
+    });
+    const input=page.getByLabel('문항 1',{exact:true});
+    await input.fill('미저장 공고 문항');
+    fail=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    const retry=button(page,'다시 시도').first();
+    await retry.waitFor({timeout:6500});
+    assert.ok(await input.isVisible());
+    assert.equal(await input.evaluate(node=>node===document.activeElement),true);
+    fail=false;
+    await retry.click();
+    await retry.waitFor({state:'hidden'});
+    assert.equal(await input.inputValue(),'미저장 공고 문항');
+  });
+}
+
+test('면접 질문 200개에서는 추가를 막고 기존 답변을 그대로 수정할 수 있다',async t=>{
+  let view=reviewInterview(200);
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT')view={...route.request().postDataJSON(),version:view.version+1};
+    return route.fulfill({json:view});
+  }});
+  assert.ok(await button(page,'질문 추가').isDisabled());
+  await page.getByText(/질문은 .*200개까지/).waitFor();
+  const saved=page.waitForResponse(interviewPut);
+  await page.locator('#interview-answer').fill('기존 답변 수정');
+  await saved;
+  assert.equal(view.questions.length,200);
+  assert.equal(view.questions[0].answer,'기존 답변 수정');
+});
+
+test('면접 답변 저장 대기 중 새로고침하면 경고하고 즉시 저장한다',async t=>{
+  let view=reviewInterview();
+  const writes=[];
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      view={...route.request().postDataJSON(),version:view.version+1};
+      writes.push(view.questions[0].answer);
+    }
+    return route.fulfill({json:view});
+  }});
+  const input=page.locator('#interview-answer');
+  await input.click();
+  await input.fill('새로고침 직전 입력');
+  const pending=await page.locator('.interview-card-footer [role=status]').innerText();
+  const dialogs=[];
+  page.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.accept();});
+  await page.waitForTimeout(160);
+  await page.reload();
+  await input.waitFor();
+  assert.deepEqual(dialogs,['beforeunload']);
+  assert.deepEqual(writes,['새로고침 직전 입력']);
+  assert.equal(pending,'저장 대기 중');
+  assert.equal(await input.inputValue(),'새로고침 직전 입력');
+  await page.reload();
+  assert.equal(dialogs.length,1);
+});
+
+test('면접 답변 저장 대기 중 탭을 숨기면 700ms 전에 한 번만 전송한다',async t=>{
+  let view=reviewInterview();
+  const writes=[];
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      view={...route.request().postDataJSON(),version:view.version+1};
+      writes.push(view.questions[0].answer);
+    }
+    return route.fulfill({json:view});
+  }});
+  await page.locator('#interview-answer').fill('탭 전환 직전 입력');
+  const saved=page.waitForResponse(interviewPut,{timeout:500});
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'visibilityState',{value:'hidden'});
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('pagehide'));
+  });
+  await saved;
+  await page.waitForTimeout(750);
+  assert.deepEqual(writes,['탭 전환 직전 입력']);
+});
+
+test('면접 저장 용량이 부족하면 남은 용량과 초과분을 알리고 입력을 줄인 뒤 저장한다',async t=>{
+  let view=reviewInterview(59,'가'.repeat(12000));
+  view.questions[0].answer='';
+  const sizes=[];
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT') {
+      sizes.push(route.request().postDataBuffer().length);
+      view={...route.request().postDataJSON(),version:view.version+1};
+    }
+    return route.fulfill({json:view});
+  }});
+  const input=page.locator('#interview-answer');
+  await input.fill('한'.repeat(12000));
+  await page.getByText(/2 MiB.*초과/).first().waitFor();
+  assert.equal((await input.inputValue()).length,12000);
+  await page.waitForTimeout(800);
+  assert.deepEqual(sizes,[]);
+  const saved=page.waitForResponse(interviewPut);
+  await input.fill('용량을 줄인 글');
+  await saved;
+  await page.getByText(/면접 준비 저장 용량.*남았어요/).waitFor();
+  assert.equal(sizes.length,1);
+  assert.ok(sizes[0]<=2*1024*1024);
+  assert.equal(view.questions[0].answer,'용량을 줄인 글');
+});
+
+test('공고 삭제를 확인한 뒤 재조회가 다시 실패해도 이전 편집란이 나타나지 않는다',async t=>{
+  let status=200;
+  const page=await open(t,'/application/1?edit=questions',{
+    '/applications/1':route=>route.fulfill({status,json:status===200?writing:{}}),
+  });
+  const input=page.getByLabel('문항 1',{exact:true});
+  await input.waitFor();
+  status=404;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('요청한 내용을 찾을 수 없어요.').waitFor();
+  status=503;
+  await button(page,'다시 시도').click();
+  await page.getByText('서버에 연결하지 못했어요. 다시 시도해 주세요.').waitFor();
+  assert.equal(await input.count(),0);
+});
+
+test('면접 충돌 비교를 위한 조회가 실패해도 재시도만으로 내 입력을 버리지 않는다',async t=>{
+  let status=200;
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':route=>{
+    if(route.request().method()==='PUT')return route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}});
+    return route.fulfill({status,json:status===200?reviewInterview():{}});
+  }});
+  const input=page.locator('#interview-answer');
+  await input.fill('보존할 문장');
+  status=503;
+  await button(page,'다시 불러오기').click();
+  const retry=button(page,'다시 시도');
+  await retry.waitFor();
+  status=200;
+  await retry.click();
+  await button(page,'다시 불러오기').waitFor();
+  assert.equal(await input.inputValue(),'보존할 문장');
+});
+
+test('면접 준비가 이미 2 MiB를 넘으면 편집 전에 용량을 안내한다',async t=>{
+  const page=await open(t,'/interviews/1',{'/applications/1/interview':reviewInterview(60,'가'.repeat(12000))});
+  await page.locator('#interview-answer').waitFor();
+  assert.ok(await page.getByText(/2 MiB.*초과/).isVisible());
+});
+
+test('지원 현황에서 연 공고 수정 창도 일정 재조회 실패 후 입력을 유지한다',async t=>{
+  let fail=false;
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],'/schedule-items':route=>route.fulfill({status:fail?503:200,json:[]}),
+  });
+  await button(page,'소담식품 공고 수정').click();
+  const input=page.getByRole('dialog',{name:'공고 수정'}).getByPlaceholder('회사명');
+  await input.fill('수정 중인 회사');
+  fail=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await button(page,'다시 시도').first().waitFor({timeout:6500});
+  assert.ok(await input.isVisible());
+  assert.equal(await input.inputValue(),'수정 중인 회사');
 });

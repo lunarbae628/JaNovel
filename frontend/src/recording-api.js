@@ -6,23 +6,23 @@ const UPLOAD_FAILED = '녹음을 올리지 못했어요. 다시 시도해 주세
 export function recordingApi(send, serverApplicationId, questionId) {
   const path = '/api/applications/' + serverApplicationId + '/interview/questions/' + encodeURIComponent(questionId) + '/recording';
   return {
-    async upload(blob) {
+    async upload(blob, version) {
       const form = new FormData();
       form.append('audio', blob, 'recording');
-      await send('PUT', path, form);
+      return (await send('PUT', path, form, version)).version;
     },
     // 녹음이 없거나 질문이 아직 서버에 없으면 null이다.
     async link() {
       try {
         const {body} = await send('GET', path);
-        return {url: body.url, expiresAt: body.expiresAt};
+        return body;
       } catch (error) {
         if (error.status === 404 && ['RECORDING_NOT_FOUND', 'INTERVIEW_QUESTION_NOT_FOUND'].includes(error.code)) return null;
         throw error;
       }
     },
-    async remove() {
-      await send('DELETE', path);
+    async remove(version) {
+      await send('DELETE', path, undefined, version);
     },
   };
 }
@@ -36,9 +36,9 @@ export async function ensureQuestionSynced({questionId, flush, saved}) {
 }
 
 // 실패한 파일은 호출한 화면이 메모리에 유지하고 같은 Blob으로 재시도한다.
-export async function saveRecording({server, blob}) {
+export async function saveRecording({server, blob, version}) {
   await server.ensureQuestionSynced();
-  await server.api.upload(blob);
+  return server.api.upload(blob, version);
 }
 
 // 크기·형식처럼 다시 시도해도 안 되는 이유는 서버 문구를 그대로 보인다.

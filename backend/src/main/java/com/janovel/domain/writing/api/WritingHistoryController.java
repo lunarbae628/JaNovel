@@ -1,5 +1,7 @@
 package com.janovel.domain.writing.api;
 
+import static io.swagger.v3.oas.annotations.enums.ParameterIn.HEADER;
+
 import com.janovel.domain.writing.app.WritingHistory;
 import com.janovel.domain.writing.dto.ActiveVersionChange;
 import com.janovel.domain.writing.dto.ApplicationSubmission;
@@ -13,18 +15,24 @@ import com.janovel.domain.writing.dto.VersionCreate;
 import com.janovel.domain.writing.dto.VersionUpdate;
 import com.janovel.domain.writing.dto.WritingHistoryDetail;
 import com.janovel.domain.writing.exception.DraftConflictException;
+import com.janovel.domain.writing.exception.WritingErrorCode;
+import com.janovel.global.exception.CustomException;
 import com.janovel.global.exception.ErrorResponse;
 import com.janovel.global.openapi.OpenApiConfig;
 import com.janovel.global.security.LoginUser;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -34,6 +42,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -43,6 +52,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class WritingHistoryController {
 
+    private static final String SUBMISSION_VERSION = "편집을 시작할 때 확인한 제출본의 `updatedAt`. 미지정이면 `none`";
     private final WritingHistory writing;
 
     public WritingHistoryController(WritingHistory writing) {
@@ -192,31 +202,50 @@ public class WritingHistoryController {
     }
 
     @Operation(summary = "제출본 지정·교체·직접 수정",
-            description = "`snapshotId`나 `versionId`를 보내면 그 본문을 복사해 문항의 제출본으로 지정하거나 교체한다. `versionId`와 `versionBody`를 함께 보내면 화면에서 선택한 본문을 복사한다. `body`를 보내면 지정된 제출본의 본문만 고치고 이름이 `직접 수정`이 된다. 원본 버전을 고쳐도 제출본은 바뀌지 않는다.")
+            description = "`If-Match`에 조회한 제출본의 `updatedAt`을 보낸다. 미지정 상태면 `none`을 보낸다. `snapshotId`나 `versionId`를 보내면 그 본문을 복사해 문항의 제출본으로 지정하거나 교체한다. `versionId`와 `versionBody`를 함께 보내면 화면에서 선택한 본문을 복사한다. `body`를 보내면 지정된 제출본의 본문만 고치고 이름이 `직접 수정`이 된다. 원본 버전을 고쳐도 제출본은 바뀌지 않는다.")
     @ApiResponse(responseCode = "200", description = "제출본")
-    @ApiResponse(responseCode = "400", description = "`EMPTY_TEXT`: 빈 본문. `SNAPSHOT_MISMATCH`·`VERSION_MISMATCH`: 이 문항의 기록이 아니다. `INVALID_REQUEST`: 셋 중 하나만 보내지 않았거나 형식 오류. `SUBMISSION_NOT_ALLOWED`: 공통 자소서 문항")
+    @ApiResponse(responseCode = "400", description = "`EMPTY_TEXT`: 빈 본문. `SNAPSHOT_MISMATCH`·`VERSION_MISMATCH`: 이 문항의 기록이 아니다. `INVALID_REQUEST`: 셋 중 하나만 보내지 않았거나 형식 오류. `INVALID_VERSION`: If-Match 누락 또는 형식 오류. `SUBMISSION_NOT_ALLOWED`: 공통 자소서 문항")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`QUESTION_NOT_FOUND`: 없거나 내 것이 아닌 문항")
-    @ApiResponse(responseCode = "409", description = "`SUBMISSION_REQUIRED`: 지정된 제출본이 없는데 본문만 고치려 했다")
+    @ApiResponse(responseCode = "409", description = "`SUBMISSION_REQUIRED`: 지정된 제출본이 없는데 본문만 고치려 했다. `SUBMISSION_CONFLICT`: 제출본이 바뀌었다.")
     @PutMapping("/questions/{questionId}/submission")
     public ResponseEntity<WritingHistoryDetail.Submission> changeSubmission(
             @LoginUser long userId,
-            @PathVariable long questionId, @Valid @RequestBody SubmissionChange request) {
+            @PathVariable long questionId,
+            @Parameter(in = HEADER, name = "If-Match", required = true, description = SUBMISSION_VERSION)
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @Valid @RequestBody SubmissionChange request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(writing.changeSubmission(userId, questionId, request));
+                .body(writing.changeSubmission(userId, questionId, request, submissionVersion(ifMatch)));
     }
 
-    @Operation(summary = "제출본 해제", description = "문항의 제출본 지정을 푸다. 지정된 제출본이 없어도 같은 응답이다.")
+    @Operation(summary = "제출본 해제", description = "`If-Match`에 보낸 `updatedAt`이 현재 제출본과 일치할 때만 해제한다. 미지정 상태에서 `none`을 보내도 204다.")
     @ApiResponse(responseCode = "204", description = "해제했다.")
-    @ApiResponse(responseCode = "400", description = "`SUBMISSION_NOT_ALLOWED`: 공통 자소서 문항")
+    @ApiResponse(responseCode = "400", description = "`SUBMISSION_NOT_ALLOWED`: 공통 자소서 문항. `INVALID_VERSION`: If-Match 누락 또는 형식 오류")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`QUESTION_NOT_FOUND`: 없거나 내 것이 아닌 문항")
+    @ApiResponse(responseCode = "409", description = "`SUBMISSION_CONFLICT`: 제출본이 바뀌었다.")
     @DeleteMapping("/questions/{questionId}/submission")
     public ResponseEntity<Void> clearSubmission(
             @LoginUser long userId,
-            @PathVariable long questionId) {
-        writing.clearSubmission(userId, questionId);
+            @PathVariable long questionId,
+            @Parameter(in = HEADER, name = "If-Match", required = true, description = SUBMISSION_VERSION)
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
+        writing.clearSubmission(userId, questionId, submissionVersion(ifMatch));
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private static String submissionVersion(String ifMatch) {
+        String value = ifMatch == null ? "" : ifMatch.strip();
+        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+            value = value.substring(1, value.length() - 1);
+        }
+        if ("none".equals(value)) return value;
+        try {
+            return Instant.parse(value).toString();
+        } catch (DateTimeParseException exception) {
+            throw new CustomException(WritingErrorCode.INVALID_VERSION);
+        }
     }
 
     @Operation(summary = "지원 건 제출본 목록", description = "제출본을 지정한 문항만 문항 순서대로 읽는다. 지정한 제출본이 없으면 빈 배열을 반환한다.")

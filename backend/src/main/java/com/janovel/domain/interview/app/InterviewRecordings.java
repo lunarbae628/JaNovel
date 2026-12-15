@@ -41,13 +41,14 @@ public class InterviewRecordings {
         this.tx = new TransactionTemplate(transactionManager);
     }
 
-    public void upload(long userId, long applicationId, String clientId, String contentType, long size,
-                       InputStream body) {
+    public UUID upload(long userId, long applicationId, String clientId, UUID expectedVersion,
+                       String contentType, long size, InputStream body) {
         requireQuestion(userId, applicationId, clientId);
         var file = storedFiles.reserve(userId, FilePurpose.INTERVIEW_RECORDING, contentType, size);
         try {
             storage.put(file.objectKey(), contentType, size, body);
-            tx.executeWithoutResult(status -> link(applicationId, clientId, file.id()));
+            tx.executeWithoutResult(status -> link(applicationId, clientId, expectedVersion, file.id()));
+            return file.id();
         } catch (RuntimeException e) {
             requestDeleteQuietly(file.id());
             if (e instanceof CustomException custom) {
@@ -60,36 +61,38 @@ public class InterviewRecordings {
 
     public RecordingLink link(long userId, long applicationId, String clientId) {
         requireQuestion(userId, applicationId, clientId);
-        var key = jdbc.sql("""
-                SELECT f.object_key FROM interview_questions q JOIN stored_files f ON f.id = q.recording_file_id
+        record Recording(UUID version, String key) {}
+        var recording = jdbc.sql("""
+                SELECT f.id, f.object_key FROM interview_questions q JOIN stored_files f ON f.id = q.recording_file_id
                 WHERE q.application_id = :app AND q.client_id = :cid
                     AND f.status = 'ready' AND f.delete_requested_at IS NULL
-                """).param("app", applicationId).param("cid", clientId).query(String.class).optional()
+                """).param("app", applicationId).param("cid", clientId)
+                .query((row, index) -> new Recording(row.getObject("id", UUID.class), row.getString("object_key"))).optional()
                 .orElseThrow(() -> new CustomException(InterviewErrorCode.RECORDING_NOT_FOUND));
         var expiresAt = Instant.now().plus(LINK_TTL);
-        return new RecordingLink(storage.presignGet(key, LINK_TTL), expiresAt);
+        return new RecordingLink(storage.presignGet(recording.key(), LINK_TTL), expiresAt, recording.version());
     }
 
-    public void delete(long userId, long applicationId, String clientId) {
+    public void delete(long userId, long applicationId, String clientId, UUID expectedVersion) {
         requireQuestion(userId, applicationId, clientId);
         tx.executeWithoutResult(status -> {
-            var current = lockRecording(applicationId, clientId);
+            var current = lockRecording(applicationId, clientId, expectedVersion);
             jdbc.sql("UPDATE interview_questions SET recording_file_id = NULL WHERE application_id = :app AND client_id = :cid")
                     .param("app", applicationId).param("cid", clientId).update();
             current.ifPresent(id -> storedFiles.requestDelete(List.of(id)));
         });
     }
 
-    private void link(long applicationId, String clientId, UUID newFile) {
-        var previous = lockRecording(applicationId, clientId);
+    private void link(long applicationId, String clientId, UUID expectedVersion, UUID newFile) {
+        var previous = lockRecording(applicationId, clientId, expectedVersion);
         storedFiles.markReady(newFile);
         jdbc.sql("UPDATE interview_questions SET recording_file_id = :file WHERE application_id = :app AND client_id = :cid")
                 .param("file", newFile).param("app", applicationId).param("cid", clientId).update();
         previous.ifPresent(id -> storedFiles.requestDelete(List.of(id)));
     }
 
-    /** 질문 행을 잠그고 연결된 파일을 준다. 그 사이 질문이 지워졌으면 404다. */
-    private Optional<UUID> lockRecording(long applicationId, String clientId) {
+    /** 질문 행을 잠근 뒤 조회했던 녹음과 비교한다. 최초 저장은 연결된 파일이 없어야 한다. */
+    private Optional<UUID> lockRecording(long applicationId, String clientId, UUID expectedVersion) {
         var rows = jdbc.sql("""
                 SELECT recording_file_id FROM interview_questions
                 WHERE application_id = :app AND client_id = :cid FOR UPDATE
@@ -98,7 +101,11 @@ public class InterviewRecordings {
         if (rows.isEmpty()) {
             throw new CustomException(InterviewErrorCode.INTERVIEW_QUESTION_NOT_FOUND);
         }
-        return rows.get(0);
+        var current = rows.get(0);
+        if (!current.equals(Optional.ofNullable(expectedVersion))) {
+            throw new CustomException(InterviewErrorCode.RECORDING_CONFLICT);
+        }
+        return current;
     }
 
     private void requestDeleteQuietly(UUID id) {

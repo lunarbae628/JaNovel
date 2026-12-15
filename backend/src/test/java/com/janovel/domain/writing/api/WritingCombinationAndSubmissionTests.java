@@ -105,7 +105,7 @@ class WritingCombinationAndSubmissionTests {
     }
 
     @Test
-    @DisplayName("제출본은 스냅샷이나 초안 본문을 복사하고 원본을 고쳐도 그대로이며 직접 고치면 출처를 두고 이름만 직접 수정이 된다")
+    @DisplayName("제출본은 스냅샷이나 작성 중인 글을 복사하고 원본을 고쳐도 그대로이며 직접 고치면 출처를 두고 이름만 직접 수정이 된다")
     void designatesAndRevisesSubmission() throws Exception {
         var entry = register();
         long version = activeVersion(entry, entry.first());
@@ -176,7 +176,60 @@ class WritingCombinationAndSubmissionTests {
     }
 
     @Test
-    @DisplayName("제출본을 해제하면 비워지고 다시 해제해도 204이며 다른 사용자는 지정·해제 모두 404다")
+    @DisplayName("먼저 수정한 제출본을 이전 갱신 시각으로 수정·교체·해제하거나 미지정으로 보고 덮어쓸 수 없다")
+    void protectsNewerSubmission() throws Exception {
+        var entry = register();
+        long version = activeVersion(entry, entry.first());
+        String designate = "{\"versionId\":" + version + ",\"versionBody\":\"처음 지정\"}";
+        String path = "/api/questions/{id}/submission";
+        send(put(path, entry.first()).header(IF_MATCH, "\"none\""), entry.key(), designate)
+                .andExpect(status().isOk());
+        String old = JsonPath.read(send(get("/api/applications/{id}/submissions", entry.applicationId()), entry.key(), null)
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8), "$[0].updatedAt");
+
+        var saved = send(put(path, entry.first()).header(IF_MATCH, "\"" + old + "\""), entry.key(), "{\"body\":\"A의 수정\"}")
+                .andExpect(status().isOk());
+        String latest = JsonPath.read(saved.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8), "$.updatedAt");
+        for (String body : new String[]{"{\"body\":\"B의 수정\"}", designate}) {
+            send(put(path, entry.first()).header(IF_MATCH, old), entry.key(), body)
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("SUBMISSION_CONFLICT"));
+        }
+        send(put(path, entry.first()).header(IF_MATCH, "none"), entry.key(), designate)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("SUBMISSION_CONFLICT"));
+        send(delete(path, entry.first()).header(IF_MATCH, old), entry.key(), null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("SUBMISSION_CONFLICT"));
+        history(entry, entry.first()).andExpect(jsonPath("$.submission.body").value("A의 수정"));
+
+        send(delete(path, entry.first()).header(IF_MATCH, "\"" + latest + "\""), entry.key(), null)
+                .andExpect(status().isNoContent());
+        send(put(path, entry.first()).header(IF_MATCH, latest), entry.key(), designate)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("SUBMISSION_CONFLICT"));
+        history(entry, entry.first()).andExpect(jsonPath("$.submission").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("제출본 지정과 해제는 미지정 여부나 갱신 시각을 보내지 않거나 잘못 보내면 거절한다")
+    void requiresSubmissionVersion() throws Exception {
+        var entry = register();
+        long version = activeVersion(entry, entry.first());
+        String path = "/api/questions/{id}/submission";
+        for (String tag : new String[]{null, "", "*", "invalid"}) {
+            var change = put(path, entry.first());
+            var clear = delete(path, entry.first());
+            if (tag != null) {
+                change.header(IF_MATCH, tag);
+                clear.header(IF_MATCH, tag);
+            }
+            send(change, entry.key(), "{\"versionId\":" + version + ",\"versionBody\":\"지정 시도\"}")
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+            send(clear, entry.key(), null)
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        }
+        history(entry, entry.first()).andExpect(jsonPath("$.submission").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("제출본을 해제하면 비워지고 미지정 상태로 다시 해제해도 204이며 다른 사용자는 지정·해제 모두 404다")
     void clearsSubmission() throws Exception {
         var entry = register();
         long version = activeVersion(entry, entry.first());
@@ -184,13 +237,15 @@ class WritingCombinationAndSubmissionTests {
         submit(entry, "{\"versionId\":" + version + "}").andExpect(status().isOk());
         var other = register();
 
-        send(put("/api/questions/{id}/submission", entry.first()), other.key(), "{\"versionId\":" + version + "}")
+        send(put("/api/questions/{id}/submission", entry.first()).header(IF_MATCH, "none"), other.key(), "{\"versionId\":" + version + "}")
                 .andExpect(status().isNotFound());
-        send(delete("/api/questions/{id}/submission", entry.first()), other.key(), null).andExpect(status().isNotFound());
+        send(delete("/api/questions/{id}/submission", entry.first()).header(IF_MATCH, "none"), other.key(), null).andExpect(status().isNotFound());
         history(entry, entry.first()).andExpect(jsonPath("$.submission.body").value("초안 답변"));
 
-        send(delete("/api/questions/{id}/submission", entry.first()), entry.key(), null).andExpect(status().isNoContent());
-        send(delete("/api/questions/{id}/submission", entry.first()), entry.key(), null).andExpect(status().isNoContent());
+        send(delete("/api/questions/{id}/submission", entry.first()).header(IF_MATCH, submissionVersion(entry)), entry.key(), null)
+                .andExpect(status().isNoContent());
+        send(delete("/api/questions/{id}/submission", entry.first()).header(IF_MATCH, "none"), entry.key(), null)
+                .andExpect(status().isNoContent());
         history(entry, entry.first()).andExpect(jsonPath("$.submission").value(nullValue()));
     }
 
@@ -240,9 +295,9 @@ class WritingCombinationAndSubmissionTests {
         long question = addTemplateQuestion(key);
         long version = id(send(get("/api/questions/{id}/writing", question), key, null), "$.activeVersionId");
 
-        send(put("/api/questions/{id}/submission", question), key, "{\"versionId\":" + version + "}")
+        send(put("/api/questions/{id}/submission", question).header(IF_MATCH, "none"), key, "{\"versionId\":" + version + "}")
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("SUBMISSION_NOT_ALLOWED"));
-        send(delete("/api/questions/{id}/submission", question), key, null)
+        send(delete("/api/questions/{id}/submission", question).header(IF_MATCH, "none"), key, null)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("SUBMISSION_NOT_ALLOWED"));
     }
 
@@ -263,14 +318,14 @@ class WritingCombinationAndSubmissionTests {
         send(get(path, applicationId), key, null).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 
         long thirdVersion = id(send(get("/api/questions/{id}/writing", third), key, null), "$.activeVersionId");
-        send(put("/api/questions/{id}/submission", third), key,
+        send(put("/api/questions/{id}/submission", third).header(IF_MATCH, "none"), key,
                 "{\"versionId\":" + thirdVersion + ",\"versionBody\":\"세 번째 답변\"}")
                 .andExpect(status().isOk());
 
         long secondVersion = id(send(get("/api/questions/{id}/writing", second), key, null), "$.activeVersionId");
         long snapshot = id(send(post("/api/versions/{id}/snapshots", secondVersion), key,
                 "{\"body\":\"두 번째 답변\",\"revision\":0,\"title\":\"제출 전\"}"), "$.snapshot.id");
-        send(put("/api/questions/{id}/submission", second), key, "{\"snapshotId\":" + snapshot + "}")
+        send(put("/api/questions/{id}/submission", second).header(IF_MATCH, "none"), key, "{\"snapshotId\":" + snapshot + "}")
                 .andExpect(status().isOk());
 
         send(get(path, applicationId), key, null).andExpect(status().isOk())
@@ -329,7 +384,12 @@ class WritingCombinationAndSubmissionTests {
     }
 
     private ResultActions submit(Entry entry, String body) throws Exception {
-        return send(put("/api/questions/{id}/submission", entry.first()), entry.key(), body);
+        return send(put("/api/questions/{id}/submission", entry.first()).header(IF_MATCH, submissionVersion(entry)), entry.key(), body);
+    }
+
+    private String submissionVersion(Entry entry) throws Exception {
+        String json = history(entry, entry.first()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return JsonPath.read(json, "$.submission") == null ? "none" : JsonPath.read(json, "$.submission.updatedAt");
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String key, String body) throws Exception {

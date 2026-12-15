@@ -1,7 +1,7 @@
 import {clickedRoute} from '../navigation.js';
 import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
-import {leaveInterview, interviewApi, interviewListOptions, interviewList, plannedInterviews} from '../interview-query.js';
+import {leaveInterview, interviewRemainingBytes, interviewSizeMessage, interviewApi, interviewListOptions, interviewList, plannedInterviews} from '../interview-query.js';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, AudioLines, Building2, CalendarDays, ChevronRight, FileText, MessageSquare, Mic, PanelRightClose, PanelRightOpen, Pencil, Plus, Trash2} from 'lucide-react';
 import {BackLink, IconButton, Modal, Notice} from '../components/UI.jsx';
@@ -11,7 +11,7 @@ import {AnswerFlow, FlowKeywords} from '../components/AnswerFlow.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
-import {interviewFor, patchInterviewQuestion, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
+import {interviewFor, patchInterviewQuestion, maxInterviewQuestions, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
 import {routeId} from '../applications-query.js';
 import {applicationSubmissionsPath, writingPath, answerLabel, postingSections, safeUrl} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
@@ -177,6 +177,8 @@ function InterviewMaterials({application, submissions, designated, source, onSel
 export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, sync, preparation, offline}) {
   const interview = interviewFor(application);
   const total = interview.questions.length;
+  const full = total >= maxInterviewQuestions;
+  const remaining = interviewRemainingBytes(interview);
   const answered = interview.questions.filter(item => item.hasRecording || item.answer.trim()).length;
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
@@ -200,6 +202,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const answerInput = useRef(null);
   const focusAnswer = useRef(null);
   function addQuestion() {
+    if (full) return;
     setDisplay('full');
     setEditing({adding: true, prompt: '', answer: ''});
   }
@@ -227,8 +230,22 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const recordingServer = serverId != null && question ? {
     api: (()=>{
       const api=recordingApi(send,serverId,question.id);
-      return {...api,upload:async blob=>{await api.upload(blob);preparation.recordingChanged(question.id,true);},
-        remove:async()=>{await api.remove();preparation.recordingChanged(question.id,false);}};
+      return {
+        async link() {
+          const link = await api.link();
+          if (Boolean(question.hasRecording) !== Boolean(link)) preparation.recordingChanged(question.id, Boolean(link));
+          return link;
+        },
+        async upload(blob, version) {
+          const next = await api.upload(blob, version);
+          preparation.recordingChanged(question.id, true);
+          return next;
+        },
+        async remove(version) {
+          await api.remove(version);
+          preparation.recordingChanged(question.id, false);
+        },
+      };
     })(),
     ensureQuestionSynced: () => ensureQuestionSynced({questionId: question.id, flush:sync.flush, saved:sync.saved}),
   } : null;
@@ -243,7 +260,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   function finishPrompt(selectNew = true) {
     if (!editing || settledEdit.current === editing) return;
     const prompt = settlePrompt(editing.prompt, addingQuestion ? '' : question.prompt);
-    if (addingQuestion && !prompt) return;
+    if (addingQuestion && (!prompt || full)) return;
     settledEdit.current = editing;
     if (addingQuestion) {
       const next = addQuestionFromDraft(interview, {prompt, answer: editing.answer});
@@ -308,8 +325,12 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         </div>}
       </header>
       {!addingQuestion && <AnswerFlow key={question.id} question={question}
-        suggest={!offline && send && (() => interviewApi(send).suggestFlow(serverId, answer))}
-        onChange={answerFlow => updateQuestion({answerFlow})}/>}
+        supported={offline || sync?.saved?.().questions.every(item => Array.isArray(item.answerFlow))}
+        suggest={!offline && send && (signal => interviewApi(send).suggestFlow(serverId, answer, signal))}
+        onChange={answerFlow => {
+          updateQuestion({answerFlow});
+          preparation.flush().catch(() => {});
+        }}/>}
       {!keywordsOnly && <textarea ref={answerInput} id="interview-answer" aria-label="답변" placeholder="답변을 작성해 보세요." maxLength={12000}
         value={answer} onChange={event => addingQuestion
           ? setEditing({...editing, answer: event.target.value}) : updateQuestion({answer: event.target.value})}/>}
@@ -317,7 +338,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         <button type="button" className="interview-record-answer" disabled={addingQuestion || !recordingServer} onClick={() => setDialog('audio')}>
           {!addingQuestion && question.hasRecording ? <><AudioLines size={16}/>녹음 듣기</> : <><Mic size={15}/>답변 녹음</>}
         </button>
-        <span role="status">{preparation.error ? '저장 실패' : preparation.saving ? '저장 중' : ''}</span>
+        <span role="status">{preparation.error ? '저장 실패' : preparation.saving ? '저장 중' : preparation.editor?.unsaved() ? '저장 대기 중' : ''}</span>
         {!keywordsOnly && <span>{answer.length.toLocaleString('ko-KR')}자</span>}
       </footer>
     </section>;
@@ -351,6 +372,10 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         </nav>
       </div>
       {error && <Notice type="error">{error}</Notice>}
+      {tab === 'questions' && full && <Notice>질문은 지원 건마다 {maxInterviewQuestions}개까지 추가할 수 있어요.</Notice>}
+      {remaining < 0 && <Notice type="error">{interviewSizeMessage(remaining)}</Notice>}
+      {remaining >= 0 && remaining < 128 * 1024 &&
+        <Notice>면접 준비 저장 용량이 {remaining.toLocaleString('ko-KR')}바이트 남았어요. 질문과 연습 기록을 합해 2 MiB까지 저장할 수 있어요.</Notice>}
       {tab === 'practice' && submissions.isError && <Notice type="error">서버 제출본을 불러오지 못했어요.{' '}
         <button type="button" className="text-button" onClick={()=>void submissions.refetch()}>다시 불러오기</button>
       </Notice>}
@@ -370,7 +395,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
                 onClick={() => setDisplay('keywords')}>키워드</button>
               <button type="button" aria-pressed={summary} disabled={addingQuestion} onClick={() => setDisplay('summary')}>요약</button>
             </div>}
-            {(question || addingQuestion) && <button type="button" className="career-button interview-add" ref={addButton} disabled={addingQuestion} onClick={addQuestion}>
+            {(question || addingQuestion) && <button type="button" className="career-button interview-add" ref={addButton} disabled={addingQuestion || full} onClick={addQuestion}>
               <Plus size={16} aria-hidden="true"/>질문 추가
             </button>}
           </div>

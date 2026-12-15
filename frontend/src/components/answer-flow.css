@@ -6,7 +6,8 @@
 .flow-heading > span { color: var(--hint); }
 .flow-heading > span svg { color: var(--primary); }
 .flow-heading button, .flow-assist button { min-height: 32px; padding: 0 9px; border-radius: 7px; color: var(--primary); }
-.flow-heading button:hover, .flow-assist button:hover:not(:disabled) { background: var(--surface); }
+.flow-heading button:hover:not(:disabled), .flow-assist button:hover:not(:disabled) { background: var(--surface); }
+.flow-heading button:disabled, .answer-flow > small { color: var(--hint); }
 .flow-keywords { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; counter-reset: step; }
 .flow-keywords > span { display: inline-flex; max-width: 100%; align-items: center; gap: 8px; color: #8296b9; }
 .flow-keywords > span > span {
@@ -18,6 +19,7 @@
   border-color: #aabfe4; box-shadow: var(--lift);
 }
 .interview-active-card:not(:has(#interview-answer)) .answer-flow { border-bottom: none; }
+.recording-guide { min-height: 0; overflow-y: auto; }
 .recording-modal .flow-keywords { margin-top: 10px; }
 .recording-modal .flow-keywords > span > span { font-size: 15px; }
 .modal.flow-editor { width: 500px; max-height: calc(100dvh - 44px); }

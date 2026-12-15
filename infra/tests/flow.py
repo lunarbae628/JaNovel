@@ -130,8 +130,10 @@ elif sys.argv[1] == "finish":
     assert headers.get("etag") and headers.get("access-control-allow-origin") == ORIGIN
     assert "etag" in headers.get("access-control-expose-headers", "").lower()
     record = url + "/questions/q-1/recording"
-    api(record, [204], *auth, "-X", "PUT", "-F", "audio=synthetic;filename=a.webm;type=audio/webm")
+    headers, _ = api(record, [204], *auth, "-X", "PUT", "-H", "If-Match: 0",
+                     "-F", "audio=synthetic;filename=a.webm;type=audio/webm")
     _, link = api(record, [200], *auth)
+    assert headers.get("etag") == f'"{link["version"]}"'
     assert urlsplit(link["url"]).hostname == "storage.test"
     assert command("docker", "run", "--rm", "--network", os.environ["COMPOSE_PROJECT_NAME"] + "_app",
                    "-v", str(Path("certs/public.crt").resolve()) + ":/cert.pem:ro",

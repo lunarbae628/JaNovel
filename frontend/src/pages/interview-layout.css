@@ -47,6 +47,12 @@
 .interview-count { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .interview-count, .interview-chevron { color: var(--career-muted); font-size: 12px; }
 
+.interview-comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:12px; margin-top:16px; }
+.interview-comparison .field { margin:0; min-width:0; }
+.interview-conflict .form-actions { flex-wrap:wrap; }
+@media (max-width: 520px) {
+  .interview-conflict .form-actions .button { width:100%; }
+}
 .interview-detail-title { justify-content:flex-start; gap:10px 14px; }
 .interview-detail-title > div:first-of-type { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 10px; flex:1; min-width:0; }
 .interview-detail-title h1 { font-size:clamp(23px,2.1vw,30px); }

@@ -14,13 +14,14 @@ function fakeAttachments() {
     delete: async key => { calls.push(['delete', key]); saved.delete(key); }};
 }
 
-test('녹음 올리기는 audio 파트에 담아 PUT한다', async () => {
+test('첫 녹음은 audio 파트에 담아 버전 0으로 PUT한다', async () => {
   const calls = [];
   const send = async (...args) => { calls.push(args); return {body: null, version: null}; };
   const blob = new Blob(['소리'], {type: 'audio/webm'});
-  await recordingApi(send, 7, 'question-1').upload(blob);
+  await recordingApi(send, 7, 'question-1').upload(blob, 0);
   assert.equal(calls.length, 1);
-  const [method, path, body] = calls[0];
+  const [method, path, body, version] = calls[0];
+  assert.equal(version, 0);
   assert.equal(method, 'PUT');
   assert.equal(path, PATH);
   assert.ok(body instanceof FormData);
@@ -61,10 +62,20 @@ test('녹음이 없으면 link는 null', async () => {
     {status: 503});
 });
 
-test('녹음 지우기는 DELETE를 보낸다', async () => {
-  const calls = [];
-  await recordingApi(async (...args) => { calls.push(args); return {body: null}; }, 7, 'question-1').remove();
-  assert.deepEqual(calls, [['DELETE', PATH]]);
+test('조회한 녹음 버전으로 교체하고 업로드 응답의 새 버전으로 삭제한다', async () => {
+  const first = '0c037b41-9d1f-499c-8715-641ad85736c9';
+  const second = '3805bc60-2fad-4296-b568-5d19ae3cae93';
+  const writes = [];
+  const send = serverRequest(async (path, {method, headers}) => {
+    if (method === 'GET') return Response.json({url: 'https://storage.example/a', expiresAt: '2099-12-04T01:05:00Z', version: first});
+    writes.push([method, path, headers['If-Match']]);
+    return new Response(null, {status: 204, headers: method === 'PUT' ? {ETag: '"' + second + '"'} : {}});
+  });
+  const api = recordingApi(send, 7, 'question-1');
+  const link = await api.link();
+  const version = await saveRecording({server: {api, ensureQuestionSynced: async () => {}}, blob: new Blob(['소리']), version: link.version});
+  await api.remove(version);
+  assert.deepEqual(writes, [['PUT', PATH, '"' + first + '"'], ['DELETE', PATH, '"' + second + '"']]);
 });
 
 test('질문이 서버에 없으면 업로드 전에 면접 준비를 먼저 보낸다', async () => {

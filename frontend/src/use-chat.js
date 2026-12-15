@@ -45,6 +45,7 @@ export function useChat(thread) {
       client.setQueryData(stateKey, null);
       return exchange;
     } catch (error) {
+      if (error.code === 'CHAT_CLEARED') await updateMessages(() => []);
       client.setQueryData(stateKey, {failure:sendFailure(request, error)});
       return null;
     }

@@ -26,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Import({TestcontainersConfiguration.class, TestUsers.class})
@@ -38,6 +39,11 @@ class ScheduleItemControllerTests {
             {"kind":"task","title":"코테 연습","startDate":"2026-12-10","endDate":"2026-12-10",
              "repeat":"daily","repeatUntil":"2026-12-20","completedDates":["2026-12-10"],
              "skippedDates":["2026-12-11"],"color":"green","note":""}
+            """;
+
+    private static final String REPLACEMENT = """
+            {"replacementId":"single","replacement":{"kind":"task","title":"바꾼 연습",
+             "startDate":"2026-12-12","endDate":"2026-12-12","completedDates":["2026-12-12"]}}
             """;
 
     @Autowired
@@ -53,6 +59,13 @@ class ScheduleItemControllerTests {
         var request = put("/api/schedule-items/" + clientId).header(AUTHORIZATION, key)
                 .contentType(MediaType.APPLICATION_JSON).content(body);
         request.header(IF_MATCH, ifMatch == null ? "0" : ifMatch);
+        return mvc.perform(request);
+    }
+
+    private ResultActions replace(String key, String date, String body, String version) throws Exception {
+        var request = put("/api/schedule-items/series/occurrences/" + date).header(AUTHORIZATION, key)
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+        if (version != null) request.header(IF_MATCH, version);
         return mvc.perform(request);
     }
 
@@ -81,6 +94,110 @@ class ScheduleItemControllerTests {
                 .andExpect(jsonPath("$[0].completedDates[0]").value("2026-12-10"))
                 .andExpect(jsonPath("$[0].skippedDates[0]").value("2026-12-11"))
                 .andExpect(jsonPath("$[0].applicationId").value((Object) null));
+    }
+
+    @Test
+    @DisplayName("반복 회차를 한 번만 제외하고 완료한 날을 옮긴 단일 일정과 원본의 새 버전을 반환한다")
+    void replacesOneOccurrence() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "series", PERSONAL.replace("daily", "weekly"), "0").andExpect(status().isOk());
+
+        replace(key, "2026-12-10", REPLACEMENT, "\"1\"").andExpect(status().isOk())
+                .andExpect(header().string(ETAG, "\"2\""))
+                .andExpect(jsonPath("$.original.clientId").value("series"))
+                .andExpect(jsonPath("$.original.version").value(2))
+                .andExpect(jsonPath("$.original.repeat").value("weekly"))
+                .andExpect(jsonPath("$.original.skippedDates[0]").value("2026-12-11"))
+                .andExpect(jsonPath("$.original.skippedDates[1]").value("2026-12-10"))
+                .andExpect(jsonPath("$.replacement.clientId").value("single"))
+                .andExpect(jsonPath("$.replacement.version").value(1))
+                .andExpect(jsonPath("$.replacement.repeat").value("none"))
+                .andExpect(jsonPath("$.replacement.completedDates[0]").value("2026-12-12"));
+
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].skippedDates[1]").value("2026-12-10"))
+                .andExpect(jsonPath("$[1].title").value("바꾼 연습"));
+    }
+
+    @Test
+    @DisplayName("다른 계정의 일정이나 먼저 수정한 원본은 회차를 제외하거나 새 일정을 만들지 않는다")
+    void rejectsStaleAndForeignOccurrences() throws Exception {
+        var owner = testUsers.bearer();
+        var other = testUsers.bearer();
+        putItem(owner, "series", PERSONAL, "0").andExpect(status().isOk());
+        putItem(owner, "series", PERSONAL.replace("코테 연습", "최신 일정"), "1").andExpect(status().isOk());
+
+        replace(other, "2026-12-10", REPLACEMENT, "2").andExpect(status().isConflict());
+        replace(owner, "2026-12-10", REPLACEMENT, "1").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_CONFLICT"));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, other)).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, owner))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].title").value("최신 일정"))
+                .andExpect(jsonPath("$[0].version").value(2))
+                .andExpect(jsonPath("$[0].skippedDates", hasSize(1)));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("새 일정 번호가 이미 쓰이면 먼저 처리한 원본 회차 제외도 롤백한다")
+    void duplicateReplacementRollsBackExclusion() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "series", PERSONAL, "0").andExpect(status().isOk());
+        putItem(key, "single", PERSONAL, "0").andExpect(status().isOk());
+
+        replace(key, "2026-12-10", REPLACEMENT, "1").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_CONFLICT"));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].version").value(1))
+                .andExpect(jsonPath("$[0].skippedDates", hasSize(1)))
+                .andExpect(jsonPath("$[1].title").value("코테 연습"));
+    }
+
+    @Test
+    @DisplayName("회차 수정은 원본 양수 버전과 반복하지 않는 개인 일정이 필요하다")
+    void validatesOccurrenceRequest() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "series", PERSONAL, "0").andExpect(status().isOk());
+        replace(key, "2026-12-10", REPLACEMENT, null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        replace(key, "2026-12-10", REPLACEMENT, "0").andExpect(status().isBadRequest());
+        replace(key, "2026-12-10", REPLACEMENT.replace("바꾼 연습", " "), "1").andExpect(status().isBadRequest());
+        replace(key, "2026-12-10", REPLACEMENT.replace("\"kind\"", "\"repeat\":\"weekly\",\"kind\""), "1")
+                .andExpect(status().isBadRequest());
+        replace(key, "2026-12-10", REPLACEMENT.replace("\"kind\":\"task\"", "\"applicationId\":1,\"kind\":\"event\""), "1")
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].version").value(1));
+    }
+
+    @Test
+    @DisplayName("건너뛴 날과 반복 범위나 요일이 맞지 않는 날에는 대체 일정을 만들지 않는다")
+    void rejectsMissingOccurrences() throws Exception {
+        var key = testUsers.bearer();
+        putItem(key, "series", PERSONAL.replace("daily", "weekly").replace("2026-12-11", "2026-12-17"), "0")
+                .andExpect(status().isOk());
+        for (var date : new String[]{"2026-12-03", "2026-12-11", "2026-12-17", "2026-12-24"}) {
+            replace(key, date, REPLACEMENT, "1").andExpect(status().isConflict());
+        }
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].version").value(1));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("이미 천 회차를 건너뛴 원본에는 새 회차를 제외하거나 대체 일정을 추가하지 않는다")
+    void respectsSkippedDatesLimit() throws Exception {
+        var key = testUsers.bearer();
+        var dates = java.util.Collections.nCopies(1000, "\"2026-12-11\"");
+        putItem(key, "series", PERSONAL.replace("\"2026-12-11\"", String.join(",", dates)), "0")
+                .andExpect(status().isOk());
+        replace(key, "2026-12-10", REPLACEMENT, "1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("SCHEDULE_SKIP_LIMIT"));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].version").value(1));
     }
 
     @Test
@@ -319,6 +436,8 @@ class ScheduleItemControllerTests {
                 .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
         mvc.perform(put("/api/schedule-items/item-1").contentType(MediaType.APPLICATION_JSON).content(PERSONAL))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/schedule-items/series/occurrences/2026-12-10").header(IF_MATCH, "1")
+                .contentType(MediaType.APPLICATION_JSON).content(REPLACEMENT)).andExpect(status().isUnauthorized());
         mvc.perform(delete("/api/schedule-items/item-1")).andExpect(status().isUnauthorized());
     }
 }

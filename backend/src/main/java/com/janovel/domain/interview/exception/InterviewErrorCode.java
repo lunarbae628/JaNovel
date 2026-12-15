@@ -8,6 +8,8 @@ public enum InterviewErrorCode implements ErrorCode {
     INTERVIEW_CONFLICT(HttpStatus.CONFLICT, "다른 곳에서 먼저 바뀐 면접 준비예요. 최신 내용을 불러와 주세요."),
     INVALID_VERSION(HttpStatus.BAD_REQUEST, "If-Match에는 면접 준비 버전 번호를 보내 주세요."),
     INTERVIEW_QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "면접 질문을 찾을 수 없어요."),
+    INVALID_RECORDING_VERSION(HttpStatus.BAD_REQUEST, "If-Match에 녹음 버전을 보내 주세요."),
+    RECORDING_CONFLICT(HttpStatus.CONFLICT, "다른 곳에서 녹음이 바뀌었어요. 최신 녹음을 확인해 주세요."),
     RECORDING_NOT_FOUND(HttpStatus.NOT_FOUND, "녹음이 없어요."),
     RECORDING_TYPE_UNSUPPORTED(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "webm, ogg, mp4 녹음만 올릴 수 있어요."),
     RECORDING_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "녹음은 10MB까지 올릴 수 있어요."),

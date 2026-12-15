@@ -54,9 +54,28 @@ public class ChatMessages {
                 """, userId, questionId).query(this::map).list().reversed();
     }
 
+    long generation(long userId, Long questionId) {
+        var query = questionId == null
+                ? jdbc.sql("SELECT experience_chat_generation FROM users WHERE id = ?").param(userId)
+                : jdbc.sql("""
+                        SELECT q.chat_generation FROM essay_questions q
+                        JOIN question_sets s ON s.id = q.set_id
+                        WHERE q.id = ? AND s.user_id = ?
+                        """).params(questionId, userId);
+        return query.query(Long.class).optional().orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
+    }
+
     @Transactional
     public void delete(long userId, Long questionId) {
         requireQuestionOwner(userId, questionId);
+        // 응답 저장과 같은 행을 먼저 잠근다. 빈 대화에도 진행 중인 첫 요청이 있을 수 있다.
+        if (questionId == null) {
+            jdbc.sql("UPDATE users SET experience_chat_generation = experience_chat_generation + 1 WHERE id = ?")
+                    .param(userId).update();
+        } else {
+            jdbc.sql("UPDATE essay_questions SET chat_generation = chat_generation + 1 WHERE id = ?")
+                    .param(questionId).update();
+        }
         thread("DELETE FROM chat_messages WHERE user_id = :userId AND %s", userId, questionId).update();
     }
 

@@ -34,6 +34,7 @@ public class ChatSendController {
     @ApiResponse(responseCode = "400", description = "INVALID_REQUEST. 요청 형식, 모델, 경험 ID 또는 작업 오류. 피드백·답변 반영·맞춤법은 본문과 작성 버전이 필요하다. CHAT_EXPERIENCE_TOO_LONG. 선택한 경험의 길이 초과")
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "CHAT_NOT_FOUND. 없거나 내 것이 아닌 문항·버전 또는 이 대화의 메시지 키가 아님")
+    @ApiResponse(responseCode = "409", description = "CHAT_CLEARED. 요청 중 대화를 삭제해 응답을 저장하지 않음")
     @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 분당 한도 초과. AI_MONTHLY_LIMIT_EXCEEDED. 월 요청 한도 초과. AI_DAILY_LIMIT_EXCEEDED. 하루 한도 초과. AI_DRAFT_LIMIT_EXCEEDED. 초안 한도 초과",
             headers = @Header(name = "Retry-After", description = "분당 한도 초과 시 다시 요청할 수 있을 때까지 남은 초"))
     @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 모델 응답 형식 오류")
@@ -50,6 +51,7 @@ public class ChatSendController {
     @ApiResponse(responseCode = "400", description = "INVALID_REQUEST. 요청 형식 또는 모델 오류")
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "CHAT_NOT_FOUND. 이 대화의 메시지 키가 아님")
+    @ApiResponse(responseCode = "409", description = "CHAT_CLEARED. 요청 중 대화를 삭제해 응답을 저장하지 않음")
     @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 분당 한도 초과. AI_MONTHLY_LIMIT_EXCEEDED. 월 요청 한도 초과. AI_DAILY_LIMIT_EXCEEDED. 하루 한도 초과",
             headers = @Header(name = "Retry-After", description = "분당 한도 초과 시 다시 요청할 수 있을 때까지 남은 초"))
     @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 모델 응답 형식 오류")

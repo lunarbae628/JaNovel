@@ -8,7 +8,6 @@ import com.janovel.domain.chat.dto.ChatMessageView;
 import com.janovel.domain.chat.dto.ChatSend;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.exception.ChatErrorCode;
-import com.janovel.domain.writing.dao.EssayQuestionRepository;
 import com.janovel.global.exception.CustomException;
 import java.sql.Types;
 import java.util.ArrayList;
@@ -34,7 +33,6 @@ public class ChatSender {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
     private final JsonMapper json;
-    private final EssayQuestionRepository questions;
     private final ChatMessages messages;
     private final ChatMaterials materials;
     private final ChatModel model;
@@ -42,14 +40,13 @@ public class ChatSender {
     private final AiQuota quota;
 
     public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
-                      EssayQuestionRepository questions, ChatMessages messages, ChatMaterials materials, ChatModel model,
+                      ChatMessages messages, ChatMaterials materials, ChatModel model,
                       OperationLeases leases, AiQuota quota) {
         this.quota = quota;
         this.leases = leases;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
         this.json = json;
-        this.questions = questions;
         this.messages = messages;
         this.materials = materials;
         this.model = model;
@@ -57,9 +54,7 @@ public class ChatSender {
 
     public ChatExchange send(long userId, Long questionId, ChatSend request) {
         ChatSend send = validateThreadFields(questionId, request);
-        if (questionId != null && questions.findSetIdByQuestionAndOwner(questionId, userId).isEmpty()) {
-            throw new CustomException(ChatErrorCode.CHAT_NOT_FOUND);
-        }
+        long generation = messages.generation(userId, questionId);
         var previous = storedExchange(userId, questionId, send.clientId());
         if (previous.isPresent()) {
             return previous.get();
@@ -68,17 +63,17 @@ public class ChatSender {
         try (var requestLease = leases.acquire("chat:" + userId + ":" + send.clientId(), 1,
                 java.time.Duration.ofSeconds(57), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
             return storedExchange(userId, questionId, send.clientId())
-                    .orElseGet(() -> complete(userId, questionId, send));
+                    .orElseGet(() -> complete(userId, questionId, send, generation));
         }
     }
 
-    private ChatExchange complete(long userId, Long questionId, ChatSend send) {
+    private ChatExchange complete(long userId, Long questionId, ChatSend send, long generation) {
         var prepared = materials.prepare(userId, questionId, send);
         Long reservation = "preview".equals(model.responder()) ? null : quota.reserve(userId, send);
         try {
             var reply = generate(questionId, send, prepared);
             return transactions.execute(status -> {
-                var exchange = saveExchange(userId, questionId, send, prepared, reply);
+                var exchange = saveExchange(userId, questionId, send, prepared, reply, generation);
                 if (reservation != null) quota.confirm(reservation);
                 return exchange;
             });
@@ -167,21 +162,25 @@ public class ChatSender {
     }
 
     private ChatExchange saveExchange(long userId, Long questionId, ChatSend send, ChatMaterials.Prepared prepared,
-                                      ModelReply reply) {
+                                      ModelReply reply, long generation) {
         // 모델 호출 뒤 같은 대화의 메시지 쌍을 저장하는 동안만 직렬화한다.
         String userLock = questionId == null ? "FOR NO KEY UPDATE" : "FOR KEY SHARE";
-        jdbc.sql("SELECT id FROM users WHERE id = :userId " + userLock)
+        long current = jdbc.sql("SELECT experience_chat_generation FROM users WHERE id = :userId " + userLock)
                 .param("userId", userId).query(Long.class).optional()
                 .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
         if (questionId != null) {
             // 모델이 응답하는 동안 삭제된 문항에는 저장하지 않고, 저장 중에는 문항 삭제가 기다리게 한다.
-            jdbc.sql("""
-                    SELECT q.id FROM essay_questions q
+            current = jdbc.sql("""
+                    SELECT q.chat_generation FROM essay_questions q
                     JOIN question_sets s ON s.id = q.set_id
                     WHERE q.id = :questionId AND s.user_id = :userId
                     FOR NO KEY UPDATE OF q
                     """).param("questionId", questionId).param("userId", userId).query(Long.class).optional()
                     .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
+        }
+
+        if (current != generation) {
+            throw new CustomException(ChatErrorCode.CHAT_CLEARED);
         }
 
         var usedExperiences = "draft".equals(send.kind()) || "feedback".equals(send.action())

@@ -105,11 +105,13 @@ test('저장 요청은 저장 번호와 keepalive를 보내고 삭제 404는 호
   ]);
 });
 
+const accountId = '00000000-0000-4000-8000-000000000001';
 function backupStorage() {
   const values = new Map();
-  const storage = {getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value),
+  const storage = {get length() {return values.size;}, key: i => [...values.keys()][i],
+    getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value),
     removeItem: key => values.delete(key)};
-  return {values, backup: draftBackup(storage, 7)};
+  return {values, storage, backup: draftBackup(storage, accountId)};
 }
 
 test('입력이 멈춘 동안 대기하고 저장 중 입력은 마지막 글만 이어 보낸다', async t => {
@@ -144,7 +146,7 @@ test('입력이 멈춘 동안 대기하고 저장 중 입력은 마지막 글만
 
   assert.deepEqual(sent, [['A', 4], ['C', 5]]);
   assert.equal(writer.state(), 'saved');
-  assert.equal(backup.read(13), null);
+  assert.deepEqual(backup.copies(), []);
 });
 
 test('스냅샷을 누른 뒤 입력한 글은 스냅샷의 새 번호로 이어서 저장한다', async t => {
@@ -175,7 +177,7 @@ test('스냅샷을 누른 뒤 입력한 글은 스냅샷의 새 번호로 이어
   assert.equal((await request).snapshot.body, '누른 글');
   await writer.flush();
   assert.deepEqual(sent.at(-1), ['글', '뒤에 적은 글', 6]);
-  assert.equal(backup.read(13), null);
+  assert.deepEqual(backup.copies(), []);
 });
 
 test('대기 글이 없으면 다른 탭에서 저장한 글과 새 저장 번호를 받는다', async () => {
@@ -215,7 +217,7 @@ test('대기 글은 새 이력으로 덮지 않고 충돌을 해결할 때만 �
   assert.deepEqual(writer.conflict(), remote);
   await writer.resolve('local');
   assert.deepEqual(sent, [['내 글', 4], ['내 글', 7]]);
-  assert.equal(backup.read(13), null);
+  assert.deepEqual(backup.copies(), []);
 });
 
 test('충돌 때 서버 글을 고르면 사본을 버리고 다시 보내지 않는다', async () => {
@@ -230,7 +232,7 @@ test('충돌 때 서버 글을 고르면 사본을 버리고 다시 보내지 �
   await writer.resolve('server');
   assert.equal(writer.text(), '서버 글');
   assert.equal(writer.state(), 'saved');
-  assert.equal(backup.read(13), null);
+  assert.deepEqual(backup.copies(), []);
   assert.equal(requests, 1);
 });
 
@@ -252,18 +254,20 @@ for (const status of [404, 500]) {
     t.mock.timers.tick(10_000);
     assert.equal(requests, 1);
     assert.equal(writer.state(), 'save-error');
-    assert.deepEqual(backup.read(13), {body: '못 보낸 글', revision: 4});
+    assert.deepEqual(backup.copies().map(({body, revision}) => ({body, revision})), [{body: '못 보낸 글', revision: 4}]);
 
     await writer.flush();
     assert.equal(writer.state(), 'saved');
-    assert.equal(backup.read(13), null);
+    assert.deepEqual(backup.copies(), []);
   });
 }
 
-test('복구 사본은 사용자와 버전별 키 하나에 담고 대기열은 다시 그려도 재사용한다', () => {
+test('복구 사본은 한 편집 세션에서 버전별로 최신 글만 남기고 대기열은 다시 그려도 재사용한다', () => {
   const {values, backup} = backupStorage();
   backup.write(13, {body: '쓰던 글', revision: 4});
-  assert.deepEqual([...values.keys()], ['janovel.writing-draft.7.13']);
+  backup.write(13, {body: '추가한 글', revision: 4});
+  assert.equal(values.size, 1);
+  assert.equal(backup.copies()[0].body, '추가한 글');
 
   const sessions = createWritingSessions();
   const writer = sessions.writer(13, () => ({text: () => '쓰던 글'}));
@@ -286,7 +290,8 @@ test('서버 글과 다른 복구 사본만 먼저 보여 준다', () => {
   backup.write(18, {body: '저장 못 한 글', revision: 0});
   backup.write(999, {body: '다른 문항의 글', revision: 0});
 
-  assert.deepEqual(recoveryFor(backup, history), {versionId: 18, body: '저장 못 한 글', revision: 0});
+  const {versionId, body, revision} = recoveryFor(backup, history);
+  assert.deepEqual({versionId, body, revision}, {versionId: 18, body: '저장 못 한 글', revision: 0});
   backup.remove(18);
   assert.equal(recoveryFor(backup, history), null);
 });
@@ -354,4 +359,48 @@ test('복구한 글은 사본을 쓰던 저장 번호로 보내 그사이 다른
 
 test('복구할 버전이 이력에 없으면 복구 기준 글을 만들지 않는다', () => {
   assert.equal(recoveryDraft(history, {versionId: 999, body: '글', revision: 0}), null);
+});
+
+test('다른 탭이 사본을 본 뒤 원래 탭에서 더 쓴 글은 이전 사본을 버려도 남는다', () => {
+  const {storage, backup} = backupStorage();
+  const other = draftBackup(storage, accountId);
+  backup.write(13, {body:'이전', revision:4});
+  const previous = recoveryFor(other, history);
+  backup.write(13, {body:'추가 작성', revision:4});
+  other.remove(13, previous.key);
+  assert.equal(recoveryFor(other, history)?.body, '추가 작성');
+});
+
+test('숫자 키 사본은 계정 UUID에 귀속하지 않고, 소유자를 모르면 새 사본도 만들지 않는다', () => {
+  const {storage, backup, values} = backupStorage();
+  const old = {body:'소유자 불명', revision:4};
+  storage.setItem('janovel.writing-draft.7.13', JSON.stringify(old));
+  assert.equal(recoveryFor(backup, history), null);
+  draftBackup(storage, undefined).write(13, old);
+  assert.equal(values.size, 1);
+});
+
+test('제출본 지정과 해제 요청은 미지정 여부나 조회한 갱신 시각을 If-Match로 전달한다', async () => {
+  const {serverRequest} = await import('../src/server-api.js');
+  const sent = [];
+  const api = writingApi(serverRequest(async (url, options) => {
+    sent.push([options.method, url, options.headers['If-Match']]);
+    return new Response(null, {status: 204});
+  }));
+  await api.submit(13, {snapshotId: 8}, 'none');
+  await api.clearSubmission(13, '2026-12-16T01:11:35.123456Z');
+  assert.deepEqual(sent, [
+    ['PUT', '/api/questions/13/submission', '"none"'],
+    ['DELETE', '/api/questions/13/submission', '"2026-12-16T01:11:35.123456Z"'],
+  ]);
+});
+
+test('저장 응답을 잃고 다시 열면 더 높은 저장 번호와 본문이 일치하는 사본만 정리한다', () => {
+  const {storage, backup} = backupStorage();
+  backup.write(13, {body:'첫 글', revision:3});
+  const other = draftBackup(storage, accountId);
+  other.write(13, {body:'아직 편집 중', revision:3});
+  const reopened = draftBackup(storage, accountId);
+  assert.equal(recoveryFor(reopened, history).body, '아직 편집 중');
+  assert.deepEqual(reopened.copies().map(item=>item.body), ['아직 편집 중']);
 });
