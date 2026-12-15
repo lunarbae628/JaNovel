@@ -330,8 +330,8 @@ function App({user, route, navigate}) {
     {preparation.error && <div className="storage-banner" role="alert">{serverErrorMessage(preparation.error)}
       <button onClick={() => preparation.error.status === 409 ? preparation.reload() : preparation.flush().catch(()=>{})}>
         {preparation.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
-    {schedules.error && <div className="storage-banner" role="alert">{serverErrorMessage(schedules.error)}
-      <button onClick={schedules.reload}>{schedules.error.status === 409 ? '다시 불러오기' : '다시 시도'}</button></div>}
+    {schedules.error && <div className="storage-banner" role="alert">{schedules.errorMessage}
+      <button onClick={schedules.reload}>다시 불러오기</button></div>}
     {problem && problem.kind !== 'remove' && <div className="storage-banner" role="alert">
       {problem.error.status === 409 ? '다른 곳에서 바뀌었어요' : serverErrorMessage(problem.error)}
       <button onClick={() => {

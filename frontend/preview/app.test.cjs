@@ -1905,6 +1905,54 @@ test('작성 화면에서 별로 제출본 교체를 확인하는 사이 다른 
   assert.deepEqual(tags,['"'+draft.updatedAt+'"']);
 });
 
+const weeklyTask={clientId:'series',version:3,applicationId:null,kind:'task',type:null,title:'주간리뷰',
+  startDate:'2026-12-10',endDate:'2026-12-10',startTime:null,endTime:null,color:'green',note:'',
+  repeat:'weekly',repeatUntil:'2026-12-17',completedDates:[],skippedDates:[]};
+
+test('이 날짜만 수정할 때 원본 버전 충돌로 새 일정만 남지 않는다',async t=>{
+  const rows=[weeklyTask], writes=[];
+  const page=await open(t,'/schedule?date=2026-12-17',{'/schedule-items':route=>route.fulfill({json:rows})});
+  await page.route('**/api/schedule-items/**',route=>{
+    const request=route.request(), path=new URL(request.url()).pathname;
+    writes.push([path,request.headers()['if-match']]);
+    if (path.startsWith('/api/schedule-items/series')) return route.fulfill({status:409,json:{error:'SCHEDULE_CONFLICT'}});
+    const row={...request.postDataJSON(),clientId:path.split('/').at(-1),version:1};
+    rows.push(row);
+    return route.fulfill({json:row});
+  });
+  const week=page.locator('[data-week-day="2026-12-17"]');
+  await button(week,'주간리뷰').click();
+  await button(page,'수정').click();
+  await button(page,'이 날짜만 수정').click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('제목').fill('바꾼 리뷰');
+  await button(dialog,'확인').click();
+  await button(dialog,'다시 불러오기').waitFor();
+  assert.equal(await dialog.getByLabel('제목').inputValue(),'바꾼 리뷰');
+  await page.reload();
+  await button(week,'주간리뷰').waitFor();
+  assert.deepEqual(await week.locator('.schedule-week-main').allTextContents(),['주간리뷰']);
+  assert.deepEqual(writes,[['/api/schedule-items/series/occurrences/2026-12-17','"3"']]);
+});
+
+test('완료 표시가 저장되지 않으면 변경을 되돌리고 다시 불러오기가 조회임을 알린다',async t=>{
+  const requests=[];
+  const page=await open(t,'/schedule?date=2026-12-17',{
+    '/schedule-items':route=>{requests.push(route.request().method());return route.fulfill({json:[weeklyTask]});},
+    '/schedule-items/series':route=>{requests.push(route.request().method());return route.fulfill({status:503,json:{}});},
+  });
+  const check=page.locator('[data-week-day="2026-12-17"]').getByRole('checkbox',{name:'주간리뷰 완료'});
+  await check.click();
+  const banner=page.locator('.storage-banner[role="alert"]');
+  await banner.waitFor();
+  assert.equal(await check.getAttribute('aria-checked'),'false');
+  assert.match(await banner.innerText(),/완료 표시.*저장하지 못했어요/);
+  await button(banner,'다시 불러오기').click();
+  await banner.waitFor({state:'hidden'});
+  assert.deepEqual(requests,['GET','PUT','GET']);
+  assert.equal(await check.getAttribute('aria-checked'),'false');
+});
+
 test('대화 삭제 보호 · 늦은 답변이 거절되면 다른 탭에서 지운 대화를 화면에서도 비운다',async t=>{
   let cleared=false;
   const page=await open(t,'/experiences?chat=1',{

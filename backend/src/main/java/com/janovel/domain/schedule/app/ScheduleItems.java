@@ -3,6 +3,8 @@ package com.janovel.domain.schedule.app;
 import com.janovel.domain.application.exception.ApplicationErrorCode;
 import com.janovel.domain.schedule.dto.ScheduleItemView;
 import com.janovel.domain.schedule.dto.ScheduleItemWrite;
+import com.janovel.domain.schedule.dto.ScheduleOccurrenceView;
+import com.janovel.domain.schedule.dto.ScheduleOccurrenceWrite;
 import com.janovel.domain.schedule.exception.ScheduleErrorCode;
 import com.janovel.global.exception.CustomException;
 import java.sql.SQLException;
@@ -37,6 +39,28 @@ public class ScheduleItems {
     @Transactional
     public ScheduleItemView save(long userId, String clientId, Long expected, ScheduleItemWrite write) {
         return save(userId, clientId, expected, write, false);
+    }
+
+    @Transactional
+    public ScheduleOccurrenceView replaceOccurrence(long userId, String clientId, long expected, LocalDate date,
+                                                    ScheduleOccurrenceWrite request) {
+        var original = jdbc.sql("""
+                UPDATE schedule_items
+                SET skipped_dates = array_append(skipped_dates, :date), version = version + 1, updated_at = now()
+                WHERE user_id = :userId AND client_id = :clientId AND version = :expected
+                    AND :date >= start_date AND (repeat_until IS NULL OR :date <= repeat_until)
+                    AND (repeat = 'daily' OR (repeat = 'weekly' AND (:date - start_date) % 7 = 0))
+                    AND :date <> ALL(skipped_dates)
+                RETURNING
+                """ + COLUMNS)
+                .param("userId", userId).param("clientId", clientId).param("expected", expected).param("date", date)
+                .query((row, index) -> view(row)).optional()
+                .orElseThrow(() -> new CustomException(ScheduleErrorCode.SCHEDULE_CONFLICT));
+        if (original.skippedDates().size() > 1000) {
+            throw new CustomException(ScheduleErrorCode.SCHEDULE_SKIP_LIMIT);
+        }
+        var replacement = save(userId, request.replacementId(), 0L, request.replacement());
+        return new ScheduleOccurrenceView(original, replacement);
     }
 
     @Transactional

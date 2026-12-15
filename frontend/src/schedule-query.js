@@ -1,3 +1,5 @@
+import {replaceOccurrence} from './schedule.js';
+
 const REPEAT_TO_SERVER = new Map([[false, 'none'], [true, 'daily'], ['weekly', 'weekly']]);
 const REPEAT_FROM_SERVER = {none: false, daily: true, weekly: 'weekly'};
 const hhmm = value => value ? String(value).slice(0, 5) : null;
@@ -59,6 +61,10 @@ export function scheduleApi(send) {
       const {clientId: ignoredId, version: ignoredVersion, ...write} = body;
       return (await send('PUT', path(clientId), write, version)).body;
     },
+    async replaceOccurrence(clientId, date, replacement, version) {
+      const body = {replacementId:replacement.id, replacement:scheduleBody(replacement)};
+      return (await send('PUT', path(clientId) + '/occurrences/' + encodeURIComponent(date), body, version)).body;
+    },
     async remove(clientId, version) { await send('DELETE', path(clientId), undefined, version); },
   };
 }
@@ -87,6 +93,17 @@ export function createScheduleWriter(api, {read, update}) {
   }
   return {
     save:(id,body,version=0) => enqueue(id, () => put(id,body,latestOwnVersion(id,version))),
+    replaceOccurrence:(original,date,item) => enqueue(original.id, async () => {
+      const version = latestOwnVersion(original.id,original.version);
+      const source = version === original.version ? original : scheduleFromView(read().find(row => row.clientId === original.id));
+      const [, replacement] = replaceOccurrence(source,date,item);
+      const saved = await api.replaceOccurrence(original.id,date,replacement,version);
+      // 분리 전의 전체 일정 저장이 새로 제외한 날짜를 되살리지 않게 한다.
+      owned.delete(original.id);
+      update(rows => [...rows.filter(row => row.clientId !== original.id && row.clientId !== replacement.id),
+        saved.original,saved.replacement]);
+      return saved;
+    }),
     remove:(id,version) => enqueue(id, async () => {
       await api.remove(id,latestOwnVersion(id,version));
       update(rows => rows.filter(row => row.clientId !== id));
@@ -102,11 +119,6 @@ export function createScheduleWriter(api, {read, update}) {
       }
     }),
   };
-}
-
-export async function replaceScheduleOccurrence(save, original, date, replacement) {
-  await save({...replacement,version:0});
-  return save({...original,skipped:[...new Set([...original.skipped,date])]});
 }
 
 export function scheduleStore(store, rows) {

@@ -1,4 +1,4 @@
-import {moveScheduleItem, replaceScheduleOccurrence} from '../schedule-query.js';
+import {moveScheduleItem} from '../schedule-query.js';
 import {serverErrorMessage} from '../server-errors.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {Check, ChevronLeft, ChevronRight, ListChecks, GripVertical, Plus, Repeat2, CalendarDays} from 'lucide-react';
@@ -206,9 +206,7 @@ export default function Schedule({view, initialDate, navigate, schedules, onAppl
         ...next, deadline:true, date:next.start, endDate:next.end,
       }), {deadlineChanged: true, expectedVersion:next.version});
     } else if (dialog.scope === 'date') {
-      const [original, replacement] = replaceOccurrence(dialog.original, dialog.date,
-        {...next, id:dialog.replacementId});
-      await replaceScheduleOccurrence(schedules.save,dialog.original,dialog.date,replacement);
+      await schedules.replaceOccurrence(dialog.original, dialog.date, {...next, id:dialog.replacementId});
     } else {
       await schedules.save(application ? applicationScheduleEvent(next) : moveScheduleItem({...next,start:dialog.item.start}, {start:next.start,end:next.end}), application);
     }

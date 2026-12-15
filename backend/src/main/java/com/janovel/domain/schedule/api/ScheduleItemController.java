@@ -5,6 +5,8 @@ import static io.swagger.v3.oas.annotations.enums.ParameterIn.HEADER;
 import com.janovel.domain.schedule.app.ScheduleItems;
 import com.janovel.domain.schedule.dto.ScheduleItemView;
 import com.janovel.domain.schedule.dto.ScheduleItemWrite;
+import com.janovel.domain.schedule.dto.ScheduleOccurrenceView;
+import com.janovel.domain.schedule.dto.ScheduleOccurrenceWrite;
 import com.janovel.domain.schedule.exception.ScheduleErrorCode;
 import com.janovel.global.openapi.OpenApiConfig;
 import com.janovel.global.exception.CustomException;
@@ -17,7 +19,9 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -66,6 +70,27 @@ public class ScheduleItemController {
             @Valid @RequestBody ScheduleItemWrite request) {
         var saved = items.save(userId, clientId, requiredVersion(ifMatch), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(EntityVersion.tag(saved.version()))
+                .body(saved);
+    }
+
+    @Operation(summary = "반복 일정의 한 날짜만 수정",
+            description = "`If-Match`로 원본의 버전을 확인하고 지정한 날짜를 반복에서 제외한 뒤 별도 일정을 만든다. 어느 쪽이든 실패하면 두 변경 모두 취소한다.")
+    @ApiResponse(responseCode = "200", description = "수정한 원본과 새 일정. `ETag`는 원본의 새 버전이다.")
+    @ApiResponse(responseCode = "400", description = "`INVALID_VERSION`: 원본 버전이 없거나 양수가 아니다. `INVALID_REQUEST`: 올바른 개인 단일 일정이 아니다. `SCHEDULE_SKIP_LIMIT`: 건너뛴 날짜 1,000개 초과")
+    @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
+    @ApiResponse(responseCode = "409", description = "`SCHEDULE_CONFLICT`: 내 일정에 해당 회차가 없거나 원본 버전이 바뀌었거나 새 일정 식별자가 이미 쓰이고 있다.")
+    @PutMapping("/{clientId}/occurrences/{date}")
+    public ResponseEntity<ScheduleOccurrenceView> replaceOccurrence(
+            @LoginUser long userId,
+            @Parameter(in = HEADER, name = "If-Match", required = true, description = "반복 일정의 양수 버전")
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @Parameter(description = "반복 일정 식별자") @PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{1,100}") String clientId,
+            @Parameter(description = "수정 전 회차 날짜") @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @Valid @RequestBody ScheduleOccurrenceWrite request) {
+        long version = requiredVersion(ifMatch);
+        if (version == 0) throw new CustomException(ScheduleErrorCode.INVALID_VERSION);
+        var saved = items.replaceOccurrence(userId, clientId, version, date, request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).eTag(EntityVersion.tag(saved.original().version()))
                 .body(saved);
     }
 
