@@ -193,7 +193,7 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
       onChange={item=>{setSelected(item);setStatus('');}}>
       <CopyButton text={prompt} label="요청 문구 복사"/>
     </TaskExamples>
-    {connected && <ScopeGuide scopes={connected.scopes} scopeSets={connected.scopeSets}/>}
+    {connected && <ScopeGuide name={connected.name} scopes={connected.scopes} scopeSets={connected.scopeSets}/>}
     {experience && inbox ? <>
       {pending ? <p role="status"><Check size={16}/> 경험이 도착했어요.</p> : status && <Notice>{status}</Notice>}
       {review}

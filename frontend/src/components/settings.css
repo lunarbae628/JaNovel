@@ -43,13 +43,16 @@
 .settings-body .field {margin:14px 0}
 .settings-body textarea {resize:vertical;min-height:60px}
 .settings-body .form-actions {margin-top:16px}
-.mcp-connections header,.mcp-connections article {
+.mcp-connections header,.connection-heading {
   display:flex;align-items:center;justify-content:space-between;gap:14px;
 }
 .mcp-connections header {margin-bottom:20px}
 .mcp-connections .button.small {min-height:36px;font-size:13px}
 .mcp-connections article {padding:18px 0;border-top:1px solid var(--line)}
-.mcp-connections small,.mcp-connections time {display:block;line-height:1.6;margin-top:4px;color:var(--hint);font-size:13px}
+.connection-heading>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 10px;min-width:0;overflow-wrap:anywhere}
+.connection-heading .button {flex:none}
+.connection-heading time,.connection-permissions span {color:var(--hint);font-size:13px}
+.connection-permissions {display:flex;gap:3px 10px;flex-wrap:wrap;font-size:14px;line-height:1.6;margin:8px 0 0;word-break:keep-all}
 .settings-empty {
   display:grid;justify-items:center;gap:12px;padding:54px 12px;border-radius:14px;
   background:var(--surface);color:var(--hint);
@@ -65,5 +68,5 @@
   .settings-rows button {display:grid;grid-template-columns:1fr 16px;gap:4px 8px;padding:12px 16px;text-align:left}
   .settings-rows button span {grid-row:2;max-width:100%;margin-left:0;font-size:13px}
   .settings-rows button svg {grid-area:1/2/3/3}
-  .mcp-connections article {align-items:flex-start;flex-direction:column;gap:8px}
+  .connection-heading>div,.connection-permissions {flex-direction:column}
 }
