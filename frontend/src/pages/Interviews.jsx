@@ -227,8 +227,22 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const recordingServer = serverId != null && question ? {
     api: (()=>{
       const api=recordingApi(send,serverId,question.id);
-      return {...api,upload:async blob=>{await api.upload(blob);preparation.recordingChanged(question.id,true);},
-        remove:async()=>{await api.remove();preparation.recordingChanged(question.id,false);}};
+      return {
+        async link() {
+          const link = await api.link();
+          if (Boolean(question.hasRecording) !== Boolean(link)) preparation.recordingChanged(question.id, Boolean(link));
+          return link;
+        },
+        async upload(blob, version) {
+          const next = await api.upload(blob, version);
+          preparation.recordingChanged(question.id, true);
+          return next;
+        },
+        async remove(version) {
+          await api.remove(version);
+          preparation.recordingChanged(question.id, false);
+        },
+      };
     })(),
     ensureQuestionSynced: () => ensureQuestionSynced({questionId: question.id, flush:sync.flush, saved:sync.saved}),
   } : null;

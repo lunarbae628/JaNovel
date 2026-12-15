@@ -2041,6 +2041,68 @@ test('미지정 상태에서 제출할 버전을 고르면 원본의 작성 중�
   assert.deepEqual(writes,[['"none"',{versionId:3,versionBody:draft.body}]]);
 });
 
+for (const method of ['DELETE','PUT']) {
+  test('녹음 충돌 · '+(method==='DELETE'?'삭제가 거절되면 최신 녹음을 다시 보여 준다':'내 녹음을 유지하고 최신 녹음을 확인한 뒤에만 교체한다'),async t=>{
+    const first='a7eff321-23cf-4ec2-b77b-b02bc8e92117';
+    const second='bd33e042-ee3a-423c-8e57-5959b20d2d61';
+    const third='1545ad05-50f8-435e-bc5d-ca1f60c67aad';
+    const writes=[];
+    const page=await open(t,'/interviews/1',{
+      '/applications/1/interview':{version:1,source:'',records:[],questions:[
+        {id:'q',prompt:'어떤 문제를 해결했나요?',answer:'',hasRecording:true,answerFlow:[]},
+      ]},
+      '/applications/1/interview/questions/q/recording':route=>{
+        const request=route.request();
+        if(request.method()==='GET') {
+          const version=writes.length ? second : first;
+          return route.fulfill({json:{version,url:'data:audio/wav;base64,#'+version,expiresAt:'2099-12-30T14:00:00Z'}});
+        }
+        writes.push([request.method(),request.headers()['if-match']]);
+        if(writes.length===1) return route.fulfill({status:409,json:{error:'RECORDING_CONFLICT'}});
+        return route.fulfill({status:204,headers:{ETag:'"'+third+'"'}});
+      },
+    });
+    const dialog=page.getByRole('dialog');
+    const remove=async()=>{
+      await button(dialog,'삭제').click();
+      await dialog.getByText('저장된 답변 녹음을 삭제합니다.').waitFor();
+      await button(dialog,'삭제').click();
+    };
+    await button(page,'녹음 듣기').click();
+    if(method==='DELETE') {
+      await remove();
+    } else {
+      await page.evaluate(()=>{
+        const context=new AudioContext();
+        const source=context.createOscillator(), destination=context.createMediaStreamDestination();
+        source.connect(destination);
+        source.start();
+        Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>destination.stream}});
+      });
+      await button(dialog,'다시 녹음').click();
+      await button(dialog,'녹음 시작').click();
+      await button(dialog,'녹음 끝내기').click();
+      await button(dialog,'최신 녹음 확인').waitFor();
+      assert.match(await dialog.locator('audio').getAttribute('src'),/^blob:/);
+      await button(dialog,'최신 녹음 확인').click();
+    }
+    await dialog.locator('audio[src$="'+second+'"]').waitFor({state:'attached'});
+    assert.match(await dialog.getByRole('alert').innerText(),/최신 녹음/);
+    assert.deepEqual(writes,[[method,'"'+first+'"']]);
+    if(method==='PUT') {
+      await button(dialog,'내 녹음 확인').click();
+      await dialog.locator('audio[src^="blob:"]').waitFor({state:'attached'});
+      await button(dialog,'최신 녹음 확인').click();
+      await button(dialog,'내 녹음으로 교체').click();
+      await dialog.getByText('저장됨',{exact:true}).waitFor();
+      assert.deepEqual(writes[1],['PUT','"'+second+'"']);
+    }
+    await remove();
+    await button(dialog,'녹음 시작').waitFor();
+    assert.deepEqual(writes.at(-1),['DELETE','"'+(method==='DELETE'?second:third)+'"']);
+  });
+}
+
 for(const lost of [false,true]){
   test('문항 재시도 · 첫 공통 문항 '+(lost?'응답 유실':'성공')+' 뒤 충돌로 다시 불러와도 남은 입력을 지키고 최신 버전을 쓴다',async t=>{
     let template={version:0,questions:[]};

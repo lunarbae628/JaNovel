@@ -42,6 +42,8 @@ class IfMatchOpenApiTests {
             "put,    /api/me/essay-template/questions/order, true, QUESTION_SET_CONFLICT",
             "put,    /api/questions/{questionId}/submission, true, SUBMISSION_CONFLICT",
             "delete, /api/questions/{questionId}/submission, true, SUBMISSION_CONFLICT",
+            "put,    /api/applications/{id}/interview/questions/{clientId}/recording, true, RECORDING_CONFLICT",
+            "delete, /api/applications/{id}/interview/questions/{clientId}/recording, true, RECORDING_CONFLICT",
             "put,    /api/schedule-items/{clientId}/occurrences/{date}, true, SCHEDULE_CONFLICT",
             "put,    /api/schedule-items/{clientId}, true, SCHEDULE_CONFLICT",
             "delete, /api/schedule-items/{clientId}, true, SCHEDULE_CONFLICT",
@@ -54,10 +56,11 @@ class IfMatchOpenApiTests {
     void documentsIfMatch(String method, String path, boolean required, String conflict) throws Exception {
         String operation = "$.paths['" + path + "']." + method;
         String header = operation + ".parameters[?(@.name == 'If-Match' && @.in == 'header')]";
+        String invalid = path.endsWith("/recording") ? "INVALID_RECORDING_VERSION" : "INVALID_VERSION";
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath(header + ".required").value(contains(required)))
                 .andExpect(jsonPath(operation + ".description").value(containsString("If-Match")))
-                .andExpect(jsonPath(operation + ".responses['400'].description").value(containsString("INVALID_VERSION")))
+                .andExpect(jsonPath(operation + ".responses['400'].description").value(containsString(invalid)))
                 .andExpect(jsonPath(operation + ".responses['409'].description").value(containsString(conflict)));
     }
 }

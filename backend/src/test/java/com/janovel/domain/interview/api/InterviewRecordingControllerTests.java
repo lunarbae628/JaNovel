@@ -6,6 +6,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.CACHE_CONTROL;
+import static org.springframework.http.HttpHeaders.ETAG;
+import static org.springframework.http.HttpHeaders.IF_MATCH;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -97,7 +99,14 @@ class InterviewRecordingControllerTests {
     }
 
     private ResultActions upload(String bearer, String clientId, String type, byte[] bytes) throws Exception {
+        return upload(bearer, clientId, type, bytes, "\"0\"");
+    }
+
+    private ResultActions upload(String bearer, String clientId, String type, byte[] bytes, String version) throws Exception {
         MockMultipartHttpServletRequestBuilder request = multipart(org.springframework.http.HttpMethod.PUT, path(clientId));
+        if (version != null) {
+            request.header(IF_MATCH, version);
+        }
         return mvc.perform(request.file(new MockMultipartFile("audio", "a.webm", type, bytes))
                 .header(AUTHORIZATION, bearer));
     }
@@ -125,7 +134,8 @@ class InterviewRecordingControllerTests {
         for (int i = 0; i < bytes.length; i++) {
             bytes[i] = (byte) i;
         }
-        upload(key, "q-1", "audio/webm;codecs=opus", bytes).andExpect(status().isNoContent());
+        var tag = upload(key, "q-1", "audio/webm;codecs=opus", bytes).andExpect(status().isNoContent())
+                .andReturn().getResponse().getHeader(ETAG);
         assertThat(hasRecordingInView()).isTrue();
         var stored = jdbc.sql("SELECT content_type, status FROM stored_files WHERE id = :id").param("id", currentFile())
                 .query((row, i) -> row.getString(1) + "/" + row.getString(2)).single();
@@ -134,6 +144,8 @@ class InterviewRecordingControllerTests {
         var response = mvc.perform(get(path("q-1")).header(AUTHORIZATION, key)).andExpect(status().isOk())
                 .andExpect(header().string(CACHE_CONTROL, "no-store")).andReturn().getResponse();
         var json = response.getContentAsString(StandardCharsets.UTF_8);
+        String version = JsonPath.read(json, "$.version");
+        assertThat(tag).isEqualTo("\"" + version + "\"");
         var downloaded = HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI.create(JsonPath.read(json, "$.url"))).build(),
                 HttpResponse.BodyHandlers.ofByteArray());
@@ -148,7 +160,7 @@ class InterviewRecordingControllerTests {
     void replacingMarksPreviousFileForDeletion() throws Exception {
         upload(key, "q-1", "audio/webm", new byte[]{1}).andExpect(status().isNoContent());
         var first = currentFile();
-        upload(key, "q-1", "audio/ogg", new byte[]{2}).andExpect(status().isNoContent());
+        upload(key, "q-1", "audio/ogg", new byte[]{2}, first.toString()).andExpect(status().isNoContent());
 
         var second = currentFile();
         assertThat(second).isNotEqualTo(first);
@@ -162,12 +174,66 @@ class InterviewRecordingControllerTests {
         upload(key, "q-1", "audio/mp4", new byte[]{1}).andExpect(status().isNoContent());
         var file = currentFile();
 
-        mvc.perform(delete(path("q-1")).header(AUTHORIZATION, key)).andExpect(status().isNoContent());
+        mvc.perform(delete(path("q-1")).header(AUTHORIZATION, key).header(IF_MATCH, file))
+                .andExpect(status().isNoContent());
 
         assertThat(deleteRequested(file)).isTrue();
         assertThat(hasRecordingInView()).isFalse();
         mvc.perform(get(path("q-1")).header(AUTHORIZATION, key)).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("RECORDING_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("다른 탭이 교체한 녹음을 이전 버전으로 지울 수 없다")
+    void staleDeleteKeepsReplacement() throws Exception {
+        upload(key, "q-1", "audio/webm", new byte[]{1}).andExpect(status().isNoContent());
+        var first = currentFile().toString();
+        upload(key, "q-1", "audio/webm", new byte[]{2}, first).andExpect(status().isNoContent());
+        var second = currentFile();
+
+        mvc.perform(delete(path("q-1")).header(AUTHORIZATION, key).header(IF_MATCH, "\"" + first + "\""))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("RECORDING_CONFLICT"));
+
+        assertThat(currentFile()).isEqualTo(second);
+        assertThat(deleteRequested(second)).isFalse();
+        assertThat(hasRecordingInView()).isTrue();
+    }
+
+    @Test
+    @DisplayName("예전 버전이나 최초 저장 조건으로 최신 녹음을 덮어쓰지 않고 실패한 업로드만 정리한다")
+    void staleUploadDoesNotReplaceCurrentRecording() throws Exception {
+        upload(key, "q-1", "audio/webm", new byte[]{1}).andExpect(status().isNoContent());
+        var first = currentFile().toString();
+        upload(key, "q-1", "audio/webm", new byte[]{2}, first).andExpect(status().isNoContent());
+        var second = currentFile();
+
+        for (String version : new String[]{first, "0"}) {
+            upload(key, "q-1", "audio/webm", new byte[]{3}, version)
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("RECORDING_CONFLICT"));
+        }
+
+        assertThat(currentFile()).isEqualTo(second);
+        assertThat(jdbc.sql("SELECT id FROM stored_files WHERE user_id = :u AND delete_requested_at IS NULL")
+                .param("u", userId).query(UUID.class).list()).containsExactly(second);
+    }
+
+    @Test
+    @DisplayName("녹음 버전이 없는 예전 클라이언트와 잘못된 조건으로는 녹음을 교체하거나 지울 수 없다")
+    void missingOrMalformedVersionsCannotChangeRecording() throws Exception {
+        upload(key, "q-1", "audio/webm", new byte[]{1}).andExpect(status().isNoContent());
+        var first = currentFile();
+        for (String version : new String[]{null, "*", "bad-version"}) {
+            upload(key, "q-1", "audio/webm", new byte[]{2}, version)
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_RECORDING_VERSION"));
+            var request = delete(path("q-1")).header(AUTHORIZATION, key);
+            if (version != null) {
+                request.header(IF_MATCH, version);
+            }
+            mvc.perform(request).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("INVALID_RECORDING_VERSION"));
+        }
+        assertThat(currentFile()).isEqualTo(first);
+        assertThat(deleteRequested(first)).isFalse();
     }
 
     @Test
@@ -199,7 +265,8 @@ class InterviewRecordingControllerTests {
         mvc.perform(get(path("q-1")).header(AUTHORIZATION, testUsers.bearer())).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
         upload(testUsers.bearer(), "q-1", "audio/webm", new byte[]{1}).andExpect(status().isNotFound());
-        mvc.perform(delete(path("q-1")).header(AUTHORIZATION, testUsers.bearer())).andExpect(status().isNotFound());
+        mvc.perform(delete(path("q-1")).header(AUTHORIZATION, testUsers.bearer()).header(IF_MATCH, currentFile()))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -223,7 +290,7 @@ class InterviewRecordingControllerTests {
     }
 
     /** 업로드가 질문 행을 잠근 채 멈춘 사이 {@code removal}을 다른 스레드에서 돌리고, 업로드를 풀어 준다. */
-    private int uploadWhileRunning(java.util.concurrent.Callable<Object> removal) throws Exception {
+    private int uploadWhileRunning(String version, java.util.concurrent.Callable<Object> removal) throws Exception {
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         doAnswer(call -> {
@@ -233,7 +300,7 @@ class InterviewRecordingControllerTests {
         }).when(storedFiles).markReady(any());
         var upload = CompletableFuture.supplyAsync(() -> {
             try {
-                return upload(key, "q-1", "audio/webm", new byte[]{1}).andReturn().getResponse().getStatus();
+                return upload(key, "q-1", "audio/webm", new byte[]{1}, version).andReturn().getResponse().getStatus();
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
@@ -260,10 +327,24 @@ class InterviewRecordingControllerTests {
     }
 
     @Test
+    @DisplayName("교체가 질문 행을 잠근 동안 도착한 이전 녹음 삭제도 교체 완료 후 거절한다")
+    void deleteWaitingForReplacementChecksVersionAfterLock() throws Exception {
+        upload(key, "q-1", "audio/webm", new byte[]{1}).andExpect(status().isNoContent());
+        var first = currentFile().toString();
+        var uploadStatus = uploadWhileRunning(first, () -> mvc.perform(delete(path("q-1"))
+                .header(AUTHORIZATION, key).header(IF_MATCH, first))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("RECORDING_CONFLICT")));
+        assertThat(uploadStatus).isEqualTo(204);
+        var second = currentFile();
+        assertThat(second.toString()).isNotEqualTo(first);
+        assertThat(deleteRequested(second)).isFalse();
+    }
+
+    @Test
     @DisplayName("업로드 중 질문을 빼고 면접 준비를 저장해도 새 녹음 파일은 삭제 요청이 찍힌다")
     void interviewSaveRemovingQuestionDuringUploadMarksNewFile() throws Exception {
         var removeQuestion = "{\"source\":\"\",\"questions\":[],\"records\":[]}";
-        var uploadStatus = uploadWhileRunning(() -> mvc.perform(put("/api/applications/" + applicationId + "/interview")
+        var uploadStatus = uploadWhileRunning("0", () -> mvc.perform(put("/api/applications/" + applicationId + "/interview")
                 .header(AUTHORIZATION, key).header("If-Match", "1").contentType(MediaType.APPLICATION_JSON).content(removeQuestion))
                 .andExpect(status().isOk()));
         assertThat(uploadStatus).isIn(204, 404);
@@ -273,7 +354,7 @@ class InterviewRecordingControllerTests {
     @Test
     @DisplayName("업로드 중 지원 건을 지워도 새 녹음 파일은 삭제 요청이 찍힌다")
     void applicationDeleteDuringUploadMarksNewFile() throws Exception {
-        var uploadStatus = uploadWhileRunning(() -> mvc.perform(delete("/api/applications/" + applicationId)
+        var uploadStatus = uploadWhileRunning("0", () -> mvc.perform(delete("/api/applications/" + applicationId)
                 .header(AUTHORIZATION, key)).andExpect(status().isNoContent()));
         assertThat(uploadStatus).isIn(204, 404);
         assertNoLiveRecording();

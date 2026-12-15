@@ -32,20 +32,32 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
   // React가 src를 다시 쓰면 재생 중인 녹음을 처음부터 다시 불러오기 때문이다.
   const expiresAt = useRef(null);
 
-  async function loadServer() {
-    const link = await serverRef.current.api.link();
-    if (!active.current) return;
+  function showLatest(link) {
     setSaved(link);
-    setPhase('idle');
+    setPosition(0);
+    setError(link ? '다른 곳에서 녹음이 바뀌어 최신 녹음을 불러왔어요.' : '다른 곳에서 녹음을 삭제했어요.');
+  }
+
+  async function loadServer(conflict = false) {
+    audio.current?.pause();
+    setPhase('loading');
+    setError('');
+    try {
+      const link = await serverRef.current.api.link();
+      if (!active.current) return;
+      if (conflict) showLatest(link);
+      else setSaved(link);
+      setPhase(pending.current ? 'conflict' : 'idle');
+    } catch {
+      if (!active.current) return;
+      setError('저장된 녹음을 불러오지 못했어요.');
+      setPhase(pending.current ? 'conflict' : 'unavailable');
+    }
   }
 
   useEffect(() => {
     active.current = true;
-    loadServer().catch(() => {
-      if (!active.current) return;
-      setError('저장된 녹음을 불러오지 못했어요.');
-      setPhase('unavailable');
-    });
+    void loadServer();
     return () => {
       active.current = false;
       if (recorder.current?.state === 'recording') {
@@ -83,18 +95,23 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
     setPhase('saving');
     setError('');
     try {
-      await saveRecording({server:serverRef.current,blob:value.blob});
+      const version = await saveRecording({server:serverRef.current, blob:value.blob, version:value.version});
       if (!active.current) return;
       pending.current = null;
-      setSaved(value);
+      setSaved({...value, version});
       setPosition(0);
       setPhase('idle');
     } catch (problem) {
       if (!active.current) return;
-      setPhase('failed');
       setSaved(value);
       setPosition(0);
-      setError(recordingErrorMessage(problem));
+      if (problem.code === 'RECORDING_CONFLICT') {
+        setPhase('conflict');
+        setError('다른 곳에서 녹음이 바뀌었어요. 내 녹음은 이 창에만 남아 있어요.');
+      } else {
+        setPhase('failed');
+        setError(recordingErrorMessage(problem));
+      }
     }
   }
 
@@ -121,7 +138,7 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
         if (!active.current) return;
         const blob = new Blob(chunks, {type: media.mimeType});
         if (blob.size) {
-          void persist({blob, duration: Math.max(1, Math.round((Date.now() - startTime.current) / 1000))});
+          void persist({blob, version: saved ? saved.version : 0, duration: Math.max(1, Math.round((Date.now() - startTime.current) / 1000))});
         } else {
           setPhase('idle');
           setError('마이크에서 소리를 받지 못했어요.');
@@ -157,39 +174,39 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
   }
   function close() {
     if (confirmation) setConfirmation('');
-    else if (phase === 'recording' || phase === 'failed') setConfirmation('cancel');
-    else if (phase !== 'saving') onClose();
+    else if (phase === 'saving' || (phase === 'loading' && pending.current)) return;
+    else if (phase === 'recording' || pending.current) setConfirmation('cancel');
+    else onClose();
   }
   async function remove() {
     setPhase('saving');
     setConfirmation('');
     try {
-      await serverRef.current.api.remove();
+      await serverRef.current.api.remove(saved.version);
       if (!active.current) return;
       setSaved(null);
       setPosition(0);
-    } catch {
+      setError('');
+    } catch (problem) {
       if (!active.current) return;
+      if (problem.code === 'RECORDING_CONFLICT') return loadServer(true);
       setError('녹음을 삭제하지 못했어요. 다시 시도해 주세요.');
-    } finally {
-      if (active.current) setPhase('idle');
     }
+    setPhase('idle');
   }
   // 전송하지 못한 녹음을 버리고 서버 녹음으로 돌아간다.
-  async function discard() {
+  function discard() {
     setConfirmation('');
-    setPhase('loading');
-    setError('');
     pending.current = null;
     setSaved(null);
     setPosition(0);
-    try {
-      await loadServer();
-    } catch {
-      if (!active.current) return;
-      setError('저장된 녹음을 불러오지 못했어요.');
-      setPhase('unavailable');
-    }
+    void loadServer();
+  }
+  function showPending() {
+    audio.current?.pause();
+    setSaved(pending.current);
+    setPosition(0);
+    setError('내 녹음은 이 창에만 남아 있어요.');
   }
   async function toggle() {
     const element = audio.current;
@@ -200,11 +217,8 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
       }
       if (!saved.blob && Date.parse(expiresAt.current) <= Date.now() + 5_000) {
         const fresh = await serverRef.current.api.link();
-        if (!active.current) return;
-        if (!fresh) {
-          setSaved(null);
-          throw new Error('RECORDING_NOT_FOUND');
-        }
+        if (!active.current || audio.current !== element) return;
+        if (!fresh || fresh.version !== saved.version) return showLatest(fresh);
         const at = element.currentTime;
         element.src = fresh.url;
         element.currentTime = at;
@@ -217,7 +231,7 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
   }
   const confirmTitles = {replace: '다시 녹음할까요?', delete: '녹음을 삭제할까요?', discard: '녹음을 삭제할까요?', cancel: '녹음을 취소할까요?'};
   const shownDuration = saved?.duration ?? length;
-  const showPlayer = saved && (phase === 'idle' || phase === 'failed');
+  const showPlayer = saved && (phase === 'idle' || phase === 'failed' || phase === 'conflict');
 
   return <Modal title={confirmTitles[confirmation] || (phase === 'failed' ? '녹음을 저장하지 못했어요' : '답변 녹음')}
     className="recording-modal" showClose={false} onClose={close}>
@@ -245,6 +259,7 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
       {phase === 'recording' ? <div className="recording-readout live" role="timer" aria-label="녹음 시간"><i/>{timecode(elapsed)}</div> :
         showPlayer ? <div className="recording-player">
           {phase === 'idle' && <span className="recording-saved">저장됨</span>}
+          {phase === 'conflict' && <span className="recording-saved">{saved.blob ? '내 녹음' : '최신 녹음'}</span>}
           <button className="button" onClick={toggle}>{playing ? <Pause size={15}/> : <Play size={15}/>} {playing ? '일시정지' : '재생'}</button>
           <span>{timecode(position)}{shownDuration != null && ' / ' + timecode(shownDuration)}</span>
         </div> :
@@ -255,6 +270,15 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
         {phase === 'recording' ? <>
           <button className="button" onClick={close}>취소</button>
           <button className="button primary" onClick={() => {if (recorder.current?.state === 'recording') {setPhase('saving'); recorder.current.stop();}}}>녹음 끝내기</button>
+        </> : phase === 'conflict' ? <>
+          <button className="button" onClick={close}>닫기</button>
+          {saved?.blob ? <button className="button primary" onClick={() => loadServer(true)}>최신 녹음 확인</button> : <>
+            <button className="button" onClick={showPending}>내 녹음 확인</button>
+            <button className="button primary" onClick={() => {
+              audio.current?.pause();
+              persist({...pending.current, version: saved ? saved.version : 0});
+            }}>{saved ? '내 녹음으로 교체' : '내 녹음 저장'}</button>
+          </>}
         </> : phase === 'failed' ? <>
           <button className="button" onClick={close}>닫기</button>
           {<button className="button" onClick={() => {audio.current?.pause(); setConfirmation('discard');}}>삭제</button>}
@@ -264,7 +288,8 @@ export default function AnswerRecording({server, prompt, answerFlow, onClose}) {
             <button className="button" onClick={() => {audio.current?.pause(); setConfirmation('replace');}}>다시 녹음</button>
             <button className="button" onClick={() => {audio.current?.pause(); setConfirmation('delete');}}>삭제</button>
           </>}
-          <button className="button" disabled={phase === 'saving'} onClick={close}>닫기</button>
+          {phase === 'unavailable' && <button className="button" onClick={() => loadServer()}>다시 불러오기</button>}
+          <button className="button" disabled={phase === 'saving' || (phase === 'loading' && !!pending.current)} onClick={close}>닫기</button>
           {phase === 'idle' && !saved && <button className="button primary" onClick={begin}>녹음 시작</button>}
         </>}
       </div>
