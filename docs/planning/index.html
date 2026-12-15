@@ -13,11 +13,11 @@
 </head>
 <body id="top">
 <div class="reading-line" aria-hidden="true"></div>
-<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.16 · v1.95</span></header>
+<header><span class="brand">JANOVEL</span><span class="meta">제품 기획과 확장 계획 · 2026.12.16 · v1.96</span></header>
 <div class="layout"><aside aria-label="문서 목차"><div class="nav-label">CONTENTS</div><div class="toc-group"><a class="chapter-link" href="#plan">제품 기획</a><div class="sub-links"><a href="#plan-1">현재 구현</a><a href="#plan-2">확정한 제품 계획</a><a href="#plan-3">설계 선택과 미결 항목</a><a href="#plan-4">개발 순서와 완료 확인</a></div></div><div class="toc-group"><a class="chapter-link" href="#review">제품 검증 계획</a><div class="sub-links"><a href="#review-1">핵심 흐름 검증</a><a href="#review-2">개인 실사용</a><a href="#review-3">다른 사용자와 AI 평가</a><a href="#review-4">후속 추천 검증</a></div></div><div class="toc-group"><a class="chapter-link" href="#sources">조사 근거와 한계</a><div class="sub-links"><a href="#sources-1">티오와의 비교</a></div></div><div class="note">기능별 요구와 현재 브라우저 구현을 확인할 수 있습니다.</div></aside>
-<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.95</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
+<main><section class="hero"><div class="eyebrow">자소서 버전관리를 중심으로</div><h1>어떻게 고쳤고,<br>무엇을 제출했는지.</h1><p>공고에서 자소서, 제출본과 면접 준비까지.<br>JaNovel 제품 기획과 기능 확장 계획.</p><div class="status"><span>제품 기획 v1.96</span><span class="pending">경쟁력·유료 수요 미검증</span></div></section>
 <article id="plan"><div class="chapter-kicker">01 / PRODUCT PLAN<a href="01-product-plan.md" download>Markdown 원문 ↗</a></div><h1>JaNovel 제품 기획</h1>
-<p>작성일 2026-10-15 · 수정일 2026-12-16 · v1.95 · 공고와 면접 편집 중 입력 보호</p>
+<p>작성일 2026-10-15 · 수정일 2026-12-16 · v1.96 · 배포 화면의 커뮤니티·친구 숨김</p>
 <p>JaNovel은 공고, 자소서 수정 이력, 제출본, 일정과 면접 준비를 지원 건별로 관리한다. 핵심은 <strong>자소서에서 무엇이 바뀌었는지 빠르게 확인하고, 제출할 답변을 면접에 다시 쓰는 것</strong>이다. 첫 사용자는 여러 공고에 지원하며 자소서를 반복해서 수정하는 본인이다. <a href="../../frontend/README.md">프론트 실행</a> · <a href="../../backend/README.md">백엔드 실행</a> · <a href="../design/27-frontend-handoff-review.md">Figma 참고 화면</a></p>
 <h2 id="plan-1">현재 구현</h2>
 <p>개인 운영은 Cloudflare Pages에서 프론트를 제공하고 홈서버에서 두 API 서버를 교대로 실행한다. 첫 외부 백업을 확인한 뒤 Google 계정으로 가입과 로그인을 받는다. 사용자마다 자기 자료에만 접근할 수 있다. 운영 프록시 설정은 실계정 검증에 필요한 MCP 경로를 허용한다. ChatGPT와 Claude에서 토큰 갱신과 작업별 권한을 확인한 뒤 일반에 공개한다. <a href="../../infra/README.md">운영 가이드</a></p>
@@ -51,7 +51,7 @@
 <h3>친구·커뮤니티·수신함</h3>
 <ul>
 <li><strong>친구</strong> 화면 왼쪽에서 예시 계정을 검색·추가하고, 오른쪽에서 친구 캘린더 또는 채팅을 사용한다. 이메일 초대는 브라우저에 대기 상태로 표시한다. 친구의 일정과 할 일 상태를 보고 댓글을 남긴다. 수신함은 사이드바에서 모달로 열며 읽지 않음 보기, 모두 읽음, 예시 친구 요청 수락·거절, 채팅·일정 바로가기를 지원한다.</li>
-<li><strong>커뮤니티</strong>는 자유·질문·스터디 모집·합격 후기 말머리의 게시판이다. 목록은 제목을 먼저 보여주고 작성자·날짜는 보조 정보로 표시한다. 별도 글쓰기 화면, 상세·댓글과 예시 스터디 참여 신청을 지원한다. 친구·대화·게시판 입력은 로컬 미리보기에서 유지된다. <a href="../../frontend/src/pages/Social.jsx">친구</a> · <a href="../../frontend/src/pages/Inbox.jsx">수신함</a> · <a href="../../frontend/src/pages/Community.jsx">게시판</a></li>
+<li><strong>커뮤니티</strong>는 자유·질문·스터디 모집·합격 후기 말머리의 게시판이다. 목록은 제목을 먼저 보여주고 작성자·날짜는 보조 정보로 표시한다. 별도 글쓰기 화면, 상세·댓글과 예시 스터디 참여 신청을 지원한다. 친구·대화·게시판 입력은 로컬 미리보기에서 유지된다. 두 화면은 개발 서버에서만 메뉴에 보인다. 배포 화면에서는 메뉴를 숨기고 해당 주소를 지원 현황으로 보내며, 수신함은 예시 알림 없이 연다. <a href="../../frontend/src/pages/Social.jsx">친구</a> · <a href="../../frontend/src/pages/Inbox.jsx">수신함</a> · <a href="../../frontend/src/pages/Community.jsx">게시판</a></li>
 </ul>
 <h3>AI 피드백·인증·저장</h3>
 <ul>
