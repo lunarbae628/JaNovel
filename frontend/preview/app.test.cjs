@@ -200,6 +200,32 @@ test('접힌 사이드바에서도 문체를 고칠 수 있고 충돌 시 직접
   await dialog.waitFor({state:'hidden'});
 });
 
+test('배포 CSS가 한 번 500을 반환하면 페이지 이동 없이 스타일을 다시 받아 지원 현황을 표시한다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  let requests=0, navigations=0;
+  page.on('framenavigated',frame=>{if(frame===page.mainFrame()) navigations++});
+  await page.route('**/*.css*',route=>++requests===1 ? route.fulfill({status:500}) : route.continue());
+  await page.reload();
+  await page.getByRole('navigation',{name:'전역 메뉴'}).waitFor();
+  assert.equal(await page.locator('.mobile-menu-toggle').isVisible(),false);
+  assert.equal(requests,2);
+  assert.equal(navigations,1);
+});
+
+test('배포 CSS 재시도까지 실패하면 깨진 화면 대신 직접 다시 시도할 수 있다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  let requests=0;
+  await page.route('**/*.css*',route=>++requests<=2 ? route.fulfill({status:500}) : route.continue());
+  await page.reload();
+  const retry=button(page,'다시 시도');
+  await retry.waitFor();
+  assert.equal(requests,2);
+  assert.equal(await page.locator('.career-sidebar').count(),0);
+  await retry.click();
+  await page.getByRole('navigation',{name:'전역 메뉴'}).waitFor();
+  assert.equal(requests,3);
+});
+
 test('첫 화면의 햄스터는 로그인이 빨리 끝나도 첫 표시부터 최소 300ms 동안 보인다',async t=>{
   const page=await open(t,'/applications',{'/experiences':[saved]});
   const shown=await page.waitForFunction(()=>{

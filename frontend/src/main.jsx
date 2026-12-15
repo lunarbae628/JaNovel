@@ -441,4 +441,22 @@ function Root() {
   return <AppWorkspace key={user.accountId} user={user} route={route} navigate={navigate}/>;
 }
 
-createRoot(document.getElementById('root')).render(<ErrorBoundary><Root/></ErrorBoundary>);
+const root = createRoot(document.getElementById('root'));
+const start = () => root.render(<ErrorBoundary><Root/></ErrorBoundary>);
+
+// 배포 빌드는 첫 화면과 앱의 스타일을 한 파일로 받는다.
+// Chrome은 HTTP 500 응답에도 규칙이 없는 CSSStyleSheet를 만들 수 있다.
+const stylesheet = import.meta.env.PROD && document.querySelector('link[rel="stylesheet"][href^="/assets/"]');
+if (stylesheet && !stylesheet.sheet?.cssRules.length) {
+  window.addEventListener('load', () => {
+    if (stylesheet.sheet?.cssRules.length) return start();
+    stylesheet.onload = start;
+    stylesheet.onerror = () => root.render(<main>
+      <p role="alert">화면을 불러오지 못했어요.</p>
+      <button type="button" onClick={() => location.reload()}>다시 시도</button>
+    </main>);
+    stylesheet.href += '?retry=1';
+  }, {once:true});
+} else {
+  start();
+}
