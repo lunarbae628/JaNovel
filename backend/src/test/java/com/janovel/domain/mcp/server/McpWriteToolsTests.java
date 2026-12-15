@@ -64,7 +64,7 @@ class McpWriteToolsTests extends McpRpcSupport {
         var input = Map.of("company", "a", "role", "b", "sourceUrl", "https://example.org/post");
         var result = call(token, "add_posting", input);
         assertTrue(result.path("isError").asBoolean(false));
-        assertEquals("연결할 때 이 작업을 허용하지 않았어요. JaNovel 설정에서 연결을 끊고 다시 연결해 주세요.", text(result));
+        assertEquals("연결할 때 이 작업을 허용하지 않았어요. 사용 중인 AI에서 JaNovel을 다시 연결하고 필요한 작업을 선택해 주세요.", text(result));
         assertEquals(0, count("applications", user));
     }
 

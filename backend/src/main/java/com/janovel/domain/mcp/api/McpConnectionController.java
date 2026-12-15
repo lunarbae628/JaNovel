@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,26 +31,33 @@ class McpConnectionController {
     }
 
     @Schema(description = "내 계정에 연결된 앱, 허용한 작업과 최초 연결 시각")
-    record McpConnectionView(String clientId, String name, List<String> scopes, OffsetDateTime connectedAt) {}
+    record McpConnectionView(String clientId, String name, List<String> scopes, OffsetDateTime connectedAt,
+                             @Schema(description = "같은 연결에서 함께 사용할 수 있는 작업 조합")
+                             List<List<String>> scopeSets) {}
 
     @GetMapping
     @Operation(summary = "연결된 AI 목록", description = "유효 기간이 남은 연결을 앱별로 묶어 허용한 작업을 보여 준다.")
     @ApiResponse(responseCode = "200", description = "내 계정에 연결된 앱 목록")
     List<McpConnectionView> list(@LoginUser long userId) {
         return jdbc.sql("""
-                SELECT c.client_id, c.client_name, array_agg(DISTINCT scope ORDER BY scope) AS scopes,
+                SELECT c.client_id, c.client_name, array_agg(DISTINCT a.authorized_scopes) AS grants,
                        min(a.authorization_code_issued_at) AS connected_at
                 FROM oauth2_authorization a JOIN oauth2_registered_client c ON c.id = a.registered_client_id
-                CROSS JOIN LATERAL unnest(string_to_array(a.authorized_scopes, ',')) AS scope
-                WHERE a.principal_name = ? AND scope <> ?
+                WHERE a.principal_name = ?
                   AND ((a.access_token_expires_at > now()
                         AND a.access_token_metadata::jsonb ->> 'metadata.token.invalidated' = 'false')
                     OR (a.refresh_token_expires_at > now()
                         AND a.refresh_token_metadata::jsonb ->> 'metadata.token.invalidated' = 'false'))
                 GROUP BY c.client_id, c.client_name ORDER BY connected_at DESC, c.client_id
-                """).params(Long.toString(userId), McpScopes.OFFLINE_ACCESS)
-                .query((rs, row) -> new McpConnectionView(rs.getString("client_id"), rs.getString("client_name"),
-                        List.of((String[]) rs.getArray("scopes").getArray()), rs.getObject("connected_at", OffsetDateTime.class)))
+                """).param(Long.toString(userId))
+                .query((rs, row) -> {
+                    var scopeSets = Arrays.stream((String[]) rs.getArray("grants").getArray())
+                            .map(grant -> Arrays.stream(grant.split(",")).filter(McpScopes.WORK::contains).sorted().toList())
+                            .distinct().toList();
+                    var scopes = scopeSets.stream().flatMap(List::stream).distinct().sorted().toList();
+                    return new McpConnectionView(rs.getString("client_id"), rs.getString("client_name"),
+                            scopes, rs.getObject("connected_at", OffsetDateTime.class), scopeSets);
+                })
                 .list();
     }
 

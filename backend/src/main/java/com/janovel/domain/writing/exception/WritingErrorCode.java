@@ -12,10 +12,11 @@ public enum WritingErrorCode implements ErrorCode {
     DUPLICATE_VERSION_NAME(HttpStatus.CONFLICT, "같은 이름의 버전이 있어요. 다른 이름을 입력해 주세요."),
     VERSION_MISMATCH(HttpStatus.BAD_REQUEST, "이 문항의 버전만 고를 수 있어요."),
     SUBMISSION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "공통 자소서에는 제출본을 지정할 수 없어요."),
+    SUBMISSION_CONFLICT(HttpStatus.CONFLICT, "제출본이 바뀌었어요. 최신 제출본을 확인해 주세요."),
     SUBMISSION_REQUIRED(HttpStatus.CONFLICT, "먼저 제출본으로 쓸 기록을 골라 주세요."),
     EMPTY_TEXT(HttpStatus.BAD_REQUEST, "본문을 입력해 주세요."),
     NO_CHANGES(HttpStatus.CONFLICT, "이전 스냅샷과 본문이 같아요."),
-    DRAFT_CONFLICT(HttpStatus.CONFLICT, "다른 곳에서 초안이 바뀌었어요.");
+    DRAFT_CONFLICT(HttpStatus.CONFLICT, "다른 곳에서 작성 중인 글이 바뀌었어요.");
 
     private final HttpStatus status;
     private final String message;

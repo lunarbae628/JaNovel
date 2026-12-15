@@ -31,6 +31,23 @@ class McpConnectionControllerTests extends McpFlowSupport {
     }
 
     @Test
+    @DisplayName("같은 앱에 따로 허용한 작업과 한 번에 허용한 작업을 구별하고 다른 회원의 승인은 제외한다")
+    void groupsByApproval() throws Exception {
+        long user = users.create();
+        String client = register();
+        connectClient(client, user, "submissions.read");
+        connectClient(client, user, "interview.questions");
+        connectClient(client, users.create(), "submissions.read", "interview.questions");
+        var list = get(CONNECTIONS).header("Authorization", users.bearerFor(user));
+        mvc.perform(list).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].scopeSets.length()").value(2))
+                .andExpect(jsonPath("$[0].scopeSets[*].length()").value(org.hamcrest.Matchers.contains(1, 1)));
+        connectClient(client, user, "interview.questions", "submissions.change");
+        mvc.perform(list).andExpect(jsonPath("$[0].scopeSets.length()").value(3))
+                .andExpect(jsonPath("$[0].scopeSets[*].length()").value(org.hamcrest.Matchers.containsInAnyOrder(1, 1, 2)));
+    }
+
+    @Test
     @DisplayName("다른 세션에서 연결을 끊으면 직전에 승인한 요청은 코드를 받지 못하고 새 승인은 가능하다")
     void disconnectCancelsPendingApproval() throws Exception {
         long user = users.create();

@@ -37,14 +37,16 @@ public class ApplicationTools {
     record Summary(long id, String company, String role, String status, LocalDate deadline,
                    @JsonFormat(pattern = "HH:mm") LocalTime deadlineTime) {}
 
-    @McpTool(name = "list_applications", description = "일정을 연결할 내 지원 건의 회사, 직무, 상태, 마감일과 시각을 조회합니다.",
+    @McpTool(name = "list_applications", description = "내 지원 건의 회사, 직무, 상태, 마감일과 시각을 조회합니다.",
             annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false))
     public CallToolResult listApplications() {
         return guard.run("list_applications", user -> jdbc.sql("""
                 SELECT a.id, a.company, a.role, s.name AS status, a.deadline_date AS deadline, a.deadline_time
                 FROM applications a JOIN application_statuses s ON s.id = a.status_id
                 WHERE a.user_id = ? ORDER BY a.id DESC
-                """).param(user).query(Summary.class).list(), McpScopes.POSTINGS_ADD, McpScopes.SCHEDULE_ADD);
+                """).param(user).query(Summary.class).list(), McpScopes.POSTINGS_ADD, McpScopes.SCHEDULE_ADD,
+                McpScopes.SUBMISSIONS_READ, McpScopes.INTERVIEW_QUESTIONS,
+                McpScopes.WRITING_MANAGE, McpScopes.SUBMISSIONS_CHANGE);
     }
 
     public record Question(String prompt, @McpToolParam(required = false) Integer limit) {}

@@ -30,7 +30,7 @@ class McpToolGuard {
         long retry = limits.recordRequest(caller.userId(), RequestRateLimiter.Target.MCP);
         if (retry > 0) throw new ToolError(retry + "초 뒤에 다시 시도해 주세요.");
         if (Arrays.stream(scopes).noneMatch(caller.scopes()::contains)) {
-            throw new ToolError("연결할 때 이 작업을 허용하지 않았어요. JaNovel 설정에서 연결을 끊고 다시 연결해 주세요.");
+            throw new ToolError("연결할 때 이 작업을 허용하지 않았어요. 사용 중인 AI에서 JaNovel을 다시 연결하고 필요한 작업을 선택해 주세요.");
         }
     }
 

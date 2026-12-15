@@ -24,16 +24,24 @@ Google 로그인 대기는 전체 기본 1,000개 브라우저, 브라우저마�
 
 모든 프로필에서 `POST /mcp`를 Streamable HTTP로 제공한다. 호출마다 DB에서 불투명 토큰을 확인하고 MCP 세션은 만들지 않는다. 웹 JWT는 `/api`의 업무 요청에만 쓴다. [인가 설계](../docs/planning/10-authentication-plan.md#janovel-mcp-커넥터) · [도구와 입력 규칙](../docs/planning/05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)
 
-| 연결할 때 선택하는 작업 | 추가 도구 | 함께 허용하는 조회 |
+| 연결할 때 선택하는 작업 | 쓰기 도구 | 함께 허용하는 조회 |
 | --- | --- | --- |
 | `experiences.import` | `import_experiences` | 없음 |
 | `postings.add` | `add_posting` | `list_applications` |
 | `schedule.add` | `add_schedule` | `list_applications`, `list_schedules`(최대 93일) |
+| `submissions.read` | 없음 | `list_applications`, `list_submissions` |
+| `interview.questions` | `add_interview_questions`, `update_interview_question` | `list_applications`, `list_interview_questions` |
+| `writing.manage` | `create_writing_version`, `update_writing_draft`, `create_snapshot`, `update_writing_version`, `update_snapshot` | `list_applications`, `list_essay_questions`, `list_writing_history` |
+| `submissions.change` | `update_submission` | `list_applications`, `list_submissions` |
 
 - `list_applications`는 마감 날짜와 시각을 함께 반환한다. `list_schedules`는 조회 기간 안에 날짜가 정해진 내 지원 마감을 일반 일정과 함께 반환한다. 마감은 공고에서 읽으며 별도 일정 행을 만들지 않는다.
-- 다섯 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
+- 기존 연결을 갱신해도 새 권한이 생기지 않는다. 추가 작업을 쓰려면 외부 AI에서 JaNovel을 다시 연결하고 작업을 선택한다. 이 도구들은 JaNovel의 모델을 호출하지 않는다.
+- `list_essay_questions`는 `applicationId`가 없으면 공통 문항을 읽는다. `list_writing_history`는 제출본을 제외한다. `update_writing_draft`와 `create_snapshot`은 조회한 `draft.revision`을 받는다. 기존 버전을 수정할 때 기준 스냅샷에 없는 원문은 ‘AI 수정 전’ 스냅샷으로 먼저 남긴다.
+- `list_submissions`는 지정한 제출본만 웹의 문항 번호와 함께 반환한다. `update_submission`의 `expectedUpdatedAt`은 해당 문항의 `updatedAt` 또는 미지정일 때 `none`이다. 기존 제출본은 `body`로 고친다. `snapshotId` 또는 `versionId`와 `revision`으로 지정·교체하려면 같은 연결에서 `writing.manage`도 허용해야 한다.
+- 면접 질문은 같은 문구를 건너뛰고 200개까지 추가한다. 수정은 조회한 `version`과 질문 식별자로 한 건씩 한다. 녹음과 연습 기록은 전달하지 않는다. 삭제와 제출본 해제는 웹에서 한다.
+- 전체 도구는 권한과 관계없이 목록에 보인다. SDK 입력 검증을 통과한 도구 호출은 사용자별 분당 30회까지 받는다. 권한 부족과 횟수 초과는 도구 오류로 알린다. 같은 공고·일정 요청을 다시 보내면 기존 식별자를 돌려준다.
 - `add_posting`의 `deadline.kind`는 웹 API와 같은 소문자를 쓴다. `fixed`는 날짜가 필수이고 시각은 선택이다(`YYYY-MM-DD`, `HH:mm`). `rolling`, `until_filled`, `always_open`은 종류만 보낸다. 마감을 모르면 `deadline`을 생략한다.
-- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 PostgreSQL에 5분간 보관하고 승인한 브라우저에서 한 번만 쓸 수 있다.
+- `GET /api/mcp/clients/{clientId}`와 `POST /api/mcp/approvals`는 웹에서 앱을 확인하고 작업을 승인할 때 쓴다. `GET /api/mcp/connections`는 유효한 연결을 앱별로 묶는다. `scopes`는 앱에 허용한 작업의 합집합이고 `scopeSets`는 한 번에 승인한 작업 조합이다. `DELETE /api/mcp/connections/{clientId}`는 같은 사용자가 그 앱에 대해 다른 세션에서 승인하고 아직 코드를 받지 않은 요청도 취소한 뒤 발급한 인가를 모두 지운다. 대기 중인 승인은 PostgreSQL에 5분간 보관하고 승인한 브라우저에서 한 번만 쓸 수 있다.
 - `GET /api/experience-inbox`로 받은 경험을 읽고 `POST /api/experience-inbox/accept`와 `DELETE /api/experience-inbox`에 `{"ids":[1,2]}` 형식으로 선택한 번호를 보낸다. 재시도한 번호와 다른 계정의 번호는 무시한다. 내 경험 한도 초과(400)나 `inbox-{id}` 식별자 충돌(409)이면 묶음 전체가 받은 경험에 남는다. 두 보관함은 계정당 각각 1,000개다.
 
 ### 연결 설정
@@ -84,7 +92,7 @@ JANOVEL_MCP
 ```
 
 4. 터널 주소에서 **개발 계정으로 로그인**을 사용한다. `local`에만 있는 로그인이다. Google 로그인용 리디렉션 URI와 MCP 앱의 콜백은 별개다. [프론트 연결 순서](../frontend/README.md#내-경험과-ai-채팅)를 따른다.
-5. Inspector로만 점검할 때는 별도 터미널에서 아래 JSON의 주소를 바꿔 임시 `config.json`으로 저장한다. `npx @modelcontextprotocol/inspector@2.18.0 --cli --config config.json --server ja --method tools/list`로 연결하고 앱 이름과 세 작업을 확인한다. `tools/call`로 위 다섯 도구를 호출하고 웹에서 결과를 확인한다. 연결 해제 뒤 `--stored-auth-only`로 같은 연결을 재사용하면 401이다. 토큰·인가 코드·도구 입력과 결과 본문은 기록하지 않는다.
+5. Inspector로만 점검할 때는 별도 터미널에서 아래 JSON의 주소를 바꿔 임시 `config.json`으로 저장한다. `npx @modelcontextprotocol/inspector@2.18.0 --cli --config config.json --server ja --method tools/list`로 연결하고 앱 이름과 작업별 권한을 확인한다. `tools/call`로 위 도구를 호출하고 웹에서 결과를 확인한다. 연결 해제 뒤 `--stored-auth-only`로 같은 연결을 재사용하면 401이다. 토큰·인가 코드·도구 입력과 결과 본문은 기록하지 않는다.
 ```json
 {"mcpServers":{"ja":{"type":"streamable-http","url":"https://발급된-호스트.trycloudflare.com/mcp","oauth":{"scopes":"experiences.import postings.add schedule.add offline_access"}}}}
 ```

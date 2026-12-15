@@ -53,7 +53,7 @@ public abstract class McpFlowSupport {
         var url = UriComponentsBuilder.fromUriString(issuer+"/oauth2/authorize").queryParam("client_id",client)
                 .queryParam("redirect_uri",callback).queryParam("response_type","code").queryParam("state",UUID.randomUUID())
                 .queryParam("code_challenge",challenge).queryParam("code_challenge_method","S256")
-                .queryParam("scope", SCOPE+" postings.add schedule.add offline_access").build().encode().toUri();
+                .queryParam("scope", SCOPE+" postings.add schedule.add submissions.read interview.questions writing.manage submissions.change offline_access").build().encode().toUri();
         return new Start(url, verifier);
     }
 

@@ -52,10 +52,13 @@ class McpEndpointTests extends McpRpcSupport {
         var tools = body(response).get("result").get("tools");
         var names = new java.util.HashSet<String>();
         tools.forEach(tool -> names.add(tool.get("name").asString()));
-        assertEquals(java.util.Set.of("list_applications","list_schedules","add_posting","add_schedule","import_experiences"),names);
+        assertEquals(java.util.Set.of("list_applications","list_schedules","add_posting","add_schedule","import_experiences",
+                "list_submissions","list_interview_questions","add_interview_questions","update_interview_question",
+                "list_essay_questions","list_writing_history","create_writing_version","update_writing_draft",
+                "create_snapshot","update_writing_version","update_snapshot","update_submission"),names);
         for (var tool : tools) {
             assertEquals(tool.get("name").asString().startsWith("list_"),tool.get("annotations").get("readOnlyHint").asBoolean());
-            assertFalse(tool.get("annotations").get("destructiveHint").asBoolean());
+            assertEquals(tool.get("name").asString().startsWith("update_"),tool.get("annotations").get("destructiveHint").asBoolean());
         }
         var result = call(token,"list_applications",Map.of());
         assertFalse(result.path("isError").asBoolean(false));

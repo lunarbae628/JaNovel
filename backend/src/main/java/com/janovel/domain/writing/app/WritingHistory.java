@@ -93,10 +93,38 @@ public class WritingHistory {
         return draftDetail(version, base);
     }
 
+    /** 외부 AI의 수정과 수정 전 본문 보존을 같은 잠금과 트랜잭션에서 처리한다. */
+    @Transactional
+    public WritingHistoryDetail.Draft revise(long userId, long versionId, DraftWrite request) {
+        var version = lockVersion(userId, versionId);
+        var base = baseSnapshot(version);
+        requireRevision(version, base, request.revision());
+        requireText(request.body());
+        if (version.getDraftBody().equals(request.body())) return draftDetail(version, base);
+        if (hasText(version.getDraftBody()) && (base == null || !base.getBody().equals(version.getDraftBody()))) {
+            saveSnapshot(version, base, new SnapshotCreate(version.getDraftBody(), request.revision(), "AI 수정 전", null));
+            base = baseSnapshot(version);
+        }
+        version.writeDraft(request.body());
+        return draftDetail(version, base);
+    }
+
+    @Transactional
+    public WritingHistoryDetail.SnapshotSaved snapshotCurrent(long userId, long versionId, long revision,
+                                                              String title, String description) {
+        var version = lockVersion(userId, versionId);
+        return saveSnapshot(version, baseSnapshot(version),
+                new SnapshotCreate(version.getDraftBody(), revision, title, description));
+    }
+
     @Transactional
     public WritingHistoryDetail.SnapshotSaved createSnapshot(long userId, long versionId, SnapshotCreate request) {
         var version = lockVersion(userId, versionId);
-        var base = baseSnapshot(version);
+        return saveSnapshot(version, baseSnapshot(version), request);
+    }
+
+    private WritingHistoryDetail.SnapshotSaved saveSnapshot(WritingVersion version, Snapshot base, SnapshotCreate request) {
+        long versionId = version.getId();
         requireRevision(version, base, request.revision());
         requireText(request.body());
         if (base != null && base.getVersionId() == versionId && base.getBody().equals(request.body())) {
@@ -122,6 +150,11 @@ public class WritingHistory {
     /** 빈 버전이나 스냅샷에서 갈라진 버전을 맨 뒤에 만들고 현재 버전으로 지정한다. */
     @Transactional
     public WritingHistoryDetail.Version createVersion(long userId, long questionId, VersionCreate request) {
+        return createVersion(userId, questionId, request, null);
+    }
+
+    @Transactional
+    public WritingHistoryDetail.Version createVersion(long userId, long questionId, VersionCreate request, String body) {
         var question = lockQuestion(userId, questionId);
         Snapshot from = null;
         if (request.fromSnapshotId() != null) {
@@ -138,7 +171,11 @@ public class WritingHistory {
         if (from != null) {
             version.setFromSnapshotId(from.getId());
             version.setBaseSnapshotId(from.getId());
-            version.writeDraft(from.getBody());
+            if (body == null) version.writeDraft(from.getBody());
+        }
+        if (body != null) {
+            requireText(body);
+            version.writeDraft(body);
         }
         versionRepository.save(version);
         question.setActiveVersionId(version.getId());
@@ -325,6 +362,25 @@ public class WritingHistory {
     }
 
     @Transactional
+    public WritingHistoryDetail.Submission changeSubmissionIfUnchanged(long userId, long questionId,
+            SubmissionChange request, String expectedUpdatedAt, Long revision) {
+        var question = lockQuestion(userId, questionId);
+        requireApplicationQuestion(question);
+        String current = submissionRepository.findById(questionId)
+                .map(answer -> answer.getUpdatedAt().toString()).orElse("none");
+        if (!current.equals(expectedUpdatedAt)) throw new CustomException(WritingErrorCode.SUBMISSION_CONFLICT);
+        if (request.versionId() != null) {
+            var version = versionRepository.findById(request.versionId())
+                    .filter(v -> v.getQuestion().getId() == questionId)
+                    .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_MISMATCH));
+            if (revision == null || revision != version.getDraftRevision()) {
+                throw new CustomException(WritingErrorCode.DRAFT_CONFLICT);
+            }
+        }
+        return changeSubmission(userId, questionId, request);
+    }
+
+    @Transactional
     public void clearSubmission(long userId, long questionId) {
         requireApplicationQuestion(lockQuestion(userId, questionId));
         submissionRepository.findById(questionId).ifPresent(submissionRepository::delete);
@@ -333,13 +389,14 @@ public class WritingHistory {
     @Transactional(readOnly = true)
     public List<ApplicationSubmission> submissions(long userId, long applicationId) {
         return jdbc.sql("""
-                SELECT q.id AS question_id, q.position, q.prompt, s.body, s.label,
+                SELECT s.question_id, row_number() OVER (ORDER BY q.position) AS position,
+                       q.prompt, s.body, s.label,
                        s.source_version_id, s.source_snapshot_id, s.updated_at
                 FROM applications a
                 LEFT JOIN (
                     question_sets qs
                     JOIN essay_questions q ON q.set_id = qs.id
-                    JOIN submission_answers s ON s.question_id = q.id
+                    LEFT JOIN submission_answers s ON s.question_id = q.id
                 ) ON qs.application_id = a.id
                 WHERE a.id = :applicationId AND a.user_id = :userId
                 ORDER BY q.position
@@ -397,10 +454,12 @@ public class WritingHistory {
 
     /** 공백·BOM(U+FEFF)만 있는 본문은 스냅샷·조합·제출본으로 남기지 않는다. */
     private static void requireText(String body) {
-        if (body.codePoints().allMatch(codePoint ->
-                Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || codePoint == 0xFEFF)) {
-            throw new CustomException(WritingErrorCode.EMPTY_TEXT);
-        }
+        if (!hasText(body)) throw new CustomException(WritingErrorCode.EMPTY_TEXT);
+    }
+
+    private static boolean hasText(String body) {
+        return !body.codePoints().allMatch(codePoint ->
+                Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || codePoint == 0xFEFF);
     }
 
     /** 프론트와 같은 기본 스냅샷 이름. 화면에는 v번호 대신 이 이름이 보인다. */

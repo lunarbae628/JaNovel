@@ -12,6 +12,7 @@ import com.janovel.global.storage.StoredFiles;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import com.janovel.domain.interview.dto.InterviewSummary;
@@ -68,6 +69,51 @@ public class InterviewPreparations {
     public InterviewPreparationView get(long userId, long applicationId) {
         requireOwned(userId, applicationId);
         return load(applicationId);
+    }
+
+    /** 웹 저장과 같은 행을 잠그고 질문만 추가한다. 재전송은 원래 식별자와 현재 문구 모두로 거른다. */
+    @Transactional
+    public int appendQuestions(long userId, long applicationId, List<InterviewPreparationWrite.Question> questions) {
+        requireOwned(userId, applicationId);
+        jdbc.sql("INSERT INTO interview_preparations(application_id) VALUES (?) ON CONFLICT DO NOTHING")
+                .param(applicationId).update();
+        jdbc.sql("SELECT version FROM interview_preparations WHERE application_id=? FOR UPDATE")
+                .param(applicationId).query(Long.class).single();
+        var ids = new HashSet<String>();
+        var prompts = new HashSet<String>();
+        jdbc.sql("SELECT client_id, prompt FROM interview_questions WHERE application_id=?").param(applicationId)
+                .query(row -> {
+                    ids.add(row.getString("client_id"));
+                    prompts.add(row.getString("prompt").strip());
+                });
+        int start = ids.size();
+        var additions = questions.stream().filter(q -> !ids.contains(q.id()) && prompts.add(q.prompt())).toList();
+        if (start + additions.size() > 200) throw new CustomException(InterviewErrorCode.QUESTION_LIMIT_EXCEEDED);
+        if (additions.isEmpty()) return 0;
+        for (var question : additions) {
+            jdbc.sql("INSERT INTO interview_questions(application_id, client_id, position, prompt) VALUES (?,?,?,?)")
+                    .params(applicationId, question.id(), start++, question.prompt()).update();
+        }
+        jdbc.sql("UPDATE interview_preparations SET version=version+1, updated_at=now() WHERE application_id=?")
+                .param(applicationId).update();
+        return additions.size();
+    }
+
+    @Transactional
+    public long editQuestion(long userId, long applicationId, long version, String id, String prompt, String answer) {
+        requireOwned(userId, applicationId);
+        if (jdbc.sql("UPDATE interview_preparations SET version=version+1, updated_at=now() WHERE application_id=? AND version=?")
+                .params(applicationId, version).update() == 0) {
+            throw new CustomException(InterviewErrorCode.INTERVIEW_CONFLICT);
+        }
+        if (jdbc.sql("""
+                UPDATE interview_questions SET prompt=coalesce(:prompt,prompt), answer=coalesce(:answer,answer)
+                WHERE application_id=:app AND client_id=:id
+                """).param("app", applicationId).param("id", id).param("prompt", prompt).param("answer", answer)
+                .update() == 0) {
+            throw new CustomException(InterviewErrorCode.INTERVIEW_QUESTION_NOT_FOUND);
+        }
+        return version + 1;
     }
 
     /** 면접 준비를 통째로 저장한다. 행이 없으면 만들고(버전 1), 있으면 {@code expected} 버전과 맞을 때만 고친다. */
