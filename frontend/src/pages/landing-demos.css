@@ -10,6 +10,8 @@
 .transfer-bar {background:white;padding:0 28px;gap:12px;border-bottom:1px solid #e0e6f1}
 .transfer-bar>div {gap:26px;margin-right:auto}
 .transfer-bar>div button {height:55px;padding:0;font-size:15px;font-weight:610;color:#596986;border-bottom:2px solid transparent}
+.transfer-bar>div button:hover {color:var(--brand)}
+.transfer-bar>div button:focus-visible {outline-offset:-3px}
 .transfer-bar>div button[aria-pressed=true] {color:var(--brand);border-color:currentColor}
 .scene-control {display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid #d9e2f0;border-radius:50%;background:#fff;color:#435a80}
 .scene-control:hover {color:var(--brand);background:#eef4ff}
@@ -18,6 +20,7 @@
 .provider-chat {color:#252628;--send:#151619;padding:16px 19px 18px}
 .provider-chat[data-service=Claude] {background:#fbf9f5;color:#352e2a;--send:#c96a45;border-color:#e6e1da}
 .provider-chat header {gap:5px;padding-bottom:12px;border-bottom:1px solid #19295512}
+.provider-chat header small {margin-left:auto;font-weight:580;color:var(--quiet)}
 .provider-chat button {gap:7px;border-radius:8px;min-height:36px;font-size:14px;font-weight:590;padding:5px 10px;color:#5d626d}
 .provider-chat img {width:19px;height:19px;flex:none}
 .provider-chat button:not([aria-pressed=true]) img {opacity:.7}
@@ -69,6 +72,11 @@
 .arrival b {font-size:15px;font-weight:670}
 .arrival small {font-size:13px;color:#4e6793}
 .arrival svg {flex:none}
+.arrival-essay {padding-top:22px}
+.arrival-essay strong {color:var(--brand);font-size:13px}
+.arrival-essay p {font-size:16px;font-weight:590;line-height:1.6;margin:10px 0 20px}
+.arrival-essay .arrival {padding:15px}
+.arrival-essay .arrival small {font-size:14px;line-height:1.55}
 .agenda .arrival {position:absolute;top:calc(100% / 3 + 7px);left:45px;right:1px;border-left:3px solid #3766d5;border-radius:4px 9px 9px 4px}
 .arrival[data-arrived=false] {visibility:hidden}
 .arrival[data-arrived=true] {animation:arrive .52s cubic-bezier(.22,.85,.27,1.08)}
@@ -185,6 +193,9 @@
   .provider-chat[data-sent=false] .composer {margin-top:6px}
 }
 @media(max-width:800px) {
+  .transfer-bar {padding-inline:16px}
+  .transfer-bar>div {gap:15px}
+  .transfer-bar>div button {font-size:14px}
   .transfer-panels {grid-template-columns:minmax(0,1fr);padding:16px}
   .chat-scenes .chat-line,.provider-chat[data-sent=true] .composer,.provider-chat[data-sent=false] .chat-scenes,
   .week,.agenda time,.arrival-list p,.arrival-list>div:not(.arrival) {display:none}
@@ -197,8 +208,8 @@
   .provider-chat {min-height:118px}
   .destination {min-height:118px}
   .provider-chat header {padding-bottom:7px}
-  .provider-chat button {min-height:33px;font-size:13px}
-  .chat-scenes {gap:8px;font-size:13px;min-height:0;height:60px;padding:6px 0 0;align-content:center}
+  .provider-chat button {min-height:40px;font-size:13px}
+  .chat-scenes {gap:8px;font-size:13px;min-height:51px;padding:6px 0 0;align-content:center}
   .chat-line img {width:16px;height:16px}
   .composer {margin:9px 0 0;min-height:51px;padding:5px 10px;gap:7px;border-radius:15px;font-size:13px}
   .air-route {width:36px;height:36px;margin:auto;display:grid;align-items:center;transform:rotate(90deg)}
@@ -208,6 +219,10 @@
   .destination header strong {font-size:18px}
   .agenda {min-height:0}
   .arrival {padding:8px 12px}
+  .arrival-essay {padding-top:10px}
+  .arrival-essay p {margin:4px 0 10px;font-size:14px}
+  .arrival-essay .arrival {padding:10px 12px}
+  .arrival-essay .arrival small {font-size:13px}
   .arrival b {font-size:14px}
   .arrival small {font-size:12px}
   .file-scene {width:min(100%,510px);margin:auto}
@@ -228,11 +243,15 @@
   .tour-job>.tour-hand {right:3px;top:12px}
   .tour-lane header {padding:0}
   .transfer {border-radius:15px;box-shadow:0 0 0 4px #ffffff75,0 14px 40px #17376b20}
-  .transfer-bar {padding:0 13px;gap:5px}
-  .transfer-bar>div {gap:14px}
-  .transfer-bar>div button {height:51px;font-size:13px}
+  .transfer-bar {padding:0 9px;gap:5px}
+  .transfer-bar>div {flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:0 4px}
+  .transfer-bar>div button {height:44px;font-size:13px}
+  .transfer-bar .scene-control {width:44px;height:44px}
   .transfer-panels {padding:11px}
-  .provider-chat,.destination {padding:12px;border-radius:12px}
+  .provider-chat,.destination {padding:10px 12px;border-radius:12px;min-height:110px}
+  .provider-chat button {padding-inline:6px;min-height:44px}
+  .provider-chat header {padding-bottom:3px}
+  .air-route {width:28px;height:28px}
   .scene-control {width:33px;height:33px}
   .file-scene .scene-control {top:0}
   .composer .send {width:26px;height:26px}
@@ -242,8 +261,8 @@
   .composer {font-size:12px}
   .composer>svg {display:none}
   .chat-scenes {font-size:12px}
-  .transfer-bar>div {gap:10px}
   .transfer-bar>div button {font-size:12px}
+  .provider-chat button {padding-inline:4px;gap:4px}
   .arrival small {font-size:11px}
   .question-sheet {width:59%;padding:3.4cqw;right:1%}
 }

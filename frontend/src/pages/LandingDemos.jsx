@@ -1,8 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ArrowUp, BriefcaseBusiness, CalendarDays, Check, ChevronRight, Columns3, FileText, GripVertical, Hand, Inbox, List, Pause, Play, Plus, RotateCcw} from 'lucide-react';
+import {ArrowUp, BriefcaseBusiness, CalendarDays, Check, ChevronRight, Columns3, FileText, GripVertical, Hand, Inbox, List, MessagesSquare, Pause, Play, Plus, RotateCcw, Star} from 'lucide-react';
 import CompanyInitial from '../components/CompanyInitial.jsx';
 import StatusChip from '../components/StatusChip.jsx';
-import {tasks} from '../mcp-guide.js';
 import chatGPT from '../assets/openai.svg';
 import claude from '../assets/claude-color.svg';
 import './landing-demos.css';
@@ -122,47 +121,71 @@ export function useScene(last, delay, {timedSteps = last, firstScreen = false, r
 }
 
 const services = {ChatGPT:chatGPT, Claude:claude};
-const scenarios = {
-  'schedule.add': {
-    icon:CalendarDays, title:'소담식품 면접', start:'금요일 오후에는 일정이 없어요.',
-    request:'금요일 오후 2시에 소담식품 면접 추가해 줘.', reply:'JaNovel에 면접 일정을 추가했어요.',
-  },
-  'postings.add': {
-    icon:BriefcaseBusiness, title:'소담식품 · 마케팅', start:'소담식품 마케팅 공고는 금요일 마감이고 자소서 문항은 2개예요.',
-    request:'맞아. 이대로 JaNovel에 등록해 줘.', reply:'지원 목록에 공고를 등록했어요.',
-  },
-  'experiences.import': {
-    icon:Inbox, title:'축제 대기 시간 단축', detail:'주문·수령 줄 분리  ·  20분에서 5분으로', start:'줄을 둘로 나눠서 대기 시간을 15분이나 줄였네요.',
+const interviewQuestion = '대기 시간이 20분에서 5분으로 줄었다고 했는데, 어떻게 측정했나요?';
+// 연결 화면의 개별 권한과 달리 한 장면에서 제출본 조회와 질문 추가를 함께 보여 준다.
+const scenarios = [
+  {
+    label:'경험 가져오기', destination:'받은 경험', icon:Inbox, title:'축제 대기 시간 단축', detail:'주문·수령 줄 분리  ·  20분에서 5분으로',
+    list:'저장할 경험', rows:['동아리 신입 모집','봉사 일정 조율'],
+    start:'줄을 둘로 나눠서 대기 시간을 15분이나 줄였네요.',
     request:'그 축제 부스 경험을 JaNovel로 보내 줘.', reply:'JaNovel에 축제 부스 경험을 보냈어요.',
   },
-};
+  {
+    label:'공고 등록', destination:'지원 현황', icon:BriefcaseBusiness, title:'소담식품 · 마케팅', detail:'금요일 마감 · 자소서 2문항',
+    list:'지원할 공고', rows:['봄날여행 · 인사','한결유통 · 영업 관리'],
+    start:'소담식품 마케팅 공고는 금요일 마감이고 자소서 문항은 2개예요.',
+    request:'이 공고를 JaNovel에 등록해 줘.', reply:'지원 목록에 공고를 등록했어요.',
+  },
+  {
+    label:'일정 추가', destination:'일정', icon:CalendarDays, title:'소담식품 면접', detail:'금요일 오후 2시',
+    start:'금요일 오후에는 일정이 없어요.',
+    request:'금요일 오후 2시에 소담식품 면접 추가해 줘.', reply:'JaNovel에 면접 일정을 추가했어요.',
+  },
+  {
+    label:'자소서 작성', destination:'자소서 작성', icon:FileText, title:'새 버전 · 축제 부스 운영', detail:'스냅샷 1개 · 주문과 수령을 나눈 경험',
+    source:'사람들이 겪는 불편을 해결한 경험을 들려주세요.',
+    start:'동아리 모집 대신 축제 부스에서 대기 줄을 나눈 경험으로 써 봤어요.',
+    request:'이 글을 새 버전으로 저장하고 스냅샷도 남겨 줘.', reply:'원래 버전은 두고 새 버전에 스냅샷을 남겼어요.',
+  },
+  {
+    label:'제출본 변경', destination:'제출본', icon:Star, title:'제출본 수정', detail:'평균 대기 시간이 20분에서 5분으로 줄었습니다.',
+    source:'기존 제출본에는 “평균 대기 시간이 크게 줄었습니다.”라고 적혀 있어요.',
+    start:'소담식품 1번의 마지막 문장을 “평균 대기 시간이 20분에서 5분으로 줄었습니다.”로 바꿀까요?',
+    request:'응, 실제로 낸 글에 맞춰 제출본을 고쳐 줘.', reply:'JaNovel에 보관한 제출본만 바꿨어요.',
+  },
+  {
+    label:'면접 준비', destination:'면접 준비', icon:MessagesSquare, title:'예상 질문 추가', detail:interviewQuestion,
+    source:'제출본 “평균 대기 시간이 20분에서 5분으로 줄었습니다.”',
+    start:'소담식품 제출본에서 뽑은 질문이에요. “'+interviewQuestion+'”',
+    request:'이 질문을 소담식품 면접 준비에 추가해 줘.', reply:'기존 질문과 답변은 그대로 두고 새 질문을 추가했어요.',
+  },
+];
 
 function Destination({task,arrived}) {
-  const {icon:Icon, title, detail = task.detail} = scenarios[task.scope];
-  const schedule = task.scope==='schedule.add';
-  const job = task.scope==='postings.add';
+  const {icon:Icon, title, detail, source, rows} = task;
   const result = <div className="arrival" data-arrived={arrived}>
     <span><b>{title}</b><small>{detail}</small></span><Check size={17}/>
   </div>;
-  return <div className="destination" role="group" aria-label="JaNovel 등록 예시">
+  return <div className="destination" role="group" aria-label="JaNovel 등록 예시" aria-live="polite">
     <header><strong>JaNovel.</strong><ChevronRight size={15}/><Icon size={16}/>{task.destination}</header>
-    {schedule ? <>
+    {source ? <div className="arrival-essay">
+      <strong>소담식품 · 1번 문항</strong><p>{source}</p>{result}
+    </div> : rows ? <div className="arrival-list">
+      <p>{task.list} <b>{rows.length + (arrived ? 1 : 0)}</b></p>
+      {result}
+      {rows.map(row=><div key={row}><Icon size={16}/>{row}</div>)}
+    </div> : <>
       <div className="week">{['월','화','수','목','금','토','일'].map((day,i)=>
         <span key={day}>{day}<b className={day==='금'?'friday':''}>{10+i}</b></span>)}</div>
       <div className="agenda"><time>13:00</time><time>14:00</time><time>15:00</time>{result}</div>
-    </> : <div className="arrival-list">
-      <p>{job?'지원할 공고':'저장할 경험'} <b>{arrived ? 3 : 2}</b></p>
-      {result}
-      <div><Icon size={16}/>{job?'봄날여행 · 인사':'동아리 신입 모집'}</div>
-      <div><Icon size={16}/>{job?'한결유통 · 영업 관리':'봉사 일정 조율'}</div>
-    </div>}
+    </>}
   </div>;
 }
 
 export function ChatTransfer() {
   const [service, setService] = useState('ChatGPT');
-  const [task, setTask] = useState(tasks[0]);
-  const {start, request, reply} = scenarios[task.scope];
+  const [task, setTask] = useState(scenarios[0]);
+  const {start, request, reply} = task;
   const takeoff = request.length + 8;
   const scene = useScene(takeoff + 1, 72, {timedSteps:takeoff, firstScreen:true});
   const sent = scene.step >= request.length + 3;
@@ -170,16 +193,16 @@ export function ChatTransfer() {
   const arrived = scene.step > takeoff;
   return <div ref={scene.ref} className="transfer" data-paused={scene.paused}>
     <div className="transfer-bar">
-      <div role="group" aria-label="연결 예시 선택">{tasks.map(item=>
-        <button key={item.scope} aria-pressed={item===task} onClick={()=>{setTask(item);scene.replay();}}>{item.label}</button>)}</div>
+      <div role="group" aria-label="연결 예시 선택">{scenarios.map(item=>
+        <button key={item.label} aria-pressed={item===task} onClick={()=>{setTask(item);scene.replay();}}>{item.label}</button>)}</div>
       {scene.control}
     </div>
     <div className="transfer-panels">
       <div className="provider-chat" data-sent={sent} data-service={service} role="group" aria-label="외부 AI 대화 예시">
         <header role="group" aria-label="대화할 AI 선택">{Object.entries(services).map(([name,icon])=>
           <button key={name} aria-pressed={name===service} onClick={()=>{setService(name);scene.replay();}}>
-            <img src={icon} alt=""/>{name}</button>)}</header>
-        <div className="chat-scenes" key={task.scope+service}>
+            <img src={icon} alt=""/>{name}</button>)}<small>MCP 연결 예시</small></header>
+        <div className="chat-scenes" key={task.label+service}>
           <div className="chat-line"><img src={services[service]} alt=""/>{start}</div>
           {sent && <p className="outgoing">{request}</p>}
           {sent && <div className="chat-line"><img src={services[service]} alt=""/>

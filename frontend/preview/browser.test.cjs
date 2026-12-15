@@ -15,7 +15,7 @@ async function open(t,width,height,file='JaNovel.html') {
   return page;
 }
 
-for(const [width,height] of [[1366,768],[390,844],[375,667]]) {
+for(const [width,height] of [[1366,768],[390,844],[375,667],[320,640]]) {
   test(width+'px 첫 화면에서 스크롤 없이 경험이 도착하고 다시 재생할 수 있다', async t=>{
     const page=await open(t,width,height);
     const demo=page.locator('.transfer');
@@ -71,7 +71,62 @@ test('오프라인 모의면접에서 추가한 PDF 본문이 연습 질문에 �
   await page.locator('.practice-preview-list').getByText(/waiting time/).waitFor({timeout:5000});
 });
 
-test('랜딩에서 제출본과 답변에 이어지는 꼬리 질문, 피드백과 다인 면접을 둘러본다',async t=>{
+test('랜딩의 MCP 예시는 연결한 AI를 유지하며 자소서와 제출본, 면접 준비의 결과를 구분한다',async t=>{
+  const page=await open(t,375,667);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const demo=page.locator('.transfer');
+  assert.match(await demo.innerText(),/MCP/);
+  const provider=demo.getByRole('button',{name:'Claude'});
+  await provider.click();
+  const choices=demo.getByRole('group',{name:'연결 예시 선택'});
+  for (const [name,expected] of [
+    ['자소서 작성',/새 버전[^]*스냅샷/],
+    ['제출본 변경',/제출본[^]*20분에서 5분/],
+    ['면접 준비',/예상 질문[^]*어떻게 측정/],
+    ['공고 등록',/소담식품[^]*금요일 마감/],
+    ['일정 추가',/소담식품 면접[^]*오후 2시/],
+    ['경험 가져오기',/축제[^]*20분에서 5분/],
+  ]) {
+    await choices.getByRole('button',{name}).click({timeout:1500});
+    assert.match(await demo.locator('.arrival').innerText(),expected);
+    assert.equal(await provider.getAttribute('aria-pressed'),'true');
+    assert.equal(await demo.getByText('준비 중').count(),0,name);
+    assert.ok(await demo.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+});
+
+test('랜딩의 MCP 안내는 새 작업과 제출본 기반 면접 준비에 함께 필요한 권한을 설명한다',async t=>{
+  const page=await open(t,390,844);
+  const faq=page.locator('#faq details').filter({hasText:'내 AI를 연결하면'});
+  await faq.locator('summary').click();
+  const answer=await faq.locator('p').innerText();
+  assert.doesNotMatch(answer,/준비 중/);
+  for (const label of ['자소서','제출본 변경','면접 질문·답변','제출본 조회']) assert.ok(answer.includes(label),label);
+  assert.match(answer,/함께/);
+});
+
+test('랜딩의 JaNovel AI에서 원하는 첨삭만 반영하고 개별 수정안을 되돌린다',async t=>{
+  const page=await open(t,1440,900);
+  assert.doesNotMatch(await page.locator('.landing').textContent(),/Luna|Terra|Sol|Astra|모델을 고르/);
+  await page.getByRole('navigation').getByRole('button',{name:'JaNovel AI'}).click({timeout:1500});
+  const demo=page.locator('#janovel-ai');
+  assert.match(await demo.innerText(),/OpenAI API/);
+  const essay=demo.getByRole('article');
+  const original=await essay.innerText();
+  assert.match(original,/동선을 개선했습니다[^]*크게 줄었습니다/);
+  const apply=demo.getByRole('button',{name:/반영하기/});
+  await apply.first().click();
+  assert.match(await essay.innerText(),/수령대[^]*크게 줄었습니다/);
+  await apply.click();
+  assert.match(await essay.innerText(),/수령대[^]*20분에서 5분/);
+  const undo=demo.getByRole('button',{name:/되돌리기/});
+  await undo.first().press('Enter');
+  assert.match(await essay.innerText(),/동선을 개선했습니다[^]*20분에서 5분/);
+  await undo.click();
+  assert.equal(await essay.innerText(),original);
+});
+
+test('랜딩에서 제출본과 답변에 이어지는 꼬리 질문과 피드백을 혼자 연습한다',async t=>{
   const page=await open(t,1440,900);
   const jump=page.getByRole('navigation').getByRole('button',{name:'AI 모의면접'});
   assert.equal(await jump.count(),1);
@@ -86,12 +141,9 @@ test('랜딩에서 제출본과 답변에 이어지는 꼬리 질문, 피드백�
   assert.match(await demo.innerText(),/주문하기 전/);
   await step('피드백');
   assert.match(await demo.innerText(),/측정/);
-  await step('친구와 연습');
-  assert.match(await demo.innerText(),/지원자/);
-  await step('복기');
-  assert.match(await demo.innerText(),/발언 시간/);
-  await step('혼자 연습');
-  assert.match(await demo.innerText(),/제출본/);
+  assert.doesNotMatch(await page.locator('.landing').textContent(),/친구|커뮤니티/);
+  await page.locator('.tour-nav').getByRole('button',{name:'면접 준비'}).click();
+  assert.match(await page.locator('.tour-content').innerText(),/답변 흐름[^]*준비 중/);
 });
 
 test('작은 화면에서 동작 줄이기를 켜도 면접 장면을 직접 선택할 수 있다',async t=>{
@@ -262,7 +314,7 @@ test('휴대폰과 동작 줄이기에서는 고정 구간 없이 직접 내용�
   assert.equal(await page.locator('.rehearsal [aria-pressed=true]').innerText(),'첫 질문');
 });
 
-test('면접 방식을 바꾼 뒤에는 스크롤이 첫 질문이나 직접 재생을 덮어쓰지 않는다',async t=>{
+test('면접 첫 질문으로 돌아간 뒤에는 스크롤이 직접 고른 장면이나 재생을 덮어쓰지 않는다',async t=>{
   const page=await open(t,1440,900);
   await page.getByRole('navigation').getByRole('button',{name:'AI 모의면접'}).click();
   const demo=page.locator('#interview-tour');
@@ -270,13 +322,13 @@ test('면접 방식을 바꾼 뒤에는 스크롤이 첫 질문이나 직접 재
   const active=()=>demo.locator('.rehearsal-controls [aria-pressed=true]').innerText();
   assert.equal(await active(),'꼬리 질문');
   const before=(await demo.locator('.rehearsal').boundingBox()).y;
-  await demo.getByRole('button',{name:'친구와 연습'}).click();
+  await demo.getByRole('button',{name:'첫 질문'}).click();
   await scrollByViewport(page,.16);
   assert.ok(before-(await demo.locator('.rehearsal').boundingBox()).y>110);
-  assert.equal(await active(),'공통 질문');
+  assert.equal(await active(),'첫 질문');
   await demo.getByRole('button',{name:'재생',exact:true}).click();
   await scrollByViewport(page,.13);
-  assert.equal(await active(),'공통 질문');
+  assert.equal(await active(),'첫 질문');
   await demo.getByRole('button',{name:'일시정지'}).click();
 });
 
@@ -382,16 +434,19 @@ test('동작 줄이기에서는 최종 일정을 바로 보여 주고 키보드�
   }
 });
 
-test('작은 태블릿에서도 메뉴와 달력 날짜를 한 줄로 표시한다',async t=>{
+test('화면 폭에 맞춰 메뉴와 MCP 작업 이름, 달력 날짜를 한 줄로 표시한다',async t=>{
   const page=await open(t,820,700);
-  await page.emulateMedia({reducedMotion:'reduce'});
   await page.locator('.demo-day').first().waitFor();
-  const wrapped=await page.locator('.land-nav a,.land-nav button,.demo-day').evaluateAll(items=>items.filter(item=>{
-    const range=document.createRange();
-    range.selectNodeContents(item);
-    return range.getClientRects().length>1;
-  }).map(item=>item.textContent));
-  assert.deepEqual(wrapped,[]);
+  await page.evaluate(()=>document.fonts.ready);
+  for(const width of [320,601,820,960,1024,1100]) {
+    await page.setViewportSize({width,height:700});
+    const wrapped=await page.locator('.land-nav a,.land-nav button,.transfer-bar button[aria-pressed],.demo-day').evaluateAll(items=>items.filter(item=>{
+      const range=document.createRange();
+      range.selectNodeContents(item);
+      return range.getClientRects().length>1;
+    }).map(item=>item.textContent));
+    assert.deepEqual(wrapped,[],width+'px');
+  }
 });
 
 test('터치 화면에서 첫날과 마지막 날을 탭하면 방향에 맞춰 기간과 매주 반복을 구분한다',async t=>{

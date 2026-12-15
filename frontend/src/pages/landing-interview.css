@@ -11,10 +11,7 @@
 .interview-pitch small {color:#c3d0e5;font-size:13px;font-weight:500;border-left:1px solid #647797;padding-left:12px}
 .interview-pitch h2 {font-size:clamp(30px,3.12vw,46px);line-height:1.26;letter-spacing:-.05em;margin:18px 0 20px;font-weight:710}
 .interview-pitch p {font-size:clamp(16px,1.18vw,18px);line-height:1.75;color:#c4d1e8;max-width:24em;text-wrap:pretty;min-height:5.25em}
-.rehearsal-mode {display:inline-flex;gap:4px;border:1px solid #344969;border-radius:13px;padding:4px;margin-top:30px}
-.rehearsal-mode button,.rehearsal-source,.rehearsal-turn span,.rehearsal-controls {display:flex;align-items:center;justify-content:center;gap:8px}
-.rehearsal-mode button {font-weight:590;font-size:15px;min-height:44px;color:#c3d3eb;padding:0 18px;border-radius:9px}
-.rehearsal-mode button[aria-pressed=true] {background:#e3efff;color:#102a59}
+.rehearsal-source,.rehearsal-turn span,.rehearsal-controls {display:flex;align-items:center;justify-content:center;gap:8px}
 #interview-tour button:focus-visible {outline-color:#a4c8ff;outline-offset:3px}
 #interview-tour button[aria-pressed=false]:hover {background:#ffffff12;color:white}
 .rehearsal {display:grid;text-align:center;align-content:center;min-width:0}
@@ -23,7 +20,6 @@
 .rehearsal-voices {
   height:clamp(202px,16vw,240px);position:relative;display:flex;align-items:center;justify-content:center;gap:9%;
 }
-.rehearsal-voices[data-together=true]>div {display:grid;place-items:center;gap:10px;color:#c2d5f8;font-size:14px}
 .question-voice svg {
   position:absolute;left:0;top:24%;width:100%;height:52%;stroke:#72a9fe;stroke-width:.85;opacity:.5;fill:none;
   mask-image:linear-gradient(90deg,transparent,#000 23%,transparent 37% 63%,#000 77%,transparent);
@@ -41,12 +37,6 @@
 .wait-timeline span:before {content:"";width:14px;height:14px;border-radius:50%;background:#84e6da;box-shadow:0 0 0 6px #84e6da20}
 .wait-timeline span:first-child:before {background:#697e9d;box-shadow:none}
 .rehearsal-voices .practice-orb {display:block;width:clamp(202px,16vw,240px);aspect-ratio:1}
-.rehearsal-voices[data-together=true] .practice-orb,.rehearsal-voices b {
-  width:clamp(72px,6vw,96px);aspect-ratio:1;border-radius:50%;background:#13284a;box-shadow:0 0 0 1px #b8d6ff47;
-}
-.rehearsal-voices b {display:grid;place-items:center;color:#e2ecff;font-size:19px;font-weight:640;background:#3b4e7a}
-.rehearsal-voices>div:last-child b {background:#235566}
-.rehearsal-voices[data-together=true] [data-active=true] :is(b,canvas) {box-shadow:0 0 0 2px #9eceff,0 0 0 8px #9eceff20}
 .rehearsal-turn {min-height:7.7em;font-size:clamp(19px,1.65vw,25px);display:grid;justify-items:center}
 .rehearsal-turn span {color:var(--voice);font-size:15px;line-height:1.5;font-weight:560}
 .rehearsal-turn p {max-width:24em;margin:12px auto 0;line-height:1.55;font-weight:590;letter-spacing:-.032em;text-wrap:balance}
@@ -65,7 +55,6 @@
 @media (max-width:960px) {
   .interview-showcase {gap:3%}
   .interview-pitch h2 {font-size:clamp(25px,3.2vw,30px)}
-  .rehearsal-mode button {padding:0 12px;font-size:14px}
   .rehearsal-controls {gap:6px}
   .rehearsal-controls button:not(.scene-control) {font-size:14px}
 }
@@ -75,12 +64,10 @@
   .interview-pitch h2 {font-size:clamp(25px,6.6vw,34px);margin:12px 0}
   .interview-pitch h2 br:last-child {display:none}
   .interview-pitch p {font-size:15px;min-height:0;max-width:36em}
-  .rehearsal-mode {margin-top:18px}
   .rehearsal {border-top:1px solid #ffffff2b;padding-top:24px}
   .rehearsal-source {gap:6px;font-size:13px}
   .rehearsal-voices {height:162px}
   .rehearsal-voices .practice-orb {width:162px}
-  .rehearsal-voices[data-together=true] .practice-orb,.rehearsal-voices b {width:62px}
   .rehearsal-turn {font-size:18px;min-height:150px}
   .rehearsal-turn span {font-size:14px}
   .rehearsal-controls button:not(.scene-control) {font-size:13px}
