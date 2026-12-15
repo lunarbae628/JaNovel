@@ -553,6 +553,334 @@ test('면접 주소를 직접 열고 새로고침하거나 뒤로 가도 같은 
   assert.equal(await records.getAttribute('aria-current'),'page');
 });
 
+const interviewPath='/applications/1/interview';
+const recordingPath=interviewPath+'/questions/q/recording';
+const flowView=(answerFlow=['기존'])=>({version:1,source:'',records:[],questions:[
+  {id:'q',prompt:'무엇을 했나요?',answer:'검증했어요.',answerFlow},
+  {id:'next',prompt:'결과는요?',answer:'다른 답변',answerFlow:[]},
+]});
+const noRecording=route=>route.fulfill({status:404,json:{error:'RECORDING_NOT_FOUND'}});
+const firstKeyword=dialog=>dialog.getByLabel('키워드 1',{exact:true});
+async function editFlow(page) {
+  await button(page,'답변 흐름 편집').click();
+  const dialog=page.getByRole('dialog');
+  await firstKeyword(dialog).waitFor();
+  return dialog;
+}
+
+async function mockMicrophone(page) {
+  await page.evaluate(()=>{
+    window.micRequests=0;
+    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+      window.micRequests++;
+      return new MediaStream();
+    }}});
+    window.MediaRecorder=class {
+      mimeType='audio/webm';
+      start(){this.state='recording';}
+      stop(){
+        this.state='inactive';
+        this.ondataavailable?.({data:new Blob(['audio'])});
+        this.onstop?.();
+      }
+    };
+  });
+}
+
+for (const value of ['변경','']) {
+  test('면접 회귀 · '+(value?'적용':'모두 지우기')+' 즉시 저장하고 응답 대기 중에만 이탈을 경고한다',async t=>{
+    let view=flowView();
+    const gate=Promise.withResolvers();
+    t.after(()=>gate.resolve());
+    const page=await open(t,'/interviews/1',{[interviewPath]:async route=>{
+      if(route.request().method()==='PUT') {
+        view={...route.request().postDataJSON(),version:2};
+        await gate.promise;
+      }
+      return route.fulfill({json:view});
+    }});
+    const shouldWarn=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+    const dialog=await editFlow(page);
+    await firstKeyword(dialog).fill(value);
+    await button(dialog,value?'적용':'모두 지우기').click();
+    const status=page.locator('.interview-card-footer [role=status]');
+    assert.equal(await status.innerText(),'저장 중');
+    assert.equal(await shouldWarn(),true);
+    gate.resolve();
+    await page.waitForFunction(()=>!document.querySelector('.interview-card-footer [role=status]').textContent);
+    assert.equal(await shouldWarn(),false);
+    assert.deepEqual(view.questions[0].answerFlow,value?[value]:[]);
+    await page.reload();
+    await button(page,value?'답변 흐름 편집':'키워드 추가').waitFor();
+    assert.deepEqual(await page.locator('.answer-flow [role=listitem]').allInnerTexts(),value?[value]:[]);
+  });
+}
+
+test('면접 회귀 · 같은 키워드나 AI 되돌리기를 적용하고 질문을 옮겨도 저장하지 않는다',async t=>{
+  let puts=0;
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:route=>{
+      if(route.request().method()==='PUT') puts++;
+      return route.fulfill({json:flowView()});
+    },
+    [interviewPath+'/answer-flow']:{answerFlow:['추천']},
+  });
+  let dialog=await editFlow(page);
+  await firstKeyword(dialog).fill(' 기존 ');
+  await button(dialog,'적용').click();
+  dialog=await editFlow(page);
+  await button(dialog,'AI 추출').click();
+  await button(dialog,'되돌리기').click();
+  await button(dialog,'적용').click();
+  await page.getByText('결과는요?',{exact:true}).click();
+  await frames(page);
+  assert.equal(puts,0);
+});
+
+test('면접 회귀 · 구버전 서버에서 편집을 막고 저장 도중 지원이 사라져도 적용한 키워드를 남긴다',async t=>{
+  const legacy=flowView();
+  for(const q of legacy.questions) delete q.answerFlow;
+  const page=await open(t,'/interviews/1',{[interviewPath]:route=>
+    route.fulfill({json:route.request().method()==='GET'?flowView():{...legacy,version:2}})});
+  const dialog=await editFlow(page);
+  await firstKeyword(dialog).fill('살릴 입력');
+  await button(dialog,'적용').click();
+  await page.getByRole('alert').filter({hasText:'답변 흐름'}).waitFor();
+  await page.getByText('살릴 입력',{exact:true}).waitFor();
+  const old=await open(t,'/interviews/1',{[interviewPath]:legacy});
+  await old.getByLabel('답변',{exact:true}).waitFor();
+  assert.equal(await button(old,'키워드 추가').isEnabled(),false);
+  assert.equal(await old.getByLabel('답변',{exact:true}).isEditable(),true);
+});
+
+for (const [endpoint,denied] of [['/applications/1',404],[interviewPath,403]]) {
+  test('면접 재검토 · '+denied+' 후 재조회가 실패해도 정상 응답 전까지 이전 질문을 다시 열지 않는다',async t=>{
+    let status=200;
+    const page=await open(t,'/interviews/1',{
+      [interviewPath]:flowView(),
+      [endpoint]:route=>status===200 ? route.fulfill({json:endpoint===interviewPath?flowView():writing})
+        : route.fulfill({status,json:{error:status===404?'APPLICATION_NOT_FOUND':'UNAVAILABLE'}}),
+    });
+    const answer=page.getByLabel('답변',{exact:true});
+    await answer.waitFor();
+    status=denied;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('alert').filter({hasText:denied===404?'찾을 수 없어요':'접근 권한이 없어요'}).waitFor();
+    assert.equal(await answer.count(),0);
+    status=503;
+    await button(page,'다시 시도').click();
+    await page.getByRole('alert').filter({hasText:/연결하지 못했어요|최신 정보를 불러오지 못했어요/}).waitFor();
+    assert.equal(await answer.count(),0);
+    status=200;
+    await button(page,'다시 시도').click();
+    await answer.waitFor();
+  });
+}
+
+test('면접 재검토 · 빈 키워드를 그대로 두고 본문만 저장하면 구버전 서버에서도 녹음을 시작한다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    [recordingPath]:noRecording,
+    [interviewPath]:route=>{
+      if(route.request().method()==='GET') return route.fulfill({json:flowView([])});
+      const body=route.request().postDataJSON();
+      for(const question of body.questions) delete question.answerFlow;
+      return route.fulfill({json:{...body,version:2}});
+    },
+  });
+  await mockMicrophone(page);
+  const saved=page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/interview'));
+  const answer=page.getByLabel('답변',{exact:true});
+  await answer.fill('본문만 수정');
+  await saved;
+  await frames(page);
+  assert.equal(await page.locator('.interview-card-footer [role=status]').innerText(),'');
+  assert.equal(await answer.inputValue(),'본문만 수정');
+  await button(page,'답변 녹음').click();
+  const dialog=page.getByRole('dialog');
+  await button(dialog,'녹음 시작').click();
+  await button(dialog,'녹음 끝내기').waitFor();
+});
+
+test('면접 재검토 · 저장 충돌 뒤 지원 기록 삭제에 성공한 경우에만 이탈 경고를 해제한다',async t=>{
+  const application={...writing,version:1};
+  let removed=false, fail=true;
+  const page=await open(t,'/interviews/1',{
+    '/experiences':[saved],
+    '/applications':route=>route.fulfill({json:removed?[]:[application]}),
+    '/applications/1':route=>{
+      if(route.request().method()!=='DELETE') return route.fulfill({json:application});
+      if(fail) return route.fulfill({status:503,json:{error:'UNAVAILABLE'}});
+      removed=true;
+      return route.fulfill({status:204});
+    },
+    [interviewPath]:route=>route.request().method()==='PUT'
+      ? route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}}) : route.fulfill({json:flowView()}),
+  });
+  const shouldWarn=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  const dialog=await editFlow(page);
+  await firstKeyword(dialog).fill('저장 충돌');
+  await button(dialog,'적용').click();
+  await page.locator('.storage-banner').waitFor();
+  await page.getByRole('link',{name:'JaNovel 지원 현황'}).click();
+  await button(page,'소담식품 더보기').click();
+  await page.getByRole('menuitem',{name:'지원 기록 삭제'}).click();
+  await button(dialog,'삭제').click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await shouldWarn(),true);
+  fail=false;
+  await button(dialog,'삭제').click();
+  await dialog.waitFor({state:'hidden'});
+  await frames(page);
+  assert.ok(removed);
+  assert.equal(await shouldWarn(),false);
+});
+
+test('면접 회귀 · 다른 탭이 먼저 저장하면 키워드 충돌 해결 전에 마이크를 열지 않는다',async t=>{
+  let view=flowView();
+  const responses={
+    [recordingPath]:noRecording,
+    [interviewPath]:route=>{
+      if(route.request().method()==='PUT'){
+        if(route.request().headers()['if-match']!=='"'+view.version+'"') {
+          return route.fulfill({status:409,json:{error:'INTERVIEW_CONFLICT'}});
+        }
+        view={...route.request().postDataJSON(),version:view.version+1};
+      }
+      return route.fulfill({json:view});
+    },
+  };
+  const a=await open(t,'/interviews/1',responses);
+  await mockMicrophone(a);
+  const dialog=await editFlow(a);
+  await firstKeyword(dialog).fill('중요');
+  const b=await open(t,'/interviews/1',responses);
+  const saved=b.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/interview'));
+  await b.getByLabel('답변',{exact:true}).fill('다른 탭의 답변');
+  await saved;
+  await button(dialog,'적용').click();
+  await button(a,'답변 녹음').click();
+  await button(dialog,'녹음 시작').click();
+  await a.locator('.storage-banner').waitFor();
+  await frames(a);
+  assert.equal(await a.evaluate(()=>window.micRequests),0);
+  await button(a,'다시 불러오기').click();
+  await button(a,'내 입력 버리고 서버 내용 사용').click();
+  await a.waitForFunction(()=>document.querySelector('#interview-answer')?.value==='다른 탭의 답변');
+  await button(a,'답변 녹음').click();
+  await button(dialog,'녹음 시작').click();
+  await button(dialog,'녹음 끝내기').waitFor();
+});
+
+test('면접 회귀 · 인증 갱신 중 추출을 취소하고 이동하면 이전 답변을 재전송하지 않는다',async t=>{
+  const resume=Promise.withResolvers(), posts=[];
+  t.after(()=>resume.resolve());
+  let signedIn=false;
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:route=>{
+      posts.push(route.request().postDataJSON());
+      return route.fulfill(posts.length===1?{status:401,json:{error:'AUTH_REQUIRED'}}:{json:{answerFlow:['추천']}});
+    },
+    '/auth/refresh':async route=>{
+      if(signedIn) await resume.promise;
+      signedIn=true;
+      return route.fulfill({json:session});
+    },
+  });
+  const dialog=await editFlow(page);
+  const refresh=page.waitForRequest(r=>r.url().endsWith('/auth/refresh'));
+  await button(dialog,'AI 추출').click();
+  await refresh;
+  await button(dialog,'취소').click();
+  await page.getByText('결과는요?',{exact:true}).click();
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/auth/refresh'));
+  resume.resolve();
+  await refreshed;
+  await frames(page);
+  assert.deepEqual(posts,[{answer:'검증했어요.'}]);
+});
+
+test('면접 회귀 · 키보드 추출 중과 제안 수신 후에 편집 창 안에서 Escape를 쓸 수 있다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:async route=>{await gate.promise;return route.fulfill({json:{answerFlow:['추천']}});},
+  });
+  const dialog=await editFlow(page);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await button(dialog,'추출 중').waitFor();
+  assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
+  gate.resolve();
+  await button(dialog,'되돌리기').waitFor();
+  await frames(page);
+  assert.ok(await firstKeyword(dialog).evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+});
+
+for (const recording of [false,true]) {
+  test('면접 회귀 · 백그라운드 재조회가 두 번 실패해도 '+(recording?'녹음':'키워드 편집')+'을 이어간다',async t=>{
+    let unavailable=false, uploads=0;
+    const page=await open(t,'/interviews/1',{
+      [interviewPath]:route=>unavailable ? route.fulfill({status:503,json:{error:'UNAVAILABLE'}}) : route.fulfill({json:flowView()}),
+      [recordingPath]:route=>{
+        if(route.request().method()==='GET') return noRecording(route);
+        uploads++;
+        return route.fulfill({status:204});
+      },
+    });
+    const dialog=page.getByRole('dialog');
+    if(recording) {
+      await mockMicrophone(page);
+      await button(page,'답변 녹음').click();
+      await button(dialog,'녹음 시작').click();
+      await button(dialog,'녹음 끝내기').waitFor();
+    } else {
+      await editFlow(page);
+      await firstKeyword(dialog).fill('편집 중');
+    }
+    unavailable=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('alert').filter({hasText:'최신 정보를 불러오지 못했어요'}).waitFor();
+    assert.equal(await dialog.isVisible(),true);
+    unavailable=false;
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('alert').filter({hasText:'최신 정보를 불러오지 못했어요'}).waitFor({state:'hidden'});
+    if(recording) {
+      await button(dialog,'녹음 끝내기').click();
+      await button(dialog,'다시 녹음').waitFor();
+      assert.equal(uploads,1);
+    } else {
+      assert.equal(await firstKeyword(dialog).inputValue(),'편집 중');
+    }
+  });
+}
+
+test('면접 회귀 · 320px에서 긴 키워드 열 개를 넣어도 질문과 첫 키워드부터 녹음한다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(Array.from({length:10},(_,i)=>i+'가'.repeat(39))),
+    [recordingPath]:noRecording,
+  });
+  await page.setViewportSize({width:320,height:568});
+  await mockMicrophone(page);
+  const dialog=page.getByRole('dialog');
+  await button(page,'답변 녹음').click();
+  await button(dialog,'녹음 시작').waitFor();
+  const inView=locator=>locator.evaluate(el=>{
+    const rect=el.getBoundingClientRect(), parent=el.closest('[role=dialog]').getBoundingClientRect();
+    return rect.top>=parent.top && rect.bottom<=parent.bottom;
+  });
+  assert.ok(await inView(dialog.getByText('무엇을 했나요?')));
+  await dialog.getByRole('listitem').last().scrollIntoViewIfNeeded();
+  await button(dialog,'녹음 시작').click();
+  await button(dialog,'녹음 끝내기').waitFor();
+  assert.ok(await inView(dialog.getByText('무엇을 했나요?')));
+  assert.ok(await inView(dialog.getByRole('listitem').first()));
+  assert.ok(await inView(button(dialog,'녹음 끝내기')));
+});
+
 test('답변 흐름을 추가하고 순서를 바꿔 저장하면 키워드 보기와 녹음 창에서 본문 없이 연습한다',async t=>{
   let view={version:1,source:'',records:[],questions:[
     {id:'first',prompt:'어떤 문제를 해결했나요?',answer:'본문을 숨깁니다.',answerFlow:[]},

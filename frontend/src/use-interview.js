@@ -68,6 +68,15 @@ export function useInterview(application, enabled) {
       timers.current.set(id,setTimeout(()=>save(id).catch(()=>{}),700));
     },
     flush:()=>save(id),
+    discard(applicationId) {
+      clearTimeout(timers.current.get(applicationId));
+      timers.current.delete(applicationId);
+      errors.current.delete(applicationId);
+      saving.current.delete(applicationId);
+      sessions.remove(applicationId);
+      client.removeQueries({queryKey:interviewKey(applicationId),exact:true});
+      if(active.current)render(value=>value+1);
+    },
     recordingChanged(questionId,hasRecording) {
       editor?.recordingChanged(questionId,hasRecording);
       client.setQueryData(interviewKey(id),editor?.saved());
