@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {BriefcaseBusiness, CalendarDays, Check, ChevronRight, ExternalLink, Inbox, MousePointer2, Plus, Pause, Play, RotateCcw, ShieldCheck} from 'lucide-react';
+import {BriefcaseBusiness, CalendarDays, Check, ChevronRight, ExternalLink, FileCheck, FilePenLine, FileText, Inbox, MessagesSquare, MousePointer2, Plus, Pause, Play, RotateCcw, ShieldCheck} from 'lucide-react';
 import {installUrl, tasks} from '../mcp-guide.js';
 import openai from '../assets/openai.svg';
 import claude from '../assets/claude-color.svg';
@@ -9,7 +9,8 @@ export const providers = {
   ChatGPT:{icon:openai, domain:'chatgpt.com'},
 };
 
-const taskIcons = {'experiences.import':Inbox, 'postings.add':BriefcaseBusiness, 'schedule.add':CalendarDays};
+const taskIcons = {'experiences.import':Inbox, 'postings.add':BriefcaseBusiness, 'schedule.add':CalendarDays,
+  'submissions.read':FileText, 'interview.questions':MessagesSquare, 'writing.manage':FilePenLine, 'submissions.change':FileCheck};
 
 export function ProviderChoices({address, onChoose, preview, loading}) {
   return <div className="provider-list">{Object.entries(providers).map(([name,info]) => {
@@ -32,7 +33,7 @@ export function GuideIntro({heading, children}) {
   return <>
     <div className="kicker">내 AI 연결</div>
     <h1 tabIndex={-1} ref={heading}>어떤 AI를 쓰고 있나요?</h1>
-    <p>경험 가져오기부터 공고 등록, 일정 추가까지 대화로 부탁하세요. 허용할 작업은 직접 고를 수 있어요.</p>
+    <p>공고 등록부터 자소서 작성, 면접 준비까지 대화로 부탁하세요. 허용할 작업은 직접 고를 수 있어요.</p>
     {children}
   </>;
 }
@@ -57,7 +58,7 @@ export function SetupSteps({name,frame,selectFrame}) {
   </ol>;
 }
 
-export function TaskExamples({task, onChange, children, scopes, disabled, foldPrompt}) {
+export function TaskExamples({task, prompt=task.prompt, onChange, children, scopes, disabled, foldPrompt}) {
   const [expanded,setExpanded] = useState(false);
   return <>
     <div className="task-options" role="group" aria-label="요청할 작업">
@@ -65,7 +66,7 @@ export function TaskExamples({task, onChange, children, scopes, disabled, foldPr
         <button key={item.scope} disabled={disabled} aria-pressed={item===task} onClick={()=>onChange(item)}>{item.label}</button>)}
     </div>
     <div className="request" key={task.scope}>
-      <p className={foldPrompt && !expanded ? 'folded' : undefined}>{task.prompt}</p>
+      <p className={foldPrompt && !expanded ? 'folded' : undefined}>{prompt}</p>
       {foldPrompt ? <div className="request-tools">
         <button className="toggle-prompt" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
           {expanded?'접기':'전체 보기'}
@@ -92,7 +93,7 @@ function Setup({name, frame, address}) {
     <div className="paper-head"><img src={info.icon} alt=""/>{name}<small>설정 예시</small></div>
     {frame===2 ? <>
       <h3>JaNovel · 허용할 작업</h3>
-      <div className="mini-choice">공고 · 일정 · 경험<ShieldCheck/></div>
+      <div className="mini-choice">원하는 작업만 선택<ShieldCheck/></div>
     </> : claude && frame===1 ? <>
       <h3>OAuth</h3><div className="mini-choice">Automatic registration (DCR)<Check/></div>
     </> : claude || frame===1 ? <>

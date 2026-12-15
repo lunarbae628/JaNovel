@@ -165,7 +165,7 @@ export function ChatTransfer() {
   const arrived = scene.step > takeoff;
   return <div ref={scene.ref} className="transfer" data-paused={scene.paused}>
     <div className="transfer-bar">
-      <div role="group" aria-label="연결 예시 선택">{tasks.map(item=>
+      <div role="group" aria-label="연결 예시 선택">{tasks.filter(item=>scenarios[item.scope]).map(item=>
         <button key={item.scope} aria-pressed={item===task} onClick={()=>{setTask(item);scene.replay();}}>{item.label}</button>)}</div>
       {scene.control}
     </div>

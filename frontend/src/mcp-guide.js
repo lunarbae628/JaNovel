@@ -14,7 +14,38 @@ export const tasks = [
     prompt:'이 대화에 공유한 채용 공고 원문 링크에서 회사, 직무, 마감일과 자소서 문항을 정리해 줘. 내가 확인하면 JaNovel에 등록해 줘.',
     title:'소담식품 · 마케팅', detail:'금요일 마감 · 자소서 2문항', description:'공고 링크를 보내면 내용을 확인한 뒤 지원 목록에 등록해요.',
   },
+  {
+    scope:'submissions.read', label:'제출본 조회', destination:'제출본', example:'소담식품에 제출한 지원 동기를 보여 줘.',
+    prompt:'JaNovel에서 소담식품에 제출한 자소서를 문항별로 보여 줘. 제출본이 없으면 설정 링크를 알려 줘.',
+    title:'소담식품 · 지원 동기', detail:'제출본 조회', description:'제출본으로 지정한 자소서만 읽어요.',
+  },
+  {
+    scope:'interview.questions', label:'면접 질문·답변', destination:'면접 준비', example:'방금 만든 질문을 소담식품 면접 준비에 넣어 줘.',
+    prompt:'이 대화에서 만든 면접 질문을 JaNovel의 소담식품 면접 준비에 추가해 줘. 기존 질문은 남겨 줘.',
+    title:'소담식품 · 예상 질문 5개', detail:'면접 준비에 등록', description:'예상 질문을 추가하고 질문별 답변을 고칠 수 있어요.',
+  },
+  {
+    scope:'writing.manage', label:'자소서 작성', destination:'자소서 작성', example:'소담식품 1번 문항을 새 버전으로 써 줘.',
+    prompt:'JaNovel에서 소담식품 자소서 1번 문항과 작성 중인 글을 읽고, 내가 한 일이 잘 드러나게 고쳐 줘. 확인하면 새 버전에 저장하고 스냅샷을 남겨 줘.',
+    title:'소담식품 · 1번 문항', detail:'새 버전과 스냅샷', description:'원래 글과 비교할 수 있게 다른 버전으로 남겨요.',
+  },
+  {
+    scope:'submissions.change', label:'제출본 변경', destination:'제출본', example:'실제로 낸 글과 다르게 적은 문장을 고쳐 줘.',
+    prompt:'JaNovel의 소담식품 1번 문항 제출본과 내가 붙여 넣은 글을 비교해 줘. 내가 확인하면 제출본을 붙여 넣은 글로 바꿔 줘.',
+    title:'소담식품 · 제출본 수정', detail:'1번 문항', description:'제출본을 고쳐도 작성 중인 글과 스냅샷은 그대로예요.',
+  },
 ];
+
+export function canPrepareInterview(scopes) {
+  return scopes.includes('interview.questions') && (scopes.includes('submissions.read') || scopes.includes('submissions.change'));
+}
+
+export function requestPrompt(task, scopeSets) {
+  if (task.scope==='interview.questions' && scopeSets?.some(canPrepareInterview)) {
+    return 'JaNovel에서 소담식품 자소서 제출본을 읽고 예상 면접 질문 10개를 만들어 줘. 내가 확인하면 면접 준비에 추가해 줘. 제출본이 없으면 설정 링크를 알려 줘.';
+  }
+  return task.prompt;
+}
 
 // URL이 정규화한 호스트만 검사한다. 도메인이 실제로 가리키는 IP는 브라우저에서 알 수 없다.
 function isLocalHost(hostname) {

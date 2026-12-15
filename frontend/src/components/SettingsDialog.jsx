@@ -7,6 +7,7 @@ import {useSettings} from '../use-settings.js';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {ServerState} from './ServerState.jsx';
 import {Field, Modal, Notice} from './UI.jsx';
+import {ScopeGuide} from './ScopeGuide.jsx';
 import './settings.css';
 
 const ConnectionGuide = lazy(() => import('./ImportGuide.jsx').then(module => ({default:module.LiveConnectionGuide})));
@@ -126,6 +127,7 @@ function Connections({onAdd}) {
           <small>{row.scopes.map(scope => workScopes[scope]?.[0]).join(' · ')}
             <time dateTime={row.connectedAt}>{new Date(row.connectedAt).toLocaleDateString('ko-KR')} 연결</time>
           </small>
+          <ScopeGuide scopes={row.scopes} scopeSets={row.scopeSets}/>
           {disconnect.isError && disconnect.variables === row.clientId &&
             <Notice type="error">연결을 끊지 못했어요. 다시 시도해 주세요.</Notice>}
         </div>

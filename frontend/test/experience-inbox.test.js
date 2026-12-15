@@ -66,7 +66,7 @@ test('선택한 항목을 저장한 뒤 나머지 지우기는 미리보기를 �
   assert.deepEqual(client.getQueryData(inboxKey), [newer]);
 });
 
-test('연결 안내에 세 작업을 모두 소개하고 붙여넣기와 건너뛰기를 유지한다', async t => {
+test('연결 안내에 작업을 소개하고 붙여넣기와 건너뛰기를 유지한다', async t => {
   const {ConnectionGuide} = await load(t, '/src/components/ImportGuide.jsx');
   const html = renderToStaticMarkup(createElement(ConnectionGuide, {onPaste:()=>{}}));
   for (const label of ['공고 등록','일정 추가','경험 가져오기','ChatGPT','Claude','답변 붙여넣기','나중에']) assert.ok(html.includes(label), label);
@@ -128,7 +128,7 @@ test('공개 주소가 있을 때만 AI 선택에서 바로 열고 오프라인 
   assert.doesNotMatch(render({address,preview:true}), /href=/);
 });
 
-test('연결 예시는 실제 권한 세 가지를 사용하며 일정만 선택하면 공고와 경험 요청을 보여 주지 않는다', async t => {
+test('연결 예시는 실제 권한을 사용하며 일정만 선택하면 공고와 경험 요청을 보여 주지 않는다', async t => {
   const {TaskExamples} = await load(t, '/src/components/ImportTutorial.jsx');
   const {tasks} = await import('../src/mcp-guide.js');
   const {workScopes} = await import('../src/mcp-api.js');
@@ -211,4 +211,31 @@ test('이미 받은 경험이 있을 때는 다시 연결하는 대신 받은 �
   const html = renderToStaticMarkup(createElement(ConnectionGuide,{inbox:{query:{data:items}}}));
   assert.match(html,/받은 경험 2개 보기/);
   assert.doesNotMatch(html,/어떤 AI를 쓰고 있나요/);
+});
+
+test('연결한 앱에서 아직 허용하지 않은 작업만 안내하고 제출본 변경이 가능하면 조회를 중복 안내하지 않는다', async t => {
+  const {ScopeGuide} = await load(t, '/src/components/ScopeGuide.jsx');
+  const render = (scopes,scopeSets=[scopes]) => renderToStaticMarkup(createElement(ScopeGuide, {scopes,scopeSets}));
+  const old = render(['experiences.import','schedule.add']);
+  assert.match(old, /제출본 조회[^]*면접 질문[^]*자소서 작성[^]*제출본 변경/);
+  assert.match(old, /다시 연결/);
+  assert.doesNotMatch(old, /일정 추가|경험 가져오기/);
+  const current = ['submissions.change','interview.questions','writing.manage'];
+  assert.equal(render(current), '');
+  const split = render(current, [['interview.questions'],['submissions.change','writing.manage']]);
+  assert.match(split, /면접 질문·답변[^]*제출본 조회[^]*함께/);
+  assert.doesNotMatch(split, /자소서 작성/);
+  assert.match(render(current, [['interview.questions','submissions.change'],['writing.manage']]), /자소서 작성[^]*제출본 변경[^]*함께/);
+  const partial = render(['writing.manage','submissions.read']);
+  assert.match(partial, /제출본 변경/);
+  assert.doesNotMatch(partial, /자소서 작성|제출본 조회/);
+});
+
+test('제출본과 면접을 함께 허용한 앱에서만 제출본 기반 면접 질문 등록을 안내한다', async () => {
+  const {tasks, requestPrompt} = await import('../src/mcp-guide.js');
+  const task = tasks.find(item => item.scope==='interview.questions');
+  assert.ok(task);
+  assert.doesNotMatch(requestPrompt(task,[['interview.questions'],['submissions.read']]), /제출본/);
+  assert.match(requestPrompt(task,[['interview.questions','submissions.read']]), /제출본[^]*면접 질문/);
+  assert.match(requestPrompt(task,[['interview.questions','submissions.change']]), /제출본[^]*면접 질문/);
 });

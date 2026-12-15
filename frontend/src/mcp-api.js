@@ -5,7 +5,17 @@ export const workScopes = {
   'experiences.import': ['경험 가져오기', '받은 경험에 보냅니다. 내 경험에 저장할 항목은 직접 고릅니다.'],
   'postings.add': ['공고 등록', '지원 건 목록을 보고 새 공고를 등록할 수 있습니다.'],
   'schedule.add': ['일정 추가', '지원 건과 일정 목록을 보고 새 일정을 추가할 수 있습니다.'],
+  'submissions.read': ['제출본 조회', '지원 건 목록과 제출본으로 지정한 자소서 전문을 읽습니다.'],
+  'interview.questions': ['면접 질문·답변', '지원 건 목록과 면접 질문·답변을 읽고, 질문을 추가하거나 질문과 답변을 수정합니다.'],
+  'writing.manage': ['자소서 작성', '지원 건 목록과 공통·회사별 자소서의 문항 및 작성 이력을 읽고 글을 수정합니다. 버전을 만들고 스냅샷을 남길 수 있습니다.'],
+  'submissions.change': ['제출본 변경', '지원 건 목록과 제출본 전문을 읽고 바로 수정합니다. 자소서 작성도 허용하면 버전이나 스냅샷을 제출본으로 지정할 수 있습니다.'],
 };
+
+export const optionalScopes = ['submissions.read','interview.questions','writing.manage','submissions.change'];
+
+export function defaultScopes(scopes) {
+  return scopes.filter(scope => !optionalScopes.includes(scope));
+}
 
 export function connectionRequest(route, origin) {
   const authorizeUrl = new URLSearchParams(route.slice('/connect?'.length)).get('continue');

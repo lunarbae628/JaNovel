@@ -4,8 +4,8 @@ import {copyText, Notice} from '../src/components/UI.jsx';
 import {PreviewItems} from '../src/components/ImportPreview.jsx';
 import {importPrompt, isDuplicate, parseImport} from '../src/experience-import.js';
 import {GuideIntro, ProviderChoices, SetupSteps, TaskExamples, Tutorial, providers} from '../src/components/ImportTutorial.jsx';
-import {tasks} from '../src/mcp-guide.js';
-import {workScopes} from '../src/mcp-api.js';
+import {requestPrompt, tasks} from '../src/mcp-guide.js';
+import {defaultScopes, workScopes} from '../src/mcp-api.js';
 const address='https://janovel.example/mcp';
 import {samples} from './flow.js';
 
@@ -42,9 +42,10 @@ function Review({items, saved, paste, onSave, onClose, onBack, question}) {
 export default function ImportFlow({initial,provider,setProvider,saved,inbox,setInbox,onSave,onClose,question}) {
   const [stage,go]=useState(initial);
   const [name,setName]=useState(provider?.name);
-  const [permitted,permit]=useState(provider?.scopes ?? Object.keys(workScopes));
+  const [permitted,permit]=useState(provider?.scopes ?? defaultScopes(Object.keys(workScopes)));
   const [scope,setScope]=useState(permitted[0]);
   const task=tasks.find(item=>item.scope===scope);
+  const prompt=requestPrompt(task,[permitted]);
   const [result,showResult]=useState(false);
   const [text,setText]=useState('');
   const [parsed,setParsed]=useState(null);
@@ -94,7 +95,7 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
           <ProviderChoices preview onChoose={service=>{
             setName(service);
             const known=service===provider?.name;
-            const scopes=known?provider.scopes:Object.keys(workScopes);
+            const scopes=known?provider.scopes:defaultScopes(Object.keys(workScopes));
             permit(scopes);setScope(scopes[0]);showResult(false);
             go(known?'request':'connect');
           }}/>
@@ -116,7 +117,7 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
             <label className="permission" key={id}><input type="checkbox" checked={permitted.includes(id)}
               onChange={e=>permit(e.target.checked ? [...permitted,id] : permitted.filter(item=>item!==id))}/>
               <span><b>{title}</b>{description}</span></label>)}</div>
-          <div className="security"><ShieldCheck size={18}/>이 권한으로는 자소서 본문과 저장한 경험을 읽을 수 없어요.</div>
+          <div className="security"><ShieldCheck size={18}/>선택한 작업에 필요한 자료를 AI가 읽고 변경할 수 있어요.</div>
           <button className="button primary" disabled={!permitted.length} onClick={()=>{
             setProvider({name,scopes:permitted});setScope(permitted[0]);go('request');
           }}>연결하기</button>
@@ -126,11 +127,11 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
           <div className="kicker connected"><CircleCheck/>{name} 연결 예시</div>
           <h1>{name}에 보낼 첫 요청</h1>
           <p>허용한 작업을 골라 예시를 보내 보세요.</p>
-          <TaskExamples task={task} scopes={permitted} disabled={sending}
+          <TaskExamples task={task} prompt={prompt} scopes={permitted} disabled={sending}
             onChange={item=>{setScope(item.scope);showResult(false);}}>
-            <CopyButton value={task.prompt} label="요청 문구 복사"/>
+            <CopyButton value={prompt} label="요청 문구 복사"/>
           </TaskExamples>
-          {result && <Notice>예시 · {task.destination}에 {task.title} 추가<br/>{task.detail}</Notice>}
+          {result && <Notice>예시 · {task.destination} · {task.title}<br/>{task.detail}</Notice>}
           <button className="button primary" disabled={sending}
             onClick={()=>scope==='experiences.import'?setSending(true):showResult(true)}>
             {sending?<><Loader2 className="spin"/>경험을 받고 있어요</>:<>예시 보내기<Send size={16}/></>}</button>

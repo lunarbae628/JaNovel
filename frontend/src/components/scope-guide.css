@@ -1,0 +1,4 @@
+.scope-guide {margin-top:12px;font-size:13px;line-height:1.65;color:var(--hint);word-break:keep-all;overflow-wrap:anywhere}
+.scope-guide summary {cursor:pointer;color:var(--primary);font-weight:600;padding-block:4px}
+.scope-guide p {margin:6px 0 0}
+.scope-guide strong {color:var(--ink);font-weight:600}

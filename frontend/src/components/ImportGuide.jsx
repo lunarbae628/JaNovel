@@ -6,7 +6,8 @@ import {ArrowDownToLine, ArrowLeft, ArrowRight, Bot, Check, ChevronRight, Clipbo
 import {importGuideSteps} from '../experience-import.js';
 import {copyText, IconButton, Notice} from './UI.jsx';
 import {GuideIntro, ProviderChoices, providers, SetupSteps, TaskExamples, Tutorial} from './ImportTutorial.jsx';
-import {installUrl, mcpAddress, tasks} from '../mcp-guide.js';
+import {ScopeGuide} from './ScopeGuide.jsx';
+import {installUrl, mcpAddress, requestPrompt, tasks} from '../mcp-guide.js';
 import '../pages/context.css';
 import './import-tutorial.css';
 
@@ -91,6 +92,7 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
     : name && connections.find(row=>row.name===name);
   const task = connected && !connected.scopes.includes(selected.scope)
     ? tasks.find(item=>connected.scopes.includes(item.scope)) || selected : selected;
+  const prompt = requestPrompt(task,connected?.scopeSets);
   const [status,setStatus] = useState('');
   const [copyState,setCopyState] = useState('');
   const address = useServerAddress();
@@ -187,10 +189,11 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
     {back(name?'connect':'choose')}
     <h1 tabIndex={-1} ref={heading}>{connected?.name || name || '내 AI'}에 보낼 {clientId ? '요청' : '첫 요청'}</h1>
     <p>{connected?'아래 요청을 복사해 ':'허용한 작업을 골라 '}{experience?'경험을 이야기한 대화에':task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
-    <TaskExamples task={task} scopes={connected?.scopes} foldPrompt={clientId && experience}
+    <TaskExamples task={task} prompt={prompt} scopes={connected?.scopes} foldPrompt={clientId && experience}
       onChange={item=>{setSelected(item);setStatus('');}}>
-      <CopyButton text={task.prompt} label="요청 문구 복사"/>
+      <CopyButton text={prompt} label="요청 문구 복사"/>
     </TaskExamples>
+    {connected && <ScopeGuide scopes={connected.scopes} scopeSets={connected.scopeSets}/>}
     {experience && inbox ? <>
       {pending ? <p role="status"><Check size={16}/> 경험이 도착했어요.</p> : status && <Notice>{status}</Notice>}
       {review}

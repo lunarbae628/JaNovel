@@ -135,3 +135,13 @@ test('사설망·링크 로컬·로컬 전용 이름은 복사하거나 외부 �
     assert.equal(mcpAddress(address),address);
   }
 });
+
+test('새 제출본·면접·작성 권한은 요청에 있어도 직접 고르기 전까지 동의하지 않는다', async () => {
+  const {connectionRequest, defaultScopes} = await import('../src/mcp-api.js');
+  const added = ['submissions.read','interview.questions','writing.manage','submissions.change'];
+  const next = url.replace('offline_access', [...added,'offline_access'].join('%20'));
+  const request = connectionRequest('/connect?continue=' + encodeURIComponent(next), origin);
+  assert.deepEqual(request.scopes, ['experiences.import','schedule.add',...added]);
+  assert.deepEqual(defaultScopes(request.scopes), ['experiences.import','schedule.add']);
+  assert.deepEqual(defaultScopes(added), []);
+});

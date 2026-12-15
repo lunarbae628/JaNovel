@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {apiOrigin} from '../auth.js';
-import {connectionRequest, mcpApi, workScopes} from '../mcp-api.js';
+import {connectionRequest, defaultScopes, mcpApi, workScopes} from '../mcp-api.js';
 import {Notice} from '../components/UI.jsx';
 import './mcp.css';
 
@@ -29,7 +29,7 @@ export default function McpConnect({route, user}) {
   const [request] = useState(() => connectionRequest(route, apiOrigin || location.origin));
   const [api] = useState(() => mcpApi());
   const [client, setClient] = useState(null);
-  const [selected, setSelected] = useState(request?.scopes ?? []);
+  const [selected, setSelected] = useState(() => defaultScopes(request?.scopes ?? []));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -54,7 +54,7 @@ export default function McpConnect({route, user}) {
     try {
       await api.approve(request, selected);
     } catch {
-      setError('연결하지 못했어요. AI에서 연결을 다시 시작해 주세요.');
+      setError('연결하지 못했어요. AI에서 다시 연결해 주세요. 새 작업을 허용할 수 없다면 AI의 연결 설정에서 JaNovel을 제거한 뒤 새로 추가하세요.');
       setPending(false);
     }
   }
