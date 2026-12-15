@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1·V2 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V3 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -13,6 +13,7 @@ Enum "deadline_kind" {
 Table "users" {
   "id" BIGINT [pk, increment]
   "account_id" uuid [not null, unique, default: `gen_random_uuid()`]
+  "experience_chat_generation" bigint [not null, default: 0]
   "email" varchar [unique, not null]
   "password_hash" varchar
   "name" varchar [not null]
@@ -269,6 +270,7 @@ Table "question_sets" {
 }
 
 Table "essay_questions" {
+  "chat_generation" bigint [not null, default: 0]
   "id" BIGINT [pk, increment]
   "set_id" bigint [not null]
   "prompt" text [not null]

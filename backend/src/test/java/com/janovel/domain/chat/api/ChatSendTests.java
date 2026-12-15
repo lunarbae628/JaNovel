@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -310,6 +311,40 @@ class ChatSendTests {
         } finally {
             jdbc.sql("DROP FUNCTION chat_test_delay() CASCADE").update();
         }
+    }
+
+    @Test
+    @DisplayName("경험 대화를 지운 뒤 도착한 답변은 지운 내용을 다시 저장하지 않는다")
+    void discardsLateExperienceReply() throws Exception {
+        assertClearedWhileSending(false);
+    }
+
+    @Test
+    @DisplayName("문항 대화를 지운 뒤 도착한 답변은 저장하지 않고 새 대화는 허용한다")
+    void discardsLateWritingReply() throws Exception {
+        assertClearedWhileSending(true);
+    }
+
+    private void assertClearedWhileSending(boolean writing) throws Exception {
+        long userId = createUser();
+        String key = users.bearerFor(userId);
+        String path = writing ? questionEndpoint(key) : "/api/experience-chat";
+        String body = writing ? QUESTION : EXPERIENCE;
+        when(model.responder()).thenReturn("janovel");
+        when(model.reply(any())).thenReturn(new ModelReply("이전 대화", "", List.of()))
+                .thenAnswer(invocation -> {
+                    assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+                    mvc.perform(delete(path).header(AUTHORIZATION, key)).andExpect(status().isNoContent());
+                    assertEquals(0, messageCount(userId));
+                    return new ModelReply("이전 대화가 포함된 답변", "", List.of());
+                }).thenReturn(new ModelReply("새로운 대화", "", List.of()));
+
+        send(path, key, body).andExpect(status().isOk());
+        send(path, key, body.replace("message", "late")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("CHAT_CLEARED"));
+        assertEquals(0, messageCount(userId));
+        send(path, key, body.replace("message", "next")).andExpect(status().isOk());
+        assertEquals(2, messageCount(userId));
     }
 
     private long createUser() {

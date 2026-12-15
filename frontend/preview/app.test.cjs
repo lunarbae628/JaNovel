@@ -1905,6 +1905,24 @@ test('작성 화면에서 별로 제출본 교체를 확인하는 사이 다른 
   assert.deepEqual(tags,['"'+draft.updatedAt+'"']);
 });
 
+test('대화 삭제 보호 · 늦은 답변이 거절되면 다른 탭에서 지운 대화를 화면에서도 비운다',async t=>{
+  let cleared=false;
+  const page=await open(t,'/experiences?chat=1',{
+    '/experiences':[saved],
+    '/experience-chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:cleared?[]:[{id:1,role:'assistant',text:'지우기 전의 대화'}]});
+      cleared=true;
+      return route.fulfill({status:409,json:{error:'CHAT_CLEARED',message:'대화를 지워 답변을 저장하지 않았어요.'}});
+    },
+  });
+  const previous=page.getByText('지우기 전의 대화');
+  await previous.waitFor();
+  await page.getByLabel('AI에게 보낼 메시지').fill('다음 답변');
+  await button(page,'보내기').click();
+  await page.getByText(/대화를 지워 답변을/).waitFor();
+  assert.equal(await previous.count(),0);
+});
+
 test('문항 재시도 · 공통 문항 일부만 저장되면 실패한 문항부터 다시 저장한다',async t=>{
   let template={version:0,questions:[]};
   const writes=[];
