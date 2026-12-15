@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = {"OPENAI_API_KEY=test", "janovel.ai.daily-budget-usd=1",
+@SpringBootTest(properties = {"OPENAI_API_KEY=test",
         "OPENAI_WRITING_MODEL=gpt-6.1-terra", "OPENAI_ANSWER_FLOW_MODEL="})
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestUsers.class})
@@ -105,12 +105,9 @@ class AnswerFlowTests {
         mvc.perform(get(path).header(AUTHORIZATION, key)).andExpect(jsonPath("$.version").value(0));
         assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id = ?")
                 .param(user).query(Long.class).single()).isZero();
-        await().untilAsserted(() -> {
-            assertThat(jdbc.sql("SELECT cost_microusd FROM ai_usage WHERE user_id = ? AND feature = 'answerflow'")
-                    .param(user).query(Long.class).list()).containsExactly(40L);
-            assertThat(jdbc.sql("SELECT count(*) FROM ai_cost_reservations WHERE user_id = ?")
-                    .param(user).query(Long.class).single()).isZero();
-        });
+        await().untilAsserted(() -> assertThat(jdbc.sql(
+                "SELECT cost_microusd FROM ai_usage WHERE user_id = ? AND feature = 'answerflow'")
+                .param(user).query(Long.class).list()).containsExactly(40L));
     }
 
     @Test
@@ -168,18 +165,17 @@ class AnswerFlowTests {
     }
 
     @Test
-    @DisplayName("서비스 일일 예산이 소진되면 답변 흐름 모델도 호출하지 않는다")
-    void blocksOverBudget() throws Exception {
+    @DisplayName("다른 AI 기능의 당일 누적 비용과 관계없이 답변 흐름을 추출한다")
+    void ignoresAccumulatedCost() throws Exception {
         long id = jdbc.sql("""
                 INSERT INTO ai_usage(user_id,feature,model,effort,status,called_at,duration_ms,cost_microusd)
                 VALUES (?, 'chat', 'gpt-6-luna', 'low', 'completed', now(), 100, 1000000) RETURNING id
                 """).param(user).query(Long.class).single();
         try {
-            extract(key, "답변").andExpect(status().isServiceUnavailable())
-                    .andExpect(jsonPath("$.error").value("AI_BUDGET_EXCEEDED"));
+            extract(key, "답변").andExpect(status().isOk());
         } finally {
             jdbc.sql("DELETE FROM ai_usage WHERE id = ?").param(id).update();
         }
-        assertThat(input).isNull();
+        assertThat(input).contains("답변");
     }
 }

@@ -1,6 +1,6 @@
 # JaNovel 홈서버 배포와 클라우드 이전 계획
 
-작성일 2026-12-13 · 수정일 2026-12-16 · v0.6 · Cloudflare Pages와 홈서버 API 분리
+작성일 2026-12-13 · 수정일 2026-12-16 · v0.7 · Cloudflare Pages와 홈서버 API 분리
 
 [제품 기획](../../planning/01-product-plan.md) · [백엔드 실행 가이드](../../../backend/README.md) · [인증 설계](../../planning/10-authentication-plan.md) · [파일 저장소](../../planning/14-schedule-interview-sync.md#3-파일-저장소와-녹음)
 
@@ -68,7 +68,7 @@ janovel-proxy (전용 Nginx, API 슬롯 전환)
 - R2에는 JaNovel 전용 비공개 버킷을 미리 만든다. 앱 키는 이 버킷의 필요한 작업만 허용한다. 공개 호스팅은 끈다. [기존 저장소 코드](../../../backend/src/main/java/com/janovel/global/storage/S3ObjectStorage.java)에서 시작 시 버킷 확인 실패가 경고로 끝날 수 있으므로 별도 시험 객체의 업로드·서명 조회·만료·삭제까지 검증한다. [R2 서명 주소](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 - 공고 링크 수집은 외부 페이지를 실행한다. [Chromium 샌드박스](../../../backend/src/main/java/com/janovel/domain/application/client/PostingBrowserClient.java)와 공개 주소 검사를 유지하고 일반 사용자로 실행한다. 기본 권한을 줄이고 필요한 seccomp 규칙만 검증한다. HTTP와 Chromium 모두 리디렉션·DNS 재조회 뒤에도 홈 LAN, 다른 컨테이너, 링크 로컬·클라우드 메타데이터에 접근하지 못하게 한다. 앱에 필요한 DB 연결과 수집 경로의 권한을 분리한다. 같은 컨테이너에서 격리가 부족하면 공개 전 수집 워커를 별도 네트워크로 분리한다. [Playwright](https://playwright.dev/java/docs/docker) · [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 - CI는 보호된 릴리스 커밋을 테스트하고 취약점·비밀값을 검사한다. 외부 Action은 커밋 SHA로 고정하고 GHCR에 올린 이미지의 출처와 다이제스트를 확인한다. 운영 서버가 승인된 목록만 가져오는 방식을 우선한다. 배포 자격으로 임의의 셸이나 Compose 파일, 공용 게이트웨이 설정을 실행·변경할 수 없게 한다. [GitHub Actions 보안](https://docs.github.com/en/actions/reference/security/secure-use)
-- AI는 [분당 제한과 요금제별 한도](../../planning/13-request-limits.md#요금제와-이벤트)에 더해 [서비스 일일 비용 상한](../../../backend/README.md#서비스-일일-예산)을 적용한다. V2 적용 후 두 슬롯 모두 비용 예약과 답변별 모델 기록을 지원하는 버전으로 교체하고 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 넣는다. 운영에서는 서버가 작업별 모델을 정하고 상한이 없으면 모델 전송을 막는다. 채팅, 공고 추출, 면접 키워드 추출은 전송 직전에 PostgreSQL에서 예상 최대 비용을 원자적으로 확보하고 실제 사용량으로 정산한다. 저장본 재사용은 제외하고 공동 추출은 한 번만 잡는다. 응답 유실 시 자동 재호출하지 않고 대조 전까지 예약액을 유지한다. 비용 한도에 도달해도 직접 작성·저장은 열어 둔다.
+- AI는 두 슬롯이 같은 DB에서 [분당 제한과 요금제별 한도](../../planning/13-request-limits.md#요금제와-이벤트)를 확인한다. V2 적용 후 서버가 작업별 모델을 정하고, 호출한 모델이 반환한 사용량으로 [원가를 기록](../../../backend/README.md#openai-사용량과-원가)한다. 응답을 받지 못해도 자동으로 다시 호출하지 않는다.
 
 ## 4. 무중단 전환이 가능한 조건
 
@@ -83,7 +83,7 @@ janovel-proxy (전용 Nginx, API 슬롯 전환)
 | 한 탭에서 MCP를 승인하고 다른 탭에서 연결을 끊는다. | [McpPendingApprovals](../../../backend/src/main/java/com/janovel/domain/mcp/auth/McpPendingApprovals.java) · [McpApprovalValidator](../../../backend/src/main/java/com/janovel/domain/mcp/auth/McpApprovalValidator.java) · [연결 해제](../../../backend/src/main/java/com/janovel/domain/mcp/api/McpConnectionController.java) | 세션의 인증 문맥과 별개로 DB에 대기 승인을 둔다. 계정·앱 단위로 승인, 일회 소비와 코드 저장, 연결 해제를 직렬화한다. 세션 ID 회전·만료·PKCE·동의 범위를 보존한다. 어느 버전에서 해제하든 늦게 도착한 코드 발급과 갱신이 거절된다. |
 | 공고 이미지를 올린 뒤 결과를 기다린다. | [PostingImportJobs](../../../backend/src/main/java/com/janovel/domain/application/app/PostingImportJobs.java) | 202 전에 작업 ID·소유자·상태를 DB에 남긴다. 원본은 담당 버전에서 처리하고 결과와 오류를 공유한다. 23초 처리 기한과 완료 후 2분 조회 기한을 유지한다. 새 버전에서 다른 계정은 404, 본인은 결과를 본다. 담당 프로세스가 사라지면 기한 뒤 재시도 가능한 실패로 끝낸다. |
 | 공고 링크나 채팅을 재전송한다. | [PostingImports](../../../backend/src/main/java/com/janovel/domain/application/app/PostingImports.java) · [ChatSender](../../../backend/src/main/java/com/janovel/domain/chat/app/ChatSender.java) | 공고 키·규칙 버전·모델 또는 계정·대화·요청 ID별로 만료가 있는 실행권을 선점한다. 두 버전이 동시에 같은 모델 작업을 시작하지 않게 하고 재시도 시 기존 결과를 확인한다. 외부 호출 중 DB 트랜잭션을 열어 두지 않는다. 공급자 응답 유실 시 정확히 한 번의 과금은 보장할 수 없다. |
-| 전환 중 요청이 몰리거나 파일을 교체한다. | [RequestRateLimiter](../../../backend/src/main/java/com/janovel/global/security/RequestRateLimiter.java) · [RegistrationRateLimitFilter](../../../backend/src/main/java/com/janovel/domain/mcp/auth/RegistrationRateLimitFilter.java) · [StoredFileCleanup](../../../backend/src/main/java/com/janovel/global/storage/StoredFileCleanup.java) | [기존 한도](../../planning/13-request-limits.md)와 MCP 등록 IP당 시간당 20회를 두 버전 합산으로 검증한다. 모델 동시 실행 수와 비용도 합산한다. 두 슬롯 합산 공고 모델 4건, 채팅 모델 4건을 유지한다. 예약 삭제는 한 작업자만 맡고 실패 시 재시도한다. 두 JVM이 각각 가진 잠금은 서로를 보호하지 못한다. |
+| 전환 중 요청이 몰리거나 파일을 교체한다. | [RequestRateLimiter](../../../backend/src/main/java/com/janovel/global/security/RequestRateLimiter.java) · [RegistrationRateLimitFilter](../../../backend/src/main/java/com/janovel/domain/mcp/auth/RegistrationRateLimitFilter.java) · [StoredFileCleanup](../../../backend/src/main/java/com/janovel/global/storage/StoredFileCleanup.java) | [기존 한도](../../planning/13-request-limits.md)와 MCP 등록 IP당 시간당 20회를 두 버전 합산으로 검증한다. 두 슬롯의 모델 동시 실행 수를 합산한다. 두 슬롯 합산 공고 모델 4건, 채팅 모델 4건을 유지한다. 예약 삭제는 한 작업자만 맡고 실패 시 재시도한다. 두 JVM이 각각 가진 잠금은 서로를 보호하지 못한다. |
 
 [Spring Session JDBC](https://docs.spring.io/spring-session/reference/configuration/jdbc.html)를 쓸 때는 Tomcat 로컬 제한에 의존하지 않고 공유 저장소에서 대기 상한을 적용한다. 세션·작업 결과는 두 버전이 모두 읽을 수 있는 형식으로 저장한다. 세션 쿠키 이름·속성과 로그인 후 세션 ID 변경을 함께 시험한다. 대기 승인과 OAuth 요청 소비는 조건부 갱신으로 한 번만 성공하게 한다. 공유 상태를 도입하는 첫 전환에서 기존 메모리에만 남은 요청을 살릴 수 없으면 개인 시험 기간에 소진 후 전환한다. **공개 배포 전에는 이 표를 모두 통과한다.**
 

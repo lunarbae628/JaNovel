@@ -93,6 +93,7 @@ Table ai_quota_requests {
 }
 
 Table ai_cost_reservations {
+  Note: 'V2에 포함된 이전 비용 예약 테이블. 일일 비용 제한을 없앤 뒤에는 사용하지 않는다.'
   id bigint [pk, increment]
   user_id bigint
   feature varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow')`]

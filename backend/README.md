@@ -134,7 +134,7 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 - **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 면접 PUT은 `If-Match`가 없으면 `400 INVALID_VERSION`이며 처음 생성은 0이다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다(화면 입력 제한과 같거나 넓게). 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
 - **답변 흐름**은 질문의 `answerFlow` 배열에 말할 순서대로 보낸다. 항목은 한 줄에 1~40자, 질문당 최대 10개다. 빈 배열을 보내면 지우고 필드를 생략하면 이전 값을 유지한다. [V2](src/main/resources/db/migration/V2__ai_features.sql)는 기존 질문에 빈 배열을 추가한다. 서버를 먼저 갱신한 뒤 화면을 배포한다.
 - **AI 추출**은 `POST /api/applications/{id}/interview/answer-flow`에 `{"answer":"현재 답변"}`을 보내 `{"answerFlow":["주문·수령 혼재","창구 분리"]}` 형태로 제안받는다. 현재 답변만 모델에 보내며 면접 준비와 대화 이력은 바꾸지 않는다. `OPENAI_ANSWER_FLOW_MODEL`(기본 `gpt-6-luna`, 추론 강도 `low`)과 `OPENAI_API_KEY`를 쓴다. 키가 없으면 `local`에서도 503을 반환한다. [모델 비교](../docs/planning/11-ai-experiments.md#면접-답변-흐름-모델-비교)
-- **추출 한도**는 사용자별로 최근 60초간 10회다. 초과하면 `429 TOO_MANY_REQUESTS`와 `Retry-After`를 반환한다. 대화의 분당 제한과 요금제별 하루·월 횟수에는 포함하지 않는다. 채팅과 동시 호출 4자리를 공유하고 서비스 일일 예산에 비용을 반영한다.
+- **추출 한도**는 사용자별로 최근 60초간 10회다. 초과하면 `429 TOO_MANY_REQUESTS`와 `Retry-After`를 반환한다. 대화의 분당 제한과 요금제별 하루·월 횟수에는 포함하지 않는다. 채팅과 동시 호출 4자리를 공유하고 호출별 원가를 기록한다.
 - **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소 `{url, expiresAt}`를 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다.
 
 ### 파일 저장소
@@ -201,7 +201,7 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 문항 대화와 경험 정리 모두 `local` 프로필에서만 요청의 `model`로 모델을 선택할 수 있다. 허용값은 `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`다. 생략하거나 `local`이 꺼져 있거나 `prod`가 켜져 있으면 서버가 작업별 기본 모델을 쓴다. 허용 목록 밖의 값은 모든 환경에서 `400 INVALID_REQUEST`로 거절한다. 개인 한도는 모델을 바꿔도 합산하며 비용은 실제 사용할 모델의 단가로 예약·정산한다.
 
-문항의 `kind=chat`에는 선택 필드 `action`을 보낼 수 있다. `feedback`(피드백·재검토), `answer`(확인 질문에 답변), `proofread`(맞춤법 검사)는 `baseText`에 작성 중인 글, `source`에 `draft:server-version-{id}`를 전달한다. 본문·형식 오류는 400, 해당 문항 소유자의 버전이 아니면 404다. 세 작업 모두 문항 대화 한도와 예산을 적용한다.
+문항의 `kind=chat`에는 선택 필드 `action`을 보낼 수 있다. `feedback`(피드백·재검토), `answer`(확인 질문에 답변), `proofread`(맞춤법 검사)는 `baseText`에 작성 중인 글, `source`에 `draft:server-version-{id}`를 전달한다. 본문·형식 오류는 400, 해당 문항 소유자의 버전이 아니면 404다. 세 작업 모두 문항 대화 횟수에 포함한다.
 
 [피드백 지시](src/main/resources/prompts/writing-feedback.md)는 해당 버전의 최근 초안, 그때 고른 경험, 이전 피드백과 당시 본문을 참고한다. 응답의 `feedback.points`는 구절·이유와 확인 질문 또는 수정 제안, 유지할 점을 담고 `feedback.checks`는 직전 보완 항목별 개선 여부를 담는다. 인용한 구절이 본문에 없거나 확인 질문·수정 제안의 구절이 여러 곳에 나오면 502로 응답한다. 이때 대화는 저장하지 않고 개인 한도를 돌려준다. V2 적용 후 새 서버로 전환한 다음 프론트를 배포한다.
 
@@ -209,7 +209,7 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 맞춤법 검사를 제외한 문항 대화와 초안 요청에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙이고, 경험 정리 대화에는 붙이지 않는다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
-### AI 요금제와 비용 상한
+### AI 요금제와 사용 횟수
 
 운영자는 PostgreSQL에서 요금제와 이벤트를 관리한다. 지정하지 않은 사용자와 기간이 끝난 사용자는 `free`를 쓴다. 결제는 연결하지 않았고 `monthly_price_krw`는 임시 월 가격이다. 플랜별 모델은 같다.
 
@@ -254,40 +254,25 @@ RETURNING id, ends_at;
 DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 ```
 
-#### 서비스 일일 예산
-
-두 서버에 같은 `JANOVEL_AI_DAILY_BUDGET_USD`를 지정한다. 운영 Compose에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`와 함께 넣고 두 컨테이너를 교체한다. 첫 도입 때는 V2를 먼저 적용하고 두 서버가 모두 비용 예약과 답변별 모델 기록을 지원한 뒤 실제 모델을 켠다. 상한이 없는 이전 앱은 비용을 선점할 수 없다.
-
-- `prod`에서는 미설정 시 전송을 차단한다. 다른 프로필은 비워 두면 비용을 기록만 한다. 0 이하는 모든 프로필에서 차단한다. 상한을 적용할 때 단가가 없거나 일부만 설정된 모델도 차단한다.
-- 한국 자정부터의 `ai_usage.cost_microusd` 합계에 그날의 `ai_cost_reservations.amount_microusd` 합계와 새 호출의 예상 최대 비용을 더해 판단한다. 운영자와 이벤트, 링크·이미지 추출도 포함한다. 초과하면 채팅·링크·면접 답변 흐름 추출은 `503 AI_BUDGET_EXCEEDED`를 반환한다. 이미지 작업은 202 접수 뒤 조회에서 같은 503을 반환한다. 직접 작성·저장과 공고 저장본 재사용은 가능하다.
-- 텍스트·지시·스키마 등 요청 JSON의 UTF-8 바이트마다 입력 한 토큰을 잡고 이미지 데이터 URL은 장당 16,384토큰으로 대체한다. 입력은 캐시 쓰기를 포함한 가장 높은 단가, 출력은 요청의 최대 토큰 수(채팅 8,000, 면접 답변 흐름 1,200, 공고 9,000)를 적용해 마이크로달러 단위로 올림한다. 입력은 추정치이므로 모델 변경 시 이미지 단가와 실제 사용량을 대조한다. 공급자 청구액 자체를 보증하는 한도는 아니다.
-- 응답을 보낸 뒤에도 정산이 끝날 때까지 예약액을 예산에 포함한다. 실제 비용 기록과 예약 삭제를 한 트랜잭션으로 커밋한다. 연결 거절과 명확한 요청 거절은 예약을 해제한다. 시간 초과, 전송 중 연결 종료, 사용량이 없는 서버 오류, 정산 실패 때는 자동 재호출이나 예약 만료 없이 보류한다. 이전 날짜의 보류액은 새 날짜 예산에서 빼지 않는다.
-
-미확정 건은 다음 쿼리로 확인한다. 모델 응답이나 비동기 정산을 기다리는 행도 포함된다. 두 서버 모두에서 해당 호출과 정산 작업이 끝났는지 확인하고 공급자의 시간대·모델·사용량과 대조한 뒤, 한 트랜잭션에서 대상 예약을 잠그고 실제 비용을 사용량 행에 반영한 다음 예약을 삭제한다. `usage_id`가 없으면 기록 실패나 프로세스 종료 가능성이 있으므로 실제 청구가 확인된 경우 누락된 기록도 먼저 복구한다. 대조할 수 없는 행은 유지한다.
-
-```sql
-SELECT r.id, r.called_at, r.feature, r.model, r.amount_microusd, r.usage_id, u.status
-FROM ai_cost_reservations r LEFT JOIN ai_usage u ON u.id = r.usage_id
-ORDER BY r.called_at;
-```
-
 ### OpenAI 사용량과 원가
+
+운영에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`를 넣고 [새 컨테이너로 전환](../infra/README.md#이후-전환과-복귀)한다. 파일 수정만으로 실행 중인 컨테이너의 환경 변수는 바뀌지 않는다. 서비스 전체의 일일 비용 한도는 없으며 요금제별 횟수와 분당 요청 제한은 적용한다.
 
 문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 공고 추출(`posting`), 면접 답변 흐름 추출(`answerflow`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
 
 - 요청한 모델·추론 강도, 사용자 번호, 기능, 호출 시작 시각(`called_at`), 소요 시간(`duration_ms`)과 API 상태를 기록한다. `completed`와 `incomplete` 모두 출력 검증 전에 기록을 요청한다. 연결 실패와 외부 인터럽트는 `failed`, 호출 제한 시간 초과와 HTTP 408·504는 `timeout`으로 남긴다. 응답에서 받지 못한 토큰 수는 `NULL`이다.
 - [단가 설정](src/main/resources/application.yaml)의 `janovel.ai.prices`에 모델 ID별로 100만 토큰당 달러를 적는다. [표준 단가](https://developers.openai.com/api/docs/pricing)와 [공고 모델 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 쓴다. 모델을 바꿀 때 단가도 등록한다. 입력이나 출력 토큰 수가 없거나 등록한 단가 중 일부라도 빠졌으면 원가만 `NULL`로 두고 받은 토큰 수는 기록한다.
 - 입력 중 [캐시 읽기와 쓰기](https://developers.openai.com/api/docs/guides/prompt-caching)에 각각 해당 단가를 적용하고 나머지만 일반 입력으로 계산한다. GPT-6의 쓰기는 기본 30분 기준이다. 출력은 추론을 포함한 총량을 한 번만 계산한다. 호출별로 합산한 뒤 가장 가까운 정수 마이크로달러(`cost_microusd`, 1달러 = 100만 마이크로달러)로 반올림한다.
-- [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), [Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)는 입력이 272,000토큰을 초과하면 요청 전체에 장문 단가를 적용한다. 모델별 `long-context` 설정에 따라 입력과 캐시는 2배, 출력은 1.5배다. 예약은 추정 입력, 정산은 응답의 실제 입력으로 각각 판단한다. 긴 요청은 실제 원가보다 예약액이 커서 일일 예산이 남아도 거절될 수 있다.
+- [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol), [Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)는 입력이 272,000토큰을 초과하면 요청 전체에 장문 단가를 적용한다. 모델별 `long-context` 설정에 따라 입력과 캐시는 2배, 출력은 1.5배다. 장문 기준은 응답의 실제 입력 토큰 수로 판단한다.
 - 사용량 대기열·테이블·로그에는 요청·응답 본문, 공고·경험 내용을 남기지 않는다. 응답을 기다리는 중이나 기록 후에 계정을 삭제하면 사용자 번호만 비우고 원가는 보존한다.
 - 서버마다 전용 스레드 하나가 최대 128건을 대기열에 받아 별도 트랜잭션으로 저장한다. 정산 SQL마다 제한 시간은 2초다. 대기열이 가득 차거나 저장이 실패하면 경고만 남기고 사용자에게 원래 결과를 돌려준다. 정상 종료 시 최대 5초간 남은 작업을 기다린다.
-- 응답 직후에는 집계에 아직 반영되지 않은 호출이 있을 수 있다. 대기열 포화·저장 실패·프로세스 강제 종료로 누락된 기록은 자동 복구되지 않는다. 예산을 확보한 호출은 DB에 예약이 남으므로 [미확정 건을 대조](#서비스-일일-예산)한다. [문항당 원가 측정](../docs/planning/05-local-agent-chat-review.md#실사용-전-확인)
+- 응답 직후에는 집계에 아직 반영되지 않은 호출이 있을 수 있다. 대기열 포화·저장 실패·프로세스 강제 종료로 누락된 기록은 자동 복구되지 않는다. [문항당 원가 측정](../docs/planning/05-local-agent-chat-review.md#실사용-전-확인)
 
 ## 스키마와 패키지
 
 빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql)와 [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql)을 차례로 적용한다. 운영에 적용된 V1은 그대로 두고 V2만 추가한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
-V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 비용과 예약에만 `answerflow`로 기록한다.
+V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 `ai_usage`에 `answerflow`로 기록한다. 이미 적용한 V2의 체크섬을 유지하기 위해 `ai_cost_reservations` 테이블은 남겨 두며 앱에서는 사용하지 않는다.
 
 운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2는 유지한다.
 

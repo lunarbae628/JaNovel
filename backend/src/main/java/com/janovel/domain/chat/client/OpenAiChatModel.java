@@ -170,8 +170,7 @@ public class OpenAiChatModel implements ChatModel {
                 .header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         try {
-            var result = responses.send(http, request, userId, feature, selectedModel, EFFORT,
-                    request.bodyPublisher().orElseThrow().contentLength(), MAX_OUTPUT_TOKENS);
+            var result = responses.send(http, request, userId, feature, selectedModel, EFFORT);
             return switch (result.statusCode()) {
                 case 200 -> result.body();
                 case 408, 504 -> throw new CustomException(ChatErrorCode.WRITING_CHAT_TIMEOUT);

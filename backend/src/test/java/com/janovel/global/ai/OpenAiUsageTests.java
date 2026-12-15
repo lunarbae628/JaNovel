@@ -51,14 +51,17 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.json.JsonMapper;
 
+@ActiveProfiles("prod")
 @SpringBootTest(properties = {"OPENAI_API_KEY=fake-key", "OPENAI_WRITING_MODEL=", "OPENAI_DRAFT_MODEL=", "OPENAI_POSTING_MODEL=",
-        "janovel.ai.daily-budget-usd=",
+        "spring.flyway.enabled=true", "FRONTEND_ORIGIN=https://example.test", "API_ORIGIN=https://api.example.test",
+        "JANOVEL_STORAGE_BUCKET=janovel",
         "janovel.ai.prices[partial].input=2", "janovel.ai.prices[partial].cached=0.1", "janovel.ai.prices[partial].output=10"})
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
@@ -139,7 +142,7 @@ class OpenAiUsageTests {
 
     @ParameterizedTest
     @CsvSource({"experience,gpt-6.2-sol,2170", "chat,gpt-6.2-sol,2170", "draft,gpt-6.3-astra,8680"})
-    @DisplayName("로컬 외 환경에서는 기본 모델로 정산하고 전송·재전송·조회 응답에서 모델 ID를 제외한다")
+    @DisplayName("운영에서 비용 한도 설정 없이 기본 모델을 호출해 원가를 기록하고 전송·재전송·조회 응답에서 모델 ID를 제외한다")
     void ignoresModelOutsideLocal(String kind, String expected, long cost) throws Exception {
         String path = "/api/experience-chat";
         if (!kind.equals("experience")) {
@@ -351,7 +354,7 @@ class OpenAiUsageTests {
             sql.execute("LOCK TABLE ai_usage IN SHARE MODE");
             var usage = json.readTree(CHAT).path("usage");
             Runnable record = () -> recorder.record(owner, "chat", "gpt-6.2-sol", "medium", "completed",
-                    OffsetDateTime.now(), 1L, usage, null, false);
+                    OffsetDateTime.now(), 1L, usage);
             record.run();
             await().atMost(Duration.ofSeconds(3)).until(this::usageInsertWaiting);
             for (int i = 0; i < OpenAiUsageRecorder.QUEUE_CAPACITY; i++) {

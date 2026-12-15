@@ -78,7 +78,7 @@ public class AnswerFlowExtractor {
                 .header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
                 .POST(payload).build();
         try {
-            var result = responses.send(http, request, userId, "answerflow", model, "low", payload.contentLength(), MAX_OUTPUT);
+            var result = responses.send(http, request, userId, "answerflow", model, "low");
             return switch (result.statusCode()) {
                 case 200 -> parse(result.body());
                 case 408, 504 -> throw new CustomException(WRITING_CHAT_TIMEOUT);

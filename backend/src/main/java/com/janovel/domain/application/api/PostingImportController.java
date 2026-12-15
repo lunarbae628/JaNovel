@@ -6,8 +6,6 @@ import com.janovel.domain.application.app.PostingImports;
 import com.janovel.domain.application.dto.PostingImportJobStatus;
 import com.janovel.domain.application.dto.ImportedPosting;
 import com.janovel.domain.application.dto.PostingImportRequest;
-import com.janovel.global.exception.CommonErrorCode;
-import com.janovel.global.exception.CustomException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -50,7 +48,7 @@ public class PostingImportController {
     @ApiResponse(responseCode = "429", description = "`TOO_MANY_REQUESTS`: 사용자별 1분 요청 한도를 넘었다.",
             headers = @Header(name = "Retry-After", description = "다시 시도할 때까지 기다릴 초"))
     @ApiResponse(responseCode = "502", description = "`POSTING_UNREADABLE`: 공고 페이지 응답 오류, 접근 제한 또는 상세 본문 미확인. `POSTING_MODEL_FAILED`: 모델이 유효한 공고 데이터를 반환하지 않았다.")
-    @ApiResponse(responseCode = "503", description = "`POSTING_MODEL_UNAVAILABLE`: 모델 설정이나 연결을 사용할 수 없다. `POSTING_IMPORT_BUSY`: 사용 중인 브라우저·모델 자리가 최대 3초 안에 나지 않거나 다른 처리 한도에 도달했다. AI_BUDGET_EXCEEDED. 일일 비용을 확보할 수 없다.")
+    @ApiResponse(responseCode = "503", description = "`POSTING_MODEL_UNAVAILABLE`: 모델 설정이나 연결을 사용할 수 없다. `POSTING_IMPORT_BUSY`: 사용 중인 브라우저·모델 자리가 최대 3초 안에 나지 않거나 다른 처리 한도에 도달했다.")
     @ApiResponse(responseCode = "504", description = "`POSTING_TIMEOUT`: 공고를 읽는 중 제한 시간을 넘겼다.")
     @PostMapping("/import")
     public ResponseEntity<ImportedPosting> importPosting(@LoginUser long userId,
@@ -75,17 +73,13 @@ public class PostingImportController {
     }
 
     @Operation(summary = "이미지 가져오기 작업 조회",
-            description = "`QUEUED`, `PROCESSING`이면 `Retry-After: 1`에 따라 다시 조회한다. `COMPLETED`면 `result`에 구조화한 항목이 있고 `FAILED`면 `error`가 있다. 완료·실패 결과는 최대 2분간 조회할 수 있다. 모델 호출 직전에 비용을 확보하지 못한 작업은 503을 반환한다.")
+            description = "`QUEUED`, `PROCESSING`이면 `Retry-After: 1`에 따라 다시 조회한다. `COMPLETED`면 `result`에 구조화한 항목이 있고 `FAILED`면 `error`가 있다. 완료·실패 결과는 최대 2분간 조회할 수 있다.")
     @ApiResponse(responseCode = "200", description = "현재 작업 상태",
             headers = @Header(name = "Retry-After", description = "작업이 진행 중일 때만 있다. 다시 조회할 때까지 기다릴 초"))
     @ApiResponse(responseCode = "404", description = "`POSTING_IMPORT_JOB_NOT_FOUND`: 작업이 없거나 다른 사용자의 작업이거나 조회 기간이 지났다.")
-    @ApiResponse(responseCode = "503", description = "AI_BUDGET_EXCEEDED. 이미지 추출에 필요한 일일 비용을 확보할 수 없다.")
     @GetMapping("/import-jobs/{jobId}")
     public ResponseEntity<PostingImportJobStatus> getJob(@LoginUser long userId, @PathVariable("jobId") UUID jobId) {
         PostingImportJobStatus job = jobs.find(userId, jobId);
-        if (job.error() != null && CommonErrorCode.AI_BUDGET_EXCEEDED.getCode().equals(job.error().error())) {
-            throw new CustomException(CommonErrorCode.AI_BUDGET_EXCEEDED);
-        }
         var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
         if (job.pending()) {
             response.header(HttpHeaders.RETRY_AFTER, "1");
