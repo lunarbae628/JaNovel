@@ -1,7 +1,7 @@
 import {createMergeState,choiceOf,chooseMergeRegion,chooseAllRegions,changeCards,toggleCard} from './merge-state.js';
 
 export function draftRequestBranch(messages,message){
- if(message.role!=='assistant'||message.kind!=='draft')return null;
+ if(message.role!=='assistant'||(message.kind!=='draft'&&!message.action))return null;
  const request=messages[messages.findIndex(item=>item.id===message.id)-1];
  const source=message.source??(request?.role==='user'&&request.kind==='draft'?request.source:null);
  return typeof source==='string'&&source.startsWith('draft:')?source.slice(6):null;

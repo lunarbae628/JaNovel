@@ -4,6 +4,7 @@ import {Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,Me
 import {BackLink,ApplyLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import PanelResizer from '../components/PanelResizer.jsx';
+import {MIN_CHAT_WIDTH, MAX_CHAT_WIDTH} from '../preferences.js';
 import OptionHistory from '../components/OptionHistory.jsx';
 import VersionGraph from '../components/VersionGraph.jsx';
 import {optionView,comparisonSearch,comparisonReference} from '../option-route.js';
@@ -274,7 +275,19 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   const kept=compareSession?.scope===compareScope&&compareSession.reference===source.text&&compareSession.state.text===right.text;
   return kept?compareSession.state:createMergeState(source.text,right.text,'right');
  },[editingDraft,compareSession,compareScope,source.text,right.text]);
- const qi=a.questions.findIndex(n=>n.id===q.id),lw=preferences.leftWidth||240,rw=preferences.rightWidth||320;
+ const qi=a.questions.findIndex(n=>n.id===q.id);
+ const [windowWidth,setWindowWidth]=useState(()=>document.documentElement.clientWidth);
+ useEffect(()=>{
+  const resize=()=>setWindowWidth(document.documentElement.clientWidth);
+  window.addEventListener('resize',resize);
+  return ()=>window.removeEventListener('resize',resize);
+ },[]);
+ // 본문 420px과 왼쪽 조절선 6px을 남긴다. 창이 좁아져도 저장한 너비는 바꾸지 않는다.
+ const panelSpace=windowWidth-420;
+ const maxLeft=Math.max(200,Math.min(620,panelSpace-6-(rightOpen?MIN_CHAT_WIDTH:48)));
+ const lw=Math.min(overviewOpen?overviewWidth:preferences.leftWidth||240,maxLeft);
+ const maxChat=Math.max(MIN_CHAT_WIDTH,Math.min(MAX_CHAT_WIDTH,panelSpace-(leftOpen?lw+6:48)));
+ const rw=Math.min(preferences.rightWidth||320,maxChat);
  const limit=q.limit;
  const backPath=essayTemplate && templateReturnPath ? templateReturnPath : '/applications';
  const backLabel=backPath==='/applications' ? '지원 현황' : '이전 자소서';
@@ -436,46 +449,55 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   const to=comparing?basisKey:other?defaultRecordKey(q,other.id):'draft:'+activeId;
   navigate(`/merge/${a.id}/${q.id}?left=${encodeURIComponent(from)}&right=${encodeURIComponent(to)}`);
  }
- // AI 수정안은 작성 중 본문 위에서 검토한다. 비교나 스냅샷 보기 중이면 작성 중 본문으로 돌아온다.
+ // 검토를 열 때 실제로 비교하는 버전과 본문을 고정한다. 이전에 받은 AI 초안의 요청 본문과 다를 수 있다.
  function reviewCandidate(message){
   const id=draftRequestBranch(chat.query.data??[],message)??activeId;
-  if(!q.branches.some(branch=>branch.id===id)){setError('이 초안을 요청한 버전을 찾을 수 없어요.');return;}
+  const branch=draftSync.currentQuestion()?.branches.find(item=>item.id===id);
+  if(!branch){setError('이 제안을 요청한 버전을 찾을 수 없어요.');return;}
+  if(message.action&&message.baseText!==branch.draft.text){setError('본문이 바뀌었어요. 최신 글을 다시 검토해 주세요.');return;}
   if(id!==activeId){setWorkingId(id);onSave(current=>activateBranch(current,id));}
   if(comparing||mode==='read'||id!==activeId){const key='draft:'+id;setSelected(key);setReferenceKey(key);setTarget(key);setMode('write');rememberWorkUrl(id,true);}
-  setAiReference(message);setError('');
+  setAiReference({message,branchId:id,draftText:branch.draft.text});setError('');
  }
  const snapshotTaken=activeBranch.snapshotIds.length&&!activeBranch.draft.dirty&&activeBranch.draft.baseIds.length===1;
  const canSnapshotDraft=!!work.text.trim()&&!snapshotTaken;
- // 적용하기 전 본문을 스냅샷으로 남길지는 검토 화면에서 묻는다. 이미 스냅샷과 같은 본문이면 묻지 않고 바로 적용한다.
+ // 다른 탭의 변경이 화면에 그려지기 전에도 저장에 쓰는 최신 이력으로 대조한다.
+ function reviewTarget({afterSnapshot=false}={}){
+  const current=draftSync.currentQuestion();
+  const branch=current?.branches.find(item=>item.id===aiReference.branchId);
+  if(branch&&branch.id===activeId&&branch.draft.text===aiReference.draftText)return current;
+  // 이미 스냅샷을 남긴 사이 글이 바뀌면 고른 변경을 확인할 수 있게 검토를 유지한다.
+  if(!afterSnapshot||!branch)setAiReference(null);
+  setError(branch?'본문이 바뀌어 수정안을 적용하지 않았어요. 최신 글을 다시 검토해 주세요.'
+   :'검토하던 버전이 삭제되어 수정안을 적용하지 않았어요.');
+  return null;
+ }
  function applyReview({text,snapshot:keep}){
   if(recordRequest.current)return;
+  const current=reviewTarget();
+  if(!current)return;
+  const {branchId,draftText,message}=aiReference;
+  function apply(question){
+   historyKind.current='apply';
+   acceptEdit(updateDraft(question,branchId,text),branchId);
+   setAiReference(null);
+  }
   if(keep){
    return saveRecord(async()=>{
-    const review=aiReference;
-    const id=await draftSync.saveSnapshot(activeId,work.text,review.kind==='draft'?'AI 초안 적용 전':'AI 수정안 적용 전','');
-    if(!id||!mounted.current||reviewing.current!==review)return;
-    // 스냅샷을 남기는 사이 다른 탭에서 본문이 바뀌었으면 적용하지 않고 고른 내용을 그대로 둔다.
-    if(latestWork.current.text!==work.text){setError('스냅샷을 남기는 동안 본문이 바뀌어 수정안을 적용하지 않았어요. 바뀐 본문을 확인해 주세요.');return;}
-    historyKind.current='apply';
-    onSave(current=>{
-     const branch=current.branches.find(item=>item.id===activeId);
-     return branch?.draft.text===work.text?activateBranch(updateDraft(current,activeId,text),activeId):current;
-    });
-    setAiReference(null);
+    const id=await draftSync.saveSnapshot(branchId,draftText,message.kind==='draft'?'AI 초안 적용 전':'AI 수정안 적용 전','');
+    if(!id||!mounted.current||reviewing.current!==aiReference)return;
+    const latest=reviewTarget({afterSnapshot:true});
+    if(latest)apply(latest);
    },setError);
   }
-  try{
-   historyKind.current='apply';
-   acceptEdit(updateDraft(q,activeId,text),activeId);
-  }catch(e){setError(errorMessage(e));}
-  setAiReference(null);
+  try{apply(current);}
+  catch(e){setError(errorMessage(e));}
  }
  // 검토에서 하나라도 골랐으면 다른 수정안·문항·버전으로 옮기기 전에 버릴지 묻는다.
  const[reviewDirty,setReviewDirty]=useState(false),[pendingLeave,setPendingLeave]=useState(null);
  function guard(action){if(aiReference&&reviewDirty){setPendingLeave({run:action});return;}action();}
  // 빈 문항에서 경험으로 받은 초안은 비교 없이 본문에 넣고, 넣기 전으로 되돌릴 수 있게 한다.
  const[manualWriting,setManualWriting]=useState(false),[insertedDraft,setInsertedDraft]=useState(null),[usedOpen,setUsedOpen]=useState(false);
- const latestWork=useRef(work);latestWork.current=work;
  const pendingSnapshot=snapshotRequest.current;
  if(pendingSnapshot&&(pendingSnapshot.branchId!==activeId||pendingSnapshot.text!==work.text
    ||mode!=='write'||aiReference||(modal&&modal!=='snapshot'))){
@@ -574,8 +596,30 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  // 본문을 쓰기 시작한 뒤의 경험으로 초안 받기는 AI 채팅 입력 칸 옆에 둔다. 빈 문항은 본문 자리의 경험 고르기를 쓴다.
  const draftAction=mode==='write'&&!showStarter&&<button type="button" className="text-button chat-draft-action" disabled={chatBusy}
   onClick={()=>{if(work.text.trim())setDraftDialog(true);else{setManualWriting(false);setCompactView('writing');}}}>
-  {drafting?<><Loader2 size={13} className="draft-starter-spin" aria-hidden="true"/>초안을 쓰고 있어요</>:<><Sparkles size={13} aria-hidden="true"/>경험으로 초안 받기</>}</button>;
- const chatPanel=<AIChat key={q.id} question={q} chat={chat} draftId={activeId} draftText={work.text} reviewingId={aiReference?.id}
+  {drafting?<><Loader2 size={13} className="draft-starter-spin" aria-hidden="true"/>초안을 쓰고 있어요</>:'경험으로 초안 받기'}</button>;
+ const bodyInput=useRef(null);
+ function showPassage(quote){
+  setAiReference(null);
+  setCompactView('writing');
+  requestAnimationFrame(()=>{
+   const input=bodyInput.current;
+   if(!input||input.value!==work.text)return;
+   const start=input.value.indexOf(quote);
+   if(start<0)return;
+   input.focus();
+   input.setSelectionRange(start,start+quote.length);
+   // textarea는 선택한 구절의 좌표를 제공하지 않아 같은 너비에서 줄바꿈을 측정한다.
+   const measure=input.cloneNode(false);
+   Object.assign(measure.style,{position:'fixed',visibility:'hidden',width:input.clientWidth+'px',height:'0',minHeight:'0'});
+   measure.value=input.value.slice(0,start)+'\u200b';
+   input.before(measure);
+   const top=measure.scrollHeight-parseFloat(getComputedStyle(input).lineHeight);
+   measure.remove();
+   input.scrollTop=top-input.clientHeight/3;
+  });
+ }
+ const chatPanel=<AIChat key={q.id} question={q} chat={chat} draftId={activeId} draftText={work.text} reviewingId={aiReference?.message.id}
+  canReview={mode==='write'&&!recordSaving&&!!work.text.trim()} onPassage={quote=>guard(()=>showPassage(quote))}
   draftAction={draftAction} draftInChat={mode!=='write'||!showStarter||!draftFailure} contextQuery={contextQuery} onRetryDraft={retryDraft}
   onReview={message=>guard(()=>{reviewCandidate(message);setCompactView('writing')})}/>;
  return <div className="editor-page">
@@ -587,7 +631,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     if(view==='chat')setRightOpen(true);
    }}><Icon size={16} strokeWidth={1.7}/>{label}</button>)}
   </nav>
-  <div className={'editor-layout '+(overviewOpen?'overview-open ':'')+(!leftOpen?'left-closed ':'')+(!rightOpen?'right-closed':'')} data-compact-view={compactView} style={{'--left-width':(overviewOpen?overviewWidth:lw)+'px','--overview-width':overviewWidth+'px','--right-width':rw+'px'}}>
+  <div className={'editor-layout '+(!leftOpen?'left-closed ':'')+(!rightOpen?'right-closed':'')} data-compact-view={compactView} style={{'--left-width':lw+'px','--right-width':rw+'px'}}>
    <aside className="history-panel" id="history-panel">
     <div className="panel-toolbar option-panel-toolbar">
      <BackLink className="editor-applications-link" to={backPath}><span className={leftOpen?undefined:'visually-hidden'}>{backLabel}</span></BackLink>
@@ -595,7 +639,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     </div>
     {leftOpen&&(overviewOpen?<VersionGraph question={q} selected={selected} onSelect={key=>guard(()=>{selectOverview(key);setCompactView('writing')})} onPreview={setSourcePreview} expanded/>:<OptionHistory question={q} activeId={activeId} selected={selected} onChoose={id=>guard(()=>{if(comparing)changeReference(defaultRecordKey(q,id));else chooseBranch(id);setCompactView('writing')})} onSelect={key=>guard(()=>{select(key);setCompactView('writing')})} onAdd={()=>setModal('option')} onRename={id=>{setRenamingId(id);setModal('rename-option')}}/>)}
    </aside>
-   {leftOpen&&<PanelResizer side="left" value={overviewOpen?overviewWidth:lw} min={200} max={620} controls="history-panel" onChange={v=>overviewOpen?setOverviewWidth(v):onPreferences({...preferences,leftWidth:v})}/>}
+   {leftOpen&&<PanelResizer side="left" value={lw} min={200} max={maxLeft} controls="history-panel" onChange={v=>overviewOpen?setOverviewWidth(v):onPreferences({...preferences,leftWidth:v})}/>}
 
    <main className="writing-panel" id="writing-panel"><div className="editor-toolbar"><nav className="question-tabs" aria-label="자소서 문항">{a.questions.map((n,i)=><button key={n.id} className={n.id===q.id?'active':''} aria-current={n.id===q.id?'page':undefined} onClick={()=>guard(()=>navigate('/write/'+a.id+'/'+n.id))}>Q{i+1}</button>)}<IconButton label="문항 추가·수정" onClick={essayTemplate?onEditTemplateQuestions:()=>navigate(editQuestionsPath(a.id))}><Plus size={16}/></IconButton></nav>
     <div className="editor-actions">{!essayTemplate&&<button type="button" className="text-button" onClick={()=>guard(onOpenEssayTemplate)}><FileText size={15} aria-hidden="true"/>내 공통 자소서</button>}
@@ -644,7 +688,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        }}>복구</button>
       </div>
      </div>:<DraftSyncNotice status={draftSync.forBranch(activeId)}/>}{error&&<Notice type="error">{error}</Notice>}
-     {aiReference?<AIReview key={aiReference.id} message={aiReference} draftText={work.text} limit={limit} canSnapshot={canSnapshotDraft}
+     {aiReference?<AIReview key={aiReference.message.id} message={aiReference.message} draftText={aiReference.draftText} limit={limit} canSnapshot={canSnapshotDraft}
       onApply={applyReview} applying={recordSaving} onCancel={()=>setAiReference(null)} onDirtyChange={setReviewDirty}/>:<>
      {comparing&&<div className="comparison-toolbar">
       <div className="comparison-records">
@@ -691,7 +735,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
          {usedOpen&&<ul className="inserted-draft-list">{insertedDraft.titles.map(title=><li key={title}>{title}</li>)}</ul>}
         </div>}
         {/* 스냅샷을 고치면 작성 중 본문으로 넘어간다. 같은 입력 칸을 그대로 써야 초점과 커서가 유지된다. */}
-        <textarea className="body-editor" aria-label="자소서 본문" value={mode==='write'?work.text:record.text} spellCheck={false}
+        <textarea ref={bodyInput} className="body-editor" aria-label="자소서 본문" value={mode==='write'?work.text:record.text} spellCheck={false}
          onChange={e=>mode==='write'?writeDraft(e.target.value):editRecord(e.target.value)} onKeyDown={mode==='write'?e=>historyKeys.current(e):undefined}
          placeholder={mode==='write'?'본문을 작성하세요.':undefined}/></>}
       </section>
@@ -700,7 +744,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
      </div>}</>}
     </div>
    </main>
-   {rightOpen&&<PanelResizer side="right" value={rw} min={260} max={500} controls="chat-panel" onChange={v=>onPreferences({...preferences,rightWidth:v})}/>}
+   {rightOpen&&<PanelResizer side="right" value={rw} min={MIN_CHAT_WIDTH} max={maxChat} controls="chat-panel" onChange={v=>onPreferences({...preferences,rightWidth:v})}/>}
    <aside className="chat-panel" id="chat-panel">
     <div className="panel-toolbar"><IconButton label={rightOpen?'AI 채팅 접기':'AI 채팅 펼치기'}
      onClick={()=>setRightOpen(!rightOpen)}><PanelGlyph kind={rightOpen?'right':'left'}/></IconButton>

@@ -16,6 +16,14 @@ test('패널 너비와 최근 작성은 계정별로 저장한다', () => {
   assert.deepEqual(readPreferences(saved, 'second'), {leftWidth: 350, rightWidth: 300, recentApplications: [5], sidebarCollapsed: false});
 });
 
+test('넓힌 AI 채팅을 계정별로 다시 열고 지원 범위를 벗어난 너비는 초기화한다', () => {
+  const saved = storage();
+  writePreferences(saved,'first',{rightWidth:900});
+  writePreferences(saved,'second',{rightWidth:901});
+  assert.equal(readPreferences(saved,'first').rightWidth,900);
+  assert.equal(readPreferences(saved,'second').rightWidth,320);
+});
+
 test('손상된 환경 설정이나 저장소 접근 오류가 있으면 기본 너비로 읽는다', () => {
   const saved = storage();
   saved.setItem('janovel.preferences.first', '[invalid');

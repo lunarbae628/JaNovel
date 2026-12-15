@@ -1,17 +1,20 @@
-// npm run build 결과를 실행한다. 계정과 API 응답은 테스트마다 격리한다.
+// npm run build 결과와 모델 선택용 로컬 개발 화면을 실행한다. 계정과 API 응답은 테스트마다 격리한다.
 const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
 const {resolve} = require('node:path');
 const {chromium} = require('playwright');
 
-let browser, server, url;
+let browser, server, url, dev;
 before(async () => {
-  const {preview} = await import('vite');
+  const {createServer,preview} = await import('vite');
+  dev = await createServer({root:resolve(__dirname,'..'),configFile:false,cacheDir:'node_modules/.vite-tests',
+    server:{host:'127.0.0.1',port:0,hmr:false,watch:null}});
+  await dev.listen();
   server = await preview({root:resolve(__dirname,'..'),configFile:false,preview:{host:'127.0.0.1',port:0}});
   url = 'http://127.0.0.1:' + server.httpServer.address().port;
   browser = await chromium.launch({channel:'chrome'});
 });
-after(async () => {await browser?.close(); await server?.close();});
+after(async () => {await browser?.close(); await server?.close(); await dev?.close();});
 
 const session={accessToken:'test',expiresIn:3600,user:{id:1,name:'테스트',email:'user@example.com',accountId:'00000000-0000-4000-8000-000000000001'}};
 const received = {id:21, category:'project', title:'축제 대기 시간 단축'};
@@ -23,7 +26,7 @@ const button = (area,name) => area.getByRole('button',{name,exact:true});
 
 const frames=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
 
-async function open(t,path,responses={}) {
+async function open(t,path,responses={},origin=url) {
   const page = await browser.newPage({viewport:{width:1440,height:800},reducedMotion:'reduce'});
   t.after(()=>page.close());
   page.setDefaultTimeout(3500);
@@ -39,12 +42,42 @@ async function open(t,path,responses={}) {
     if (typeof value==='function') return value(route);
     return route.fulfill({json:value});
   });
-  await page.goto(url+path);
+  await page.goto(origin+path);
   return page;
 }
 
 for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat=1','/experience-chat']]) {
-  test(path+'에서 AI 모델을 선택해 보내고 새로고침 후에도 답변별 모델을 구분한다',async t=>{
+  test(path+'의 배포 빌드는 모델을 지정하지 않고 새 답변과 다시 읽은 대화에서 모델명을 숨긴다',async t=>{
+    const requests=[];
+    const page=await open(t,path,{
+      '/experiences':[saved],
+      [api]:route=>{
+        const user={id:1,role:'user',text:'도와주세요'};
+        const assistant={id:2,role:'assistant',text:'확인했어요.',model:'gpt-6.3-astra',
+          action:path.startsWith('/write/')?'feedback':null};
+        if(route.request().method()==='GET')return route.fulfill({json:requests.length?[user,assistant]:[]});
+        requests.push(route.request().postDataJSON());
+        return route.fulfill({json:{user,assistant}});
+      },
+    });
+    const input=page.getByLabel('AI에게 보낼 메시지');
+    await input.fill('도와주세요');
+    assert.equal(await page.getByRole('combobox',{name:'AI 모델'}).count(),0);
+    await button(page,'보내기').click();
+    const log=page.getByRole('log');
+    const checkReply=async()=>{
+      await log.getByText('확인했어요.').waitFor();
+      assert.doesNotMatch(await log.innerText(),/Astra|gpt-6/);
+      assert.equal(await log.locator('.chat-reply-model').count(),0);
+      if(path.startsWith('/write/'))assert.ok(await log.getByText('문항 피드백',{exact:true}).isVisible());
+    };
+    await checkReply();
+    assert.equal('model' in requests[0],false);
+    await page.reload();
+    await checkReply();
+  });
+
+  test(path+'의 로컬 개발 화면에서는 AI 모델을 선택해 보내고 새로고침 후에도 답변별 모델을 구분한다',async t=>{
     const messages=[];
     const page=await open(t,path,{
       '/experiences':[saved],
@@ -56,7 +89,7 @@ for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat
         messages.push(user,assistant);
         return route.fulfill({json:{user,assistant}});
       },
-    });
+    },'http://127.0.0.1:'+dev.httpServer.address().port);
     const selector=page.getByRole('combobox',{name:'AI 모델'});
     const replies=page.getByRole('log').locator('.chat-reply-model');
     assert.equal(await selector.inputValue(),'');
@@ -71,6 +104,7 @@ for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat
     await page.reload();
     await replies.nth(1).waitFor();
     assert.deepEqual(await replies.allTextContents(),['Luna','Sol']);
+    if(path.startsWith('/write/'))assert.equal(await replies.first().getAttribute('title'),null);
     assert.equal(await selector.inputValue(),'');
   });
 }
@@ -361,6 +395,406 @@ test('받은 경험 창 전환 후 초점은 창 안에 남고 실행 취소와 
   await page.keyboard.press('Control+y');
   await page.keyboard.press('Meta+Shift+z');
   assert.equal(await editor.inputValue(),'첫 글');
+});
+
+test('AI 채팅 너비를 마우스와 키보드로 바꿀 때 전체 테두리 대신 손잡이에만 초점이 보인다',async t=>{
+  const page=await open(t,'/write/1/2');
+  const handle=page.getByRole('separator',{name:'AI 채팅 너비 조절'});
+  const width=async()=>Number(await handle.getAttribute('aria-valuenow'));
+  const initial=await width();
+  await page.getByLabel('자소서 본문',{exact:true}).focus();
+  const {x,y,width:w}=await handle.boundingBox();
+  await page.mouse.move(x+w/2,y+100);
+  await page.mouse.down();
+  await page.mouse.move(x+w/2-30,y+100);
+  await page.mouse.up();
+  await page.mouse.move(x+50,y+100);
+  await frames(page);
+  assert.equal(await width(),initial+30);
+  assert.equal(await handle.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+  await button(page,'AI 채팅 접기').focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await width(),initial+22);
+  assert.ok(await handle.evaluate(el=>{
+    const grip=getComputedStyle(el,'::before');
+    return el.matches(':focus-visible') && getComputedStyle(el).outlineStyle==='none'
+      && grip.opacity==='1' && parseFloat(grip.height)>0 && parseFloat(grip.height)<el.clientHeight;
+  }));
+});
+
+test('넓힌 AI 채팅은 창 크기와 버전 패널에 맞춰 줄고 공간이 생기면 저장한 폭으로 돌아온다',async t=>{
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':[
+    {id:1,role:'assistant',kind:'draft',text:'초안입니다.'},
+    {id:2,role:'assistant',kind:'chat',action:'answer',text:'반영했어요.'},
+  ]});
+  const handle=page.getByRole('separator',{name:'AI 채팅 너비 조절'});
+  const panel=page.locator('#chat-panel');
+  const width=async()=>Math.round((await panel.boundingBox()).width);
+  await page.setViewportSize({width:1800,height:900});
+  await handle.press('End');
+  await frames(page);
+  assert.equal(await width(),900);
+  await page.reload();
+  await handle.waitFor();
+  assert.equal(await width(),900);
+  await page.setViewportSize({width:1280,height:800});
+  await frames(page);
+  const limited=await width();
+  assert.ok(limited>500 && limited<900);
+  assert.ok((await page.locator('#writing-panel').boundingBox()).width>=420);
+  assert.equal(await handle.getAttribute('aria-valuenow'),String(limited));
+  await button(page,'왼쪽 패널 접기').click();
+  assert.ok(await width()>limited);
+  await page.setViewportSize({width:1024,height:768});
+  await frames(page);
+  assert.ok(await panel.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+  await page.setViewportSize({width:1800,height:900});
+  await frames(page);
+  assert.equal(await width(),900);
+  assert.ok(await panel.getByText('초안 작성',{exact:true}).isVisible());
+  assert.ok(await panel.getByText('답변 반영',{exact:true}).isVisible());
+});
+
+const feedbackMessage={id:2,clientId:'feedback',role:'assistant',kind:'chat',action:'feedback',
+  source:'draft:server-version-3',baseText:'첫 글',text:'표현을 다듬어 보세요.',
+  feedback:{checks:[],points:[{type:'improve',title:'표현',quote:'첫 글',reason:'순서를 명확하게 써 주세요.',suggestion:'첫 번째 글'}]}};
+
+for(const scenario of ['버전 삭제','본문 저장','본문 저장 후 스냅샷 선택']){
+  test('검토 중 다른 탭에서 '+scenario+' 시 이전 수정안을 저장하지 않는다',async t=>{
+    const removed=scenario==='버전 삭제';
+    const other={...history.versions[0],id:4,name:'별도 버전',position:2};
+    let current={...history,versions:[...history.versions,other]};
+    const writes=[];
+    const responses={
+      '/questions/2/writing':route=>route.fulfill({json:current}),
+      '/questions/2/chat':[removed?feedbackMessage:{...feedbackMessage,action:'proofread',feedback:null,candidate:'첫 번째 글'}],
+    };
+    const page=await open(t,'/write/1/2',responses);
+    page.on('request',req=>{
+      if(/\/versions\/\d+\/(draft|snapshots)$/.test(req.url()))writes.push(req.postDataJSON());
+    });
+    await button(page,removed?'수정안 보기':'본문에서 검토').click();
+    await button(page,'모두 반영').click();
+    const second=await open(t,'/write/1/2',{
+      ...responses,
+      '/versions/3':route=>{
+        current={...history,activeVersionId:4,versions:[other]};
+        return route.fulfill({json:current});
+      },
+      '/versions/3/draft':route=>{
+        const saved={...draft,body:route.request().postDataJSON().body,revision:2};
+        current={...current,versions:[{...history.versions[0],draft:saved},other]};
+        return route.fulfill({json:saved});
+      },
+    });
+    if(removed){
+      await button(second,'기본 버전 수정').click();
+      await button(second,'버전 삭제').click();
+      await button(second,'버전 삭제').click();
+      await button(second,'기본 버전 수정').waitFor({state:'detached'});
+    }else{
+      const saved=second.waitForResponse('**/versions/3/draft');
+      await second.getByLabel('자소서 본문',{exact:true}).fill('첫 글에 문장을 추가했습니다.');
+      await saved;
+    }
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('log').getByText(removed?'다른 버전의 피드백':'이전 본문 기준').waitFor();
+    await button(page,'적용하기').click();
+    await button(page,scenario.endsWith('선택')?'네, 남기고 적용':'아니요, 바로 적용').click();
+    await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+    await frames(page);
+    assert.deepEqual(writes,[]);
+    assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),removed?'첫 글':'첫 글에 문장을 추가했습니다.');
+    assert.ok(await page.getByText(/수정안을 적용하지 않았어요/).isVisible());
+  });
+}
+
+for(const width of [1024,1440]){
+  test(width+'px에서 검토 도구가 줄바꿈돼도 적용 확인창의 두 버튼이 본문 안에 보인다',async t=>{
+    const page=await open(t,'/write/1/2',{'/questions/2/chat':[feedbackMessage]});
+    await page.setViewportSize({width,height:768});
+    if(width===1440)await page.getByRole('separator',{name:'AI 채팅 너비 조절'}).press('End');
+    await button(page,'수정안 보기').click();
+    await button(page,'모두 반영').click();
+    await button(page,'적용하기').click();
+    const panel=await page.locator('#writing-panel').boundingBox();
+    const dialog=page.getByRole('dialog',{name:'적용하기'});
+    const box=await dialog.boundingBox();
+    assert.ok(box.x>=panel.x && box.x+box.width<=panel.x+panel.width);
+    await button(dialog,'네, 남기고 적용').click({trial:true});
+    await button(dialog,'아니요, 바로 적용').click();
+    assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),'첫 번째 글');
+  });
+}
+
+for(const edited of [false,true]){
+  test('답변 재시도에 성공하면 '+(edited?'실패 후 고쳐 쓴 입력을 보존한다':'해당 질문에 보낸 입력만 닫는다'),async t=>{
+    const requests=[];
+    const messages=[{...feedbackMessage,feedback:{checks:[],points:[
+      {type:'ask',title:'역할',quote:'첫 글',reason:'역할이 모호해요.',question:'무엇을 맡았나요?'},
+      {type:'ask',title:'결과',quote:'첫 글',reason:'결과가 없어요.',question:'어떤 결과가 있었나요?'},
+    ]}}];
+    const page=await open(t,'/write/1/2',{
+      '/questions/2/chat':route=>{
+        if(route.request().method()==='GET')return route.fulfill({json:messages});
+        const sent=route.request().postDataJSON();
+        requests.push(sent);
+        if(requests.length===1)return route.abort('connectionreset');
+        const user={...sent,id:3,role:'user'};
+        const assistant={...user,id:4,role:'assistant',clientId:sent.clientId+':reply',text:'답변을 받았어요.'};
+        messages.push(user,assistant);
+        return route.fulfill({json:{user,assistant}});
+      },
+    });
+    const points=page.locator('.feedback-point');
+    const role=points.first(), result=points.last();
+    const field=area=>area.getByLabel('피드백 질문에 답변');
+    await button(result,'답변하기').click();
+    await field(result).fill('다른 답변도 작성 중입니다.');
+    await button(role,'답변하기').click();
+    await field(role).fill('설계를 맡았습니다.');
+    await button(role,'답변 보내기').click();
+    await button(page,'다시 시도').waitFor();
+    if(edited)await field(role).fill('설계와 구현을 맡았습니다.');
+    await button(page,'다시 시도').click();
+    await page.getByText('답변을 받았어요.').waitFor();
+    assert.equal(requests.length,2);
+    assert.equal(requests[0].clientId,requests[1].clientId);
+    assert.equal(await field(result).inputValue(),'다른 답변도 작성 중입니다.');
+    if(edited)assert.equal(await field(role).inputValue(),'설계와 구현을 맡았습니다.');
+    else{
+      assert.equal(await button(role,'답변 보내기').count(),0);
+      await button(role,'답변하기').click();
+      assert.equal(await field(role).inputValue(),'');
+    }
+  });
+}
+
+test('최근 대화가 200개여도 새 피드백의 첫 항목까지 스크롤한다',async t=>{
+  let messages=Array.from({length:200},(_,i)=>({id:i+1,role:i%2?'assistant':'user',clientId:'old'+i,kind:'chat',text:'이전 대화 '+i}));
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/chat':async route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:messages});
+      const user={...route.request().postDataJSON(),id:201,role:'user'};
+      const assistant={...feedbackMessage,id:202,feedback:{checks:[],points:Array.from({length:4},(_,i)=>
+        ({...feedbackMessage.feedback.points[0],title:'표현 '+i,suggestion:'첫 문장의 의미를 좀 더 분명하게 적습니다.'}))}};
+      await page.getByText('문항과 본문을 살펴보고 있어요.').waitFor();
+      await frames(page);
+      messages=[...messages.slice(2),user,assistant];
+      return route.fulfill({json:{user,assistant}});
+    },
+  });
+  await button(page,'피드백 받기').click();
+  const first=page.getByRole('button',{name:/표현 0 · 본문에서 보기/});
+  await first.waitFor();
+  await frames(page);
+  assert.equal(await page.getByRole('log').locator('.chat-message').count(),200);
+  const scroll=await page.locator('.chat-messages').boundingBox();
+  const item=await first.boundingBox();
+  assert.ok(item.y>=scroll.y && item.y+item.height<=scroll.y+scroll.height);
+});
+
+test('스냅샷 응답보다 먼저 최신 글을 받으면 고른 변경을 유지하고 다시 적용해도 그 글을 지킨다',async t=>{
+  let current=history;
+  const writes=[];
+  const pending=Promise.withResolvers();
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/chat':[feedbackMessage],
+    '/questions/2/writing':route=>route.fulfill({json:current}),
+    '/versions/3/snapshots':route=>pending.resolve(route),
+    '/versions/3/draft':route=>{writes.push(route.request().postDataJSON());return route.abort();},
+  });
+  await button(page,'수정안 보기').click();
+  await button(page,'모두 반영').click();
+  await button(page,'적용하기').click();
+  await button(page,'네, 남기고 적용').click();
+  const response=await pending.promise;
+  const snapshot={id:7,body:'첫 글',parentIds:[],number:1,createdAt:draft.updatedAt};
+  const saved={...draft,revision:2,baseSnapshotId:7};
+  current={...history,versions:[{...history.versions[0],snapshots:[snapshot],draft:{...saved,revision:3,body:'다른 탭에서 바꾼 글'}}]};
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await page.locator('#history-panel').getByText('스냅샷 1개').waitFor();
+  await response.fulfill({json:{snapshot,draft:saved}});
+  await page.getByText(/수정안을 적용하지 않았어요/).waitFor();
+  assert.ok(await button(page,'모두 되돌리기').isVisible());
+  await button(page,'아니요, 바로 적용').click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),'다른 탭에서 바꾼 글');
+  assert.deepEqual(writes,[]);
+});
+
+test('이전에 받은 AI 초안도 검토를 연 뒤 글이 그대로면 그 글을 스냅샷으로 남기고 적용한다',async t=>{
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/chat':[{id:2,role:'assistant',kind:'draft',baseText:'',candidate:'새 본문',source:'draft:server-version-3'}],
+    '/versions/3/snapshots':route=>route.fulfill({json:{
+      snapshot:{id:7,body:'첫 글',parentIds:[],number:1,createdAt:draft.updatedAt},
+      draft:{...draft,revision:2,baseSnapshotId:7},
+    }}),
+    '/versions/3/draft':route=>route.fulfill({json:{...draft,body:'새 본문',revision:3,baseSnapshotId:7}}),
+  });
+  await button(page,'본문에서 검토').click();
+  await button(page,'모두 반영').click();
+  await button(page,'적용하기').click();
+  const before=page.waitForRequest('**/versions/3/snapshots');
+  const after=page.waitForRequest('**/versions/3/draft');
+  await button(page,'네, 남기고 적용').click();
+  assert.equal((await before).postDataJSON().body,'첫 글');
+  assert.deepEqual((await after).postDataJSON(),{body:'새 본문',revision:2});
+});
+
+test('수정안을 검토하는 동안에도 다른 항목을 열고 반영한 뒤에는 최신 글을 기준으로 나머지 수정과 답변을 이어간다',async t=>{
+  const body='문제를 발견했습니다.\n\n저장 순서를 바꿨습니다.\n\n결과를 확인했습니다.';
+  const first='장애를 재현했습니다.';
+  const second='저장 전에 정보를 기록했습니다.';
+  const requests=[];
+  const messages=[{id:2,clientId:'review',role:'assistant',kind:'chat',action:'feedback',
+    source:'draft:server-version-3',baseText:body,text:'검토 결과',feedback:{checks:[],points:[
+      {type:'improve',title:'발견 과정',quote:'문제를 발견했습니다.',reason:'경위를 밝혀 주세요.',suggestion:first},
+      {type:'improve',title:'저장 순서',quote:'저장 순서를 바꿨습니다.',reason:'무엇이 바뀌었는지 구체적으로 써 주세요.',suggestion:second},
+      {type:'ask',title:'검증',quote:'결과를 확인했습니다.',reason:'실제 확인 방법을 설명해 주세요.',question:'어떻게 확인했나요?'},
+    ]}}];
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:messages});
+      const sent=route.request().postDataJSON();
+      requests.push(sent);
+      const user={...sent,id:3,role:'user'};
+      const assistant={...user,id:4,clientId:'answer',role:'assistant',text:'답변을 확인했어요.'};
+      messages.push(user,assistant);
+      return route.fulfill({json:{user,assistant}});
+    },
+    '/versions/3/draft':route=>{
+      const {body,revision}=route.request().postDataJSON();
+      return route.fulfill({json:{...draft,body,revision:revision+1}});
+    },
+  });
+  const log=page.getByRole('log');
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await button(log,'수정안 보기').last().click();
+  await button(log,'수정안 보기').click();
+  await button(page,'모두 반영').click();
+  assert.ok(await button(log,'답변하기').isVisible());
+  await button(log,'수정안 보기').click();
+  await button(page,'계속 검토').click();
+  await button(page,'적용하기').click();
+  await button(page,'아니요, 바로 적용').click();
+  assert.equal(await editor.inputValue(),body.replace('문제를 발견했습니다.',first));
+  await button(log,'수정안 보기').click();
+  await button(page,'모두 반영').click();
+  await button(page,'적용하기').click();
+  await button(page,'아니요, 바로 적용').click();
+  const latest=first+'\n\n'+second+'\n\n결과를 확인했습니다.';
+  assert.equal(await editor.inputValue(),latest);
+  await button(log,'답변하기').click();
+  await page.getByLabel('피드백 질문에 답변').fill('통합 테스트로 확인했습니다.');
+  await button(log,'답변 보내기').click();
+  await log.getByText('답변을 확인했어요.').waitFor();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].baseText,latest);
+  assert.equal(requests[0].action,'answer');
+  await editor.fill(latest+' 결과를 확인했습니다.');
+  assert.equal(await button(log,'답변하기').count(),0);
+  assert.ok(await log.getByText('같은 구절이 여러 곳에 있어요.').isVisible());
+  await editor.fill(latest);
+  assert.ok(await button(log,'답변하기').isEnabled());
+});
+
+test('긴 글 아래쪽의 피드백 구절을 누르면 선택한 문장까지 스크롤하고 인용한 구절이 사라지면 제안을 막는다',async t=>{
+  const quote='마지막 문장입니다.';
+  const body='같은 내용을 반복한 긴 문장입니다.\n'.repeat(60)+quote;
+  const message={id:2,clientId:'feedback',role:'assistant',kind:'chat',action:'feedback',
+    source:'draft:server-version-3',baseText:body,text:'문장을 간결하게 바꿔 보세요.',
+    feedback:{points:[{type:'improve',title:'간결한 표현',quote,reason:'짧게',suggestion:'끝입니다.'}],checks:[]}};
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/chat':[{...message,id:1,source:'draft:server-version-4'},message],
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+  });
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  const passages=page.getByRole('button',{name:/본문에서 보기/});
+  assert.ok(await passages.first().isDisabled());
+  assert.equal(await button(page,'수정안 보기').count(),1);
+  const passage=passages.last();
+  await passage.click();
+  await frames(page);
+  assert.ok(await editor.evaluate(el=>el.scrollTop>0&&el.scrollTop+el.clientHeight>=el.scrollHeight-2));
+  assert.equal(await editor.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),quote);
+  await editor.fill('다른 글');
+  assert.ok(await passage.isDisabled());
+  assert.equal(await button(page,'수정안 보기').count(),0);
+  assert.ok(await page.getByText('이전 본문 기준').isVisible());
+});
+
+test('문항 피드백에서 원문을 찾고 질문에 답하거나 선택한 수정만 반영한 다음 개선 여부를 재검토한다', async t=>{
+  const requests=[], messages=[];
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:messages});
+      const sent=route.request().postDataJSON();
+      requests.push(sent);
+      const user={...sent,id:messages.length+1,role:'user'};
+      const assistant={...user,role:'assistant',id:user.id+1,clientId:sent.clientId+':reply',text:'검토했어요.'};
+      if(sent.action==='feedback')assistant.feedback={
+        points:requests.length===1?[
+          {type:'ask',title:'기여 범위',quote:'첫 글',reason:'개인 역할이 불명확해요.',question:'무엇을 맡았나요?',suggestion:''},
+          {type:'improve',title:'표현',quote:'첫 글',reason:'의미를 명확히 해요.',suggestion:'첫 번째 글',question:''},
+        ]:[{type:'keep',title:'문장',quote:sent.baseText,reason:'의미가 명확해요.'}],
+        checks:requests.length===1?[]:[{title:'기여 범위',resolved:false},{title:'표현',resolved:true}],
+      };
+      else assistant.candidate=sent.baseText+' 수정';
+      messages.push(user,assistant);
+      return route.fulfill({json:{user,assistant}});
+    },
+    '/versions/3/draft':route=>{
+      const {body,revision}=route.request().postDataJSON();
+      return route.fulfill({json:{...draft,body,revision:revision+1}});
+    },
+  });
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await button(page,'피드백 받기').click();
+  const log=page.getByRole('log');
+  await log.getByText('무엇을 맡았나요?').waitFor();
+  const reason=log.getByText('개인 역할이 불명확해요.');
+  assert.ok(await reason.isHidden());
+  const details=button(log,'원문과 이유').first();
+  await details.click();
+  assert.ok(await reason.isVisible());
+  assert.ok(await log.getByText('의미를 명확히 해요.').isHidden());
+  await details.click();
+  assert.ok(await reason.isHidden());
+  assert.equal(requests[0].source,'draft:server-version-3');
+  assert.equal(requests[0].baseText,'첫 글');
+  assert.equal(requests[0].kind,'chat');
+  await log.getByRole('button',{name:/본문에서 보기/}).first().click();
+  await frames(page);
+  assert.deepEqual(await editor.evaluate(el=>[el.selectionStart,el.selectionEnd]),[0,3]);
+  await button(log,'수정안 보기').click();
+  await button(log,'답변하기').click();
+  await page.getByLabel('피드백 질문에 답변').fill('복구를 담당했습니다.');
+  await button(log,'답변 보내기').click();
+  await button(log,'본문에서 검토').waitFor();
+  assert.equal(requests[1].action,'answer');
+  assert.match(requests[1].text,/무엇을 맡았나요[?][\s\S]*복구를 담당했습니다/);
+  assert.ok(await log.getByText('본문에서 검토 중').isVisible());
+  await button(page,'모두 반영').click();
+  await button(page,'적용하기').click();
+  await button(page,'아니요, 바로 적용').click();
+  assert.equal(await editor.inputValue(),'첫 번째 글');
+  assert.equal(await button(log,'수정안 보기').count(),0);
+  assert.equal(await button(log,'본문에서 검토').count(),0);
+  assert.ok(await log.getByText('반영됨').isVisible());
+  await button(page,'다시 피드백 받기').click();
+  await log.getByText('이전 2개 중 1개 개선').waitFor();
+  assert.equal(requests[2].baseText,'첫 번째 글');
+  const proof=page.waitForResponse(r=>r.url().endsWith('/questions/2/chat')&&r.request().method()==='POST');
+  await button(page,'맞춤법 검사').click();
+  await proof;
+  assert.deepEqual(requests.map(r=>r.action),['feedback','answer','feedback','proofread']);
+  assert.equal(await editor.inputValue(),'첫 번째 글');
+  await page.setViewportSize({width:360,height:740});
+  await button(page,'AI 채팅').click();
+  assert.ok(await page.locator('#chat-panel').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  assert.ok(await button(page,'다시 피드백 받기').isVisible());
 });
 
 test('빈 문항에서 선택한 경험을 빼도 실행 취소가 이전 본문을 복원해 자동 저장하지 않는다',async t=>{

@@ -241,6 +241,7 @@ export function useWriting({questionId, question, userId, sessions, onOpenVersio
 
   return {
     query, question: view(query.data), phase: query.isError ? 'load-error' : query.isPending ? 'loading' : 'ready',
+    currentQuestion: () => view(client.getQueryData(key)),
     reload: query.refetch, save, forBranch, createVersion, saveSnapshot, renameVersion, deleteVersion, deleteSnapshot,
     combine, recovery, recover, discardRecovery,
   };
