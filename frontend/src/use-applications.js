@@ -126,6 +126,7 @@ export function useApplication(id, statuses, chains) {
 
   async function savePosting(base, values, {onAdded, onStages, onRefresh}) {
     const id = base.id;
+    const questions = createVersionChain(base.questionSetVersion);
     let application = chains.get(id);
     if (!application) {
       application = createVersionChain(base.version);
@@ -134,18 +135,26 @@ export function useApplication(id, statuses, chains) {
     try {
       await client.cancelQueries({queryKey: applicationKey(id)});
       await savePostingRequests(api, id, postingRequests(base, values), {
-        application, questions: createVersionChain(base.questionSetVersion), onAdded, onStages,
+        application, questions, onAdded, onStages,
       });
     } catch (error) {
+      const version = application.version();
+      let latest;
       try {
         if (error.status === 409) {
           await client.fetchQuery(detailOptions(id));
           void client.invalidateQueries({queryKey: applicationsKey});
         } else {
-          onRefresh(await reloadPosting(id));
+          latest = await reloadPosting(id);
         }
       } catch {
         // 저장 오류를 먼저 안내한다. 재조회는 열린 창에서 다시 할 수 있다.
+      }
+      if (latest) {
+        // 확인된 저장까지만 이어서 보낸다. 다른 탭에서 추가한 문항을 삭제 대상으로 해석하지 않는다.
+        checkApplicationVersion(latest.version, version);
+        checkApplicationVersion(latest.questionSetVersion, questions.version());
+        onRefresh(latest);
       }
       throw error;
     }

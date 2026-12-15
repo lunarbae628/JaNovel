@@ -4,7 +4,7 @@ import {DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, close
   useSensor, useSensors} from '@dnd-kit/core';
 import {SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import {CSS} from '@dnd-kit/utilities';
-import {CalendarDays, Ellipsis, GripVertical} from 'lucide-react';
+import {CalendarDays, Ellipsis, GripVertical, Pencil} from 'lucide-react';
 import {IconButton} from './UI.jsx';
 import NextSchedule from './NextSchedule.jsx';
 import StatusChip from './StatusChip.jsx';
@@ -35,7 +35,7 @@ function CardSchedule({application}) {
   </>;
 }
 
-function BoardCard({application, options, onEdit, onSave, onRemove, openSchedule, pending, shift, slotEdge, lifted}) {
+function BoardCard({application, options, onEdit, onSave, onRemove, openSchedule, onEditPosting, pending, shift, slotEdge, lifted}) {
   const drag = useSortable({id: application.id, data: {application, statusId: application.statusId}, disabled: pending, transition: sortMotion});
   return <article ref={drag.setNodeRef} className="application-board-card" aria-busy={pending} data-lifted={lifted || undefined}
     style={{transform: shift ? `translate3d(0, ${shift}px, 0)` : CSS.Transform.toString(drag.transform),
@@ -44,6 +44,8 @@ function BoardCard({application, options, onEdit, onSave, onRemove, openSchedule
       title="공고 상세 보기 · 다른 칸으로 끌어 상태 변경">
       <CardSummary application={application}/>
     </a>
+    <IconButton className="posting-edit-button" disabled={pending} label={application.company + ' 공고 수정'}
+      aria-haspopup="dialog" onClick={() => onEditPosting(application)}><Pencil size={14}/></IconButton>
     <IconButton className="board-card-handle" ref={drag.setActivatorNodeRef} disabled={pending}
       label={application.company + ' 카드 이동'} {...drag.attributes} {...drag.listeners}><GripVertical size={15} aria-hidden="true"/></IconButton>
     <button className="board-card-schedule" type="button" aria-label={application.company + ' 일정 수정'} disabled={pending}
@@ -100,7 +102,7 @@ function boardKeyboardCoordinates(event, args) {
   if (rectangle) return {x: rectangle.left, y: rectangle.top};
 }
 
-export default function ApplicationBoard({rows, statuses, statusOptions, onEdit, onStatusChange, onRemove, openSchedule, onReorder}) {
+export default function ApplicationBoard({rows, statuses, statusOptions, onEdit, onStatusChange, onRemove, openSchedule, onEditPosting, onReorder}) {
   const sensors = useSensors(useSensor(MouseSensor, {activationConstraint: {distance: 5}}),
     useSensor(TouchSensor, {activationConstraint: {delay: 180, tolerance: 8}}),
     useSensor(KeyboardSensor, {coordinateGetter: boardKeyboardCoordinates, scrollBehavior: 'auto'}));
@@ -205,7 +207,7 @@ export default function ApplicationBoard({rows, statuses, statusOptions, onEdit,
               ? targeted && index === targetIndex ? target.after ? 'after' : 'before' : null
               : moving ? 'inside' : null;
             return <BoardCard key={application.id} application={application} options={statusOptions}
-              onEdit={onEdit} onSave={save} onRemove={onRemove} openSchedule={openSchedule} pending={pendingIds.has(application.id)}
+              onEdit={onEdit} onSave={save} onRemove={onRemove} openSchedule={openSchedule} onEditPosting={onEditPosting} pending={pendingIds.has(application.id)}
               shift={shift} lifted={moving} slotEdge={slotEdge}/>;
           })}
         </BoardLane>;

@@ -372,9 +372,11 @@ function ReviewNav({scrollRef}) {
   </nav>;
 }
 
-export default function Posting({first, onRegistered, navigate, existing, profile, register, savePosting, reloadPosting, group, onClose}) {
+export default function Posting({first, onRegistered, navigate, existing, profile, register, savePosting, reloadPosting, group, onClose, onSaved}) {
   const [type, setType] = useState('link');
   const editingBase = useRef(existing);
+  const editedFields = useRef(new Set());
+  const editAll = existing && !group;
   const formRef = useRef(null);
   const reviewScroll = useRef(null);
   useLayoutEffect(() => {
@@ -410,7 +412,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
   const referenceLink = safeUrl(url.trim());
   const role = data.role.trim();
   const show = section => !group || group === section;
-  const questionKey = show('questions') && !existing?.questions.length && review && !needsPosition && !hasImportedQuestions && referenceLink && role
+  const questionKey = !editAll && show('questions') && !existing?.questions.length && review && !needsPosition && !hasImportedQuestions && referenceLink && role
     ? JSON.stringify({url:referenceLink, role}) : '';
   const lookup = questionKey && questionLookup?.key === questionKey ? questionLookup : null;
   const sharedVersion = manualQuestionKey === null ? lookup?.version : null;
@@ -464,7 +466,10 @@ export default function Posting({first, onRegistered, navigate, existing, profil
     };
   }, [review, questionKey, profile, sharedVersion?.id]);
   const preview = useImagePreview(file);
-  const change = (key, value) => setData(current => ({...current, [key]:value}));
+  const change = (key, value) => {
+    if (editAll) editedFields.current.add(key);
+    setData(current => ({...current, [key]:value}));
+  };
 
   async function loadEssayTemplate() {
     if (!canLoadTemplate || templateRequest.current) return;
@@ -549,6 +554,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
 
   function updateUrl(value) {
     cancelImport();
+    if (editAll) editedFields.current.add('url');
     setUrl(value);
     setError('');
     setImportNotice('');
@@ -706,7 +712,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
 
   async function submit(event) {
     event.preventDefault();
-    if (saving || importRequest.current || needsPosition) return;
+    if (saving || importRequest.current || needsPosition || (editAll && conflict)) return;
 
     const openWriting = event.nativeEvent.submitter?.value === 'write';
     const questions = displayedQuestions.map(question => ({...question, prompt:question.prompt.trim(), limit:normalizeQuestionLimit(question.limit)}))
@@ -733,9 +739,11 @@ export default function Posting({first, onRegistered, navigate, existing, profil
       let nextPath;
       let newApplication;
       if (existing) {
-        const changes = group === 'basics'
-          ? {company, role, url:link, deadlineKind:data.deadlineKind, deadline:data.deadline, deadlineTime:values.deadlineTime}
-          : {[group]: values[group]};
+        // 통합 수정에서는 열어 본 다른 항목을 정규화하거나 덮어쓰지 않는다.
+        const keys = editAll ? [...editedFields.current] : group === 'basics'
+          ? ['company', 'role', 'url', 'deadlineKind', 'deadline', 'deadlineTime']
+          : [group];
+        const changes = Object.fromEntries(keys.map(key => [key, values[key]]));
         await savePosting(editingBase.current, changes, {
           onRefresh: latest => { editingBase.current = latest; },
           onStages: stages => setData(current => ({...current, stages})),
@@ -755,8 +763,10 @@ export default function Posting({first, onRegistered, navigate, existing, profil
         await sendSharedQuestions('', {...JSON.parse(questionKey), questions:sharedQuestions})
           .catch(() => {});
       }
-      if (existing) onClose();
-      else if (nextPath) navigate(nextPath);
+      if (existing) {
+        if (editedFields.current.size) onSaved?.(company);
+        onClose();
+      } else if (nextPath) navigate(nextPath);
       else onRegistered(newApplication);
     } catch (problem) {
       setConflict(problem.status === 409);
@@ -770,6 +780,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
     try {
       const latest = await reloadPosting(existing.id);
       editingBase.current = latest;
+      editedFields.current.clear();
       setData(postingDraft(latest));
       setUrl(latest.url || '');
       setManualQuestionKey(null);
@@ -783,7 +794,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
 
   const form = (
       <form ref={formRef} className={group ? "detail-inline-form" : "posting-review-form"} onSubmit={submit}>
-        {!existing && !needsPosition && <ReviewNav scrollRef={reviewScroll}/>}
+        {!group && !needsPosition && <ReviewNav scrollRef={reviewScroll}/>}
         <div className="posting-review-scroll" ref={reviewScroll}>
           {importNotice && <Notice>{importNotice}</Notice>}
           {reusedPosting && <div className="posting-reused">
@@ -888,7 +899,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
               {!existing && <ArrowLeft size={15} aria-hidden="true"/>}{existing ? '취소' : '이전'}
             </button>
             <div className="posting-save-actions">
-              <button type="submit" className="button primary" disabled={saving || needsPosition}>
+              <button type="submit" className="button primary" disabled={saving || needsPosition || (editAll && conflict)}>
                 {saving ? '저장 중…' : existing ? '변경 저장' : '공고 등록'}
               </button>
               {!existing && sharedQuestions.length > 0 && <button type="submit" value="write" className="button" disabled={saving || needsPosition}>등록하고 작성</button>}
@@ -897,6 +908,7 @@ export default function Posting({first, onRegistered, navigate, existing, profil
         </div>
       </form>
   );
+  if (editAll) return <Modal title="공고 수정" className="posting-review-modal" onClose={closeReview}>{form}</Modal>;
   if (existing) return form;
   const source = <section className="posting-welcome" aria-label="공고 등록">
     <header>

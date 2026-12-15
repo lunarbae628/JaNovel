@@ -66,11 +66,19 @@
 .application-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .application-table th, .application-table td { padding: 10px clamp(10px, 1.2vw, 22px); text-align: start; }
 .application-table th { background: var(--career-surface); color: var(--career-muted); font-size: 12px; font-weight: 620; }
-.application-table th:last-child { width: 157px; }
+.application-table th:last-child { width: 196px; }
 .application-table td { border-top: 1px solid var(--career-border); font-size: 13px; }
+/* 회사명 링크를 행의 여백까지 넓히고 개별 조작은 그 위에 둔다. */
+.application-table tbody tr { position: relative; }
+.application-table .application-name::after { content: ""; position: absolute; inset: 0; }
+.application-table :where(button, input, .application-writing a) { position: relative; }
 .application-table tr:focus-within td, .application-table tr:hover td { background: #fafbfd; }
 .application-role:hover, .application-event-button:hover { background: var(--career-surface); }
 .application-name { min-width: 0; color: var(--career-ink); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.application-name-row { display: flex; align-items: center; gap: 4px; }
+.modal-backdrop:has(.posting-edit-loading) { animation: loading-enter 0s 250ms backwards; }
+.posting-edit-button.icon-button { flex: none; width: 32px; height: 32px; color: var(--career-muted); }
+.posting-edit-button.icon-button:hover, .posting-edit-button.icon-button:focus-visible { color: var(--primary); background: var(--career-active); }
 .application-role { display: block; max-width: 100%; padding: 2px 0; text-align: left; overflow-wrap: anywhere; color: var(--career-muted); font-size: 12px; }
 .dashboard-status-field .dropdown-trigger { border-color: transparent; background: transparent; }
 .dashboard-status-field .dropdown-trigger > .lucide-chevron-down { display: none; }
@@ -83,7 +91,8 @@ button.board-card-schedule:hover { color: var(--primary); text-decoration: under
 .application-event-button small { color: var(--career-muted); }
 .application-mobile-label { display: none; }
 .application-writing a { min-height: 36px; white-space: nowrap; }
-.application-row-actions { display: flex; align-items: center; gap: 10px; }
+.application-row-actions { display: flex; align-items: center; gap: 4px; }
+.application-row-actions .posting-edit-button { margin-left: auto; }
 :is(.application-row-menu,.board-card-menu) .dropdown-trigger {
   justify-content: center; width: 36px; min-height: 36px; padding: 0;
   border-color: transparent; background: transparent;
@@ -103,7 +112,8 @@ button.board-card-schedule:hover { color: var(--primary); text-decoration: under
 .board-card-menu .dropdown-trigger:hover {background:var(--career-active)}
 .board-card-menu .dropdown-menu > button:last-child {color:#a32f39;border-top:1px solid var(--career-border)}
 .board-card-link { display: grid; position: relative; gap: 4px; cursor: grab; color: inherit; text-decoration: none; user-select: none; -webkit-touch-callout: none; }
-.board-card-link strong { padding-right: 18px; }
+.board-card-link strong { padding-right: 51px; }
+.application-board-card .posting-edit-button { position: absolute; top: 6px; right: 39px; }
 .board-grip { position: absolute; right: 0; top: 3px; color: var(--career-muted); }
 .application-board-card[data-lifted] { background: transparent; border-color: transparent; pointer-events: none; }
 .application-board-card[data-lifted] > :not(.board-insertion-slot) { opacity: 0; }
@@ -137,6 +147,10 @@ button.board-card-schedule:hover { color: var(--primary); text-decoration: under
   display: grid; place-items: center; min-height: var(--board-slot-height, 48px);
   border-color: #8da5d5; background: var(--career-active); color: var(--primary); font-weight: 650;
 }
+@media (max-width: 359px), (min-width: 761px) and (max-width: 980px) {
+  .application-table th:last-child { width: 166px; }
+  .application-table .company-initial { display: none; }
+}
 @media (max-width: 760px) {
   .applications-dashboard { gap: 14px; }
   .application-page-heading { flex-wrap: wrap; gap: 8px; }
@@ -160,17 +174,21 @@ button.board-card-schedule:hover { color: var(--primary); text-decoration: under
   .application-table, .application-table tbody, .application-table td { display: block; width: 100%; }
   .application-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
   .application-table tr {
-    display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(130px, 1fr);
     grid-template-areas: 'company stage' 'schedule writing'; gap: 6px 12px; padding: 11px 14px;
   }
   .application-table tr + tr { border-top: 1px solid var(--career-border); }
   .application-table td { align-self: start; padding: 0; border: 0; }
   .application-company { grid-area: company; }
-  .application-stage { grid-area: stage; justify-items: end; }
+  .posting-edit-button.icon-button { width: 44px; height: 44px; }
+  .application-table .posting-edit-button { position: absolute; top: 6px; right: 14px; }
+  .application-board-card .posting-edit-button { right: 48px; }
+  .board-card-link strong { padding-right: 78px; }
+  .application-table .application-stage { grid-area: stage; justify-items: end; padding-right: 44px; }
   .application-schedule { grid-area: schedule; }
   .board-card-schedule {padding-right:38px;min-height:44px}
   :is(.application-row-menu,.board-card-menu) .dropdown-trigger { width: 44px; min-height: 44px; }
-  .application-row-actions { justify-content: flex-end; gap: 4px; }
+  .application-row-actions { justify-content: flex-end; }
   .application-writing { grid-area: writing; text-align: right !important; }
   .application-writing a { min-height: 29px; }
   .application-mobile-label { display: block; margin: 2px 0; color: var(--career-muted); font-size: 11px; }

@@ -8,6 +8,7 @@ import StatusEditor from '../components/StatusEditor.jsx';
 import StatusPicker from '../components/StatusPicker.jsx';
 import {statusOptionLabel} from '../components/StatusChip.jsx';
 import {statusGroups, statusMenu} from '../applications-query.js';
+import {useApplication} from '../use-applications.js';
 import Posting from './Posting.jsx';
 import CompanyInitial from '../components/CompanyInitial.jsx';
 import ApplicationBoard from '../components/ApplicationBoard.jsx';
@@ -98,7 +99,7 @@ function UpcomingApplications({events, today}) {
   </section>;
 }
 
-function ApplicationRow({application, statusOptions, onStatusChange, onEdit, onChange, openSchedule, onRemove}) {
+function ApplicationRow({application, statusOptions, onStatusChange, onEdit, onChange, openSchedule, onRemove, onEditPosting}) {
   const writingLabel = application.questionCount ? '자소서 열기' : '문항 추가';
   return <tr>
     <td className="application-company">
@@ -123,6 +124,8 @@ function ApplicationRow({application, statusOptions, onStatusChange, onEdit, onC
       <div className="application-row-actions">
         <a href={application.questionCount ? '/write/' + application.id : editQuestionsPath(application.id)}
           aria-label={application.company + ' ' + writingLabel}>{writingLabel}<ChevronRight size={14}/></a>
+        <IconButton className="posting-edit-button" label={application.company + ' 공고 수정'} aria-haspopup="dialog"
+          onClick={() => onEditPosting(application)}><Pencil size={15}/></IconButton>
         <Dropdown className="application-row-menu" label={application.company + ' 더보기'}
           actionIcon={<Ellipsis size={18} aria-hidden="true"/>}
           options={[{value: 'remove', label: '지원 기록 삭제'}]}
@@ -137,11 +140,30 @@ const sortOptions = [
   {value: 'next', label: '다음 일정순'}, {value: 'newest', label: '최근 등록순'}, {value: 'company', label: '회사명순'},
 ];
 
-export function Applications({profile, register, postingEntry, setBoardPreferences, dashboard, setDashboard, onRemove, view, navigate, onApplicationChange, schedules, statuses, statusEditor, onStatusChange, reloadApplication}) {
+function EditPosting({item, statuses, chains, onClose, onSaved}) {
+  const {application, query, savePosting, reloadPosting} = useApplication(item.id, statuses, chains);
+  if (!application || application.version < item.version || application.questionSetVersion < item.questionSetVersion) {
+    return <Modal title="공고 수정" className={query.isError ? '' : 'posting-edit-loading'} onClose={onClose}>
+      {query.isError ? <>
+        <Notice type="error">{serverErrorMessage(query.error)}</Notice>
+        <button type="button" className="button" onClick={() => query.refetch()}>다시 시도</button>
+      </> : <p role="status">공고를 불러오는 중…</p>}
+    </Modal>;
+  }
+  return <Posting existing={application} savePosting={savePosting} reloadPosting={reloadPosting}
+    onClose={onClose} onSaved={onSaved}/>;
+}
+
+export function Applications({profile, register, postingEntry, setBoardPreferences, dashboard, setDashboard, onRemove, view, navigate, onApplicationChange, schedules, statuses, statusEditor, onStatusChange, reloadApplication, applicationChains}) {
   const {layout, group, filter: selectedStatus, search, sort} = dashboard;
   const update = changes => setDashboard(previous => ({...previous, ...changes}));
   const [adding, setAdding] = useState(false);
-  const [registered, setRegistered] = useState(null);
+  const [editingPosting, setEditingPosting] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  function editPosting(item) {
+    setConfirmation(null);
+    setEditingPosting(item);
+  }
   const addButton = useRef(null);
   function closePosting() {
     setAdding(false);
@@ -201,15 +223,18 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
         {applications.length > 0 && <h1>지원 현황</h1>}
         <div><a className="career-button" href="/essay-template"><FileText size={15} aria-hidden="true"/>내 공통 자소서</a>
           {applications.length > 0 && <button ref={addButton} className="career-button primary" aria-haspopup="dialog"
-            onClick={() => {setRegistered(null); setAdding(true);}}><Plus size={16}/>공고 추가</button>}</div>
+            onClick={() => {setConfirmation(null); setAdding(true);}}><Plus size={16}/>공고 추가</button>}</div>
       </header>
       {(!applications.length || adding || postingEntry) && <Posting first={!applications.length} profile={profile}
         navigate={navigate} onClose={closePosting} register={(input, file) => {
           setAdding(true);
           return register(input, file);
-        }} onRegistered={created => {setRegistered(created); closePosting();}}/>}
-      {registered && applications.some(item => item.id === registered.id) && <Toast key={'registered-'+registered.id} onClose={()=>setRegistered(null)}>
-        <span>{registered.company} 공고를 등록했어요.</span><a href={'/application/' + registered.id}>공고 보기</a>
+        }} onRegistered={created => {setConfirmation({id:created.id, message:created.company+' 공고를 등록했어요.'}); closePosting();}}/>}
+      {editingPosting && <EditPosting item={editingPosting} statuses={statuses} chains={applicationChains}
+        onClose={() => setEditingPosting(null)}
+        onSaved={company => setConfirmation({id:editingPosting.id, message:company+' 공고를 수정했어요.'})}/>}
+      {confirmation && applications.some(item => item.id === confirmation.id) && <Toast key={'posting-'+confirmation.id} onClose={()=>setConfirmation(null)}>
+        <span>{confirmation.message}</span><a href={'/application/' + confirmation.id}>공고 보기</a>
       </Toast>}
       {applications.length > 0 && <>
       <UpcomingApplications events={events} today={now.toLocaleDateString('sv-SE')}/>
@@ -237,12 +262,12 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
       <span className="visually-hidden" role="status">지원 {filtered.length}건</span>
       {filtered.length || (layout === 'board' && !search.trim() && shownStages.length > 0)
         ? layout === 'board' ? <ApplicationBoard openSchedule={openSchedule} onRemove={setRemove} rows={manual ? applyBoardOrder(filtered, preferences.boardOrder) : filtered} onReorder={reorderBoard} statuses={shownStages} statusOptions={statusOptions}
-            onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange}/>
+            onEditPosting={editPosting} onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange}/>
           : <div className="career-sheet application-list-sheet"><table className="application-table">
             <caption className="visually-hidden">지원 목록</caption>
             <thead><tr>{['회사·직무', '다음 일정', '상태', '자소서'].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
             <tbody>{filtered.map(application => <ApplicationRow key={application.id} application={application}
-              statusOptions={statusOptions} onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange} onChange={onApplicationChange} openSchedule={openSchedule} onRemove={setRemove}/>)}</tbody>
+              statusOptions={statusOptions} onEdit={() => setEditingStatuses(true)} onStatusChange={onStatusChange} onChange={onApplicationChange} openSchedule={openSchedule} onRemove={setRemove} onEditPosting={editPosting}/>)}</tbody>
           </table></div>
         : <div className="career-sheet"><Empty title={hasFilters ? '조건에 맞는 지원이 없어요' : '등록한 지원이 없어요'}
           action={hasFilters && <button className="career-button" onClick={() => update({group:'', filter:'', search:''})}>필터 초기화</button>}/></div>}
@@ -436,7 +461,10 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
     <header className="application-header">
       <BackLink className="page-back" to="/applications">지원 현황</BackLink>
       <div className="application-title-row">
-        <div><p>{a.company}</p><h1>{a.role}</h1></div>
+        <div><p>{a.company}</p><div className="application-name-row"><h1>{a.role}</h1>
+          <IconButton className="posting-edit-button" id="edit-all" label="공고 수정" aria-haspopup="dialog"
+            disabled={occupied} onClick={() => setEditing('all')}><Pencil size={17}/></IconButton>
+        </div></div>
         <div className="detail-actions">
           <ApplyLink url={safeUrl(a.url)}/>
           {a.questions.length > 0 && <>
@@ -449,6 +477,7 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
       </div>
       {query.get('image') === 'failed' && <Notice type="error">공고 이미지를 올리지 못했어요</Notice>}
     </header>
+    {editing === 'all' && <Posting existing={a} onClose={closeEditor} savePosting={savePosting} reloadPosting={reloadPosting}/>}
     <div className="detail-main detail-card">
       <section>
         {editing === 'sections' ? editor('sections') : <>

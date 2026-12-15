@@ -258,6 +258,187 @@ test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표
   assert.equal(await page.locator('.app-loading').count(),0);
 });
 
+test('지원 목록의 회사·일정·상태 사이 여백과 모바일 행 여백에서 해당 공고 상세를 연다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  const row=page.locator('.application-table tbody tr');
+  for(const cell of ['.application-company','.application-schedule','.application-stage']){
+    const box=await row.locator(cell).boundingBox();
+    await page.mouse.click(box.x+box.width*0.65,box.y+box.height/2);
+    await page.waitForURL(url+'/application/1');
+    await page.goBack();
+  }
+  await page.setViewportSize({width:390,height:844});
+  await frames(page);
+  const box=await row.locator('.application-company').boundingBox();
+  await page.mouse.click(box.x+box.width+5,box.y+box.height/2);
+  await page.waitForURL(url+'/application/1');
+});
+
+test('지원 목록의 직무·일정·상태·더보기·자소서는 행 링크와 독립적으로 동작한다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  const row=page.locator('.application-table tbody tr');
+  await button(row,'직무 수정: 마케팅').click();
+  await row.getByRole('textbox',{name:'직무 수정'}).click();
+  await page.keyboard.press('Escape');
+  await button(row,'소담식품 일정 수정').click();
+  await page.getByRole('dialog',{name:'소담식품 일정'}).waitFor();
+  await page.keyboard.press('Escape');
+  for(const name of [/소담식품 상태 수정/,/소담식품 더보기/]){
+    await row.getByRole('button',{name}).click();
+    await row.getByRole('menu',{name}).waitFor();
+    await page.keyboard.press('Escape');
+  }
+  assert.equal(page.url(),url+'/applications');
+  await row.getByRole('link',{name:'소담식품 자소서 열기'}).click();
+  await page.waitForURL(url+'/write/1');
+});
+
+test('공고 통합 수정에서 회사와 마감, 문항을 함께 저장하면 검색한 목록에 그대로 남는다',async t=>{
+  let item={...writing,sourceUrl:'https://sodam.example/jobs',sourceText:'원문',version:7,questionSetVersion:3,
+    deadline:{kind:'rolling'},sections:[{id:4,title:'주요 업무',body:'매장 운영'}]};
+  const writes=[];
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],
+    '/applications':route=>route.fulfill({json:[{id:1,company:item.company,role:item.role,stages:[],questionCount:1,
+      deadline:item.deadline,version:item.version,questionSetVersion:item.questionSetVersion}]}),
+    '/applications/1':route=>{
+      const request=route.request();
+      if(request.method()==='PUT'){
+        const body=request.postDataJSON();
+        writes.push([request.headers()['if-match'],body]);
+        item={...item,...body,version:item.version+1};
+      }
+      return route.fulfill({json:item,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"'+item.version+'"'}});
+    },
+    '/applications/1/questions/2':route=>{
+      const request=route.request();
+      writes.push([request.headers()['if-match'],request.postDataJSON()]);
+      const question={id:2,...request.postDataJSON()};
+      item={...item,questions:[question],questionSetVersion:4};
+      return route.fulfill({json:question,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"4"'}});
+    },
+  });
+  const search=page.getByRole('searchbox',{name:'회사·직무 검색'});
+  await search.fill('소담');
+  await button(page,'소담식품 공고 수정').click();
+  const dialog=page.getByRole('dialog',{name:'공고 수정'});
+  assert.equal(await dialog.getByLabel('지원 링크').inputValue(),'https://sodam.example/jobs');
+  assert.equal(await dialog.getByLabel('항목 1 내용').inputValue(),'매장 운영');
+  await dialog.getByPlaceholder('회사명').fill('소담유통');
+  await dialog.getByLabel('지원 마감').selectOption('always_open');
+  await button(dialog,'자소서 문항').click();
+  await dialog.getByLabel('문항 1',{exact:true}).fill('지원한 이유');
+  await button(dialog,'변경 저장').click();
+  await page.getByRole('link',{name:'소담유통',exact:true}).waitFor();
+  assert.equal(page.url(),url+'/applications');
+  assert.equal(await search.inputValue(),'소담');
+  assert.deepEqual(writes,[
+    ['"7"',{company:'소담유통',role:'마케팅',sourceUrl:'https://sodam.example/jobs',sourceText:'원문',deadline:{kind:'always_open'}}],
+    ['"3"',{prompt:'지원한 이유',limit:null}],
+  ]);
+});
+
+test('모바일 보드에서 공고 통합 수정을 취소하면 입력을 버리고 카드와 포커스를 유지한다',async t=>{
+  const item={...writing,statusId:3,version:1,questionSetVersion:1};
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],'/applications':[item],'/applications/1':item,
+    '/application-statuses':[{id:3,name:'지원 예정',group:'not_started',color:'gray'}],
+  });
+  await page.setViewportSize({width:390,height:844});
+  await button(page,'보드').click();
+  const edit=button(page.locator('.application-board-card'),'소담식품 공고 수정');
+  await edit.click();
+  const dialog=page.getByRole('dialog',{name:'공고 수정'});
+  await dialog.getByPlaceholder('회사명').fill('임시 입력');
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await button(dialog,'취소').click();
+  assert.equal(page.url(),url+'/applications');
+  assert.ok(await edit.evaluate(el=>el===document.activeElement));
+  await edit.click();
+  assert.equal(await dialog.getByPlaceholder('회사명').inputValue(),'소담식품');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+});
+
+test('공고 통합 수정은 상세에서도 열리고 문항이 없는 공고의 기본 정보만 저장해도 문항을 자동으로 추가하지 않는다',async t=>{
+  const item={...writing,version:1,questionSetVersion:1,questions:[],sourceUrl:'https://sodam.example/jobs'};
+  const writes=[];
+  const page=await open(t,'/application/1',{
+    '/applications/1':route=>{
+      if(route.request().method()==='PUT'){
+        writes.push(route.request().postDataJSON());
+        Object.assign(item,writes[0],{version:2});
+      }
+      return route.fulfill({json:item,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"'+item.version+'"'}});
+    },
+    '/postings/shared-questions/lookup':{id:6,questions:[{prompt:'공통 지원 동기'}]},
+    '/applications/1/questions':route=>{writes.push(route.request().postDataJSON());return route.fulfill({status:400})},
+  });
+  await button(page,'공고 수정').click();
+  const dialog=page.getByRole('dialog',{name:'공고 수정'});
+  await dialog.getByPlaceholder('지원하는 직무').fill('상품 기획');
+  await button(dialog,'변경 저장').click();
+  await page.getByRole('heading',{name:'상품 기획'}).waitFor();
+  assert.equal(writes.length,1);
+  assert.equal(page.url(),url+'/application/1');
+});
+
+test('공고 통합 수정에서 일부만 저장되면 바뀐 값을 다시 보내지 않고, 외부 문항을 덮어쓰지 않는다',async t=>{
+  let item={...writing,version:7,questionSetVersion:3};
+  const writes=[];
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],'/applications':[item],
+    '/applications/1':route=>{
+      if(route.request().method()==='PUT'){
+        writes.push('회사');
+        item={...item,...route.request().postDataJSON(),version:8};
+      }
+      return route.fulfill({json:item,headers:{'Access-Control-Expose-Headers':'ETag',ETag:'"'+item.version+'"'}});
+    },
+    '/applications/1/questions/2':route=>{
+      writes.push('문항');
+      if(writes.length===3)item={...item,questionSetVersion:4,questions:[...item.questions,{id:3,prompt:'다른 탭에서 추가'}]};
+      return route.fulfill({status:503,json:{error:'UNAVAILABLE'}});
+    },
+  });
+  await button(page,'소담식품 공고 수정').click();
+  const dialog=page.getByRole('dialog',{name:'공고 수정'});
+  await dialog.getByPlaceholder('회사명').fill('소담유통');
+  const prompt=dialog.getByLabel('문항 1',{exact:true});
+  await prompt.fill('지원한 이유');
+  const save=button(dialog,'변경 저장');
+  await save.click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await prompt.inputValue(),'지원한 이유');
+  await save.click();
+  const reload=button(dialog,'서버 값 다시 불러오기');
+  await reload.waitFor();
+  assert.ok(await save.isDisabled());
+  assert.equal(await prompt.inputValue(),'지원한 이유');
+  assert.deepEqual(writes,['회사','문항','문항']);
+  await reload.click();
+  assert.equal(await dialog.getByLabel('문항 2',{exact:true}).inputValue(),'다른 탭에서 추가');
+  assert.equal(await dialog.getByPlaceholder('회사명').inputValue(),'소담유통');
+});
+
+test('좁은 지원 목록에서도 수정과 더보기를 가리지 않고 각각 열 수 있다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  await page.setViewportSize({width:340,height:720});
+  const row=page.locator('.application-table tbody tr');
+  const more=button(row,'소담식품 더보기');
+  const edit=button(row,'소담식품 공고 수정');
+  const bounds=await row.boundingBox();
+  for(const action of [more,edit]){
+    const box=await action.boundingBox();
+    assert.ok(box.x+box.width<=bounds.x+bounds.width);
+  }
+  await more.click();
+  await page.getByRole('menuitem',{name:'지원 기록 삭제'}).waitFor();
+  await page.keyboard.press('Escape');
+  await edit.click();
+  await page.getByPlaceholder('회사명').waitFor();
+});
+
 test('지원 현황에서 면접을 열면 사이드바가 유지되고 목록 요청 중에도 다른 메뉴로 이동할 수 있다',async t=>{
   const ready=Promise.withResolvers();
   t.after(()=>ready.resolve());
