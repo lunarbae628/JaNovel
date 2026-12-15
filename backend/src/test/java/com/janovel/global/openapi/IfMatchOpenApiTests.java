@@ -40,6 +40,8 @@ class IfMatchOpenApiTests {
             "put,    /api/me/essay-template/questions/{questionId}, true, QUESTION_SET_CONFLICT",
             "delete, /api/me/essay-template/questions/{questionId}, true, QUESTION_SET_CONFLICT",
             "put,    /api/me/essay-template/questions/order, true, QUESTION_SET_CONFLICT",
+            "put,    /api/questions/{questionId}/submission, true, SUBMISSION_CONFLICT",
+            "delete, /api/questions/{questionId}/submission, true, SUBMISSION_CONFLICT",
             "put,    /api/schedule-items/{clientId}, true, SCHEDULE_CONFLICT",
             "delete, /api/schedule-items/{clientId}, true, SCHEDULE_CONFLICT",
             "put,    /api/experiences/{clientId}, true, EXPERIENCE_CONFLICT",

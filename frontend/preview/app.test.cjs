@@ -30,8 +30,8 @@ const loadingStyle=loading=>loading.evaluate(el=>{
   return [style.opacity,style.animationDelay,style.animationDuration];
 });
 
-async function open(t,path,responses={},origin=url) {
-  const page = await browser.newPage({viewport:{width:1440,height:800},reducedMotion:'reduce'});
+async function open(t,path,responses={},origin=url,context=browser) {
+  const page = await context.newPage({viewport:{width:1440,height:800},reducedMotion:'reduce'});
   t.after(()=>page.close());
   page.setDefaultTimeout(3500);
   await page.route('**/.well-known/**',route=>route.fulfill({json:{resource:'https://ja.example/mcp'}}));
@@ -1743,4 +1743,233 @@ test('문항 수정 중 충돌이 나면 입력을 보존하고 최신 문항만
   await button(page,'다시 불러오기').click();
   await page.getByRole('heading',{name:'다른 탭의 질문'}).waitFor();
   assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),'첫 글');
+});
+
+test('사본 보호 · 같은 버전에서 B가 저장해도 새로고침한 A는 자신의 글을 복구한다',async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  let current=history;
+  const responses={
+    '/questions/2/writing':route=>route.fulfill({json:current}),
+    '/versions/3/draft':route=>{
+      const {body}=route.request().postDataJSON();
+      if(body==='A의 글')return route.fulfill({status:503,json:{}});
+      const saved={...draft,body,revision:2};
+      current={...history,versions:[{...history.versions[0],draft:saved}]};
+      return route.fulfill({json:saved});
+    },
+  };
+  const a=await open(t,'/write/1/2',responses,url,context);
+  const b=await open(t,'/write/1/2',responses,url,context);
+  const body=page=>page.getByLabel('자소서 본문',{exact:true});
+  await body(b).waitFor();
+  await body(a).fill('A의 글');
+  await a.getByText(/브라우저에 글이 남아/).waitFor();
+  await body(b).fill('B의 글');
+  await b.getByText('저장됨',{exact:true}).waitFor();
+  await a.reload();
+  await body(a).waitFor();
+  assert.equal(await body(a).inputValue(),'B의 글');
+  await button(a,'복구').click();
+  await a.waitForFunction(()=>document.querySelector('textarea[aria-label="자소서 본문"]').value==='A의 글');
+});
+
+test('사본 보호 · 계정 번호가 재사용되어도 이전 계정의 사본을 열지 않는다',async t=>{
+  const responses={'/versions/3/draft':route=>route.fulfill({status:503,json:{}})};
+  const page=await open(t,'/write/1/2',responses);
+  const body=page.getByLabel('자소서 본문',{exact:true});
+  await body.fill('이전 계정의 내용');
+  await page.getByText(/브라우저에 글이 남아/).waitFor();
+  responses['/auth/refresh']={...session,user:{...session.user,accountId:'00000000-0000-4000-8000-000000000002'}};
+  await page.reload();
+  await body.waitFor();
+  await frames(page);
+  assert.equal(await button(page,'복구').count(),0);
+});
+
+test('사본 보호 · 저장 공간과 서버가 모두 실패하면 이탈 위험과 복사 방법을 알린다',async t=>{
+  const page=await open(t,'/write/1/2',{'/versions/3/draft':route=>route.fulfill({status:503,json:{}})});
+  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')};});
+  await page.getByLabel('자소서 본문',{exact:true}).fill('여기에만 있는 글');
+  const alert=page.getByRole('alert').filter({hasText:'다시 시도'});
+  await alert.waitFor();
+  assert.match(await alert.innerText(),/사라질 수/);
+  await page.evaluate(()=>{navigator.clipboard.writeText=async value=>{window.copied=value;};});
+  await button(alert,'내 글 복사').click();
+  await page.getByText('복사했어요',{exact:true}).first().waitFor();
+  assert.equal(await page.evaluate(()=>window.copied),'여기에만 있는 글');
+});
+
+test('문항 경로 보호 · 지운 문항 번호로 접근하면 다른 문항을 열지 않는다',async t=>{
+  const paths=[];
+  const page=await open(t,'/write/1/99',{'/questions/2/writing':r=>{paths.push(r.request().url());return r.fulfill({json:history})}});
+  await page.getByText('문항을 찾을 수 없어요',{exact:true}).or(page.getByLabel('자소서 본문',{exact:true})).first().waitFor();
+  assert.deepEqual(paths,[]);
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).count(),0);
+  await page.getByText('지원 동기',{exact:true}).click();
+  await page.getByLabel('자소서 본문',{exact:true}).waitFor();
+  assert.equal(new URL(page.url()).pathname,'/write/1/2');
+});
+
+test('제출본 조회와 PDF는 지원 건 목록을 공유하고 버전 선택에서만 해당 문항 이력을 읽는다',async t=>{
+  const questions=Array.from({length:30},(_,i)=>({id:i+2,prompt:'문항 '+(i+1)}));
+  const submissions=questions.map((q,i)=>({questionId:q.id,position:i+1,prompt:q.prompt,
+    body:'제출한 글 '+(i+1),sourceVersionId:null,sourceSnapshotId:null,label:'직접 수정',updatedAt:draft.updatedAt}));
+  const reads=[];
+  let lists=0;
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1':{...writing,questions},
+    '/applications/1/submissions':route=>{lists++;return route.fulfill({json:submissions})},
+    ...Object.fromEntries(questions.map(q=>['/questions/'+q.id+'/writing',route=>{
+      reads.push(q.id);
+      return q.id===3?route.fulfill({status:503,json:{}}):route.fulfill({json:{...history,questionId:q.id}});
+    }])),
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await dialog.getByText('제출한 글 30',{exact:true}).waitFor();
+  await button(dialog,'내보내기').click();
+  await button(page,'미리보기').click();
+  await page.getByRole('dialog',{name:'PDF 미리보기'}).getByText('제출한 글 1',{exact:true}).waitFor();
+  await button(page,'돌아가기').click();
+  await button(page,'제출본으로').click();
+  await button(dialog,'제출본 수정').nth(1).click();
+  await dialog.getByLabel('Q2 제출본 본문').fill('고친 글');
+  assert.deepEqual(reads,[]);
+  assert.equal(lists,1);
+  await button(dialog,'버전 선택').click();
+  await button(dialog,'다시 불러오기').waitFor();
+  assert.deepEqual([...new Set(reads)],[3]);
+  await dialog.getByText('제출한 글 30',{exact:true}).waitFor();
+  await button(dialog,'본문 수정').click();
+  assert.equal(await dialog.getByLabel('Q2 제출본 본문').inputValue(),'고친 글');
+});
+
+test('제출본 편집 중 목록이 갱신돼도 처음 본 시각으로 저장하고 충돌하면 내 입력과 최신 본문을 함께 보여 준다',async t=>{
+  const initial={questionId:2,position:1,prompt:writing.questions[0].prompt,body:'처음 지정한 글',
+    sourceVersionId:3,sourceSnapshotId:null,label:'작성 중 · 기본',updatedAt:'2026-12-10T01:02:03.123456Z'};
+  let current=initial;
+  const changes=[];
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1/submissions':route=>route.fulfill({json:[current]}),
+    '/questions/2/writing':route=>route.fulfill({json:{...history,submission:current}}),
+    '/questions/2/submission':route=>{
+      const request=route.request();
+      const tag=request.headers()['if-match'];
+      changes.push([tag,request.postDataJSON()]);
+      if(tag!=='"'+current.updatedAt+'"')return route.fulfill({status:409,json:{error:'SUBMISSION_CONFLICT'}});
+      current={...current,body:request.postDataJSON().body,updatedAt:'2026-12-10T01:02:05Z'};
+      return route.fulfill({json:current});
+    },
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await button(dialog,'제출본 수정').click();
+  const edit=dialog.getByLabel('Q1 제출본 본문');
+  await edit.fill('B가 입력한 글');
+  current={...initial,body:'A가 먼저 저장한 글',updatedAt:'2026-12-10T01:02:04Z'};
+  const refreshed=page.waitForResponse(r=>/\/(submissions|writing)$/.test(r.url()));
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await frames(page);
+  await button(dialog,'수정 저장').click();
+  await dialog.getByText('A가 먼저 저장한 글',{exact:true}).waitFor();
+  assert.deepEqual(changes,[['"'+initial.updatedAt+'"',{body:'B가 입력한 글'}]]);
+  assert.equal(await edit.inputValue(),'B가 입력한 글');
+  await edit.fill('두 글을 합친 본문');
+  await button(dialog,'내 글로 교체').click();
+  await dialog.getByText('두 글을 합친 본문',{exact:true}).waitFor();
+  assert.deepEqual(changes[1],['"2026-12-10T01:02:04Z"',{body:'두 글을 합친 본문'}]);
+});
+
+test('작성 화면에서 별로 제출본 교체를 확인하는 사이 다른 탭이 저장하면 교체를 멈추고 두 본문을 보여 준다',async t=>{
+  let current={body:'처음 제출본',label:'직접 수정',sourceVersionId:3,sourceSnapshotId:null,updatedAt:draft.updatedAt};
+  const tags=[];
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':route=>route.fulfill({json:{...history,submission:current}}),
+    '/applications/1/submissions':route=>route.fulfill({json:[{...current,questionId:2,position:1,prompt:writing.questions[0].prompt}]}),
+    '/questions/2/submission':route=>{
+      tags.push(route.request().headers()['if-match']);
+      return route.fulfill({status:409,json:{error:'SUBMISSION_CONFLICT'}});
+    },
+  });
+  await button(page,'제출본 지정').click();
+  const dialog=page.getByRole('dialog',{name:'제출본 교체'});
+  await dialog.waitFor();
+  current={...current,body:'다른 탭의 제출본',updatedAt:'2026-12-10T01:02:04Z'};
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/questions/2/writing'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await frames(page);
+  await button(dialog,'제출본 교체').click();
+  await dialog.getByText('다른 탭의 제출본',{exact:true}).waitFor();
+  await dialog.getByText(draft.body,{exact:true}).waitFor();
+  assert.deepEqual(tags,['"'+draft.updatedAt+'"']);
+});
+
+test('미지정 상태에서 제출할 버전을 고르면 원본의 작성 중인 글과 미지정 조건을 보낸다',async t=>{
+  const writes=[];
+  let submissions=[];
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1/submissions':route=>route.fulfill({json:submissions}),
+    '/questions/2/submission':route=>{
+      writes.push([route.request().headers()['if-match'],route.request().postDataJSON()]);
+      const submission={body:draft.body,label:'작성 중 · 기본',sourceVersionId:3,sourceSnapshotId:null,updatedAt:draft.updatedAt};
+      submissions=[{...submission,questionId:2,position:1,prompt:writing.questions[0].prompt}];
+      return route.fulfill({json:submission});
+    },
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await button(dialog,'제출본 지정').click();
+  await button(dialog,'제출본으로 지정').click();
+  await button(dialog,'제출본 수정').waitFor();
+  assert.deepEqual(writes,[['"none"',{versionId:3,versionBody:draft.body}]]);
+});
+
+test('제출본 교체를 확인하는 동안 원본이 바뀌어도 처음 고른 글을 저장하고 PDF는 저장 응답을 즉시 쓴다',async t=>{
+  let source=history, savedBody;
+  const initial={questionId:2,position:1,prompt:writing.questions[0].prompt,body:'이전 제출본',
+    sourceVersionId:3,sourceSnapshotId:null,label:'직접 수정',updatedAt:draft.updatedAt};
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1/submissions':route=>savedBody?route.fulfill({status:503,json:{}}):route.fulfill({json:[initial]}),
+    '/questions/2/writing':route=>route.fulfill({json:source}),
+    '/questions/2/submission':route=>{
+      savedBody=route.request().postDataJSON().versionBody;
+      return route.fulfill({json:{body:savedBody,sourceVersionId:3,sourceSnapshotId:null,
+        label:'작성 중 · 기본',updatedAt:'2026-12-11T01:02:03Z'}});
+    },
+  });
+  const dialog=page.getByRole('dialog',{name:'자소서 제출본'});
+  await button(dialog,'제출본 수정').click();
+  await button(dialog,'버전 선택').click();
+  await button(dialog,'제출본으로 지정').click();
+  await button(dialog,'제출본 교체').waitFor();
+  source={...history,versions:[{...history.versions[0],draft:{...draft,body:'다른 탭에서 수정한 원본',revision:2}}]};
+  const refreshed=page.waitForResponse(r=>r.url().endsWith('/questions/2/writing'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await frames(page);
+  await button(dialog,'제출본 교체').click();
+  await button(dialog,'제출본 수정').waitFor();
+  assert.equal(savedBody,'첫 글');
+  await button(dialog,'내보내기').click();
+  await button(page,'미리보기').click();
+  await page.getByRole('dialog',{name:'PDF 미리보기'}).getByText('첫 글',{exact:true}).waitFor();
+});
+
+test('사본 보호 · 브라우저 저장소 접근이 막혀도 로그인 확인과 서버 저장을 계속한다', async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  await context.addInitScript(()=>{
+    for (const name of ['localStorage','indexedDB']) {
+      Object.defineProperty(window,name,{get(){throw new DOMException('차단','SecurityError')}});
+    }
+  });
+  const page=await open(t,'/write/1/2',{
+    '/versions/3/draft':r=>r.fulfill({json:{...draft,body:r.request().postDataJSON().body,revision:2}}),
+  },url,context);
+  const text=page.getByLabel('자소서 본문',{exact:true});
+  const sent=page.waitForResponse('**/versions/3/draft');
+  await text.fill('서버에 저장할 글');
+  await sent;
+  await page.getByText('저장됨',{exact:true}).waitFor();
+  assert.equal(await text.inputValue(),'서버에 저장할 글');
 });

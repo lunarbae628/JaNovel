@@ -60,7 +60,7 @@ class McpInterviewTests extends McpEssaySupport {
                 null, questions));
         jdbc.sql("DELETE FROM essay_questions WHERE id=?").param(app.questions().getFirst().id()).update();
         long id = app.questions().getLast().id();
-        writing.changeSubmission(user, id, new SubmissionChange(null, writing.find(user, id).activeVersionId(), null, null));
+        writing.changeSubmission(user, id, new SubmissionChange(null, writing.find(user, id).activeVersionId(), null, null), "none");
         var result = read(connect(user, "submissions.read").access(), "list_submissions", Map.of("applicationId", app.id()));
         assertEquals(1, result.get("submissions").size());
         assertEquals(id, result.at("/submissions/0/questionId").asLong());
@@ -80,7 +80,7 @@ class McpInterviewTests extends McpEssaySupport {
         assertTrue(empty.get("url").asString().endsWith("/application/" + app.id() + "?submissions=open"));
         long question = app.questions().getFirst().id();
         long version = writing.find(user, question).activeVersionId();
-        writing.changeSubmission(user, question, new SubmissionChange(null, version, null, "제출한 글 전체"));
+        writing.changeSubmission(user, question, new SubmissionChange(null, version, null, "제출한 글 전체"), "none");
         var result = read(token, "list_submissions", args);
         assertEquals("제출한 글 전체", result.at("/submissions/0/body").asString());
         assertFalse(result.toString().contains("미제출 본문"));

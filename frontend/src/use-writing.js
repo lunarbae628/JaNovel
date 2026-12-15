@@ -6,10 +6,18 @@ import {
   writingApi, writingChanges, writingKey, writingQuestion,
 } from './writing-query.js';
 
-export function recoveryFor(backup, history) {
+export function recoveryFor(backup, history, sessions) {
+  const copies = backup.copies();
   for (const {id, draft} of history.versions) {
-    const stored = backup.read(id);
-    if (stored && stored.body !== draft.body) return {versionId: id, body: stored.body, revision: stored.revision};
+    // 현재 탭에서 편집한 버전은 저장 응답이 도착해도 다른 탭의 사본으로 바꾸지 않는다.
+    if (sessions?.writer(id)) continue;
+    let candidate;
+    for (const copy of copies) {
+      if (copy.versionId !== id) continue;
+      if (copy.body !== draft.body) candidate ??= copy;
+      else if (copy.revision < draft.revision) backup.remove(id, copy.key);
+    }
+    if (candidate) return candidate;
   }
   return null;
 }
@@ -50,24 +58,47 @@ export function writingHistoryOptions(api, questionId) {
   };
 }
 
-export async function submitWritingAnswer(api, client, questionId, applicationId, change) {
-  const submission = await api.submit(questionId, change);
+export function submissionOptions(api, applicationId) {
+  return {queryKey: submissionsKey(applicationId), queryFn: () => api.submissions(applicationId)};
+}
+
+export async function submitWritingAnswer(api, client, questionId, application, change, expectedUpdatedAt) {
+  const list = submissionOptions(api, application.id);
+  let submission;
+  let conflict = false;
+  try {
+    submission = await api.submit(questionId, change, expectedUpdatedAt);
+  } catch (error) {
+    if (error.code !== 'SUBMISSION_CONFLICT') throw error;
+    conflict = true;
+    await client.cancelQueries({queryKey: list.queryKey, exact: true});
+    const latest = await client.fetchQuery(list);
+    submission = latest.find(item => item.questionId === questionId) ?? null;
+  }
   const key = writingKey(questionId);
   await client.cancelQueries({queryKey: key, exact: true});
   client.setQueryData(key, history => history && {...history, submission});
-  void client.invalidateQueries({queryKey: submissionsKey(applicationId), exact: true});
-  return submission;
+  if (!conflict) {
+    await client.cancelQueries({queryKey: list.queryKey, exact: true});
+    client.setQueryData(list.queryKey, items => {
+      if (!items) return;
+      const index = application.questions.findIndex(question => question.id === questionId);
+      const saved = {...submission, questionId, prompt: application.questions[index].prompt, position: index + 1};
+      return [...items.filter(item => item.questionId !== questionId), saved].sort((a, b) => a.position - b.position);
+    });
+  }
+  return {conflict, submission};
 }
 
-function userDraftBackup(userId) {
+function userDraftBackup(accountId) {
   let storage;
   try { storage = globalThis.localStorage; } catch {}
-  return draftBackup(storage, userId);
+  return draftBackup(storage, accountId);
 }
 
-export function useWriting({questionId, question, userId, sessions, onOpenVersion}) {
-  const api = useMemo(() => writingApi(serverRequest()), [userId]);
-  const backup = useMemo(() => userDraftBackup(userId), [userId]);
+export function useWriting({questionId, question, accountId, sessions, onOpenVersion}) {
+  const api = useMemo(() => writingApi(serverRequest()), [accountId]);
+  const backup = useMemo(() => userDraftBackup(accountId), [accountId]);
   const key = writingKey(questionId);
   const client = useQueryClient();
   const query = useQuery(writingHistoryOptions(api, questionId));
@@ -78,16 +109,9 @@ export function useWriting({questionId, question, userId, sessions, onOpenVersio
   useEffect(() => {
     if (!query.data) return;
     for (const {id, draft} of query.data.versions) {
-      const writer = sessions.writer(id);
-      writer?.receive(draft);
-      if ((!writer || writer.state() === 'saved') && backup.read(id)?.body === draft.body) backup.remove(id);
+      sessions.writer(id)?.receive(draft);
     }
-    setRecovery(recoveryFor({
-      read(id) {
-        const state = sessions.writer(id)?.state();
-        return ['pending', 'saving', 'conflict'].includes(state) ? null : backup.read(id);
-      },
-    }, query.data));
+    setRecovery(recoveryFor(backup, query.data, sessions));
   }, [query.data, backup, sessions]);
 
   useEffect(() => {
@@ -128,7 +152,7 @@ export function useWriting({questionId, question, userId, sessions, onOpenVersio
     const drafts = new Map();
     for (const {id} of history.versions) {
       const writer = sessions.writer(id);
-      if (writer && writer.state() !== 'saved' && recovery?.versionId !== id) drafts.set(id, writer.text());
+      if (writer && writer.state() !== 'saved') drafts.set(id, writer.text());
     }
     return writingQuestion(history, {question, drafts});
   }
@@ -153,7 +177,7 @@ export function useWriting({questionId, question, userId, sessions, onOpenVersio
     const phase = writer?.state() ?? 'saved';
     if (phase === 'conflict') return {phase, serverBody: writer.conflict()?.body,
       choose: choice => { void writer.resolve(choice).catch(() => {}); }};
-    if (phase === 'save-error') return {phase, retry: () => { void writer.flush().catch(() => {}); }};
+    if (phase === 'save-error') return {phase, backedUp: writer.backedUp(), text: writer.text(), retry: () => { void writer.flush().catch(() => {}); }};
     return {phase};
   }
 
@@ -200,7 +224,7 @@ export function useWriting({questionId, question, userId, sessions, onOpenVersio
     const history = await applyDeletion(() => api.deleteVersion(versionId));
     if (history && !history.versions.some(item => item.id === versionId)) {
       sessions.drop(versionId);
-      backup.remove(versionId);
+      for (const copy of backup.copies()) if (copy.versionId === versionId) backup.remove(versionId, copy.key);
     }
     return view(history);
   }
@@ -218,8 +242,8 @@ export function useWriting({questionId, question, userId, sessions, onOpenVersio
 
   function takeRecovery() {
     if (!recovery) return null;
+    if (sessions.writer(recovery.versionId)) return null;
     setRecovery(null);
-    sessions.drop(recovery.versionId);
     return recovery;
   }
 
@@ -230,19 +254,24 @@ export function useWriting({questionId, question, userId, sessions, onOpenVersio
     const writer = writerFor(history, stored.versionId, recoveryDraft(history, stored));
     if (!writer) return null;
     writer.change(stored.body);
+    if (writer.backedUp()) backup.remove(stored.versionId, stored.key);
     openVersion(stored.versionId);
     return versionKey(stored.versionId);
   }
 
   function discardRecovery() {
     const stored = takeRecovery();
-    if (stored) backup.remove(stored.versionId);
+    if (stored) {
+      backup.remove(stored.versionId, stored.key);
+      setRecovery(recoveryFor(backup, client.getQueryData(key), sessions));
+    }
   }
 
   return {
     query, question: view(query.data), phase: query.isError ? 'load-error' : query.isPending ? 'loading' : 'ready',
     currentQuestion: () => view(client.getQueryData(key)),
     reload: query.refetch, save, forBranch, createVersion, saveSnapshot, renameVersion, deleteVersion, deleteSnapshot,
-    combine, recovery, recover, discardRecovery,
+    combine, recover, discardRecovery,
+    recovery: recovery && !sessions.writer(recovery.versionId) ? recovery : null,
   };
 }

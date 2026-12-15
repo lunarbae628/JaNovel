@@ -157,7 +157,9 @@ function App({user, route, navigate}) {
   const preparation = useInterview(baseApplication, Boolean(interviewRoute));
   const application = baseApplication && {...baseApplication, interview: preparation.value ?? emptyInterview()};
   const questionId = templateRoute ? qid : routeId(qid);
-  const question = application?.questions.find(item => item.id === (questionId ?? application.lastQuestionId)) || application?.questions[0];
+  const explicitQuestion = Boolean(qid) && ['write', 'merge', 'essay-template'].includes(kind);
+  const question = explicitQuestion ? application?.questions.find(item => item.id === questionId)
+    : application?.questions.find(item => item.id === application.lastQuestionId) ?? application?.questions[0];
   const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
   const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
@@ -251,6 +253,12 @@ function App({user, route, navigate}) {
         <Interviews view={scheduleView} navigate={navigate} query={query}
           schedules={schedules} onInterviewChange={updateInterview}/>}
     </>;
+  } else if (application && explicitQuestion && !question) {
+    content = <Empty title="문항을 찾을 수 없어요" action={<div className="form-actions">
+      {application.questions.map(item => <a key={item.id} className="button"
+        href={'/write/' + application.id + '/' + item.id}>{item.prompt}</a>)}
+      {!application.questions.length && <a className="button" href={templateRoute ? '/essay-template' : '/application/' + id}>문항 관리</a>}
+    </div>}>삭제된 문항이거나 잘못된 주소예요.</Empty>;
   } else if (templateRoute && (templateQuery.isPending || templateQuery.isError || !question)) {
     content = <main className="page essay-template-page">
       <BackLink className="page-back" to={templateReturnPath || '/applications'}>
@@ -281,7 +289,7 @@ function App({user, route, navigate}) {
     } else if (question && kind === 'merge') {
       content = <Merge key={aid + '/' + question.id + search} application={application} question={question} query={query}
         serverQuestionId={serverQuestionId}
-        userId={user.id} sessions={writingSessions} navigate={navigate}/>;
+        accountId={user.accountId} sessions={writingSessions} navigate={navigate}/>;
     }
   }
 

@@ -33,8 +33,8 @@ export function writingApi(send) {
     deleteSnapshot: id => request('DELETE', '/api/snapshots/' + id),
     combine: (id, input) => request('POST', questions(id) + '/combinations', input),
     openVersion: (id, versionId) => request('PUT', questions(id) + '/active-version', {versionId}),
-    submit: (id, input) => request('PUT', questions(id) + '/submission', input),
-    clearSubmission: id => request('DELETE', questions(id) + '/submission'),
+    submit: (id, input, updatedAt) => request('PUT', questions(id) + '/submission', input, updatedAt),
+    clearSubmission: (id, updatedAt) => request('DELETE', questions(id) + '/submission', undefined, updatedAt),
     submissions: id => request('GET', '/api/applications/' + id + '/submissions'),
   };
 }
@@ -70,20 +70,22 @@ export function writingQuestion(history, {question, drafts = new Map()}) {
   });
 
   const {id, prompt, limit} = question;
-  const submission = history.submission;
-  const submissionHistory = submission ? [{
+  const active = branches.find(branch => branch.id === versionKey(history.activeVersionId)) ?? branches[0];
+  return {id, prompt, limit, branches, snapshots, activeBranchId: active?.id ?? null,
+    submissionHistory: submissionHistoryFor(question, history.submission)};
+}
+
+export function submissionHistoryFor({id, prompt, limit}, submission) {
+  return submission ? [{
     id: 'server-submission-' + id,
     questionId: id, prompt, limit,
     label: submission.label || '제출본',
     text: submission.body,
     source: submission.sourceSnapshotId != null
       ? {kind: 'snapshot', id: snapshotKey(submission.sourceSnapshotId)}
-      : {kind: 'draft', id: branches.find(branch => branch.id === versionKey(submission.sourceVersionId))?.id || ''},
+      : {kind: 'draft', id: submission.sourceVersionId == null ? '' : versionKey(submission.sourceVersionId)},
     createdAt: submission.updatedAt,
   }] : [];
-
-  const active = branches.find(branch => branch.id === versionKey(history.activeVersionId)) ?? branches[0];
-  return {id, prompt, limit, branches, snapshots, activeBranchId: active?.id ?? null, submissionHistory};
 }
 
 function sameRecordIds(before, after) {
@@ -109,22 +111,47 @@ export function submissionChange(record, text) {
   throw new Error('WRITING_HISTORY_UNAVAILABLE');
 }
 
-export function draftBackup(storage, userId) {
-  const key = versionId => 'janovel.writing-draft.' + userId + '.' + versionId;
-  return {
-    read(versionId) {
-      try {
-        const value = JSON.parse(storage?.getItem(key(versionId)) ?? 'null');
-        return typeof value?.body === 'string' && Number.isSafeInteger(value.revision) ? value : null;
-      } catch {
-        return null;
+export function draftBackup(storage, accountId) {
+  const prefix = typeof accountId === 'string' && accountId ? 'janovel.writing-draft.' + accountId + '.' : null;
+  // 저장 응답과 복구 창은 자신이 본 사본만 지운다. 새 입력에는 새 키를 붙인다.
+  const owned = new Map();
+  function remove(versionId, key = owned.get(versionId)) {
+    if (!prefix || !key?.startsWith(prefix + versionId + '.')) return;
+    try { storage.removeItem(key); } catch {}
+    if (owned.get(versionId) === key) owned.delete(versionId);
+  }
+  function copies() {
+    const results = [];
+    if (!prefix || !storage) return results;
+    try {
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (!key?.startsWith(prefix)) continue;
+        const [id, token] = key.slice(prefix.length).split('.');
+        if (!token || !Number.isSafeInteger(Number(id))) continue;
+        try {
+          const value = JSON.parse(storage.getItem(key));
+          if (typeof value?.body === 'string' && Number.isSafeInteger(value.revision)) {
+            results.push({key, versionId:Number(id), body:value.body, revision:value.revision});
+          }
+        } catch { /* 손상된 사본은 건너뛴다. */ }
       }
-    },
+    } catch { /* 저장소 접근이 차단돼도 작성 화면은 계속 쓴다. */ }
+    return results;
+  }
+  return {
+    copies, remove,
     write(versionId, value) {
-      try { storage?.setItem(key(versionId), JSON.stringify(value)); } catch {}
-    },
-    remove(versionId) {
-      try { storage?.removeItem(key(versionId)); } catch {}
+      if (!prefix || !storage) return false;
+      try {
+        const key = prefix + versionId + '.' + crypto.randomUUID();
+        storage.setItem(key, JSON.stringify(value));
+        remove(versionId);
+        owned.set(versionId, key);
+        return true;
+      } catch {
+        return false;
+      }
     },
   };
 }
@@ -136,8 +163,13 @@ export function createDraftWriter(api, versionId, draft, {onSaved, onConflict, b
   let conflict = null;
   let timer;
   let requestedBody;
+  let backedUp = false;
   let snapshotting = false;
   let disposed = false;
+
+  function keepCopy() {
+    backedUp = Boolean(backup?.write(versionId, {body, revision: confirmed.revision}));
+  }
 
   function setPhase(next) {
     phase = next;
@@ -153,7 +185,7 @@ export function createDraftWriter(api, versionId, draft, {onSaved, onConflict, b
     confirmed = saved;
     if (disposed) return;
     if (body === saved.body) backup?.remove(versionId);
-    else backup?.write(versionId, {body, revision: saved.revision});
+    else keepCopy();
     setPhase(body === saved.body ? 'saved' : 'pending');
     onSaved?.(saved);
   }
@@ -200,7 +232,7 @@ export function createDraftWriter(api, versionId, draft, {onSaved, onConflict, b
   function change(text) {
     if (disposed || text === body) return;
     body = text;
-    backup?.write(versionId, {body, revision: confirmed.revision});
+    keepCopy();
     stopTimer();
     if (!conflict && !snapshotting) {
       timer = setTimeout(() => { void flush().catch(() => {}); }, 1000);
@@ -258,7 +290,7 @@ export function createDraftWriter(api, versionId, draft, {onSaved, onConflict, b
       accept(server);
     } else {
       confirmed = server;
-      backup?.write(versionId, {body, revision: server.revision});
+      keepCopy();
       setPhase('pending');
       await flush();
     }
@@ -266,7 +298,7 @@ export function createDraftWriter(api, versionId, draft, {onSaved, onConflict, b
 
   return {
     change, flush, snapshot: saveSnapshot, receive, resolve,
-    text: () => body, state: () => phase, conflict: () => conflict,
+    backedUp: () => backedUp, text: () => body, state: () => phase, conflict: () => conflict,
     dispose() {
       disposed = true;
       stopTimer();

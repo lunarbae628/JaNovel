@@ -36,7 +36,7 @@ class McpWritingTests extends McpEssaySupport {
         templates.add(user, 0, new ApplicationRegistration.Question("공통 문항", 900, null));
         assertEquals("공통 문항", read(token, "list_essay_questions", Map.of()).at("/0/prompt").asString());
         long v = writing.find(user, q).activeVersionId();
-        writing.changeSubmission(user, q, new SubmissionChange(null, v, null, "제출본 비공개"));
+        writing.changeSubmission(user, q, new SubmissionChange(null, v, null, "제출본 비공개"), "none");
         var history = read(token, "list_writing_history", Map.of("questionId", q));
         assertEquals("미제출 본문", history.at("/versions/0/draft/body").asString());
         assertFalse(history.toString().contains("제출본 비공개"));
@@ -129,7 +129,7 @@ class McpWritingTests extends McpEssaySupport {
         var fromSnapshot = read(token, "update_submission", Map.of("questionId", q, "snapshotId", snapshot,
                 "expectedUpdatedAt", changed.get("updatedAt").asString()));
         assertEquals(snapshot, fromSnapshot.get("sourceSnapshotId").asLong());
-        writing.changeSubmission(user, q, new SubmissionChange(null, null, "웹 수정", null));
+        writing.changeSubmission(user, q, new SubmissionChange(null, null, "웹 수정", null), fromSnapshot.get("updatedAt").asString());
         denied(token, "update_submission", patch);
         assertEquals("웹 수정", writing.find(user, q).submission().body());
         assertEquals("최신 글", writing.find(user, q).versions().getFirst().draft().body());

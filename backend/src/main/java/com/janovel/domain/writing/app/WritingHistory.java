@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -317,14 +318,26 @@ public class WritingHistory {
     }
 
     /**
-     * 문항당 하나인 제출본을 지정·교체하거나 본문만 직접 고친다. 스냅샷과 초안은 그 시점 본문을 복사하므로
+     * 문항당 하나인 제출본을 지정·교체하거나 본문만 직접 고친다. 스냅샷과 작성 중인 글은 그 시점 본문을 복사하므로
      * 원본 버전을 고쳐도 제출본은 바뀌지 않는다. 직접 고치면 출처는 두고 이름만 `직접 수정`이 된다.
      */
     @Transactional
-    public WritingHistoryDetail.Submission changeSubmission(long userId, long questionId, SubmissionChange request) {
-        var question = lockQuestion(userId, questionId);
-        requireApplicationQuestion(question);
-        var existing = submissionRepository.findById(questionId);
+    public WritingHistoryDetail.Submission changeSubmission(long userId, long questionId,
+            SubmissionChange request, String expectedUpdatedAt) {
+        return changeSubmission(lockQuestion(userId, questionId), request, expectedUpdatedAt, false, null);
+    }
+
+    /** MCP는 화면 본문 대신 서버의 작성 중인 글을 복사하므로 원본의 저장 번호도 검사한다. */
+    @Transactional
+    public WritingHistoryDetail.Submission changeSubmissionIfUnchanged(long userId, long questionId,
+            SubmissionChange request, String expectedUpdatedAt, Long revision) {
+        return changeSubmission(lockQuestion(userId, questionId), request, expectedUpdatedAt, true, revision);
+    }
+
+    private WritingHistoryDetail.Submission changeSubmission(EssayQuestion question, SubmissionChange request,
+            String expectedUpdatedAt, boolean checkRevision, Long revision) {
+        long questionId = question.getId();
+        var existing = checkedSubmission(question, expectedUpdatedAt);
         String body;
         Long sourceVersionId;
         Long sourceSnapshotId;
@@ -341,6 +354,9 @@ public class WritingHistory {
             var version = versionRepository.findById(request.versionId())
                     .filter(candidate -> candidate.getQuestion().getId() == questionId)
                     .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_MISMATCH));
+            if (checkRevision && (revision == null || revision != version.getDraftRevision())) {
+                throw new CustomException(WritingErrorCode.DRAFT_CONFLICT);
+            }
             body = request.versionBody() == null ? version.getDraftBody() : request.versionBody();
             sourceVersionId = version.getId();
             sourceSnapshotId = null;
@@ -362,28 +378,16 @@ public class WritingHistory {
     }
 
     @Transactional
-    public WritingHistoryDetail.Submission changeSubmissionIfUnchanged(long userId, long questionId,
-            SubmissionChange request, String expectedUpdatedAt, Long revision) {
-        var question = lockQuestion(userId, questionId);
-        requireApplicationQuestion(question);
-        String current = submissionRepository.findById(questionId)
-                .map(answer -> answer.getUpdatedAt().toString()).orElse("none");
-        if (!current.equals(expectedUpdatedAt)) throw new CustomException(WritingErrorCode.SUBMISSION_CONFLICT);
-        if (request.versionId() != null) {
-            var version = versionRepository.findById(request.versionId())
-                    .filter(v -> v.getQuestion().getId() == questionId)
-                    .orElseThrow(() -> new CustomException(WritingErrorCode.VERSION_MISMATCH));
-            if (revision == null || revision != version.getDraftRevision()) {
-                throw new CustomException(WritingErrorCode.DRAFT_CONFLICT);
-            }
-        }
-        return changeSubmission(userId, questionId, request);
+    public void clearSubmission(long userId, long questionId, String expectedUpdatedAt) {
+        checkedSubmission(lockQuestion(userId, questionId), expectedUpdatedAt).ifPresent(submissionRepository::delete);
     }
 
-    @Transactional
-    public void clearSubmission(long userId, long questionId) {
-        requireApplicationQuestion(lockQuestion(userId, questionId));
-        submissionRepository.findById(questionId).ifPresent(submissionRepository::delete);
+    private Optional<SubmissionAnswer> checkedSubmission(EssayQuestion question, String expectedUpdatedAt) {
+        requireApplicationQuestion(question);
+        var existing = submissionRepository.findById(question.getId());
+        String current = existing.map(answer -> answer.getUpdatedAt().toString()).orElse("none");
+        if (!current.equals(expectedUpdatedAt)) throw new CustomException(WritingErrorCode.SUBMISSION_CONFLICT);
+        return existing;
     }
 
     @Transactional(readOnly = true)
