@@ -1,6 +1,6 @@
 # 요청 제한과 동시 처리
 
-작성일 2026-12-03 · 수정일 2026-12-15 · v1.8
+작성일 2026-12-03 · 수정일 2026-12-15 · v1.9
 
 [현재 구현](01-product-plan.md#현재-구현) · [설정과 API](../../backend/README.md#공고-링크-가져오기) · [결정과 검증 기록](../DECISION_LOG.md)
 
@@ -45,7 +45,7 @@
 | `POST /api/postings/import` | 10회 |
 | `POST /api/postings/import-image` | 10회 |
 | `POST /api/questions/{questionId}/chat`, `POST /api/experience-chat` | 두 경로 합계 10회 |
-| `/mcp`의 도구 호출 | SDK 입력 검증을 통과한 다섯 도구 합계 30회 |
+| `/mcp`의 도구 호출 | SDK 입력 검증을 통과한 모든 도구 합계 30회 |
 
 - 채팅은 같은 사용자의 문항·경험 정리 요청을 함께 센다. 같은 요청 키로 다시 보내도 전송 횟수에 포함된다. 대화 조회·삭제와 경험 후보 저장은 횟수에 포함하지 않는다.
 - 문항 자동 채움은 계정마다 공고·직무당 한 표만 세므로 횟수 제한을 두지 않는다. [문항 자동 채움](09-posting-reuse-and-ai-insights.md#이전-사용자가-입력한-공고-문항-자동-채움)
