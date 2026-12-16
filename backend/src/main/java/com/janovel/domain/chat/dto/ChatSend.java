@@ -17,8 +17,8 @@ public record ChatSend(
         @Schema(description = "초안 생성에 사용할 경험의 클라이언트 ID 목록") List<String> experienceIds,
         @Schema(description = "local 프로필에서만 모델을 선택할 수 있다. 생략하거나 그 외 환경이면 작업별 기본 모델로 보낸다. 허용 목록 밖의 값은 거절한다.",
                 allowableValues = {"gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"}) String model,
-        @Schema(description = "문항 chat의 선택 작업. 피드백·답변 반영·맞춤법은 본문과 draft:server-version-{id}가 필요하다.",
-                allowableValues = {"feedback", "answer", "proofread"}) String action
+        @Schema(description = "문항 chat의 선택 작업. 피드백·답변 반영·맞춤법·경험 추출은 본문과 draft:server-version-{id}가 필요하다.",
+                allowableValues = {"feedback", "answer", "proofread", "extract"}) String action
 ) {
     public ChatSend(String clientId, String kind, String text, String baseText, String source,
                     List<String> experienceIds, String model) {

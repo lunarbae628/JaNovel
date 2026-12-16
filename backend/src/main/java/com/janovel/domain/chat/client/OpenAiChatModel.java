@@ -46,6 +46,12 @@ public class OpenAiChatModel implements ChatModel {
             이미 답한 내용이나 없는 수치는 다시 요구하지 않는다. 바로 정리해 달라면 아는 내용만으로 후보를 만든다.
             저장된 경험과 같은 제목의 후보는 제외하고 candidate는 비운다.
             """;
+    private static final String EXTRACT = """
+            ## 경험 추출
+            현재 본문(baseText)과 같은 버전의 대화에서 사용자가 밝힌 경험을 건별로 정리한다.
+            사용자의 정정을 반영하고 AI가 제안한 내용만으로 사실을 추가하지 않는다.
+            근거가 없으면 후보를 만들지 말고 이유를 알린다. 본문은 고치지 않고 candidate는 비운다.
+            """;
     private static final String DRAFT = """
             ## 초안 작성
             소재는 선택한 경험으로 제한한다. 모두 넣을 필요는 없다.
@@ -168,6 +174,8 @@ public class OpenAiChatModel implements ChatModel {
                 task = ESSAY_GUIDE + "\n" + DRAFT;
             } else if (request.kind().equals("experience")) {
                 task = EXPERIENCE_CHAT + EXPERIENCE_FIELDS;
+            } else if ("extract".equals(request.action())) {
+                task = EXTRACT + EXPERIENCE_FIELDS;
             } else if (proofread) {
                 task = PROOFREAD;
             } else {

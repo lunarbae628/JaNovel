@@ -39,6 +39,7 @@ public class ChatMaterials {
     @Transactional(readOnly = true)
     public Prepared prepare(long userId, Long questionId, ChatSend send) {
         Map<String, Object> materials = new LinkedHashMap<>();
+        boolean extract = "extract".equals(send.action());
         boolean proofread = "proofread".equals(send.action());
         var preferences = settings.find(userId);
         materials.put("settings", Map.of("targetRole", preferences.targetRole(), "writingStyle", preferences.writingStyle()));
@@ -49,7 +50,7 @@ public class ChatMaterials {
                     SELECT category, title FROM experiences WHERE user_id = ? ORDER BY id
                     """).param(userId).query().listOfRows());
         } else {
-            questionMaterials(userId, questionId, materials, proofread);
+            questionMaterials(userId, questionId, materials, extract || proofread);
             materials.put("baseText", Objects.requireNonNullElse(send.baseText(), ""));
             if (send.action() != null) {
                 boolean exists = jdbc.sql("""
@@ -62,7 +63,7 @@ public class ChatMaterials {
                 previousTitles = addPreviousFeedback(userId, questionId, send.source(), materials);
             }
             boolean draft = send.kind().equals("draft");
-            List<String> ids = draft ? send.experienceIds() : proofread
+            List<String> ids = draft ? send.experienceIds() : proofread || extract
                     ? List.of() : lastDraftExperienceIds(userId, questionId, send, materials);
             selected = selectedExperiences(userId, ids, draft);
             materials.put("experiences", selected.stream().map(e -> Map.of(
@@ -88,6 +89,8 @@ public class ChatMaterials {
                     }
                     return new Turn(rs.getString("role"), text);
                 }).list().reversed();
+        // 채택하지 않은 AI의 수정안이 지원자의 이력으로 섞이지 않게 한다.
+        if (extract) history = history.stream().filter(turn -> "user".equals(turn.role())).toList();
         return new Prepared(new ChatPrompt(userId, send.kind(), json.writeValueAsString(materials), send.text(), history, send.model(), send.action()),
                 selected.stream().map(e -> new UsedExperience(e.clientId(), e.title())).toList(), previousTitles);
     }

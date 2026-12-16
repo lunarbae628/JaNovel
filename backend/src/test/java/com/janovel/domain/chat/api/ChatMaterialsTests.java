@@ -177,6 +177,54 @@ class ChatMaterialsTests {
     }
 
     @Test
+    @DisplayName("경험 추출은 같은 버전의 사용자 말과 본문으로만 후보를 만들고 선택한 뒤에만 저장한다")
+    void extractsWritingExperiences() throws Exception {
+        var source = version(17);
+        for (var from : List.of(source, version(18))) {
+            mvc.perform(post("/api/questions/{id}/chat", question).header(AUTHORIZATION, token)
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                            "clientId", from.equals(source) ? "same" : "other", "kind", "chat", "source", from,
+                            "text", from.equals(source) ? "참가자를 모집했어요" : "다른 버전의 이야기"))))
+                    .andExpect(status().isOk());
+        }
+        var item = new ExperienceCandidate("", "experience", "행사 준비", "", "", "", "", "모집", "", "");
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            return new ModelReply("", "본문은 고치면 안 됨", List.of(item));
+        }).when(model).reply(any());
+        var response = action("extract", source, "축제를 준비했습니다.", "extract").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.action").value("extract"))
+                .andExpect(jsonPath("$.assistant.candidate").value(""))
+                .andExpect(jsonPath("$.assistant.candidatesStatus").value("pending"))
+                .andExpect(jsonPath("$.assistant.experienceCandidates[0].key").value("1")).andReturn();
+        var prompt = prompts.getLast();
+        assertThat(prompt.materials()).contains("축제를 준비했습니다.").doesNotContain("posting", "샘플 기업", "draftReference");
+        assertThat(prompt.history()).singleElement().satisfies(turn -> {
+            assertThat(turn.role()).isEqualTo("user");
+            assertThat(turn.text()).isEqualTo("참가자를 모집했어요");
+        });
+        assertThat(jdbc.sql("SELECT count(*) FROM experiences WHERE user_id=?").param(user).query(Long.class).single()).isZero();
+        long id = json.readTree(response.getResponse().getContentAsString()).at("/assistant/id").asLong();
+        mvc.perform(post("/api/chat-messages/{id}/experience-candidates", id).header(AUTHORIZATION, token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"keys\":[\"1\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.created").value(1));
+        action("extract", source, "축제를 준비했습니다.", "extract").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.candidatesStatus").value("saved"));
+        assertThat(prompts).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("빈 본문이나 다른 사용자의 버전에서는 경험을 추출하지 않는다")
+    void checksExtractionSource() throws Exception {
+        var source = version(19);
+        action("empty", source, "  ", "extract").andExpect(status().isBadRequest());
+        action("missing", "draft:server-version-99999999", "본문", "extract").andExpect(status().isNotFound());
+        token = users.bearerFor(users.create());
+        action("foreign", source, "본문", "extract").andExpect(status().isNotFound());
+        verifyNoInteractions(model);
+    }
+
+    @Test
     @DisplayName("맞춤법과 피드백 답변은 현재 버전의 첨삭으로 저장하고 재전송해도 한 번만 차감한다")
     void storesWritingActionsOnce() throws Exception {
         var source = version(12);

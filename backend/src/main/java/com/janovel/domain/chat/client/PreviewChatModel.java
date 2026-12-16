@@ -39,6 +39,14 @@ public class PreviewChatModel implements ChatModel {
         String request = prompt.request().strip();
         if (prompt.action() != null) {
             String body = materials.path("baseText").asString("");
+            if ("extract".equals(prompt.action())) {
+                if (body.isBlank() || SENSITIVE.matcher(body).find()) {
+                    return new ModelReply("예시로 정리할 경험이 없어요.", "", List.of());
+                }
+                String title = body.strip().lines().findFirst().orElseThrow();
+                var candidate = new ExperienceCandidate("", "experience", title, "", "", "", "", body.strip(), "", "");
+                return new ModelReply("본문을 한 가지 경험으로 묶은 예시예요.", "", List.of(candidate));
+            }
             if ("proofread".equals(prompt.action())) {
                 String fixed = body.replace("할수", "할 수").replace("됬", "됐");
                 return fixed.equals(body) ? new ModelReply("예시 검사에서 발견한 오탈자가 없어요.", "", List.of())

@@ -725,6 +725,48 @@ test('긴 글 아래쪽의 피드백 구절을 누르면 선택한 문장까지 
   assert.ok(await page.getByText('이전 본문 기준').isVisible());
 });
 
+test('문항에서 경험 추출 시 본문을 유지하고 같은 제목을 제외한 선택 항목만 내 경험에 저장한다', async t=>{
+  const messages=[], requests=[], savedKeys=[];
+  const page=await open(t,'/write/1/2',{
+    '/experiences':[saved],
+    '/questions/2/chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:messages});
+      const sent=route.request().postDataJSON();
+      requests.push(sent);
+      const user={...sent,id:1,role:'user'};
+      const assistant={...user,id:2,role:'assistant',clientId:sent.clientId+':reply',text:'경험을 정리했어요.',
+        candidatesStatus:'pending',experienceCandidates:[
+          {key:'1',category:'experience',title:saved.title},
+          {key:'2',category:'project',title:'축제 홍보',action:'안내문을 작성했습니다.'},
+        ]};
+      messages.push(user,assistant);
+      return route.fulfill({json:{user,assistant}});
+    },
+    '/chat-messages/2/experience-candidates':route=>{
+      savedKeys.push(route.request().postDataJSON().keys);
+      messages[1].candidatesStatus='saved';
+      return route.fulfill({json:{status:'saved',created:1,skipped:0}});
+    },
+  });
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await button(page,'경험 추출').click();
+  const cards=page.getByRole('region',{name:'경험 후보'});
+  await cards.getByText('이미 있음').waitFor();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].action,'extract');
+  assert.equal(requests[0].baseText,draft.body);
+  assert.equal(requests[0].source,'draft:server-version-3');
+  assert.deepEqual(savedKeys,[]);
+  assert.ok(!await cards.getByRole('checkbox').first().isChecked());
+  await cards.getByText('상세 보기').click();
+  assert.ok(await cards.getByText('안내문을 작성했습니다.').isVisible());
+  await button(cards,'1개 저장').click();
+  await page.getByText('내 경험에 저장했어요.').waitFor();
+  assert.deepEqual(savedKeys,[['2']]);
+  assert.equal(await editor.inputValue(),draft.body);
+  assert.equal(await page.locator('.chat-candidate').count(),0);
+});
+
 test('문항 피드백에서 원문을 찾고 질문에 답하거나 선택한 수정만 반영한 다음 개선 여부를 재검토한다', async t=>{
   const requests=[], messages=[];
   const page=await open(t,'/write/1/2',{

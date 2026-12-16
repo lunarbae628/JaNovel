@@ -71,6 +71,23 @@ class OpenAiChatModelTests {
                 .doesNotContain("자기소개서 작성과 첨삭 원칙", "피드백 및 첨삭 원칙", "STAR", "되묻");
     }
 
+    @Test
+    @DisplayName("경험 추출은 본문을 고치거나 되묻지 않고 근거가 있을 때만 후보를 요청한다")
+    void extractsExperienceWithoutRevision() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"확인된 경험이 없어요.","candidate":"","experienceCandidates":[]}
+                """));
+        var prompt = new ChatPrompt(1L, "chat", PROMPT.materials(), "경험 추출", List.of(), null, "extract");
+        var result = model.reply(prompt);
+        assertThat(result.candidate()).isEmpty();
+        assertThat(result.candidates()).isEmpty();
+        var sent = request.get();
+        assertThat(developer(sent)).contains("현재 본문", "사용자의 정정", "근거가 없으면", "experienceCandidates")
+                .doesNotContain("자기소개서 작성과 첨삭 원칙", "되묻", "수정 이유");
+        assertThat(sent.at("/text/format/schema/properties/experienceCandidates/type").asString()).isEqualTo("array");
+        assertThat(sent.path("model").asString()).isEqualTo("test-model");
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = "answer")
