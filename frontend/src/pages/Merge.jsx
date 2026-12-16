@@ -7,6 +7,7 @@ import {VersionText,MergeDraft} from '../components/Diff.jsx';
 import {resolveRecord,errorMessage} from '../model.js';
 import {newVersionName} from '../writing-options.js';
 import {useWriting} from '../use-writing.js';
+import {ImprovementButton} from '../components/ImprovementRequest.jsx';
 
 export default function Merge({serverQuestionId, accountId, sessions, onOpenVersion, ...props}){
  const writing=useWriting({questionId:serverQuestionId,question:props.question,accountId,sessions,onOpenVersion});
@@ -56,7 +57,10 @@ function MergeWorkspace({application:a,question:q,query,navigate,combine}){
  const chooseAll=side=>setSession(current=>chooseAllRegions(current,side));
  return <>
   <main className="merge-page">
-   <BackLink className="page-back" to={`/write/${a.id}/${q.id}?record=${encodeURIComponent(leftKey)}`}>작성 화면</BackLink>
+   <div className="merge-navigation">
+    <BackLink className="page-back" to={`/write/${a.id}/${q.id}?record=${encodeURIComponent(leftKey)}`}>작성 화면</BackLink>
+    <ImprovementButton compact/>
+   </div>
    <div className="merge-title-row">
     <div><p className="merge-context">{a.company} · 버전 합치기</p><div className="question-heading"><h1>{q.prompt}</h1></div></div>
     <div className="merge-title-actions">

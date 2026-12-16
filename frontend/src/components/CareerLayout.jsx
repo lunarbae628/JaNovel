@@ -1,5 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Bell, BriefcaseBusiness, CalendarDays, Menu, MessagesSquare, NotebookText, PanelLeftClose, PanelLeftOpen, Settings, UserRound, UsersRound, X} from 'lucide-react';
+import {Bell, BriefcaseBusiness, CalendarDays, Inbox, Menu, MessagesSquare, NotebookText, PanelLeftClose, PanelLeftOpen, Settings, UserRound, UsersRound, X} from 'lucide-react';
+import {ImprovementButton} from './ImprovementRequest.jsx';
+import {improvementPath} from '../improvement-requests.js';
 
 const links = [
   ['/applications', '지원 현황', BriefcaseBusiness],
@@ -29,6 +31,7 @@ export function AccountButton({user, onOpenSettings}) {
 
 export function CareerLayout({section, view, user, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, onOpenSettings, children}) {
   const recent = recentApplications(view);
+  const menuLinks = user.role === 'ADMIN' ? [...links, [improvementPath, '개선 요청', Inbox]] : links;
   const collapsed = view.preferences.sidebarCollapsed;
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [route]);
@@ -56,7 +59,7 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
       </div>
       <div id="career-menu" className={'career-menu' + (menuOpen ? ' is-open' : '')}>
         <nav aria-label="전역 메뉴">
-          {links.map(([path, label, Icon]) => <a key={path} href={path} aria-label={label} title={label} onClick={() => setMenuOpen(false)}
+          {menuLinks.map(([path, label, Icon]) => <a key={path} href={path} aria-label={label} title={label} onClick={() => setMenuOpen(false)}
             aria-current={section === path ? 'page' : undefined}>
             <Icon size={18} strokeWidth={1.5}/><span>{label}</span>
           </a>)}
@@ -69,6 +72,7 @@ export function CareerLayout({section, view, user, route, pageHasMain, onToggleS
           </a>)}
         </section>}
         <footer className="career-account">
+          <ImprovementButton/>
           <button className="career-inbox-link" type="button" onClick={onOpenInbox} title="수신함" aria-haspopup="dialog" aria-expanded={inboxOpen}
             aria-label={unreadCount ? '수신함 · 읽지 않은 알림 ' + unreadCount + '개' : '수신함'}>
             <Bell size={18} strokeWidth={1.5} aria-hidden="true"/><span>수신함</span>

@@ -9,6 +9,20 @@ const session = (accessToken, account = user) => Response.json({accessToken, exp
 const unauthorized = () => new Response(null, {status: 401});
 const bearer = init => new Headers(init.headers).get('Authorization');
 
+test('같은 계정이라도 운영자 역할이 바뀌면 갱신을 알린다', async () => {
+  let role = 'USER';
+  const auth = createAuth({fetch: async () => session('token', {...user, role})});
+  const roles = [];
+  auth.subscribe(account => roles.push(account.role));
+  await auth.refresh();
+  role = 'ADMIN';
+  await auth.refresh();
+  await auth.refresh();
+  role = 'USER';
+  await auth.refresh();
+  assert.deepEqual(roles, ['USER', 'ADMIN', 'USER']);
+});
+
 test('갱신에 성공하면 사용자와 JWT를 얻고 만료 1분 전에 먼저 갱신한다', async () => {
   let now = 1000;
   let refreshes = 0;

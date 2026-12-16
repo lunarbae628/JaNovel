@@ -3,6 +3,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Ellipsis,ExternalLink,Files,CloudCheck,BriefcaseBusiness,Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Undo2,Redo2,Loader2,Pencil} from 'lucide-react';
 import CompanyInitial from '../components/CompanyInitial.jsx';
 import {AccountButton} from '../components/CareerLayout.jsx';
+import {ImprovementButton} from '../components/ImprovementRequest.jsx';
 import QuestionForm from '../components/QuestionForm.jsx';
 import {BackLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
@@ -729,7 +730,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     </div>
     {leftOpen&&identity}
     {leftOpen&&!adding&&(overviewOpen?<VersionGraph question={q} selected={selected} onSelect={key=>guard(()=>{selectOverview(key);setCompactView('writing')})} onPreview={setSourcePreview} expanded/>:<OptionHistory question={q} activeId={activeId} selected={selected} onChoose={id=>guard(()=>{if(comparing)changeReference(defaultRecordKey(q,id));else chooseBranch(id);setCompactView('writing')})} onSelect={key=>guard(()=>{select(key);setCompactView('writing')})} onAdd={()=>setModal('option')} onRename={id=>{setRenamingId(id);setModal('rename-option')}}/>)}
-    <footer className="career-account"><AccountButton user={user} onOpenSettings={onOpenSettings}/></footer>
+    <footer className="career-account"><ImprovementButton/><AccountButton user={user} onOpenSettings={onOpenSettings}/></footer>
    </aside>
    {leftOpen&&<PanelResizer side="left" value={lw} min={200} max={maxLeft} controls="history-panel" onChange={v=>overviewOpen?setOverviewWidth(v):onPreferences({...preferences,leftWidth:v})}/>}
 

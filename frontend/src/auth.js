@@ -50,7 +50,7 @@ export function createAuth({
     const previousUser = user();
     if (previousUser?.accountId !== next?.user.accountId || reason === 'logout') generation++;
     if (next && previousUser?.accountId === next.user.accountId && previousUser.name === next.user.name
-        && previousUser.email === next.user.email) {
+        && previousUser.email === next.user.email && previousUser.role === next.user.role) {
       next.user = previousUser;
     }
     session = next;

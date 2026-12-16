@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ArrowRight, AudioLines, Clock3, Pause, Play, Volume2} from 'lucide-react';
 import InterviewOrb from '../components/InterviewOrb.jsx';
+import {ImprovementButton} from '../components/ImprovementRequest.jsx';
 import {Modal, Notice} from '../components/UI.jsx';
 import {interviewFor, practiceModeLabels, startPracticeRecord, timecode} from '../interview.js';
 import {uid} from '../model.js';
@@ -132,7 +133,10 @@ export function InterviewPractice({application, session, navigate, onChange, onO
         <header className="practice-room-header">
           <div><AudioLines size={22} aria-hidden="true"/><div><h2>AI 모의면접</h2>
             <p className="practice-session-name">{application.company} · {practiceModeLabels[mode]}</p></div></div>
-          <span className="practice-clock"><Clock3 size={16} aria-hidden="true"/>진행 시간 <b>{timecode(elapsed)}</b></span>
+          <div>
+            <span className="practice-clock"><Clock3 size={16} aria-hidden="true"/>진행 시간 <b>{timecode(elapsed)}</b></span>
+            <ImprovementButton compact/>
+          </div>
         </header>
         <section className="practice-question" aria-label="현재 질문">
           <div className="practice-visual" data-paused={paused}>
@@ -169,6 +173,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
           </ol>
         </details>}
       </> : <div className="career-content">
+        <ImprovementButton compact/>
         <p>연습할 질문을 먼저 추가해 주세요.</p>
         <a className="career-button" href={root + '?tab=practice'}>모의면접 설정</a>
       </div>}

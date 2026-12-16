@@ -11,6 +11,8 @@ import {Interviews, InterviewDetail} from './pages/Interviews.jsx';
 import Editor from './pages/Editor.jsx';
 import Merge from './pages/Merge.jsx';
 import {CareerLayout} from './components/CareerLayout.jsx';
+import {ImprovementProvider} from './components/ImprovementRequest.jsx';
+import {improvementPath} from './improvement-requests.js';
 import SettingsDialog from './components/SettingsDialog.jsx';
 import EssayTemplateQuestions from './components/EssayTemplateQuestions.jsx';
 import {ESSAY_TEMPLATE_ID, essayTemplateApi, templateApplication, templateKey} from './essay-template.js';
@@ -49,12 +51,13 @@ const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
 const InterviewPractice = lazy(() => import('./pages/InterviewPractice.jsx').then(module => ({default: module.InterviewPractice})));
 const Community = import.meta.env.DEV ? lazy(() => import('./pages/Community.jsx')) : null;
 const Inbox = lazy(() => import('./pages/Inbox.jsx'));
+const ImprovementInbox = lazy(() => import('./pages/ImprovementInbox.jsx'));
 const Social = import.meta.env.DEV ? lazy(() => import('./pages/Social.jsx')) : null;
 
 const pageTitles = {
   experiences: '내 경험', applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
   posting: '공고 등록', write: '작성', merge: '병합', 'essay-template': '내 공통 자소서',
-  application: '공고 정보',
+  application: '공고 정보', admin: '개선 요청',
 };
 const authPaths = ['/login', '/signup', '/signup-details', '/reset'];
 
@@ -171,8 +174,9 @@ function App({user, route, navigate}) {
     : application?.questions.find(item => item.id === application.lastQuestionId) ?? application?.questions[0];
   const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
-  const careerPage = postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
-  const careerSection = postingEntry ? '/applications' : '/' + (kind || 'applications');
+  const improvements = path === improvementPath;
+  const careerPage = improvements || postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
+  const careerSection = improvements ? improvementPath : postingEntry ? '/applications' : '/' + (kind || 'applications');
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
       : kind === 'community' && aid === 'write' ? '글쓰기' : pageTitles[kind] || '지원 기록');
@@ -240,6 +244,9 @@ function App({user, route, navigate}) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
       session={matchingSession} navigate={navigate} onChange={action => updateInterview(baseApplication.id, action)}
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
+  } else if (improvements) {
+    content = user.role === 'ADMIN' ? <ImprovementInbox/> : <Empty title="접근 권한이 없어요."
+      action={<a className="button" href="/applications">지원 현황</a>}/>;
   } else if (careerPage) {
     content = <>
       {careerSection === '/experiences' ? <Experiences experiences={experiences} inbox={experienceInbox}
@@ -369,7 +376,7 @@ function AppWorkspace({user, route, navigate}) {
   useEffect(() => () => queryClient.clear(), [queryClient]);
 
   return <QueryClientProvider client={queryClient}>
-    <App user={user} route={route} navigate={navigate}/>
+    <ImprovementProvider><App user={user} route={route} navigate={navigate}/></ImprovementProvider>
   </QueryClientProvider>;
 }
 

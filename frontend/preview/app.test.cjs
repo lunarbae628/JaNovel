@@ -50,6 +50,171 @@ async function open(t,path,responses={},origin=url,context=browser) {
   return page;
 }
 
+test('작성 중에 닫은 의견은 이력에서 다시 열리고 전송 실패 뒤 같은 번호로 재시도한다', async t=>{
+  const requests=[];
+  const page=await open(t,'/write/1/2',{
+    '/improvement-requests':route=>{
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:requests.length===1?503:204});
+    },
+  });
+  const launch=button(page,'의견 보내기');
+  await launch.click();
+  const text=page.getByRole('textbox',{name:'어떤 점이 바뀌면 좋을까요?'});
+  await text.fill('마감 전에 알려 주세요.');
+  await page.keyboard.press('Escape');
+  await launch.click();
+  assert.equal(await text.inputValue(),'마감 전에 알려 주세요.');
+  const dialog=page.getByRole('dialog',{name:'의견 보내기'});
+  await button(dialog,'보내기').press('Enter');
+  await page.locator('.improvement-dialog [role=alert]').waitFor();
+  assert.ok(await dialog.evaluate(node=>node.contains(document.activeElement)));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await launch.click();
+  await button(dialog,'보내기').click();
+  await page.getByText('잘 전달했어요!').waitFor();
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[0],requests[1]);
+  assert.deepEqual(Object.keys(requests[0]).sort(),['content','requestId']);
+  await button(dialog,'확인').click();
+  await launch.click();
+  assert.equal(await text.inputValue(),'');
+});
+
+test('일반 계정은 개선 요청 메뉴와 주소에서 운영자 목록을 읽지 못한다',async t=>{
+  let calls=0;
+  const page=await open(t,'/admin/improvement-requests',{
+    '/auth/refresh':{...session,user:{...session.user,role:'USER'}},
+    '/admin/improvement-requests':route=>{calls++;return route.fulfill({status:403});},
+  });
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  assert.equal(await page.getByRole('link',{name:'개선 요청'}).count(),0);
+  assert.equal(calls,0);
+});
+
+test('의견을 열 때 운영자 권한이 회수됐으면 방금 보던 본문을 화면에서 지운다',async t=>{
+  const page=await open(t,'/admin/improvement-requests',{
+    '/auth/refresh':{...session,user:{...session.user,role:'ADMIN'}},
+    '/admin/improvement-requests':{items:[{id:5,content:'검토할 의견',createdAt:'2026-12-16T02:00:00Z'}],total:1,unread:1},
+    '/admin/improvement-requests/5/read':route=>route.fulfill({status:403}),
+  });
+  await page.getByRole('link',{name:'개선 요청'}).waitFor();
+  await page.getByText('검토할 의견').click();
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  assert.equal(await page.getByText('검토할 의견').count(),0);
+});
+
+test('읽음 처리가 끝나야 안 읽음 필터와 다음 페이지를 열 수 있고 읽은 의견은 다시 나타나지 않는다',async t=>{
+  const gate=Promise.withResolvers();
+  let seen=false;
+  const page=await open(t,'/admin/improvement-requests',{
+    '/auth/refresh':{...session,user:{...session.user,role:'ADMIN'}},
+    '/admin/improvement-requests':route=>{
+      const filter=new URL(route.request().url()).searchParams.get('unread')==='true';
+      const item={id:8,content:'방금 받은 의견',createdAt:'2026-12-16T03:00:00Z'};
+      return route.fulfill({json:{items:filter&&seen?[]:[item],total:1,unread:seen?0:1,nextBefore:filter?null:8}});
+    },
+    '/admin/improvement-requests/8/read':async route=>{
+      await gate.promise;
+      seen=true;
+      await route.fulfill({status:204});
+    },
+  });
+  const unread=page.getByRole('button',{name:/^안 읽음 \d+$/});
+  await page.getByText('방금 받은 의견').click();
+  await frames(page);
+  try {
+    assert.ok(await unread.isDisabled());
+    assert.ok(await button(page,'더 보기').isDisabled());
+  } finally {gate.resolve();}
+  await unread.click();
+  await page.getByText('안 읽은 의견이 없어요.').waitFor();
+});
+
+const adminSession={...session,user:{...session.user,role:'ADMIN'}};
+const improvements='/admin/improvement-requests';
+const opinion=id=>({id,content:'개선 의견 '+id+'번',createdAt:'2026-12-16T03:00:00Z'});
+const unreadFilter=page=>page.getByRole('button',{name:/^안 읽음 \d+$/});
+
+for (const seenId of [1,31]) {
+  test('더 보기 전에 다른 운영자가 '+(seenId===1?'마지막':'첫 페이지의')+' 의견을 읽으면 미열람 목록과 건수를 함께 갱신한다',async t=>{
+    const rows=Array.from({length:31},(_,index)=>opinion(31-index));
+    const page=await open(t,improvements,{
+      '/auth/refresh':adminSession,
+      [improvements]:route=>{
+        const params=new URL(route.request().url()).searchParams;
+        const before=Number(params.get('before'))||Infinity;
+        const pending=rows.filter(row=>!row.readAt);
+        const rest=(params.get('unread')==='true'?pending:rows).filter(row=>row.id<before);
+        return route.fulfill({json:{items:rest.slice(0,30),total:rows.length,unread:pending.length,
+          nextBefore:rest.length>30?rest[29].id:null}});
+      },
+    });
+    await unreadFilter(page).click();
+    await button(page,'더 보기').waitFor();
+    await page.getByText(opinion(31).content).waitFor();
+    rows.find(row=>row.id===seenId).readAt='2026-12-16T03:05:00Z';
+    await button(page,'더 보기').click();
+    await button(page,'안 읽음 30').waitFor();
+    await page.getByText(opinion(seenId).content).waitFor({state:'hidden'});
+    await page.getByText(opinion(seenId===1?31:1).content).waitFor();
+    assert.equal(await page.locator('.improvement-list .unread').count(),30);
+    assert.equal(await button(page,'더 보기').count(),0);
+  });
+}
+
+test('운영자가 빈 개선 요청 화면에서 의견을 보내면 목록과 전체·안 읽음 건수가 갱신된다',async t=>{
+  const items=[];
+  const page=await open(t,improvements,{
+    '/auth/refresh':adminSession,
+    [improvements]:route=>route.fulfill({json:{items,total:items.length,unread:items.length}}),
+    '/improvement-requests':route=>{
+      items.push({...opinion(1),content:route.request().postDataJSON().content});
+      return route.fulfill({status:204});
+    },
+  });
+  await page.getByText('받은 의견이 없어요.').waitFor();
+  await button(page,'의견 보내기').click();
+  const dialog=page.getByRole('dialog',{name:'의견 보내기'});
+  await dialog.getByRole('textbox').fill('방금 보낸 의견');
+  await button(dialog,'보내기').click();
+  await button(dialog,'확인').click();
+  await page.getByText('방금 보낸 의견').waitFor();
+  await button(page,'전체 1').waitFor();
+  await button(page,'안 읽음 1').waitFor();
+});
+
+test('안 읽음에서 펼친 의견은 재연결 후에도 남고 권한 회수 시 사라진다',async t=>{
+  let read=false,denied=false;
+  const page=await open(t,improvements,{
+    '/auth/refresh':adminSession,
+    [improvements]:route=>denied?route.fulfill({status:403}):
+      route.fulfill({json:{items:read?[]:[opinion(1)],total:1,unread:read?0:1}}),
+    [improvements+'/1/read']:route=>{read=true;return route.fulfill({status:204});},
+  });
+  async function reconnect() {
+    await page.context().setOffline(true);
+    await page.waitForFunction(()=>!navigator.onLine);
+    const response=page.waitForResponse(r=>r.url().includes(improvements+'?unread=true'));
+    await page.context().setOffline(false);
+    await (await response).finished();
+    await frames(page);
+  }
+  await unreadFilter(page).click();
+  await page.getByText(opinion(1).content).click();
+  await button(page,'안 읽음 0').waitFor();
+  await reconnect();
+  const expanded=page.locator('.improvement-list [aria-expanded=true]');
+  assert.equal(await expanded.count(),1);
+  assert.match(await expanded.innerText(),/개선 의견 1번/);
+  assert.equal(await page.getByText('안 읽은 의견이 없어요.').count(),0);
+  denied=true;
+  await reconnect();
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  assert.equal(await page.getByText(opinion(1).content).count(),0);
+});
+
 for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat=1','/experience-chat']]) {
   test(path+'의 배포 빌드는 모델을 지정하지 않고 새 답변과 다시 읽은 대화에서 모델명을 숨긴다',async t=>{
     const requests=[];
