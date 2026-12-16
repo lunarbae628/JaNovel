@@ -21,7 +21,7 @@ public record ChatMessageView(
         List<UsedExperience> usedExperiences,
         List<ExperienceCandidate> experienceCandidates,
         @Schema(allowableValues = {"none", "pending", "saved", "dismissed"}) String candidatesStatus,
-        @Schema(description = "문항 첨삭 작업", allowableValues = {"feedback", "answer", "proofread"}) String action,
+        @Schema(description = "문항 채팅 작업", allowableValues = {"feedback", "answer", "proofread", "extract"}) String action,
         @Schema(description = "피드백 응답의 구절별 조언과 지난 항목의 개선 여부") WritingFeedback feedback,
         Instant createdAt
 ) {

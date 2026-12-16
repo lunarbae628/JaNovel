@@ -12,6 +12,18 @@ class PreviewChatModelTests {
     private final PreviewChatModel model = new PreviewChatModel(JsonMapper.builder().build());
 
     @Test
+    @DisplayName("로컬 경험 추출은 수치 없는 본문도 저장 전 후보로 보여 주고 수정안은 만들지 않는다")
+    void extractsWithoutEditing() {
+        var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"동아리 홍보를 맡았습니다.\"}",
+                "경험 추출", List.of(), null, "extract");
+        var reply = model.reply(prompt);
+        assertThat(reply.candidate()).isEmpty();
+        assertThat(reply.feedback()).isNull();
+        assertThat(reply.candidates()).singleElement()
+                .satisfies(item -> assertThat(item.action()).isEqualTo("동아리 홍보를 맡았습니다."));
+    }
+
+    @Test
     @DisplayName("로컬 피드백은 본문을 인용하고 지난 항목과 추가 답변을 구분한다")
     void reviewsWithoutProvider() {
         String materials = """

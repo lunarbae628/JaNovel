@@ -1,5 +1,5 @@
 import React, {useDeferredValue, useEffect, useMemo, useRef, useState} from 'react';
-import {BookOpenCheck, Columns2, Feather, SpellCheck} from 'lucide-react';
+import {BookOpenCheck, Columns2, Feather, FolderPlus, SpellCheck} from 'lucide-react';
 import WritingFeedback from './WritingFeedback.jsx';
 import './writing-chat.css';
 import ExperienceCandidates from './ExperienceCandidates.jsx';
@@ -8,7 +8,7 @@ import {changeSummary, draftRequestBranch} from '../ai-review.js';
 
 // 요약을 계산하는 최근 수정안 수. 본문을 고칠 때마다 다시 비교하므로 오래된 수정안은 버튼만 둔다.
 const SUMMARY_LIMIT = 3;
-const replyTitles = {feedback:'문항 피드백', proofread:'맞춤법 검사', answer:'답변 반영'};
+const replyTitles = {feedback:'문항 피드백', proofread:'맞춤법 검사', answer:'답변 반영', extract:'경험 추출'};
 
 function CandidateCard({message, draftText, summarize, reviewing, onReview}) {
   const summary = useMemo(() => summarize ? changeSummary(message.candidate, draftText) : null,
@@ -51,7 +51,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
     }
     if (lastId.current === latest?.id) return;
     lastId.current = latest?.id;
-    if (latest?.feedback) lastMessage.current?.scrollIntoView({block:'start'});
+    if (latest?.feedback || latest?.action==='extract') lastMessage.current?.scrollIntoView({block:'start'});
     else scrollTarget.current?.scrollIntoView({block:'nearest'});
   }, [pending, failure, latest]);
 
@@ -114,6 +114,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
       {pending && <div className="chat-message user"><p>{pending.text}</p></div>}
       {pending && <p role="status" className="chat-pending">
         {pending.action==='feedback'?'문항과 본문을 살펴보고 있어요.':pending.action==='proofread'?'맞춤법을 확인하고 있어요.':
+          pending.action==='extract'?'내 경험으로 저장할 내용을 찾고 있어요.':
           pending.kind === 'draft' ? '초안을 작성하고 있어요.' : '답변을 작성하고 있어요.'}</p>}
       {chatFailure && <div role="alert" className="chat-failure">
         <p>{chatFailure.message}</p><button type="button" className="text-button" disabled={blocked}
@@ -127,6 +128,9 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
       </button>
       <button type="button" disabled={blocked} onClick={()=>chat.proofread()}>
         <SpellCheck size={16} aria-hidden="true"/>맞춤법 검사
+      </button>
+      <button type="button" disabled={blocked} onClick={()=>chat.extractExperiences()}>
+        <FolderPlus size={16} aria-hidden="true"/>경험 추출
       </button>
     </div>}
     <ChatComposer writing label="AI에게 보낼 메시지" placeholder="이 문항에 대해 물어보세요"

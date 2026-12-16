@@ -19,12 +19,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class OpenAiChatModelTests {
 
-    private static final ChatPrompt PROMPT = new ChatPrompt(1L, "chat", "공고와 경험", "다듬어 줘",
+    private static final ChatPrompt PROMPT = new ChatPrompt(1L, "chat", "{\"baseText\":\"공고와 경험\"}", "다듬어 줘",
             List.of(new Turn("assistant", "이전 대화")));
 
     private final JsonMapper json = JsonMapper.builder().build();
@@ -48,24 +51,92 @@ class OpenAiChatModelTests {
         var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"오류\"}", "피드백", List.of(), null, "feedback");
         assertThat(model.reply(prompt).feedback().points().getFirst().type()).isEqualTo("ask");
         assertThat(request.get().path("model").asString()).isEqualTo("test-draft-model");
-        assertThat(developer(request.get())).contains("previousFeedback", "baseText", "면접");
+        assertThat(developer(request.get())).contains("previousFeedback", "baseText", "면접", "keep")
+                .doesNotContain("한 단어만", "changes", "수정안을 만들지 않는다");
+        assertRevisionGuide(request.get());
         assertThat(request.get().at("/text/format/schema/properties/points/type").asString()).isEqualTo("array");
         model.reply(new ChatPrompt(1L, "chat", prompt.materials(), "점검", List.of(), "gpt-6.2-sol", "feedback"));
         assertThat(request.get().path("model").asString()).isEqualTo("gpt-6.2-sol");
     }
 
     @Test
-    @DisplayName("맞춤법 검사는 루나를 기본으로 쓰고 추가 답변은 해당 구절만 고치게 한다")
-    void separatesProofreadingAndFollowUp() throws IOException {
+    @DisplayName("맞춤법 검사는 루나를 기본으로 쓰고 별도 교정 지시를 보낸다")
+    void separatesProofreading() throws IOException {
         var model = startModel(200, modelResponse("""
                 {"reply":"고쳤어요","candidate":"했습니다.","experienceCandidates":[]}
                 """));
         model.reply(new ChatPrompt(1L, "chat", "본문", "검사", List.of(), null, "proofread"));
         assertThat(request.get().path("model").asString()).isEqualTo("gpt-6-luna");
-        assertThat(developer(request.get())).contains("맞춤법", "띄어쓰기");
-        model.reply(new ChatPrompt(1L, "chat", "본문", "답변", List.of(), null, "answer"));
-        assertThat(developer(request.get())).contains("추가 답변");
+        assertThat(developer(request.get())).contains("맞춤법", "띄어쓰기", "고유명사")
+                .doesNotContain("자기소개서 작성과 첨삭 원칙", "피드백 및 첨삭 원칙", "STAR", "되묻");
+    }
+
+    @Test
+    @DisplayName("경험 추출은 본문을 고치거나 되묻지 않고 근거가 있을 때만 후보를 요청한다")
+    void extractsExperienceWithoutRevision() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"확인된 경험이 없어요.","candidate":"","experienceCandidates":[]}
+                """));
+        var prompt = new ChatPrompt(1L, "chat", PROMPT.materials(), "경험 추출", List.of(), null, "extract");
+        var result = model.reply(prompt);
+        assertThat(result.candidate()).isEmpty();
+        assertThat(result.candidates()).isEmpty();
+        var sent = request.get();
+        assertThat(developer(sent)).contains("현재 본문", "사용자의 정정", "근거가 없으면", "experienceCandidates")
+                .doesNotContain("자기소개서 작성과 첨삭 원칙", "되묻", "수정 이유");
+        assertThat(sent.at("/text/format/schema/properties/experienceCandidates/type").asString()).isEqualTo("array");
+        assertThat(sent.path("model").asString()).isEqualTo("test-model");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "answer")
+    @DisplayName("일반 첨삭과 답변 반영은 원문에서 찾은 구절만 바꾸고 비교용 본문의 공백과 나머지 문단을 지킨다")
+    void appliesEditsToOriginal(String action) throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"해명을 덜어냈어요.","changes":[
+                  {"original":" 혼자 한 일은 아니었습니다.","replacement":""},
+                  {"original":"행사를","replacement":"동료들과 행사를"}
+                ],"experienceCandidates":[]}
+                """));
+        String body = "  행사를 준비했습니다. 혼자 한 일은 아니었습니다.\n\n다음 문단입니다.  ";
+        var prompt = new ChatPrompt(1L, "chat", json.writeValueAsString(Map.of("baseText", body)),
+                "굳이 해명하지 마", List.of(), null, action);
+        var result = model.reply(prompt);
+        assertThat(result.candidate()).isEqualTo("  동료들과 행사를 준비했습니다.\n\n다음 문단입니다.  ");
+        var format = request.get().at("/text/format/schema");
+        assertThat(format.path("required")).extracting(JsonNode::asString).containsExactlyInAnyOrder("reply", "changes", "experienceCandidates");
+        assertThat(format.path("properties").has("candidate")).isFalse();
+        assertThat(format.at("/properties/changes/items/required")).extracting(JsonNode::asString)
+                .containsExactlyInAnyOrder("original", "replacement");
+        assertRevisionGuide(request.get());
+        assertThat(developer(request.get())).contains("한 단어만", "changes", "original", "replacement")
+                .doesNotContain("previousFeedback", "keep만");
         assertThat(request.get().path("model").asString()).isEqualTo("test-model");
+        assertThat(request.get().at("/reasoning/effort").asString()).isEqualTo("medium");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"없는 말", "공고", "공고와 경험", "경험", "새로운", ""})
+    @DisplayName("다른 구절을 먼저 바꿔도 없거나 겹치거나 여러 곳인 원문을 포함한 수정안은 통째로 거절한다")
+    void rejectsAmbiguousEdits(String original) throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"수정","changes":[{"original":"공고와","replacement":"새로운"},
+                {"original":"%s","replacement":"수정"}],"experienceCandidates":[]}
+                """.formatted(original)));
+        var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"공고와 경험, 다른 경험\"}", "수정", List.of());
+        assertThatThrownBy(() -> model.reply(prompt)).isInstanceOfSatisfying(CustomException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo(ChatErrorCode.WRITING_CHAT_FAILED));
+    }
+
+    @Test
+    @DisplayName("빈 본문에 처음 제안하는 문장은 그대로 비교할 수 있다")
+    void firstEditOnEmptyBody() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"첫 문장이에요.","changes":[{"original":"","replacement":"행사를 기획했습니다."}],"experienceCandidates":[]}
+                """));
+        assertThat(model.reply(new ChatPrompt(1L, "chat", "{\"baseText\":\"\"}", "첫 문장을 써줘", List.of())).candidate())
+                .isEqualTo("행사를 기획했습니다.");
     }
 
     @Test
@@ -84,8 +155,11 @@ class OpenAiChatModelTests {
         assertThat(sent.path("input").get(0).path("role").asString()).isEqualTo("developer");
         assertThat(sent.path("input").get(1).path("content").asString()).isEqualTo("이전 대화");
         assertThat(sent.path("input").get(2).path("content").asString()).contains("공고와 경험", "다듬어 줘");
-        assertThat(developer(sent)).contains("STAR", "되묻", "하위 질문", "최대 두 가지", "같은 제목");
+        assertThat(developer(sent)).contains("문항에 대한 답을 가장 잘 뒷받침하는 경험", "모두 넣을 필요는 없다", "부족한 점")
+                .doesNotContain("문항에 가장 잘 답하는 경험", "빈 STAR", "되묻", "같은 제목");
         assertThat(developer(sent)).doesNotContain("연락처");
+        assertThat(developer(sent)).doesNotContain("피드백 및 첨삭 원칙");
+        assertWritingPriority(sent);
         assertThat(developer(sent))
                 .contains("자기소개서 작성과 첨삭 원칙", "settings.writingStyle", "약 60%", "선택한 경험으로 제한");
         assertThat(sent.path("reasoning").path("effort").asString()).isEqualTo("medium");
@@ -100,28 +174,57 @@ class OpenAiChatModelTests {
     }
 
     @Test
-    @DisplayName("문항 대화에는 자소서 원칙을 붙이고 경험 정리 대화에는 붙이지 않으며 둘 다 기본 모델을 쓴다")
-    void sendsEssayGuideOnlyForEssayRequests() throws IOException {
+    @DisplayName("일반 문항 대화에서 조언만 하면 수정안 없이 답변을 보낸다")
+    void sendsAdviceWithoutEdits() throws IOException {
         var model = startModel(200, modelResponse("""
-                {"reply":"좋아요.","candidate":"","experienceCandidates":[]}
+                {"reply":"좋아요.","changes":[],"experienceCandidates":[]}
                 """));
 
-        model.reply(PROMPT);
+        assertThat(model.reply(PROMPT).candidate()).isEmpty();
+        assertRevisionGuide(request.get());
         assertThat(request.get().path("model").asString()).isEqualTo("test-model");
         assertThat(developer(request.get()))
                 .startsWith("JaNovel에서").contains("자기소개서 작성과 첨삭 원칙").doesNotContain("선택한 경험으로 제한");
+    }
 
+    @Test
+    @DisplayName("문체 선호와 충돌하는 이전 요구와 현재 요청을 구분해 작성 우선순위와 함께 보낸다")
+    void sendsWritingPreferencesAndUserRequests() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"네.","changes":[],"experienceCandidates":[]}
+                """));
+        var materials = json.writeValueAsString(Map.of("baseText", "행사를 준비했습니다.",
+                "settings", Map.of("targetRole", "마케팅", "writingStyle", "한 문장으로 간결하게")));
+        var previous = new Turn("user", "두 문장으로 써 줘");
+        var prompt = new ChatPrompt(1L, "chat", materials, "이번에는 세 문장으로 자세히 써 줘", List.of(previous));
+
+        model.reply(prompt);
+
+        var sent = request.get();
+        assertWritingPriority(sent);
+        assertThat(sent.at("/input/1/role").asString()).isEqualTo("user");
+        assertThat(sent.at("/input/1/content").asString()).isEqualTo(previous.text());
+        assertThat(sent.at("/input/2/content").asString()).contains(materials).endsWith(prompt.request());
+    }
+
+    @Test
+    @DisplayName("경험 정리 대화에는 자소서 지침을 붙이지 않고 기본 모델을 쓴다")
+    void skipsEssayGuideForExperience() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"좋아요.","candidate":"","experienceCandidates":[]}
+                """));
         model.reply(new ChatPrompt(1L, "experience", PROMPT.materials(), PROMPT.request(), PROMPT.history()));
         assertThat(request.get().path("model").asString()).isEqualTo("test-model");
         assertThat(developer(request.get()))
-                .contains("경험 정리 대화").doesNotContain("자기소개서 작성과 첨삭 원칙");
+                .contains("경험 정리 대화", "한두 가지", "없는 수치", "바로 정리", "같은 제목", "STAR")
+                .doesNotContain("자기소개서 작성과 첨삭 원칙", "빈 STAR", "글자 수 제한");
     }
 
     @Test
     @DisplayName("후보 하나가 잘못되어도 정상 후보와 답변을 읽는다")
     void skipsMalformedCandidate() throws IOException {
         var model = startModel(200, modelResponse("""
-                {"reply":"경험을 정리했어요.","candidate":"","experienceCandidates":[false,
+                {"reply":"경험을 정리했어요.","changes":[],"experienceCandidates":[false,
                   {"key":"","category":"experience","title":"형식 오류","organization":"","period":"",
                    "situation":"","task":"","action":"","result":123,"content":""},
                   {"key":"","category":"experience","title":"장애 대응","organization":"","period":"",
@@ -184,6 +287,22 @@ class OpenAiChatModelTests {
         server.start();
         return new OpenAiChatModel(json, URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"),
                 "test-key", "test-model", "test-draft-model", new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
+    }
+
+    private static void assertWritingPriority(JsonNode sent) {
+        assertThat(developer(sent)).containsSubsequence("## 우선순위", "1. 사실관계", "2. 이번 요청",
+                "3. 이전 대화", "요구와 정정", "4. 개인 설정", "settings.targetRole", "settings.writingStyle",
+                "5. JaNovel 기본 작성·첨삭 원칙", "직무와 경험에 맞을 때만");
+        assertThat(developer(sent)).contains("두괄식", "글자 수 제한", "비교 기준")
+                .containsSubsequence("계획", "시도", "실행")
+                .doesNotContain("개발 경험을 다룰 때", "PoC", "코드 리뷰", "빈 STAR", "한두 가지를 묻는다");
+    }
+
+    private static void assertRevisionGuide(JsonNode sent) {
+        assertWritingPriority(sent);
+        assertThat(developer(sent)).contains("피드백 및 첨삭 원칙", "불필요한 해명", "직전 수정안", "표현과 줄바꿈")
+                .containsOnlyOnce("판단이 달라질 때만")
+                .doesNotContain("소재나 요청이 문항과 어긋나면", "수정된 전체 글을 요청하지 않은 일반 대화");
     }
 
     private static String developer(JsonNode sent) {

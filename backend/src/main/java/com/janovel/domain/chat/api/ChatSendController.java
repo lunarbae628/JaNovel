@@ -29,9 +29,9 @@ public class ChatSendController {
         this.sender = sender;
     }
 
-    @Operation(summary = "문항 대화 메시지 보내기", description = "문항 대화, 초안, 작성 중인 버전의 피드백·재검토, 답변 반영, 맞춤법 검사를 요청한다. 피드백·답변 반영·맞춤법은 첨삭 한도를 적용한다. 모델 선택과 답변의 모델 ID 제공은 local 프로필에서만 지원한다. 저장된 답변 재전송은 개인 한도를 다시 차감하지 않는다.")
+    @Operation(summary = "문항 대화 메시지 보내기", description = "문항 대화, 초안, 작성 중인 버전의 피드백·재검토, 답변 반영, 맞춤법 검사, 경험 추출을 요청한다. 초안 외에는 문항 대화 한도를 적용한다. 경험 추출은 본문을 바꾸지 않고 저장 전 후보를 반환한다. 모델 선택과 답변의 모델 ID 제공은 local 프로필에서만 지원한다. 저장된 답변 재전송은 개인 한도를 다시 차감하지 않는다.")
     @ApiResponse(responseCode = "200", description = "저장한 메시지와 AI 답변")
-    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST. 요청 형식, 모델, 경험 ID 또는 작업 오류. 피드백·답변 반영·맞춤법은 본문과 작성 버전이 필요하다. CHAT_EXPERIENCE_TOO_LONG. 선택한 경험의 길이 초과")
+    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST. 요청 형식, 모델, 경험 ID 또는 작업 오류. action을 지정하면 본문과 작성 버전이 필요하다. CHAT_EXPERIENCE_TOO_LONG. 선택한 경험의 길이 초과")
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "CHAT_NOT_FOUND. 없거나 내 것이 아닌 문항·버전 또는 이 대화의 메시지 키가 아님")
     @ApiResponse(responseCode = "409", description = "CHAT_CLEARED. 요청 중 대화를 삭제해 응답을 저장하지 않음")

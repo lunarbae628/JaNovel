@@ -39,6 +39,8 @@ public class ChatMaterials {
     @Transactional(readOnly = true)
     public Prepared prepare(long userId, Long questionId, ChatSend send) {
         Map<String, Object> materials = new LinkedHashMap<>();
+        boolean extract = "extract".equals(send.action());
+        boolean proofread = "proofread".equals(send.action());
         var preferences = settings.find(userId);
         materials.put("settings", Map.of("targetRole", preferences.targetRole(), "writingStyle", preferences.writingStyle()));
         List<ExperienceView> selected = List.of();
@@ -48,7 +50,7 @@ public class ChatMaterials {
                     SELECT category, title FROM experiences WHERE user_id = ? ORDER BY id
                     """).param(userId).query().listOfRows());
         } else {
-            questionMaterials(userId, questionId, materials);
+            questionMaterials(userId, questionId, materials, extract || proofread);
             materials.put("baseText", Objects.requireNonNullElse(send.baseText(), ""));
             if (send.action() != null) {
                 boolean exists = jdbc.sql("""
@@ -61,7 +63,7 @@ public class ChatMaterials {
                 previousTitles = addPreviousFeedback(userId, questionId, send.source(), materials);
             }
             boolean draft = send.kind().equals("draft");
-            List<String> ids = draft ? send.experienceIds() : "proofread".equals(send.action())
+            List<String> ids = draft ? send.experienceIds() : proofread || extract
                     ? List.of() : lastDraftExperienceIds(userId, questionId, send, materials);
             selected = selectedExperiences(userId, ids, draft);
             materials.put("experiences", selected.stream().map(e -> Map.of(
@@ -69,27 +71,68 @@ public class ChatMaterials {
                     "situation", e.situation(), "task", e.task(), "action", e.action(), "result", e.result(),
                     "content", e.content())).toList());
         }
-        List<Turn> history = "proofread".equals(send.action()) ? List.of() : jdbc.sql("""
-                SELECT role, concat_ws(E'\\n', nullif(text, ''), nullif(candidate, ''), feedback::text,
+        List<Turn> history = proofread ? List.of() : jdbc.sql("""
+                SELECT role, kind, writing_action, base_text, candidate, concat_ws(E'\\n', nullif(text, ''), feedback::text,
                     CASE WHEN role = 'assistant' AND experience_candidates <> '[]'::jsonb
                          THEN '경험 후보 (' || candidates_status || '): ' || experience_candidates::text END) AS text
                 FROM chat_messages WHERE user_id = :user AND question_id IS NOT DISTINCT FROM :question
                   AND source IS NOT DISTINCT FROM :source
                 ORDER BY id DESC LIMIT 8
                 """).param("user", userId).param("question", questionId, Types.BIGINT)
-                .param("source", send.source(), Types.VARCHAR).query(Turn.class).list().reversed();
+                .param("source", send.source(), Types.VARCHAR).query((rs, row) -> {
+                    String role = rs.getString("role");
+                    String text = rs.getString("text");
+                    if (extract && "user".equals(role) && "answer".equals(rs.getString("writing_action"))) {
+                        // 피드백 화면은 인용 구절과 AI 질문까지 사용자 메시지 한 건으로 저장한다.
+                        String marker = "\n답변: ";
+                        int start = text.lastIndexOf(marker);
+                        if (text.startsWith("구절: ") && start >= 0) text = text.substring(start + marker.length());
+                    }
+                    String candidate = rs.getString("candidate");
+                    if (!candidate.isEmpty()) {
+                        String proposal = "chat".equals(rs.getString("kind"))
+                                ? previousEdit(rs.getString("base_text"), candidate) : candidate;
+                        text = text.isEmpty() ? proposal : text + "\n" + proposal;
+                    }
+                    return new Turn(role, text);
+                }).list().reversed();
+        // 채택하지 않은 AI의 수정안이 지원자의 이력으로 섞이지 않게 한다.
+        if (extract) history = history.stream().filter(turn -> "user".equals(turn.role())).toList();
         return new Prepared(new ChatPrompt(userId, send.kind(), json.writeValueAsString(materials), send.text(), history, send.model(), send.action()),
                 selected.stream().map(e -> new UsedExperience(e.clientId(), e.title())).toList(), previousTitles);
     }
 
+    // 저장한 비교용 본문은 그대로 두고, 후속 대화에서만 수정 전후에 공통인 앞뒤를 생략한다.
+    private static String previousEdit(String before, String after) {
+        if (before == null || before.isEmpty()) return after;
+        int start = 0, left = before.length(), right = after.length();
+        while (start < left && start < right && before.charAt(start) == after.charAt(start)) start++;
+        while (left > start && right > start && before.charAt(left - 1) == after.charAt(right - 1)) {
+            left--;
+            right--;
+        }
+        // 어미나 단어 일부만 잘려서 다음 요청에 전달되지 않게 양쪽을 공백까지 넓힌다.
+        while (start > 0 && !Character.isWhitespace(before.charAt(start - 1))) start--;
+        while (left < before.length() && !Character.isWhitespace(before.charAt(left))) {
+            left++;
+            right++;
+        }
+        String original = before.substring(start, left);
+        // 반복된 표현이나 삽입 위치를 구분할 수 없으면 수정안 전체를 보낸다.
+        if (original.isEmpty() || before.indexOf(original) != before.lastIndexOf(original)) return after;
+        String edit = "수정 제안: “" + original + "” → “" + after.substring(start, right) + "”";
+        return edit.length() < after.length() ? edit : after;
+    }
+
     private record Question(String prompt, Integer charLimit, Long applicationId) {}
 
-    private void questionMaterials(long userId, long questionId, Map<String, Object> materials) {
+    private void questionMaterials(long userId, long questionId, Map<String, Object> materials, boolean bodyOnly) {
         var question = jdbc.sql("""
                 SELECT q.prompt, q.char_limit, s.application_id FROM essay_questions q
                 JOIN question_sets s ON s.id = q.set_id WHERE s.user_id = ? AND q.id = ?
                 """).params(userId, questionId).query(Question.class).optional()
                 .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
+        if (bodyOnly) return;
         materials.put("question", question.prompt());
         materials.put("charLimit", question.charLimit());
         if (question.applicationId() != null) {

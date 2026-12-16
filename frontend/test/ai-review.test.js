@@ -17,6 +17,12 @@ test('각 AI 초안은 바로 앞의 요청에 저장된 작성 버전을 사용
  assert.equal(draftRequestBranch([first],first),null);
 });
 
+test('일반 채팅으로 받은 한 문장 수정안도 요청한 작성 버전에서 비교한다',()=>{
+ const answer={id:'a',role:'assistant',kind:'chat',source:'draft:version-a',candidate:'수정한 글'};
+ assert.equal(draftRequestBranch([answer],answer),'version-a');
+ assert.equal(draftRequestBranch([],{...answer,source:'snapshot:record'}),null);
+});
+
 test('AI 수정안 검토는 작성 중 본문 그대로 시작하고 모든 변경이 검토 전이다',()=>{
  const review=createReview(candidate,draft);
  assert.equal(review.merge.text,draft);

@@ -451,7 +451,7 @@ Table "chat_messages" {
   "candidate" text [not null, default: '']
   "base_text" text
   "source" varchar(100)
-  "writing_action" varchar(16) [note: '문항 첨삭 작업 feedback, answer, proofread']
+  "writing_action" varchar(16) [note: '문항 채팅 작업 feedback, answer, proofread, extract']
   "feedback" jsonb [note: '피드백 구절, 근거, 질문 또는 수정 제안과 이전 항목 개선 여부']
   "used_experiences" jsonb [not null, default: `'[]'::jsonb`]
   "experience_candidates" jsonb [not null, default: `'[]'::jsonb`]

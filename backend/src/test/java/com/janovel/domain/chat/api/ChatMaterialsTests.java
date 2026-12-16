@@ -82,9 +82,13 @@ class ChatMaterialsTests {
     }
 
     private ResultActions action(String client, String source, String body, String action) throws Exception {
+        return action(client, source, body, action, "검토해 줘");
+    }
+
+    private ResultActions action(String client, String source, String body, String action, String text) throws Exception {
         return mvc.perform(post("/api/questions/{id}/chat", question).header(AUTHORIZATION, token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
-                        "clientId", client, "kind", "chat", "action", action, "text", "검토해 줘",
+                        "clientId", client, "kind", "chat", "action", action, "text", text,
                         "source", source, "baseText", body))));
     }
 
@@ -177,6 +181,91 @@ class ChatMaterialsTests {
     }
 
     @Test
+    @DisplayName("경험 추출은 같은 버전의 사용자 말과 본문으로만 후보를 만들고 선택한 뒤에만 저장한다")
+    void extractsWritingExperiences() throws Exception {
+        var source = version(17);
+        for (var from : List.of(source, version(18))) {
+            mvc.perform(post("/api/questions/{id}/chat", question).header(AUTHORIZATION, token)
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                            "clientId", from.equals(source) ? "same" : "other", "kind", "chat", "source", from,
+                            "text", from.equals(source) ? "참가자를 모집했어요" : "다른 버전의 이야기"))))
+                    .andExpect(status().isOk());
+        }
+        var item = new ExperienceCandidate("", "experience", "행사 준비", "", "", "", "", "모집", "", "");
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            return new ModelReply("", "본문은 고치면 안 됨", List.of(item));
+        }).when(model).reply(any());
+        var response = action("extract", source, "축제를 준비했습니다.", "extract").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.action").value("extract"))
+                .andExpect(jsonPath("$.assistant.candidate").value(""))
+                .andExpect(jsonPath("$.assistant.candidatesStatus").value("pending"))
+                .andExpect(jsonPath("$.assistant.experienceCandidates[0].key").value("1")).andReturn();
+        var prompt = prompts.getLast();
+        assertThat(prompt.materials()).contains("축제를 준비했습니다.").doesNotContain("posting", "샘플 기업", "draftReference");
+        assertThat(prompt.history()).singleElement().satisfies(turn -> {
+            assertThat(turn.role()).isEqualTo("user");
+            assertThat(turn.text()).isEqualTo("참가자를 모집했어요");
+        });
+        assertThat(jdbc.sql("SELECT count(*) FROM experiences WHERE user_id=?").param(user).query(Long.class).single()).isZero();
+        long id = json.readTree(response.getResponse().getContentAsString()).at("/assistant/id").asLong();
+        mvc.perform(post("/api/chat-messages/{id}/experience-candidates", id).header(AUTHORIZATION, token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"keys\":[\"1\"]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.created").value(1));
+        action("extract", source, "축제를 준비했습니다.", "extract").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.candidatesStatus").value("saved"));
+        assertThat(prompts).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("경험 추출 이력에는 피드백의 원문과 AI 질문을 빼고 여러 줄의 사용자 답변만 담는다")
+    void extractsOnlyUserAnswerFromFeedback() throws Exception {
+        var source = version(17);
+        String oldBody = "행사를 기획해 매출을 늘렸습니다.";
+        String answer = "아니요. 측정하지 않았습니다.\n현장에서 안내만 맡았습니다.";
+        String message = "구절: " + oldBody + "\n질문: 매출이 30% 증가했나요?\n답변: " + answer;
+        action("reply", source, oldBody, "answer", message).andExpect(status().isOk());
+        String current = "행사에 참여했습니다.";
+        action("extract", source, current, "extract").andExpect(status().isOk());
+
+        var prompt = prompts.getLast();
+        assertThat(prompt.history()).singleElement().satisfies(turn -> {
+            assertThat(turn.role()).isEqualTo("user");
+            assertThat(turn.text()).isEqualTo(answer);
+        });
+        assertThat(prompt.materials()).contains(current).doesNotContain(oldBody, "30%");
+        action("follow-up", source, current, "answer").andExpect(status().isOk());
+        assertThat(prompts.getLast().history().getFirst().text()).isEqualTo(message);
+    }
+
+    @Test
+    @DisplayName("경험 추출은 일반 대화의 답변 표기와 구절·질문이 없는 직접 답변을 그대로 보존한다")
+    void keepsOrdinaryMessagesDuringExtraction() throws Exception {
+        var source = version(17);
+        String text = "고객 문의 기록\n답변: 담당 부서와 확인 후 안내했습니다.";
+        mvc.perform(post("/api/questions/{id}/chat", question).header(AUTHORIZATION, token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                        "clientId", "plain", "kind", "chat", "source", source, "text", text))))
+                .andExpect(status().isOk());
+        action("reply", source, "문의 대응", "answer", "직접 응대했습니다.").andExpect(status().isOk());
+        action("extract", source, "문의 대응", "extract").andExpect(status().isOk());
+
+        assertThat(prompts.getLast().history()).extracting(turn -> turn.text())
+                .containsExactly(text, "직접 응대했습니다.");
+    }
+
+    @Test
+    @DisplayName("빈 본문이나 다른 사용자의 버전에서는 경험을 추출하지 않는다")
+    void checksExtractionSource() throws Exception {
+        var source = version(19);
+        action("empty", source, "  ", "extract").andExpect(status().isBadRequest());
+        action("missing", "draft:server-version-99999999", "본문", "extract").andExpect(status().isNotFound());
+        token = users.bearerFor(users.create());
+        action("foreign", source, "본문", "extract").andExpect(status().isNotFound());
+        verifyNoInteractions(model);
+    }
+
+    @Test
     @DisplayName("맞춤법과 피드백 답변은 현재 버전의 첨삭으로 저장하고 재전송해도 한 번만 차감한다")
     void storesWritingActionsOnce() throws Exception {
         var source = version(12);
@@ -188,6 +277,48 @@ class ChatMaterialsTests {
         assertThat(prompts).hasSize(2);
         assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=? AND feature='chat' AND expires_at IS NULL")
                 .param(user).query(Long.class).single()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("후속 요청에는 직전 수정안의 달라진 부분을 보내고 화면에는 비교할 본문 전체를 보존한다")
+    void keepsEditsInHistoryWithoutRepeatingBody() throws Exception {
+        var source = version(12);
+        String body = "첫 문단은 그대로입니다.\n\n직접 기획했습니다.\n\n마지막 문단도 바뀌지 않습니다.";
+        String candidate = "첫 문단은 그대로입니다.\n\n함께 준비했습니다.\n\n마지막 문단도 바뀌지 않습니다.";
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            return new ModelReply("역할을 고쳤어요.", candidate, List.of());
+        }).when(model).reply(any());
+        action("first", source, body, "answer").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.candidate").value(candidate));
+        action("again", source, body, "answer").andExpect(status().isOk());
+        assertThat(prompts.getLast().history().getLast().text())
+                .contains("역할을 고쳤어요.", "직접 기획했습니다.", "함께 준비했습니다.")
+                .doesNotContain("첫 문단", "마지막 문단");
+        mvc.perform(get("/api/questions/{id}/chat", question).header(AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[1].candidate").value(candidate));
+    }
+
+    @Test
+    @DisplayName("같은 표현을 서로 다른 문장에서 고친 두 수정안은 후속 요청에서도 위치를 구분할 수 있다")
+    void distinguishesEditsToRepeatedPhrases() throws Exception {
+        var source = version(12);
+        String body = "신입 교육을 기획했습니다.\n정기 워크숍을 기획했습니다.";
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            String candidate = prompts.size() == 1
+                    ? "신입 교육을 준비했습니다.\n정기 워크숍을 기획했습니다."
+                    : "신입 교육을 기획했습니다.\n정기 워크숍을 준비했습니다.";
+            return new ModelReply("고쳤어요.", candidate, List.of());
+        }).when(model).reply(any());
+
+        action("first", source, body, "answer").andExpect(status().isOk());
+        action("second", source, body, "answer").andExpect(status().isOk());
+        action("again", source, body, "answer").andExpect(status().isOk());
+
+        var history = prompts.getLast().history();
+        assertThat(history.get(1).text()).contains("교육을 준비했습니다.");
+        assertThat(history.get(3).text()).contains("워크숍을 준비했습니다.");
     }
 
     @Test

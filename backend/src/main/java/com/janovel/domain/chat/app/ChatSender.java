@@ -95,8 +95,9 @@ public class ChatSender {
             }
             return new ModelReply(withoutNul(response.reply()), "", List.of(), response.model(), response.feedback());
         }
-        var reply = new ModelReply(withoutNul(response.reply()), questionId == null ? "" : withoutNul(response.candidate()),
-                send.action() == null ? sanitizeCandidates(response.candidates()) : List.of(), response.model());
+        boolean extract = "extract".equals(send.action());
+        var reply = new ModelReply(withoutNul(response.reply()), questionId == null || extract ? "" : withoutNul(response.candidate()),
+                send.action() == null || extract ? sanitizeCandidates(response.candidates()) : List.of(), response.model());
         boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();
         if (!visible || ("draft".equals(send.kind()) && reply.candidate().isBlank())) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
@@ -107,7 +108,7 @@ public class ChatSender {
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {
         if (send.action() != null && (questionId == null || !"chat".equals(send.kind())
-                || !List.of("feedback", "answer", "proofread").contains(send.action())
+                || !List.of("feedback", "answer", "proofread", "extract").contains(send.action())
                 || send.baseText() == null || send.baseText().isBlank()
                 || send.source() == null || !send.source().matches("draft:server-version-[1-9][0-9]{0,18}"))) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);

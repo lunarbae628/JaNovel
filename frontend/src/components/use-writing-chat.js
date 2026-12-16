@@ -20,6 +20,7 @@ export default function useWritingChat(questionId, record) {
     answerFeedback:({quote, question}, answer) => request('chat',
       '구절: ' + quote.slice(0,300) + '\n질문: ' + question + '\n답변: ' + answer.trim(), [], 'answer'),
     proofread:() => request('chat', '맞춤법과 띄어쓰기를 확인해 주세요.', [], 'proofread'),
+    extractExperiences:() => request('chat', '이 글과 대화에서 내 경험을 추출해 주세요.', [], 'extract'),
     requestChat:text => request('chat', text.trim()),
   };
 }
