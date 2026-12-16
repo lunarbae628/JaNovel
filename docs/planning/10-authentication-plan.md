@@ -1,6 +1,6 @@
 # 인증과 계정 기획
 
-2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-15 수정 · 운영 출처와 MCP 발급자 식별
+2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-16 수정 · 운영자 API의 역할 검사
 
 현재 화면과 실행 방법은 [제품 기획](01-product-plan.md#현재-구현)과 [프론트 가이드](../../frontend/README.md#실행)를 본다.
 
@@ -38,7 +38,7 @@
 **하지 않는다.**
 
 - 공고 가져오기의 공격성 요청 기준과 동시 처리 규칙은 [요청 제한과 동시 처리](13-request-limits.md)를 따른다. [개발 순서](01-product-plan.md#개발-순서와-완료-확인)
-- 탈퇴와 데이터 삭제, 관리자 계정, 다른 OAuth 제공자, 계정 연결.
+- 탈퇴와 데이터 삭제, 운영자 전용 로그인 절차, 다른 OAuth 제공자, 계정 연결.
 - JWKS 공개 주소. 검증하는 서버가 하나라 공개 키를 직접 쓴다. MCP는 불투명 토큰을 DB로 검증하므로 JWKS가 필요 없다.
 
 **하면 안 되는 것.**
@@ -62,17 +62,18 @@ Google 콜백은 기존 리프레시 쿠키를 건드리지 않는다. 계정 �
 
 - **액세스 토큰.** RS256 JWT, 15분. `sub`에 사용자 ID, `iss`·`aud`·`iat`·`exp`·`jti`를 담는다. 이메일·이름은 넣지 않는다. 서명 키는 설정 파일이나 환경 변수로 받는다. `local` 프로필에서 키가 없으면 시작할 때 만들고, 서버를 재시작하면 액세스 토큰만 다시 받는다.
 - **리프레시 토큰.** 임의 32바이트를 쿠키 `janovel_refresh`(HttpOnly, SameSite=Strict, 경로 `/api/auth`, `local` 밖에서는 Secure)로 준다. 서버는 SHA-256 해시, 사용자, 만료·폐기 시각을 `refresh_tokens`에 저장한다.
-- **갱신.** `POST /api/auth/refresh`는 쿠키의 토큰이 유효하면 그 토큰을 폐기하고 새 토큰을 쿠키로 준다. 응답은 `{accessToken, expiresIn, user: {id, accountId, name, email}}`이다. 폐기·만료된 토큰이나 없는 토큰은 `401 AUTH_REQUIRED`가 되고 쿠키는 유지한다. 늦은 실패 응답이 다른 탭에서 받은 새 쿠키를 지울 수 있기 때문이다. 만료 행은 인덱스를 사용해 매분 최대 500개씩 삭제한다.
+- **갱신.** `POST /api/auth/refresh`는 쿠키의 토큰이 유효하면 그 토큰을 폐기하고 새 토큰을 쿠키로 준다. 응답은 `{accessToken, expiresIn, user: {id, accountId, name, email, role}}`이다. 폐기·만료된 토큰이나 없는 토큰은 `401 AUTH_REQUIRED`가 되고 쿠키는 유지한다. 늦은 실패 응답이 다른 탭에서 받은 새 쿠키를 지울 수 있기 때문이다. 만료 행은 인덱스를 사용해 매분 최대 500개씩 삭제한다.
 - **로그아웃.** `POST /api/auth/logout`은 쿠키의 토큰을 폐기하고 쿠키를 지운다. 같은 브라우저의 다른 탭에는 로그아웃 사실을 알려 화면과 메모리 토큰을 닫는다. 다른 기기의 로그인은 유지한다.
 - **CSRF.** API는 `Authorization` 헤더로 인증하므로 CSRF 토큰을 쓰지 않는다. 쿠키로 동작하는 갱신·로그아웃은 SameSite=Strict 쿠키와 `Origin` 헤더 허용 목록으로 막는다. 로컬은 같은 출처를 쓴다. [운영 배포](../superpowers/specs/2026-12-13-janovel-deployment-design.md#주소-분리-전에-바꿀-부분)에서는 API가 `https://janovel.o-r.kr`에만 쿠키를 포함한 교차 출처 요청을 허용한다.
 
 ### 서버 구조
 
 - 웹 업무 API와 MCP는 별도 인증 체인으로 보호한다. OAuth 진입·메타데이터·등록 경로, `/api/auth/refresh`, `/api/auth/logout`, 로컬 개발 로그인 경로, Swagger, `actuator/health`는 웹 JWT 없이 접근한다. 웹 업무 API 인증 실패는 기존 `ErrorResponse` 형식의 `401 AUTH_REQUIRED`다.
-- 컨트롤러는 `PreviewUsers.requireUserId(authorization)` 대신 검증된 JWT에서 사용자 ID를 꺼내는 공통 인자 해석기(`@LoginUser`)를 쓴다. 서비스 메서드는 지금처럼 `userId`를 받는다. 다른 사용자의 자료는 없는 것으로 처리한다. 받은 경험의 선택 저장과 삭제는 해당 번호를 무시한다.
+- 계정의 기본 역할은 `USER`다. 운영자 API는 `/api/admin/**`에 두고 Spring Security에서 해당 요청마다 DB의 계정 역할이 `ADMIN`인지 확인한다. 권한이 없으면 `403 AUTH_FORBIDDEN`이다. 이미 발급한 JWT를 쓰더라도 다음 요청부터 변경을 적용하기 위해 역할을 토큰에 넣지 않는다. 로그인·갱신 응답의 역할은 화면 표시에만 사용한다. AI 사용량의 `operator` 요금제와는 독립이다.
+- 사용자별 자료를 다루는 컨트롤러는 검증된 JWT에서 사용자 ID를 꺼내는 공통 인자 해석기(`@LoginUser`)를 쓰고 서비스에 `userId`를 전달한다. 다른 사용자의 자료는 없는 것으로 처리한다. 받은 경험의 선택 저장과 삭제는 해당 번호를 무시한다.
 - 필터 오류는 `ApiSecurityErrors`가, 컨트롤러 오류는 `GlobalExceptionHandler`가 공통 `ErrorResponse`를 만든다. Google 왕복에서 일반 로그인 실패는 화면으로 리디렉션하고, 로그인 대기 상한 초과는 `503 AUTH_BUSY`를 돌려준다.
 - OpenAPI 보안 정의는 접근 키 대신 Bearer JWT로 바꾸고, 401 설명을 `AUTH_REQUIRED`로 고친다.
-- `refresh_tokens` 테이블을 V1에 직접 더하고 [DBML](posting-reference-proposal.dbml)도 맞춘다. 배포 전이라 새 마이그레이션을 만들지 않는다. 스키마 변경 시 [마이그레이션 안내](../../backend/README.md)를 따른다.
+- 계정·토큰·역할을 변경할 때는 [마이그레이션 안내](../../backend/README.md#스키마와-패키지)에 따라 스키마와 [DBML](posting-reference-proposal.dbml)을 맞춘다.
 - Google 클라이언트 ID와 비밀값은 백엔드 `.env`에서 읽고 저장소에 넣지 않는다.
 
 ### 개발용 로그인
