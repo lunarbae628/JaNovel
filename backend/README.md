@@ -192,6 +192,22 @@ JANOVEL_STORAGE_SECRET_KEY=
 
 버전이 다르면 경험은 `409 EXPERIENCE_CONFLICT`, 개인 설정은 `409 SETTINGS_CONFLICT`를 반환한다.
 
+## 개선 요청
+
+V4를 적용하고 백엔드, 프론트 순서로 갱신한다. 모든 프로필에서 로그인한 계정은 `POST /api/improvement-requests`로 `requestId`(UUID)와 `content`(1~1,000자)를 보낸다. 같은 번호로 재시도하면 첫 건만 저장한다. 계정별 최근 60초에 10회까지 허용한다. 계정 번호와 요청 시각은 [요청 제한](../docs/planning/13-request-limits.md)용으로 일시 기록한다. 의견에는 계정과 지원 자료를 붙이지 않는다.
+
+기존·신규 계정의 기본 역할은 `USER`다. Spring Security는 `/api/admin/**` 전체에서 웹 JWT를 검증하고 해당 사용자의 현재 DB 역할이 `ADMIN`일 때만 접근을 허용한다. 인증 실패는 401, 역할이 없거나 계정이 삭제됐으면 403이다. AI `operator` 요금제와 계정 역할은 서로 영향을 주지 않는다.
+
+운영자 지정은 대상 환경에서 로그인한 계정의 `account_id`를 확인한 다음 아래 예시 UUID를 바꿔 실행한다. 반환된 행이 해당 계정 한 건인지 확인한다. 회수할 때는 역할을 `USER`로 바꾼다. 로컬 개발 로그인은 고정 계정을 공유하므로 운영 DB에서는 실제 Google 로그인 계정만 지정한다.
+
+```sql
+UPDATE users SET role = 'ADMIN'
+WHERE account_id = '00000000-0000-0000-0000-000000000000'
+RETURNING account_id, role;
+```
+
+서버는 이미 발급한 JWT로도 다음 요청부터 역할 변경을 적용한다. 메뉴는 로그인·갱신 응답의 `user.role`을 사용하므로 화면을 새로고침하면 바로 반영된다. `GET /api/admin/improvement-requests`는 한 응답의 목록(최신순 최대 30건)과 전체·안 읽은 건수를 같은 시점의 데이터로 조회한다. `unread=true`로 미열람 건만 조회하고 `nextBefore`를 다음 요청의 `before`로 쓴다. `PUT /api/admin/improvement-requests/{id}/read`는 모든 운영자가 공유하는 최초 열람 시각을 기록한다.
+
 ## AI 채팅
 
 인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 요청 도중 같은 대화를 지우면 서버는 늦은 응답을 저장하지 않고 `409 CHAT_CLEARED`를 반환한다. 이미 모델에 보낸 요청은 취소되지 않는다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
@@ -228,7 +244,7 @@ JANOVEL_STORAGE_SECRET_KEY=
 - 한국 시간으로 요청을 확보한 날짜와 달에 집계한다. 서버가 정상 답변을 저장할 때만 횟수를 확정한다. 대화 삭제, 저장된 답변 재전송, 로컬 예시 응답으로 사용량이 바뀌지 않는다. 이전 버전의 호출 기록은 답변 저장 여부와 요청 키가 없어 개인 횟수로 소급하지 않는다.
 - `429`는 월 전체 `AI_MONTHLY_LIMIT_EXCEEDED`, 월·하루 초안 `AI_DRAFT_LIMIT_EXCEEDED`, 하루 전체·첨삭·경험 정리 `AI_DAILY_LIMIT_EXCEEDED`로 구분한다. 분당 제한 `TOO_MANY_REQUESTS`는 별개다.
 
-다음 SQL의 이메일을 로그인한 계정으로 바꾼다. 반환된 행이 한 개인지 확인한다. 운영자 지정은 AI 횟수에만 영향을 준다.
+다음 SQL의 이메일을 로그인한 계정으로 바꾼다. 반환된 행이 한 개인지 확인한다. `operator` 요금제는 AI 횟수에만 영향을 준다. [운영자 역할](#개선-요청)은 별도로 지정한다.
 
 ```sql
 INSERT INTO user_ai_plans (user_id, plan)
@@ -273,15 +289,15 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql)를 차례로 적용한다. 기존 V1과 V2는 그대로 둔다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql)을 차례로 적용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 `ai_usage`에 `answerflow`로 기록한다. 이미 적용한 V2의 체크섬을 유지하기 위해 `ai_cost_reservations` 테이블은 남겨 두며 앱에서는 사용하지 않는다.
 
 V3는 `users.experience_chat_generation`과 `essay_questions.chat_generation`을 0으로 초기화한다. 대화를 지울 때 해당 값을 1 올리고 답변 저장 직전 같은 행을 잠가 요청 당시 값과 비교한다.
 
-운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2와 V3는 유지한다.
+운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2부터 V4까지 유지한다.
 
-개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1부터 V3까지 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
+개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1부터 V4까지 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
 
 엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 계정별 지원 상태, 일정(`domain/schedule`), 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 

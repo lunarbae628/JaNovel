@@ -67,7 +67,7 @@ class SecurityConfig {
     @Bean
     @Order(2)
     SecurityFilterChain apiSecurity(HttpSecurity http, ApiSecurityErrors authErrors, RequestRateLimiter requestLimits,
-            JsonMapper json, AuthProperties auth) throws Exception {
+            JsonMapper json, AuthProperties auth, AdminAuthorization admin) throws Exception {
         return http
                 .addFilter(apiCors(auth, authErrors))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -81,6 +81,7 @@ class SecurityConfig {
                                 "/actuator/health/readiness", "/actuator/health/liveness").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/refresh", "/api/auth/logout",
                                 "/api/auth/dev-login").permitAll()
+                        .requestMatchers("/api/admin/**").access(admin)
                         .anyRequest().authenticated())
                 .addFilterAfter(new RequestRateLimitFilter(requestLimits, json), AuthorizationFilter.class)
                 .oauth2ResourceServer(resource -> resource

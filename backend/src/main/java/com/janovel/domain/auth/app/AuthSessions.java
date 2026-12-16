@@ -30,7 +30,7 @@ public class AuthSessions {
     }
 
     private WithRefresh create(long userId, String rawToken) {
-        var user = jdbc.sql("SELECT id, account_id, name, email FROM users WHERE id = :id")
+        var user = jdbc.sql("SELECT id, account_id, name, email, role FROM users WHERE id = :id")
                 .param("id", userId)
                 .query(AuthSession.User.class)
                 .single();
