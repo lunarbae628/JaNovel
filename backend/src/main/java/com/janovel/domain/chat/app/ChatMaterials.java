@@ -72,7 +72,7 @@ public class ChatMaterials {
                     "content", e.content())).toList());
         }
         List<Turn> history = proofread ? List.of() : jdbc.sql("""
-                SELECT role, kind, base_text, candidate, concat_ws(E'\\n', nullif(text, ''), feedback::text,
+                SELECT role, kind, writing_action, base_text, candidate, concat_ws(E'\\n', nullif(text, ''), feedback::text,
                     CASE WHEN role = 'assistant' AND experience_candidates <> '[]'::jsonb
                          THEN '경험 후보 (' || candidates_status || '): ' || experience_candidates::text END) AS text
                 FROM chat_messages WHERE user_id = :user AND question_id IS NOT DISTINCT FROM :question
@@ -80,14 +80,21 @@ public class ChatMaterials {
                 ORDER BY id DESC LIMIT 8
                 """).param("user", userId).param("question", questionId, Types.BIGINT)
                 .param("source", send.source(), Types.VARCHAR).query((rs, row) -> {
+                    String role = rs.getString("role");
                     String text = rs.getString("text");
+                    if (extract && "user".equals(role) && "answer".equals(rs.getString("writing_action"))) {
+                        // 피드백 화면은 인용 구절과 AI 질문까지 사용자 메시지 한 건으로 저장한다.
+                        String marker = "\n답변: ";
+                        int start = text.lastIndexOf(marker);
+                        if (text.startsWith("구절: ") && start >= 0) text = text.substring(start + marker.length());
+                    }
                     String candidate = rs.getString("candidate");
                     if (!candidate.isEmpty()) {
                         String proposal = "chat".equals(rs.getString("kind"))
                                 ? previousEdit(rs.getString("base_text"), candidate) : candidate;
                         text = text.isEmpty() ? proposal : text + "\n" + proposal;
                     }
-                    return new Turn(rs.getString("role"), text);
+                    return new Turn(role, text);
                 }).list().reversed();
         // 채택하지 않은 AI의 수정안이 지원자의 이력으로 섞이지 않게 한다.
         if (extract) history = history.stream().filter(turn -> "user".equals(turn.role())).toList();
@@ -110,7 +117,10 @@ public class ChatMaterials {
             left++;
             right++;
         }
-        String edit = "수정 제안: “" + before.substring(start, left) + "” → “" + after.substring(start, right) + "”";
+        String original = before.substring(start, left);
+        // 반복된 표현이나 삽입 위치를 구분할 수 없으면 수정안 전체를 보낸다.
+        if (original.isEmpty() || before.indexOf(original) != before.lastIndexOf(original)) return after;
+        String edit = "수정 제안: “" + original + "” → “" + after.substring(start, right) + "”";
         return edit.length() < after.length() ? edit : after;
     }
 
