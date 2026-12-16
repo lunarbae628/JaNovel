@@ -160,6 +160,8 @@ class AiBudgetTests {
             jdbc.sql("INSERT INTO experiences (user_id, client_id, category, title) VALUES (?, 'e', 'skill', '경험')")
                     .param(owner).update();
             body = CHAT.replace("\\\"candidate\\\":\\\"\\\"", "\\\"candidate\\\":\\\"초안\\\"");
+        } else if (kind.equals("chat")) {
+            body = CHAT.replace("\\\"candidate\\\":\\\"\\\"", "\\\"changes\\\":[]");
         }
         String request = """
                 {"clientId":"one","kind":"%s","text":"요청","model":"%s","experienceIds":%s}

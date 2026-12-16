@@ -191,6 +191,26 @@ class ChatMaterialsTests {
     }
 
     @Test
+    @DisplayName("후속 요청에는 직전 수정안의 달라진 부분을 보내고 화면에는 비교할 본문 전체를 보존한다")
+    void keepsEditsInHistoryWithoutRepeatingBody() throws Exception {
+        var source = version(12);
+        String body = "첫 문단은 그대로입니다.\n\n직접 기획했습니다.\n\n마지막 문단도 바뀌지 않습니다.";
+        String candidate = "첫 문단은 그대로입니다.\n\n함께 준비했습니다.\n\n마지막 문단도 바뀌지 않습니다.";
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            return new ModelReply("역할을 고쳤어요.", candidate, List.of());
+        }).when(model).reply(any());
+        action("first", source, body, "answer").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.candidate").value(candidate));
+        action("again", source, body, "answer").andExpect(status().isOk());
+        assertThat(prompts.getLast().history().getLast().text())
+                .contains("역할을 고쳤어요.", "직접 기획했습니다.", "함께 준비했습니다.")
+                .doesNotContain("첫 문단", "마지막 문단");
+        mvc.perform(get("/api/questions/{id}/chat", question).header(AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[1].candidate").value(candidate));
+    }
+
+    @Test
     @DisplayName("후속 요청의 대화 이력에 직전 답변의 후보 번호와 내용을 순서대로 담는다")
     void remembersNumberedCandidates() throws Exception {
         var cards = List.of(

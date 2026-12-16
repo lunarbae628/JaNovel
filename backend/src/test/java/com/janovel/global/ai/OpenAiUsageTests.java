@@ -141,6 +141,7 @@ class OpenAiUsageTests {
     @CsvSource({"experience,gpt-6.2-sol,2170", "chat,gpt-6.2-sol,2170", "draft,gpt-6.3-astra,8680"})
     @DisplayName("로컬 외 환경에서는 기본 모델로 정산하고 전송·재전송·조회 응답에서 모델 ID를 제외한다")
     void ignoresModelOutsideLocal(String kind, String expected, long cost) throws Exception {
+        if (kind.equals("chat")) body = CHAT.replace("\\\"candidate\\\":\\\"비공개초안\\\"", "\\\"changes\\\":[]");
         String path = "/api/experience-chat";
         if (!kind.equals("experience")) {
             long question = jdbc.sql("""
@@ -182,8 +183,14 @@ class OpenAiUsageTests {
                 .param(owner).update();
         var request = new ChatSend("one", kind, "비공개요청", "비공개본문", null,
                 kind.equals("draft") ? List.of("e") : List.of(), null);
-        sender.send(owner, question, request);
-        sender.send(owner, question, request);
+        if (kind.equals("chat")) {
+            body = CHAT.replace("\\\"candidate\\\":\\\"비공개초안\\\"",
+                    "\\\"changes\\\":[{\\\"original\\\":\\\"본문\\\",\\\"replacement\\\":\\\"수정안\\\"}]");
+        }
+        var first = sender.send(owner, question, request);
+        var retry = sender.send(owner, question, request);
+        assertThat(first.assistant().candidate()).isEqualTo(kind.equals("chat") ? "비공개수정안" : "비공개초안");
+        assertThat(retry.assistant().candidate()).isEqualTo(first.assistant().candidate());
 
         var row = onlyCall();
         assertThat(row).containsEntry("feature", kind).containsEntry("model", model).containsEntry("effort", "medium")
@@ -194,6 +201,30 @@ class OpenAiUsageTests {
         assertThat(row.get("called_at")).isNotNull();
         assertThat((Long) row.get("duration_ms")).isNotNegative();
         assertThat(log.getAll()).doesNotContain("비공개", "fake-key");
+    }
+
+    @Test
+    @DisplayName("일반 첨삭에서 모호한 구절을 받으면 저장과 개인 한도 차감을 취소하고 같은 요청을 다시 받는다")
+    void retriesInvalidRevision() throws Exception {
+        long question = jdbc.sql("""
+                WITH s AS (INSERT INTO question_sets (user_id, kind) VALUES (?, 'template') RETURNING id)
+                INSERT INTO essay_questions (set_id, prompt, position) SELECT id, '문항', 1 FROM s RETURNING id
+                """).param(owner).query(Long.class).single();
+        String path = "/api/questions/" + question + "/chat";
+        String token = users.bearerFor(owner);
+        String request = """
+                {"clientId":"retry","kind":"chat","text":"첫 문장만 고쳐 줘","baseText":"첫 글. 다음 글."}
+                """;
+        body = CHAT.replace("\\\"candidate\\\":\\\"비공개초안\\\"",
+                "\\\"changes\\\":[{\\\"original\\\":\\\"글\\\",\\\"replacement\\\":\\\"내용\\\"}]");
+        mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(request))
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.error").value("WRITING_CHAT_FAILED"));
+        mvc.perform(get(path).header("Authorization", token)).andExpect(jsonPath("$").isEmpty());
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?")
+                .param(owner).query(Long.class).single()).isZero();
+        body = body.replace("글", "첫 글").replace("내용", "첫 문장");
+        mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(request))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.assistant.candidate").value("첫 문장. 다음 글."));
     }
 
     @Test
