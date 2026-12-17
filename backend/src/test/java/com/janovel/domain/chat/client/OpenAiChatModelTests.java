@@ -251,6 +251,12 @@ class OpenAiChatModelTests {
     }
 
     @Test
+    @DisplayName("OpenAI가 429로 거절하면 AI_BUSY를 돌려준다")
+    void reportsBusy() throws IOException {
+        assertError(startModel(429, "{}"), ChatErrorCode.AI_BUSY);
+    }
+
+    @Test
     @DisplayName("모델에서 받은 시간 초과는 504 오류로 돌려준다")
     void reportsTimeout() throws IOException {
         assertError(startModel(408, "{}"), ChatErrorCode.WRITING_CHAT_TIMEOUT);

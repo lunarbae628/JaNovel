@@ -44,6 +44,7 @@ class AnswerFlowTests {
     private static HttpServer model;
     private static volatile String input;
     private static volatile String output;
+    private static volatile int responseStatus = 200;
     @Autowired MockMvc mvc;
     @Autowired TestUsers users;
     @Autowired JdbcClient jdbc;
@@ -59,7 +60,7 @@ class AnswerFlowTests {
             try (exchange) {
                 input = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 var body = output.getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(200, body.length);
+                exchange.sendResponseHeaders(responseStatus, body.length);
                 exchange.getResponseBody().write(body);
             }
         });
@@ -180,6 +181,19 @@ class AnswerFlowTests {
             jdbc.sql("DELETE FROM ai_usage WHERE id = ?").param(id).update();
         }
         assertThat(input).contains("답변");
+    }
+
+    @Test
+    @DisplayName("키워드 추출에서 OpenAI가 429를 주면 503 AI_BUSY이고 면접 준비를 바꾸지 않는다")
+    void reportsBusyFromModel() throws Exception {
+        responseStatus = 429;
+        try {
+            extract(key, "답변").andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("AI_BUSY"));
+        } finally {
+            responseStatus = 200;
+        }
+        mvc.perform(get(path).header(AUTHORIZATION, key)).andExpect(jsonPath("$.version").value(0));
     }
 
     @Test

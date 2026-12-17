@@ -355,6 +355,20 @@ class ChatSendTests {
     }
 
     @Test
+    @DisplayName("모델이 AI_BUSY로 실패하면 503을 주고 하루 횟수와 대화를 남기지 않는다")
+    void busyFromModelKeepsQuota() throws Exception {
+        long userId = createUser();
+        String key = users.bearerFor(userId);
+        String endpoint = questionEndpoint(key);
+        when(model.responder()).thenReturn("janovel");
+        when(model.reply(any())).thenThrow(new CustomException(ChatErrorCode.AI_BUSY));
+        send(endpoint, key, QUESTION).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("AI_BUSY"));
+        assertEquals(0, quotaCount(userId));
+        assertEquals(0, messageCount(userId));
+    }
+
+    @Test
     @DisplayName("대기 중에 자리가 비면 실패 없이 답한다")
     void waitsForFreedSlot() throws Exception {
         long userId = createUser();

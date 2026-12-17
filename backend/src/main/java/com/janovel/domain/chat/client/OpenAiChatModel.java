@@ -214,6 +214,7 @@ public class OpenAiChatModel implements ChatModel {
             return switch (result.statusCode()) {
                 case 200 -> result.body();
                 case 408, 504 -> throw new CustomException(ChatErrorCode.WRITING_CHAT_TIMEOUT);
+                case 429 -> throw new CustomException(ChatErrorCode.AI_BUSY);
                 default -> throw new CustomException(ChatErrorCode.WRITING_CHAT_UNAVAILABLE);
             };
         } catch (TimeoutException exception) {

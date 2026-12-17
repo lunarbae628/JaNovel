@@ -1,5 +1,6 @@
 package com.janovel.domain.interview.app;
 
+import static com.janovel.domain.chat.exception.ChatErrorCode.AI_BUSY;
 import static com.janovel.domain.chat.exception.ChatErrorCode.WRITING_CHAT_FAILED;
 import static com.janovel.domain.chat.exception.ChatErrorCode.WRITING_CHAT_TIMEOUT;
 import static com.janovel.domain.chat.exception.ChatErrorCode.WRITING_CHAT_UNAVAILABLE;
@@ -82,6 +83,7 @@ public class AnswerFlowExtractor {
             return switch (result.statusCode()) {
                 case 200 -> parse(result.body());
                 case 408, 504 -> throw new CustomException(WRITING_CHAT_TIMEOUT);
+                case 429 -> throw new CustomException(AI_BUSY);
                 default -> throw new CustomException(WRITING_CHAT_UNAVAILABLE);
             };
         } catch (TimeoutException exception) {
