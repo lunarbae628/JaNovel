@@ -3,4 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
-exec python3 auto_deploy.py "${SSH_ORIGINAL_COMMAND:-${1:-}}"
+exec python3 -B auto_deploy.py "${SSH_ORIGINAL_COMMAND:-${1:-}}"
