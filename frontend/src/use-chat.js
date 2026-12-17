@@ -29,12 +29,23 @@ export function useChat(thread) {
     void client.invalidateQueries(filter);
   }
 
-  async function send(input) {
-    if (currentState()?.pending || currentState()?.clearing) return null;
-    const failed = currentState()?.failure?.request;
+  // 전송을 시작한 경우에만 Promise를 돌려줘 입력창이 즉시 수락 여부를 알 수 있게 한다.
+  function send(input) {
+    const previous = currentState();
+    if (previous?.pending || previous?.clearing) return null;
+    const failed = previous?.failure?.request;
     const retryExperience = thread === 'experience' && failed?.text === input.text && failed?.model === input.model;
     const request = {...input, clientId:input.clientId ?? (retryExperience ? failed.clientId : crypto.randomUUID())};
-    client.setQueryData(stateKey, {pending:request});
+    // 직접 입력한 질문은 전송 직후 입력창에서 지워진다. 다른 요청을 보내도 실패한 질문을 남긴다.
+    const retained = (previous?.retained ?? []).filter(item => item.request.clientId !== request.clientId);
+    if (thread !== 'experience' && failed?.kind === 'chat' && !failed.action && failed.clientId !== request.clientId) {
+      retained.push(previous.failure);
+    }
+    client.setQueryData(stateKey, {pending:request, retained});
+    return exchangeMessages(request, retained);
+  }
+
+  async function exchangeMessages(request, retained) {
     try {
       const exchange = await api.send(thread, request);
       await updateMessages((messages = []) => {
@@ -42,11 +53,11 @@ export function useChat(thread) {
           next => !messages.some(previous => previous.clientId === next.clientId));
         return [...messages, ...incoming].sort((a, b) => a.id - b.id).slice(-200);
       });
-      client.setQueryData(stateKey, null);
+      client.setQueryData(stateKey, retained.length ? {retained} : null);
       return exchange;
     } catch (error) {
       if (error.code === 'CHAT_CLEARED') await updateMessages(() => []);
-      client.setQueryData(stateKey, {failure:sendFailure(request, error)});
+      client.setQueryData(stateKey, {failure:sendFailure(request, error), retained:error.code === 'CHAT_CLEARED' ? [] : retained});
       return null;
     }
   }
@@ -75,9 +86,14 @@ export function useChat(thread) {
   }
 
   return {
-    query, clear, resolveCandidates, pending:state?.pending ?? null, failure:state?.failure ?? null,
+    query, clear, resolveCandidates, clearing:!!state?.clearing, pending:state?.pending ?? null, failure:state?.failure ?? null,
     model, setModel:value => client.setQueryData(modelKey, value),
     send:input => send(model ? {...input, model} : input),
-    retry:() => currentState()?.failure ? send(currentState().failure.request) : Promise.resolve(null),
+    retry:() => currentState()?.failure ? send(currentState().failure.request) : null,
+    failedMessages:state?.retained ?? [],
+    retryMessage:clientId => {
+      const failure = currentState()?.retained?.find(item => item.request.clientId === clientId);
+      return failure ? send(failure.request) : null;
+    },
   };
 }

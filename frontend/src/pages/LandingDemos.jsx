@@ -197,12 +197,12 @@ function Destination({task,arrived}) {
   </div>;
 }
 
-export function ChatTransfer() {
+export function ChatTransfer({waiting}) {
   const [service, setService] = useState('ChatGPT');
   const [task, setTask] = useState(scenarios[0]);
   const {start, request, reply} = task;
   const takeoff = request.length + 8;
-  const scene = useScene(takeoff + 1, 72, {timedSteps:takeoff, firstScreen:true});
+  const scene = useScene(takeoff + 1, waiting ? 0 : 72, {timedSteps:takeoff, firstScreen:true});
   const sent = scene.step >= request.length + 3;
   const flying = scene.step === takeoff;
   const arrived = scene.step > takeoff;

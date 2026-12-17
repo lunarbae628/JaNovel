@@ -2,13 +2,13 @@
 
 > **For agentic workers:** Use superpowers:executing-plans. 사용자 요청 없이 커밋하지 않는다.
 
-**목표** 로그인 후 햄스터를 눌러 보낸 글을 권한이 있는 운영자만 확인한다.
+**목표** 로그인 후 종이비행기를 눌러 보낸 글을 권한이 있는 운영자만 확인한다.
 
 **구조** Spring MVC와 PostgreSQL에서 접수와 운영자 조회 권한을 관리한다. React의 계정별 앱에서 입력 상태를 관리하며 화면마다 같은 버튼과 모달을 쓴다.
 
 **기술** Java 21, Spring, Flyway, React, TanStack Query, node:test, MockMvc
 
-**설계** [햄스터에게 의견 보내기](../specs/2026-12-16-improvement-requests-design.md)
+**설계** [종이비행기로 의견 보내기](../specs/2026-12-16-improvement-requests-design.md)
 
 ## 공통 제약과 검토 항목
 

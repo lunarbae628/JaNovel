@@ -71,6 +71,29 @@ test('다시 시도는 기존 모델과 키를 유지하고 모델을 바꿔 보
   }
 });
 
+test('연속으로 실패한 채팅은 문항별로 다시 시도할 수 있고 대화를 지우면 함께 사라진다', async t => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const requests = [];
+  t.mock.method(auth, 'bindFetch', () => async (path, init) => {
+    if (init.method === 'DELETE') return new Response(null, {status:204});
+    requests.push(JSON.parse(init.body));
+    if (requests.length <= 3) throw new TypeError('연결 끊김');
+    return Response.json(exchange);
+  });
+  const writing = () => chat(client, question, {kind:'draft', id:1, text:'본문'});
+  await writing().requestChat('첫 질문');
+  await writing().requestChat('다음 질문');
+  await writing().proofread();
+  assert.deepEqual(writing().failedMessages.map(item => item.request.text), ['첫 질문', '다음 질문']);
+  assert.deepEqual(chat(client, {questionId:18}).failedMessages, []);
+  await writing().retryMessage(requests[0].clientId);
+  assert.deepEqual(requests[0], requests[3]);
+  assert.deepEqual(writing().failedMessages.map(item => item.request.text), ['다음 질문']);
+  await writing().clear();
+  assert.deepEqual(writing().failedMessages, []);
+});
+
 test('문항과 내 경험 대화의 경로를 나누고 선택한 경험의 ID만 전송한다', async t => {
   const requests = [];
   const timeouts = [];
@@ -139,7 +162,7 @@ test('문항과 계정을 옮겨도 대기 표시와 늦게 도착한 응답은 
   assert.equal(chat(client, question).pending.text, '질문');
   assert.equal(chat(client, {questionId:19}).pending, null);
   assert.equal(chat(otherAccount, question).pending, null);
-  assert.equal(await original.send({kind:'chat', text:'중복 클릭'}), null);
+  assert.equal(original.send({kind:'chat', text:'중복 클릭'}), null);
   assert.equal(calls, 1);
   response.resolve(Response.json(exchange));
   await sent;

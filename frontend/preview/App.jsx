@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ArrowRight, BookOpen, BriefcaseBusiness, Camera, Check, ChevronRight, Circle, CircleCheck, Download, FilePenLine, Folder, Inbox, NotebookText, RotateCcw, ShieldCheck, Sparkles, Undo2} from 'lucide-react';
+import '../src/loading.css';
 import '../src/styles.css';
 import '../src/career.css';
 import '../src/workspace.css';

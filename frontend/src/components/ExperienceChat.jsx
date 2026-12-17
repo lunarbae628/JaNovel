@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Sparkles, X} from 'lucide-react';
 import {useChat} from '../use-chat.js';
 import {IconButton} from './UI.jsx';
-import ChatComposer, {ReplyModel} from './ChatComposer.jsx';
+import ChatComposer, {ChatPending, ReplyModel} from './ChatComposer.jsx';
 import ClearChatButton from './ClearChatButton.jsx';
 import ExperienceCandidates from './ExperienceCandidates.jsx';
 import {ServerState} from './ServerState.jsx';
@@ -43,7 +43,7 @@ export default function ExperienceChat({experienceQuery, onClose}) {
           <ExperienceCandidates message={message} experienceQuery={experienceQuery} onResolve={chat.resolveCandidates}/>
         </div>)}
       </div>
-      {chat.pending && <><div className="chat-message user"><p>{chat.pending.text}</p></div><p role="status">답변을 작성하고 있어요.</p></>}
+      {chat.pending && <><div className="chat-message user"><p>{chat.pending.text}</p></div><ChatPending/></>}
       {chat.failure && <div role="alert" className="chat-failure"><p>{chat.failure.message}</p>
         <button type="button" className="text-button" onClick={() => send(true)}>다시 시도</button></div>}
     </div>

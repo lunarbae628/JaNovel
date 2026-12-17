@@ -1,4 +1,5 @@
-import {createMergeState,choiceOf,chooseMergeRegion,chooseAllRegions,changeCards,toggleCard} from './merge-state.js';
+import {compareRows,revisionRows,withParagraphSpacing} from './comparison.js';
+import {createMergeState,choiceOf,chooseMergeRegion,chooseAllRegions,editMergeText,followRanges,isIntact,changeCards,toggleCard} from './merge-state.js';
 
 export function draftRequestBranch(messages,message){
  if(message.role!=='assistant')return null;
@@ -15,15 +16,54 @@ export function draftReplyAction(answer, openDraft) {
  return openDraft.text.trim() ? 'review' : 'insert';
 }
 
+// 다른 구절을 고쳤어도 원문을 한 곳에서만 찾을 수 있으면 계속 검토한다.
+export function passageStatus({quote,suggestion},original,current){
+ const source=original.indexOf(quote),start=current.indexOf(quote);
+ if(source<0)return '이전 본문 기준';
+ if(source!==original.lastIndexOf(quote)||start!==current.lastIndexOf(quote))return '같은 구절이 여러 곳에 있어요.';
+ if(suggestion&&current!==original&&current.includes(suggestion)){
+  if(current===original.replace(quote,()=>suggestion))return '반영됨';
+  if(start<0){
+   // 앞뒤 구절을 고쳐도 처음 인용한 위치에서만 축약·교체 여부를 본다.
+   const [range]=followRanges([{start:source,end:source+quote.length}],original,current);
+   if(current.slice(range.start,range.end).trim()===suggestion.trim())return '반영됨';
+  }else{
+   // 제안이 인용문을 포함하면 원래부터 있던 표현인지도 확인한다.
+   const offset=suggestion.indexOf(quote);
+   if(offset>=0&&start>=offset&&current.startsWith(suggestion,start-offset)
+     &&!(source>=offset&&original.startsWith(suggestion,source-offset)))return '반영됨';
+  }
+ }
+ return start<0?'이전 본문 기준':'';
+}
+
 // AI 수정안을 작성 중 본문 위에서 한 곳씩 반영하거나 그대로 두는 검토 상태.
 // merge는 작성 중 본문을 그대로 두고 시작한 비교 상태(left: AI 수정안, right: 작성 중 본문)이고,
 // rejected는 그대로 두기로 한 변경이다. 반영한 변경은 merge에서 left를 고른 변경이다.
-export function createReview(candidate,draft){return {merge:createMergeState(candidate,draft,'right'),rejected:{}};}
+export function createReview(candidate,draft,point){
+ if(!point){
+  const rows=withParagraphSpacing(revisionRows(compareRows(candidate,draft),{pairRewrites:true}),candidate,draft);
+  return {merge:createMergeState(candidate,draft,'right',rows),rejected:{}};
+ }
+ // 피드백에서 이미 한 곳으로 확인한 인용문은 삭제와 삽입으로 쪼개지 않는다.
+ const start=draft.indexOf(point.quote),end=start+point.quote.length;
+ const change={id:0,left:point.suggestion,right:point.quote,whole:false};
+ const pieces=[{type:'equal',text:draft.slice(0,start)},change,{type:'equal',text:draft.slice(end)}];
+ const rows=[{key:0,status:'modified',left:{start:0},right:{start:0},pieces}];
+ return {merge:{rows,changes:[change],ranges:[{id:0,start,end}],choices:{},keep:'right',text:draft,seq:0},rejected:{}};
+}
 
 const without=(map,id)=>{const next={...map};delete next[id];return next;};
 const flip=(merge,id)=>chooseMergeRegion(merge,id,'left');
 
+// 직접 수정한 부분은 AI 제안을 다시 고르거나 일괄 취소해도 덮어쓰지 않는다.
+export function editReview(review,text){
+ if(text===review.merge.text)return review;
+ return {...review,merge:editMergeText(review.merge,text,{protectEdges:true})};
+}
+
 export function changeStatus(review,id){
+ if(review.merge.manual&&!isIntact(review.merge,id))return 'edited';
  if(choiceOf(review.merge,id)==='left')return 'accepted';
  return review.rejected[id]?'rejected':'pending';
 }
@@ -31,16 +71,35 @@ export function changeStatus(review,id){
 // decision: accept(반영), reject(그대로), undo(검토 전으로)
 export function decideChange(review,id,decision){
  const status=changeStatus(review,id);
+ if(status==='edited')return review;
  if(decision==='accept')return status==='accepted'?review:{merge:flip(review.merge,id),rejected:without(review.rejected,id)};
  if(decision==='reject')return {merge:status==='accepted'?flip(review.merge,id):review.merge,rejected:{...review.rejected,[id]:true}};
  if(status==='accepted')return {...review,merge:flip(review.merge,id)};
  return {...review,rejected:without(review.rejected,id)};
 }
 
-export function acceptAllChanges(review){return {merge:chooseAllRegions(review.merge,'left'),rejected:{}};}
-export function revertAllChanges(review){return {merge:chooseAllRegions(review.merge,'right'),rejected:{}};}
+// 직접 편집한 문장은 카드 목록에서 빠지므로 일괄 선택도 남은 카드에만 적용한다.
+function chooseSuggestions(merge,side){
+ if(!merge.manual)return chooseAllRegions(merge,side);
+ let next=merge;
+ for(const {ids} of reviewCards({merge})){
+  for(const id of ids)if(choiceOf(next,id)!==side)next=chooseMergeRegion(next,id,side);
+ }
+ return next;
+}
 
-export const reviewCards=review=>changeCards(review.merge);
+export function acceptAllChanges(review,candidate){
+ const merge=chooseSuggestions(review.merge,'left');
+ // 개별 구절을 이으면서 생긴 공백 대신 전체 제안의 원래 간격을 쓴다. 직접 쓴 글은 보존한다.
+ if(!merge.manual && candidate!=null && merge.text!==candidate){
+  const ranges=followRanges(merge.ranges,merge.text,candidate);
+  return {merge:{...merge,text:candidate,ranges},rejected:{}};
+ }
+ return {merge,rejected:{}};
+}
+export function revertAllChanges(review){return {merge:chooseSuggestions(review.merge,'right'),rejected:{}};}
+
+export const reviewCards=review=>changeCards(review.merge,{showSpaces:true});
 // 문장 카드 하나의 변경을 모두 반영하고, 이미 모두 반영했으면 모두 되돌린다.
 export function toggleSentence(review,ids){
  const rejected={...review.rejected};for(const id of ids)delete rejected[id];
@@ -48,9 +107,9 @@ export function toggleSentence(review,ids){
 }
 
 export function reviewCounts(review){
- const ids=review.merge.changes.map(change=>change.id);
- const accepted=ids.filter(id=>changeStatus(review,id)==='accepted').length;
- return {total:ids.length,accepted,pending:ids.filter(id=>changeStatus(review,id)==='pending').length};
+ const statuses=review.merge.changes.map(change=>changeStatus(review,change.id));
+ const count=status=>statuses.filter(value=>value===status).length;
+ return {total:statuses.length,accepted:count('accepted'),pending:count('pending'),edited:count('edited')};
 }
 
 // 본문에 나오는 순서대로 본 변경 목록.
@@ -72,17 +131,17 @@ export function nextPendingChange(review,id){
 export function reviewSegments(review){
  const {merge}=review,ranges=[...merge.ranges].sort((a,b)=>a.start-b.start||a.id-b.id),out=[];let at=0;
  for(const range of ranges){
-  if(range.start>at)out.push({text:merge.text.slice(at,range.start)});
+  if(range.start>at)out.push({start:at,text:merge.text.slice(at,range.start)});
   const change=merge.changes[range.id];
-  out.push({id:range.id,status:changeStatus(review,range.id),text:merge.text.slice(Math.max(at,range.start),range.end),
+  out.push({start:range.start,id:range.id,status:changeStatus(review,range.id),text:merge.text.slice(Math.max(at,range.start),range.end),
    current:change.right,proposed:change.left,whole:change.whole});
   at=Math.max(at,range.end);
  }
- if(at<merge.text.length)out.push({text:merge.text.slice(at)});
+ if(at<merge.text.length)out.push({start:at,text:merge.text.slice(at)});
  return out;
 }
 
 // 채팅의 수정안 카드에 보이는 요약. 작성 중 본문과 달라진 곳의 수와 글자 수 차이다.
 export function changeSummary(candidate,draft){
- return {count:candidate===draft?0:createMergeState(candidate,draft,'right').changes.length,delta:candidate.length-draft.length};
+ return {count:candidate===draft?0:createReview(candidate,draft).merge.changes.length,delta:candidate.length-draft.length};
 }

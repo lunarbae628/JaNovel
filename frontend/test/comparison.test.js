@@ -181,3 +181,38 @@ test('카드를 반영한 직후에도 반영한 곳 강조가 이전 차이 표
  }
  assert.deepEqual(draftHighlights([{start:0,end:3},{start:3,end:3}],null),[{start:0,end:3,side:'right'}]);
 });
+
+test('첫 문장을 교체한 뒤 두 번째 문장을 고쳐도 바뀐 곳만 표시한다',()=>{
+ const original='중학교 때부터 개발을 좋아해 다양한 프로젝트에 참여했습니다.';
+ const suggestion='주문 처리 방식을 바꿔 축제 부스의 대기 시간을 4분의 1로 줄였습니다.';
+ const rest=' 대학 축제에서 주문 처리 시스템을 만들며 협업의 중요성을 배웠습니다.';
+ for(const [word,edit] of [['축제에서','축제에ㄹㅇ서'],['대학','학교'],['협업의','팀워크의']]){
+  const before=original+rest,after=suggestion+rest.replace(word,edit);
+  const changes=comparisonAnnotations(before,after);
+  assert.deepEqual(changes.map(({previous,start,end})=>[previous,after.slice(start,end)]),[[original,suggestion],[word,edit]]);
+  const shown=inlineComparisonRows(compareRows(before,after))[0];
+  assert.equal(shown.status,'modified');
+  assert.equal(shown.pieces.map(piece=>piece.text??piece.right).join(''),after);
+  assert.equal(shown.pieces.map(piece=>piece.text??piece.left).join(''),before);
+ }
+});
+
+test('긴 첫 문장을 다시 쓴 뒤에도 짧은 다음 문장의 공통 표현을 보존한다',()=>{
+ const a='처음에는 오랜 시간 동안 많은 사람들과 소통하며 여러 프로젝트에 참여하고 성장할 수 있었습니다.';
+ const b='점심시간에 주문이 몰리면 대기열을 분리하고 주문 처리 순서를 조정해 평균 대기 시간을 5분으로 줄였습니다.';
+ const before=a+' 팀과 매주 실험 결과를 검토했습니다.',after=b+' 팀과 매일 실험 결과를 검토했습니다.';
+ assert.deepEqual(comparisonAnnotations(before,after).map(({previous,start,end})=>[previous,after.slice(start,end)]),[[a,b],['매주','매일']]);
+});
+
+test('공백만 바뀐 위치를 구분하고 일반 단어 변경도 함께 표시한다',()=>{
+ const before='첫  문장입니다. 마지막 문단입니다.  ';
+ const after='첫 문장입니다. 다음 문단입니다.';
+ const marks=comparisonAnnotations(before,after,{showSpaces:true});
+ assert.deepEqual(marks.filter(mark=>mark.kind==='space').map(mark=>mark.start),[1,after.length]);
+ assert.ok(marks.some(mark=>mark.previous==='마지막'));
+});
+
+test('한 글자 앞뒤의 공백을 함께 고쳐도 글자는 바뀐 것으로 표시하지 않는다',()=>{
+ const marks=comparisonAnnotations('첫  글  ','첫 글',{showSpaces:true});
+ assert.deepEqual(marks.map(mark=>[mark.start,mark.label]),[[1,'공백 2칸 → 1칸'],[3,'공백 2칸 삭제']]);
+});

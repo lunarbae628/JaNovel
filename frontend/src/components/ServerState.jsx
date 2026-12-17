@@ -2,9 +2,9 @@ import React, {useLayoutEffect, useRef} from 'react';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
 import {Notice} from './UI.jsx';
 
-export function LoadingScreen({label='불러오는 중', initial=false}) {
+export function LoadingScreen({label='불러오는 중', initial=false, folded=false}) {
   return <div className={initial ? 'app-loading' : 'app-loading is-delayed'} role="status" aria-label={label}>
-    <i aria-hidden="true"/>
+    <i className={folded?'is-folded':undefined} aria-hidden="true"/>
     <strong aria-hidden="true">JaNovel<span>.</span></strong>
   </div>;
 }

@@ -1,11 +1,23 @@
 import {build} from 'vite';
+import {readFileSync} from 'node:fs';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const here = new URL('./',import.meta.url);
 const folder = new URL('../../_workspace/',here);
 const bundle = await build({
   root:fileURLToPath(here), configFile:false, publicDir:false,
+  // 라이브러리 빌드가 SVG를 인라인으로 바꿀 때 빠뜨리는 #plane, #trail 등의 조각 주소를 보존한다.
+  plugins:[{
+    name:'inline-svg-fragments', enforce:'pre',
+    transform(css,id) {
+      if (!id.endsWith('.css') || !css.includes('.svg#')) return;
+      return css.replace(/url\((\.\.?\/[^()]+?\.svg)(#[\w-]+)\)/g,(_,file,fragment)=>{
+        const data=readFileSync(new URL(file,pathToFileURL(id)),'base64');
+        return `url("data:image/svg+xml;base64,${data}${fragment}")`;
+      });
+    },
+  }],
   resolve:{alias:[
     {find:/^\.{1,2}\/auth\.js$/,replacement:fileURLToPath(new URL('posting-api.js',here))},
     {find:'pdfjs-dist/build/pdf.worker.min.mjs?url',replacement:fileURLToPath(new URL('pdf-worker.js',here))},

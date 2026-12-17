@@ -1,0 +1,93 @@
+<svg id="still" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 160" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="az" x2=".34" y2="1"><stop stop-color="#54d6ff" offset="0"/><stop stop-color="#388bff" offset="0.5"/><stop stop-color="#3354e4" offset="1"/></linearGradient>
+    <linearGradient id="fur" x2=".1" y2="1"><stop stop-color="#fff" offset="0"/><stop stop-color="#fff" offset="0.5"/><stop stop-color="#f1f6ff" offset="1"/></linearGradient>
+    <linearGradient id="ink" x2=".25" y2="1"><stop stop-color="#303c66" offset="0"/><stop stop-color="#172245" offset="1"/></linearGradient>
+    <linearGradient id="gold" x2=".2" y2="1"><stop stop-color="#ffdc74" offset="0"/><stop stop-color="#ffaa3b" offset="1"/></linearGradient>
+  </defs>
+  <style>
+    #still:target *{animation:none}
+    @media(prefers-reduced-motion:no-preference){
+      .gleam,.glint{animation:twinkle 1.2s ease-in-out infinite}.glint{animation-delay:-.56s}
+      @keyframes twinkle{0%,100%{transform:scale(.55);opacity:.35}45%{transform:scale(1.05);opacity:1}}
+      .eye{animation:closeEyes 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+      @keyframes closeEyes{0%,68%,75%,100%{transform:scaleY(1)}71%,72%{transform:scaleY(.075)}}
+      .jog .eye{animation-delay:-.4s}
+      .rpm{transform-origin:107px 75px;animation:spin .30s linear infinite}
+      .jog{animation:jog .1s ease-in-out infinite}
+      .leg{animation:dash .2s linear infinite}.arm{animation:pump .2s ease-in-out infinite}
+      .back{animation-delay:-.1s}
+      .beret{transform-origin:-13px -32px;animation:lift .2s ease-in-out infinite}
+      .lines{animation:rush .3s ease-out infinite}.sweat{animation:drip .6s ease-out infinite}
+      .bolt{animation:electric .6s ease-in-out infinite;transform-origin:195px 40px}
+      @keyframes spin{to{transform:rotate(360deg)}}
+      @keyframes jog{50%{transform:translateY(-3.2px)}}
+      @keyframes dash{0%,100%{transform:translate(-19px,3px) rotate(38deg)}25%{transform:translate(0,-3px) rotate(-10deg)}50%{transform:translate(19px,2px) rotate(-28deg)}75%{transform:translate(0,7px)}}
+      @keyframes pump{0%,100%{transform:translate(-12px,-4px) rotate(32deg)}50%{transform:translate(11px,4px) rotate(-18deg)}}
+      @keyframes lift{50%{transform:translate(-5px,-6px) rotate(-8deg)}}
+      @keyframes drip{0%,100%{transform:none;opacity:0}23%{opacity:1}80%{transform:translate(-12px,-12px);opacity:0}}
+      @keyframes rush{0%{transform:translateX(12px);opacity:0}24%{opacity:.9}100%{transform:translateX(-10px);opacity:0}}
+      @keyframes electric{50%{transform:scale(.72);opacity:.62}}
+    }
+  </style>
+  <ellipse cx="107" cy="149" rx="72" ry="4.2" fill="#e1eaff"/>
+  <path d="M70 143 84 112H129L145 143Z" fill="#c9dafe"/>
+  <rect x="63" y="140" width="89" height="8" rx="4" fill="#637ec2"/>
+  <circle cx="107" cy="75" r="63" fill="#f1f6ff" stroke="#dbe7ff" stroke-width="14"/>
+  <g class="rpm">
+    <circle cx="107" cy="75" r="63" stroke="url(#az)" stroke-width="10" stroke-dasharray="143 23 19 13"/>
+    <circle cx="107" cy="75" r="53" stroke="#c2d7ff" stroke-dasharray="2 13.1" stroke-width="5"/>
+    <circle cx="107" cy="75" r="73" stroke="#8ab7ff" stroke-width="2" stroke-dasharray="32 67 65 65.34"/>
+  </g>
+  <circle cx="107" cy="75" r="56" stroke="#709bfe" stroke-width="1.55"/>
+  <g transform="translate(105 114)">
+    <g class="leg" transform="translate(-17 2) rotate(26)">
+      <ellipse rx="11" ry="6.5" fill="url(#fur)" stroke="#435884" stroke-width="2.05"/></g>
+    <g class="leg back" transform="translate(17 2) rotate(-25)">
+      <ellipse rx="11" ry="6.5" fill="url(#fur)" stroke="#435884" stroke-width="2.05"/></g></g>
+  <g transform="translate(109 79)">
+    <g class="jog">
+      <path fill="url(#fur)" stroke="#435884" stroke-width="2.05" d="M-23 7Q-34 46 0 41Q27 37 24 10Z"/>
+      <path d="M-23 22Q-2 29 19 19" stroke="#cedfff" stroke-width="7"/>
+      <g transform="translate(6 -9) rotate(6) scale(.72)"><g>
+          <path fill="url(#fur)" stroke="#435884" stroke-width="2.05" d="M-45-13C-53-24-43-37-29-30Q-8-42 21-32C32-45 46-36 42-23Q49-15 53-1C63 22 51 34 36 35Q-1 38-38 35C-55 34-61 20-54 3Q-51-6-45-13Z"/>
+          <path fill="#ffd5ca" d="M30-30q8-8 7 4Z"/>
+          <g transform="translate(10 3)">
+            <g class="eye">
+              <ellipse cx="-16" cy="1" rx="3.5" ry="4" fill="#192849"/>
+              <circle cx="-15.1" cy="-.2" r="1" fill="white"/>
+              <ellipse cx="16" cy="1" rx="3.5" ry="4" fill="#192849"/>
+              <circle cx="16.9" cy="-.2" r="1" fill="white"/></g>
+            <g fill="#ffa99f">
+              <ellipse cx="-28" cy="9" rx="6.7" ry="3.5"/>
+              <ellipse cx="28" cy="9" rx="6.7" ry="3.5"/></g>
+            <path stroke="#202c51" stroke-width="2.45" d="M-5 6q3 4 5 0 3 4 5 0"/>
+            <path d="m-22-9 6-2m34 0 5 2" stroke="#435884" stroke-width="2.15"/>
+          </g>
+          <g class="beret">
+            <g transform="rotate(-11 -15 -35)">
+              <path stroke="#24365e" stroke-width="4.3" d="M-15-52q1-5-4-7"/>
+              <path fill="url(#ink)" d="M-45-32C-62-47-30-58-7-54C14-51 25-43 13-34L10-28Q-14-33-41-26Z"/>
+              <path stroke="#527de5" stroke-width="3.7" d="M-41-29Q-17-36 10-31"/>
+              <path d="M-39-41Q-31-48-21-48" stroke="#5a6c9a" stroke-width="2.5"/>
+          </g></g>
+      </g></g>
+      <g transform="translate(-3 26)">
+        <g class="arm">
+          <ellipse rx="8" ry="6.65" fill="url(#fur)" stroke="#435884" stroke-width="2.05"/></g></g>
+      <g transform="translate(16 24)">
+        <g class="arm back">
+          <ellipse rx="7" ry="6" fill="url(#fur)" stroke="#435884" stroke-width="2.05"/></g></g>
+  </g></g>
+  <g stroke="#73a8ff" stroke-width="3.5" class="lines">
+    <path d="M14 75H58M23 86H69M48 97H63"/></g>
+  <path class="sweat" d="M73 55Q51 55 60 46Q63 43 73 55M70 61Q57 71 56 64T70 61Z" fill="#60bdfa"/>
+  <g class="bolt">
+    <path d="M184 39 196 18H207L198 34H209L187 62 192 40Z" fill="url(#gold)"/></g>
+  <g transform="translate(103 20) scale(-.46 .46)">
+    <path d="M184 39 196 18H207L198 34H209L187 62 192 40Z" fill="url(#gold)"/></g>
+  <g transform="translate(186 90) scale(0.7)">
+    <path class="gleam" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8Z" fill="#65baff"/></g>
+  <g transform="translate(24 31) scale(0.5)">
+    <path class="glint" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8Z" fill="#ffbc4f"/></g>
+</svg>

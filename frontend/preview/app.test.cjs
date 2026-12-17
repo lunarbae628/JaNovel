@@ -66,6 +66,8 @@ test('작성 중에 닫은 의견은 이력에서 다시 열리고 전송 실패
   await launch.click();
   assert.equal(await text.inputValue(),'마감 전에 알려 주세요.');
   const dialog=page.getByRole('dialog',{name:'의견 보내기'});
+  const plane=dialog.locator('.feedback-plane');
+  const waiting=await plane.screenshot();
   await button(dialog,'보내기').press('Enter');
   await page.locator('.improvement-dialog [role=alert]').waitFor();
   assert.ok(await dialog.evaluate(node=>node.contains(document.activeElement)));
@@ -74,6 +76,7 @@ test('작성 중에 닫은 의견은 이력에서 다시 열리고 전송 실패
   await launch.click();
   await button(dialog,'보내기').click();
   await page.getByText('잘 전달했어요!').waitFor();
+  assert.ok(!waiting.equals(await plane.screenshot()));
   assert.equal(requests.length,2);
   assert.deepEqual(requests[0],requests[1]);
   assert.deepEqual(Object.keys(requests[0]).sort(),['content','requestId']);
@@ -213,6 +216,77 @@ test('안 읽음에서 펼친 의견은 재연결 후에도 남고 권한 회수
   await reconnect();
   await page.getByText('접근 권한이 없어요.').waitFor();
   assert.equal(await page.getByText(opinion(1).content).count(),0);
+});
+
+for(const [task,description,image] of [
+  ['초안','초안을 작성하고 있어요.','writing-hamster'],
+  ['피드백 받기','문항과 본문을 살펴보고 있어요.','wheel-hamster'],
+  ['맞춤법 검사','맞춤법을 확인하고 있어요.','wheel-hamster'],
+  ['경험 추출','내 경험으로 저장할 내용을 찾고 있어요.','wheel-hamster'],
+  ['답변','답변을 작성하고 있어요.','writing-hamster'],
+]){
+  test(task+' 요청을 기다리는 동안에만 작업에 맞는 햄스터가 보인다',async t=>{
+    const gate=Promise.withResolvers();
+    t.after(()=>gate.resolve());
+    const page=await open(t,'/write/1/2',{
+      '/experiences':[saved],
+      '/questions/2/chat':async route=>{
+        if(route.request().method()==='GET')return route.fulfill({json:[]});
+        await gate.promise;
+        return route.fulfill({status:503});
+      },
+    });
+    if(task==='초안'){
+      await button(page,'경험으로 초안 받기').click();
+      const picker=page.getByRole('dialog',{name:'경험 고르기'});
+      await button(picker,saved.title).click();
+      await button(picker,'초안 만들기').click();
+    }else if(task==='답변'){
+      await page.getByLabel('AI에게 보낼 메시지').fill('다듬어 줘');
+      await button(page,'보내기').click();
+    }else await button(page,task).click();
+    const status=page.locator((task==='초안'?'.experience-picker-modal ':'.chat-panel ')+'.chat-pending[role=status]');
+    await status.waitFor();
+    assert.equal(await status.innerText(),description);
+    const hamster=status.locator('img[alt=""]');
+    const picture=await hamster.evaluate(async img=>{await img.decode();return img.currentSrc;});
+    assert.ok(picture.includes(image) && picture.endsWith('#still'),picture);
+    if(task==='피드백 받기'||task==='초안'){
+      const still=await hamster.screenshot();
+      await page.waitForTimeout(160);
+      assert.ok(still.equals(await hamster.screenshot()));
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.waitForTimeout(260);
+      assert.ok(!still.equals(await hamster.screenshot()));
+    }
+    gate.resolve();
+    await status.waitFor({state:'detached'});
+  });
+}
+
+test('모바일 빈 문항에서 초안 요청 후 채팅을 열지 않아도 글 쓰는 햄스터가 보인다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+    '/experiences':[saved],
+    '/questions/2/chat':async route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:[]});
+      await gate.promise;
+      return route.fulfill({status:503});
+    },
+  });
+  await page.setViewportSize({width:360,height:740});
+  await button(page,'전체 경험에서 고르기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await button(picker,saved.title).click();
+  await button(picker,'초안 만들기').click();
+  const pending=page.locator('.draft-starter .chat-pending');
+  await pending.waitFor();
+  assert.equal(await page.locator('.chat-pending:visible').count(),1);
+  assert.ok(await pending.locator('img').isVisible());
+  gate.resolve();
+  await pending.waitFor({state:'detached'});
 });
 
 for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat=1','/experience-chat']]) {
@@ -391,7 +465,55 @@ test('배포 CSS 재시도까지 실패하면 깨진 화면 대신 직접 다시
   assert.equal(requests,3);
 });
 
-test('첫 화면의 햄스터는 로그인이 빨리 끝나도 첫 표시부터 최소 300ms 동안 보인다',async t=>{
+test('동작 줄이기에서는 로그인 확인 뒤 비행을 생략하고 랜딩 첫 화면을 바로 연다',async t=>{
+  const refresh=Promise.withResolvers();
+  t.after(()=>refresh.resolve());
+  const page=await open(t,'/',{'/auth/refresh':async route=>{
+    await refresh.promise;
+    await route.fulfill({status:401});
+  }});
+  const scene=page.locator('#root > .app-loading i');
+  await scene.waitFor();
+  assert.match(await scene.evaluate(el=>getComputedStyle(el).backgroundImage),/loading-j/);
+  refresh.resolve();
+  await page.locator('.land-hero').waitFor();
+  assert.equal(await scene.count(),0);
+  assert.equal(await page.locator('.land-intro').count(),0);
+  assert.equal(await page.locator('.land-plane').evaluate(el=>el.getAnimations().length),0);
+});
+
+test('J 주위를 돌며 커진 비행기 한 대가 랜딩 제목 옆 점선 끝에 그대로 남는다',async t=>{
+  const refresh=Promise.withResolvers();
+  t.after(()=>refresh.resolve());
+  const page=await open(t,'/',{'/auth/refresh':async route=>{
+    await refresh.promise;
+    await route.fulfill({status:401});
+  }});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  refresh.resolve();
+  await page.locator('.land-hero').waitFor();
+  const plane=page.locator('.land-plane');
+  assert.equal(await plane.count(),1);
+  const [left,right,large,end,still]=await plane.evaluate(async el=>{
+    const [flight]=el.getAnimations();
+    flight.pause();
+    function at(progress) {
+      flight.currentTime=progress*flight.effect.getTiming().duration;
+      return el.getBoundingClientRect().toJSON();
+    }
+    const samples=[.12,.35,.64,1].map(at);
+    flight.finish();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return [...samples,el.getBoundingClientRect().toJSON()];
+  });
+  assert.ok(left.x+left.width<720 && right.x>720);
+  assert.ok(large.width>left.width*2 && large.width>end.width);
+  assert.ok(end.x>0 && end.x+end.width<left.x && end.y<left.y);
+  assert.ok(Math.abs(still.x-end.x)<1 && Math.abs(still.y-end.y)<1);
+  assert.equal(await page.locator('.land-intro').count(),0);
+});
+
+test('첫 화면의 로고는 로그인이 빨리 끝나도 첫 표시부터 최소 300ms 동안 보인다',async t=>{
   const page=await open(t,'/applications',{'/experiences':[saved]});
   const shown=await page.waitForFunction(()=>{
     const first=performance.getEntriesByName('first-contentful-paint')[0];
@@ -402,7 +524,7 @@ test('첫 화면의 햄스터는 로그인이 빨리 끝나도 첫 표시부터 
   await page.getByRole('navigation',{name:'전역 메뉴'}).waitFor();
 });
 
-test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표시하고 동작 줄이기를 따른다',async t=>{
+test('로그인 확인부터 작성 이력을 열 때까지 접힌 J가 움직이고 동작 줄이기에서는 멈춘다',async t=>{
   const refresh=Promise.withResolvers(), writingReady=Promise.withResolvers();
   t.after(()=>{refresh.resolve();writingReady.resolve()});
   const page=await open(t,'/write/1/2',{
@@ -412,36 +534,15 @@ test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표
   const loading=page.getByRole('status',{name:'불러오는 중'});
   await loading.waitFor();
   assert.ok(await loading.getByText('JaNovel.',{exact:true}).isVisible());
-  const writer=loading.locator('i');
-  assert.ok(await writer.isVisible());
-  assert.equal(await loading.evaluate(el=>getComputedStyle(el,'::after').content),'none');
-  // 햄스터 위 말풍선만 캡처해 펜이 움직이는 것과 별도로 확인한다.
-  const {x,y,width,height}=await writer.boundingBox();
-  const bubble=()=>page.screenshot({clip:{x:x+width*.75,y:y-height*.24,width:width*.4,height:height*.31}});
-  assert.notEqual(await writer.evaluate(el=>getComputedStyle(el,'::after').backgroundImage),'none');
+  const scene=loading.locator('i');
+  assert.ok(await scene.isVisible());
   assert.equal(await loading.evaluate(el=>el.getAnimations({subtree:true}).length),0);
-  // SVG 내부 동작은 getAnimations()에 잡히지 않는다. 가장자리의 미세한 색상 반올림은 무시한다.
-  const changed=(before,after)=>page.evaluate(async frames=>{
-    const [a,b]=await Promise.all(frames.map(async bytes=>{
-      const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
-      const ctx=new OffscreenCanvas(image.width,image.height).getContext('2d');
-      ctx.drawImage(image,0,0);
-      return ctx.getImageData(0,0,image.width,image.height).data;
-    }));
-    return a.some((value,i)=>Math.abs(value-b[i])>8);
-  },[Array.from(before),Array.from(after)]);
-  const still=await writer.screenshot();
-  const quiet=await bubble();
+  const still=await scene.screenshot();
   await page.waitForTimeout(180);
-  assert.equal(await changed(still,await writer.screenshot()),false);
-  assert.equal(await changed(quiet,await bubble()),false);
+  assert.ok(still.equals(await scene.screenshot()));
   await page.emulateMedia({reducedMotion:'no-preference'});
-  const start=await writer.screenshot();
-  const first=await bubble();
-  await page.waitForTimeout(180);
-  assert.equal(await changed(start,await writer.screenshot()),true);
-  await page.waitForTimeout(450);
-  assert.equal(await changed(first,await bubble()),true);
+  await page.waitForTimeout(600);
+  assert.ok(!still.equals(await scene.screenshot()));
   refresh.resolve();
   await page.getByRole('status',{name:'작성 이력을 불러오는 중이에요.'}).waitFor();
   writingReady.resolve();
@@ -651,7 +752,6 @@ test('지원 현황에서 면접을 열면 사이드바가 유지되고 목록 �
   assert.equal(await loading.evaluate(el=>getComputedStyle(el).opacity),'1');
   assert.ok(await loading.locator('i').evaluate(el=>getComputedStyle(el).backgroundImage!=='none'));
   assert.ok(!(await loading.getByText('JaNovel.',{exact:true}).isVisible()));
-  assert.notEqual(await loading.locator('i').evaluate(el=>getComputedStyle(el,'::after').backgroundImage),'none');
   await menu('내 경험').click();
   await page.getByRole('heading',{name:'내 경험',exact:true}).waitFor();
   const response=page.waitForResponse('**/api/interviews');
@@ -1327,7 +1427,824 @@ const feedbackMessage={id:2,clientId:'feedback',role:'assistant',kind:'chat',act
   source:'draft:server-version-3',baseText:'첫 글',text:'표현을 다듬어 보세요.',
   feedback:{checks:[],points:[{type:'improve',title:'표현',quote:'첫 글',reason:'순서를 명확하게 써 주세요.',suggestion:'첫 번째 글'}]}};
 
-for(const scenario of ['버전 삭제','본문 저장','본문 저장 후 스냅샷 선택']){
+for(const width of [1440,360]){
+  test('지원 현황으로 이동할 때 AI 검토 중 직접 쓴 글을 보호한다 · '+width,async t=>{
+    const page=await open(t,'/write/1/2',{'/questions/2/chat':[feedbackMessage]});
+    await page.setViewportSize({width,height:800});
+    if(width===360)await button(page,'AI 채팅').click();
+    await button(page,'수정안 보기').click();
+    const edit=page.getByRole('textbox',{name:'적용할 글 수정'});
+    await edit.press('ControlOrMeta+a');
+    await page.keyboard.insertText('직접 고친 글');
+    const back=page.getByRole('link',{name:'지원 현황'});
+    await back.click();
+    await button(page,'계속 검토').click();
+    assert.match(await edit.textContent(),/직접 고친 글/);
+    await back.click();
+    await button(page,'버리고 이동').click();
+    await page.waitForURL('**/applications');
+  });
+}
+
+test('AI 중간 문장을 고치고 앞뒤 제안을 모두 선택해도 실행 취소는 중간 문장만 고친다',async t=>{
+  const body='대학 축제에 갔습니다.\n\n점심시간에 주문이 몰렸습니다.\n\n대기 시간이 10분이었습니다.';
+  const candidate=body.replace('대학','학교').replace('점심시간에','점심').replace('10분','5분');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox');
+  await button(review,'부분 수정').click();
+  await review.locator('.review-card').nth(1).click();
+  await button(review,'변경 비교').click();
+  await edit.locator('ins').dblclick();
+  await page.keyboard.insertText('오후');
+  await button(review,'부분 수정').click();
+  await button(review,'모두 선택').click();
+  await button(review,'변경 비교').click();
+  const preview=review.getByLabel('적용할 글',{exact:true});
+  await edit.press('ControlOrMeta+z');
+  await button(review,'결과 미리보기').click();
+  assert.equal(await preview.textContent(),candidate);
+  await button(review,'검토로 돌아가기').click();
+  await edit.press('ControlOrMeta+Shift+z');
+  await button(review,'결과 미리보기').click();
+  assert.equal(await preview.textContent(),candidate.replace('점심','오후'));
+});
+
+test('AI가 문단 사이에 빈 줄만 추가해도 검토하고 취소할 수 있다',async t=>{
+  const body='첫 문장입니다.\n다음 문장입니다.',candidate=body.replace('\n','\n\n');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await review.getByRole('textbox').getByText('줄바꿈 1회 → 2회').waitFor();
+  await button(review,'부분 수정').click();
+  const card=review.getByRole('button',{name:/줄바꿈/});
+  await card.click();
+  assert.equal(await review.getByLabel('선택 결과').locator('.review-doc').textContent(),candidate);
+  await card.click();
+  assert.ok(await button(review,'본문에 적용').isDisabled());
+});
+
+test('자소서 채팅이 실패한 뒤 맞춤법 검사를 해도 실패한 글만 같은 요청으로 다시 보낼 수 있다',async t=>{
+  const requests=[],messages=[];
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':async route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:messages});
+    const request=route.request().postDataJSON();
+    requests.push(request);
+    if(requests.length===1)return route.abort('connectionreset');
+    const user={...request,id:messages.length+1,role:'user'};
+    const assistant={id:user.id+1,clientId:request.clientId+'-reply',role:'assistant',text:request.action?'검사 완료':'답변 완료'};
+    messages.push(user,assistant);
+    return route.fulfill({json:{user,assistant}});
+  }});
+  const input=page.getByLabel('AI에게 보낼 메시지');
+  await input.fill('첫 문장을 다듬어 줘');
+  await input.press('Enter');
+  await button(page,'다시 시도').waitFor();
+  await input.fill('다음 질문');
+  await button(page,'맞춤법 검사').click();
+  await page.getByText('검사 완료',{exact:true}).waitFor();
+  await button(page,'다시 시도').click();
+  await page.getByText('답변 완료',{exact:true}).waitFor();
+  assert.deepEqual(requests[0],requests[2]);
+  assert.equal(await input.inputValue(),'다음 질문');
+  assert.equal(await button(page,'다시 시도').count(),0);
+  assert.equal(await page.getByText('첫 문장을 다듬어 줘',{exact:true}).count(),1);
+});
+
+for(const entry of ['버전 목록','작성 메뉴']){
+  test(entry+'에서 새 버전을 만들기 전에 검토 중 직접 쓴 내용을 버릴지 확인한다',async t=>{
+    const page=await open(t,'/write/1/2',{'/questions/2/chat':[feedbackMessage]});
+    await button(page,'수정안 보기').click();
+    const edit=page.getByRole('textbox',{name:'적용할 글 수정'});
+    await edit.press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');
+    await page.keyboard.insertText(' 직접 입력');
+    async function newVersion(){
+      if(entry==='버전 목록')await button(page,'새 버전').click();
+      else{
+        await button(page,'작성 메뉴').click();
+        await page.getByRole('menuitem',{name:'새 버전',exact:true}).click();
+      }
+      await page.getByRole('dialog').waitFor();
+      assert.ok(await button(page,'계속 검토').isVisible());
+    }
+    await newVersion();
+    await button(page,'계속 검토').click();
+    assert.match(await edit.innerText(),/직접 입력/);
+    await newVersion();
+    await button(page,'버리고 이동').click();
+    await page.getByRole('dialog',{name:'새 버전'}).waitFor();
+    assert.equal(await edit.count(),0);
+  });
+}
+
+test('대화 삭제 중 다시 연 문항에서는 전송을 막고 입력은 그대로 남긴다',async t=>{
+  const gate=Promise.withResolvers(),requests=[],messages=[feedbackMessage];
+  const page=await open(t,'/application/1',{
+    '/questions/2/chat':async route=>{
+      const method=route.request().method();
+      if(method==='GET')return route.fulfill({json:messages});
+      if(method==='DELETE'){
+        await gate.promise;
+        messages.length=0;
+        return route.fulfill({status:204});
+      }
+      const user={...route.request().postDataJSON(),id:3,role:'user'};
+      requests.push(user.text);
+      const assistant={id:4,role:'assistant',clientId:'answer',text:'응답'};
+      messages.push(user,assistant);
+      return route.fulfill({json:{user,assistant}});
+    },
+  });
+  t.after(()=>gate.resolve());
+  await button(page,'자소서 작성').click();
+  await button(page,'대화 지우기').click();
+  await button(page.getByRole('dialog'),'대화 지우기').click();
+  await page.getByText('지우는 중…').waitFor();
+  await page.goBack();
+  await button(page,'자소서 작성').waitFor();
+  await page.goForward();
+  const input=page.getByLabel('AI에게 보낼 메시지');
+  await input.fill('남아야 하는 메시지');
+  await input.press('Enter');
+  assert.equal(await input.inputValue(),'남아야 하는 메시지');
+  assert.ok(await button(page,'보내기').isDisabled());
+  assert.deepEqual(requests,[]);
+  gate.resolve();
+  await button(page,'보내기').click();
+  await page.getByRole('log').getByText('응답',{exact:true}).waitFor();
+  assert.deepEqual(requests,['남아야 하는 메시지']);
+  assert.equal(await input.inputValue(),'');
+});
+
+for(const [body,candidate,label] of [
+  ['첫 글  ','첫 글','공백 2칸 삭제'],
+  ['첫  문장','첫 문장','공백 2칸 → 1칸'],
+  ['첫 글','첫 글  ','공백 2칸 추가'],
+]){
+  test('맞춤법에서 공백만 달라져도 위치와 개수를 보고 부분 수정을 선택한다 · '+label,async t=>{
+    const page=await open(t,'/write/1/2',{
+      '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+      '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+    });
+    await button(page,'본문에서 검토').click();
+    const review=page.getByRole('region',{name:'AI 수정안 검토'});
+    const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+    await edit.waitFor();
+    for(const mode of ['변경 비교','나란히']){
+      await button(review,mode).click();
+      assert.ok(await edit.getByText(label,{exact:true}).isVisible());
+    }
+    await button(review,'부분 수정').click();
+    const card=review.getByRole('button',{name:/공백/});
+    const box=await card.boundingBox();
+    assert.ok(box.width>0&&box.height>0);
+    assert.equal(await card.getAttribute('aria-pressed'),'false');
+    assert.equal(await review.getByLabel('선택 결과').locator('.review-doc').textContent(),body);
+    await card.click();
+    assert.equal(await review.getByLabel('선택 결과').locator('.review-doc').textContent(),candidate);
+    await card.press('Enter');
+    assert.equal(await review.getByLabel('선택 결과').locator('.review-doc').textContent(),body);
+    await card.press('Enter');
+    await button(review,'결과 미리보기').click();
+    assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),candidate);
+  });
+}
+
+test('축약 제안 반영 뒤 다른 구절을 고쳐도 원래 위치의 반영 상태만 유지한다',async t=>{
+  const first={...feedbackMessage.feedback.points[0],title:'축약',quote:'직접 문제를 해결했습니다.',suggestion:'문제를 해결했습니다.'};
+  const second={...first,title:'성과',quote:'결과를 공유했습니다.',suggestion:'동료에게 결과를 공유했습니다.'};
+  const body=first.quote+' '+second.quote;
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,baseText:body,feedback:{checks:[],points:[first,second]}}],
+  });
+  for(const point of [first,second]){
+    const card=page.locator('.feedback-point').filter({hasText:point.title});
+    await button(card,'수정안 보기').click();
+    await page.getByRole('textbox',{name:'적용할 글 수정'}).waitFor();
+    await button(page,'본문에 적용').click();
+    await button(page,'아니요, 바로 적용').click();
+    await card.getByText('반영됨').waitFor();
+  }
+  assert.equal(await page.getByText('반영됨',{exact:true}).count(),2);
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  assert.equal(await editor.inputValue(),first.suggestion+' '+second.suggestion);
+  await editor.fill('다른 글입니다. '+second.suggestion+' '+first.suggestion);
+  await page.getByText('이전 본문 기준').first().waitFor();
+  assert.equal(await page.getByRole('button',{name:/축약.*반영됨/}).count(),0);
+});
+
+for(const retry of [false,true]){
+  test('자소서 채팅 전송 즉시 입력을 비우고 '+(retry?'실패와 재시도':'응답')+' 뒤에도 새로 입력한 같은 문장을 남긴다',async t=>{
+    const requests=[],messages=[],gate=Promise.withResolvers();
+    const page=await open(t,'/write/1/2',{'/questions/2/chat':async route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:messages});
+      const sent=route.request().postDataJSON();
+      requests.push(sent);
+      await gate.promise;
+      if(retry&&requests.length===1)return route.abort('connectionreset');
+      const user={...sent,id:1,role:'user'};
+      const assistant={id:2,clientId:'reply',role:'assistant',text:'함께 다듬어 볼게요.'};
+      messages.push(user,assistant);
+      return route.fulfill({json:{user,assistant}});
+    }});
+    t.after(()=>gate.resolve());
+    const panel=page.locator('#chat-panel'), input=panel.getByLabel('AI에게 보낼 메시지');
+    const text='첫 문장을 다듬어 줘';
+    await input.fill(text);
+    await input.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+    await input.press('Shift+Enter');
+    assert.equal(await input.inputValue(),text+'\n');
+    if(retry)await button(panel,'보내기').click();
+    else await input.press('Enter');
+    const loading=panel.getByRole('status').filter({hasText:'답변을 작성'});
+    await loading.waitFor();
+    assert.equal(await loading.locator('.lucide-sparkles').count(),0);
+    assert.equal(await input.inputValue(),'');
+    assert.ok(await input.evaluate(el=>document.activeElement===el));
+    const bubble=panel.locator('.chat-messages').getByText(text,{exact:true});
+    assert.equal(await bubble.count(),1);
+    await input.fill(text);
+    await input.press('Enter');
+    assert.ok(await button(panel,'보내기').isDisabled());
+    gate.resolve();
+    if(retry){
+      await button(panel,'다시 시도').waitFor();
+      assert.equal(await bubble.count(),1);
+      assert.equal(await input.inputValue(),text);
+      await button(panel,'다시 시도').click();
+    }
+    await panel.getByText('함께 다듬어 볼게요.').waitFor();
+    assert.equal(requests.length,retry?2:1);
+    assert.deepEqual(requests.at(-1),requests[0]);
+    assert.equal(await bubble.count(),1);
+    assert.ok(await loading.isHidden());
+    assert.equal(await input.inputValue(),text);
+  });
+}
+
+test('자소서 채팅 응답을 기다리며 이전 대화를 읽으면 새 답변이 스크롤을 빼앗지 않는다',async t=>{
+  const messages=Array.from({length:30},(_,i)=>({id:i+1,role:'user',text:'이전 대화 '+i,clientId:'old'+i}));
+  const gate=Promise.withResolvers();
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':async route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:messages});
+    await gate.promise;
+    const user={...route.request().postDataJSON(),id:31,role:'user'};
+    const assistant={id:32,role:'assistant',clientId:'reply',text:'새 답변'};
+    messages.push(user,assistant);
+    return route.fulfill({json:{user,assistant}});
+  }});
+  await page.getByLabel('AI에게 보낼 메시지').fill('다듬어 줘');
+  await button(page,'보내기').click();
+  await page.getByText(/답변을 작성하고/).waitFor();
+  const scroll=page.locator('.chat-messages');
+  await scroll.evaluate(el=>el.scrollTop=0);
+  await frames(page);
+  gate.resolve();
+  await page.getByText('새 답변',{exact:true}).waitFor();
+  await frames(page);
+  assert.equal(await scroll.evaluate(el=>el.scrollTop),0);
+});
+
+test('AI 제안 본문을 눌러 비교하며 고친 글은 적용 전까지 저장되지 않고 미리보기와 되돌리기에도 유지된다',async t=>{
+  const body='서버에서 주문을 조회하는 평균 응답 시간을 줄였습니다.\n\n주문 과정도 개선했습니다.';
+  const candidate=body.replace('줄였습니다.','단축했습니다.');
+  const point={...feedbackMessage.feedback.points[0],quote:'줄였습니다.',suggestion:'단축했습니다.'};
+  const writes=[];
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,baseText:body,feedback:{checks:[],points:[point]}}],
+    '/versions/3/draft':route=>{
+      const saved=route.request().postDataJSON();
+      writes.push(saved.body);
+      return route.fulfill({json:{...draft,body:saved.body,revision:2}});
+    },
+  });
+  await button(page,'수정안 보기').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.click({position:{x:14,y:18}});
+  assert.ok(await edit.evaluate(el=>el.contains(document.getSelection().anchorNode)&&document.getSelection().anchorOffset<5));
+  assert.equal(await edit.locator('del').textContent(),'줄였습니다.');
+  assert.equal(await edit.locator('ins').textContent(),'단축했습니다.');
+  await edit.press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');
+  await page.keyboard.insertText(' 다시 확인했습니다.');
+  await edit.press('ControlOrMeta+z');
+  await button(review,'결과 미리보기').click();
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),candidate);
+  await button(review,'검토로 돌아가기').click();
+  await edit.press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');
+  await edit.press('Enter');
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'테스',selectionStart:2,selectionEnd:2});
+  await page.waitForTimeout(220);
+  await cdp.send('Input.insertText',{text:'테스트를 추가했습니다.'});
+  await edit.locator('ins').filter({hasText:'테스트를 추가했습니다.'}).waitFor();
+  const result=candidate+'\n테스트를 추가했습니다.';
+  await button(review,'결과 미리보기').click();
+  await button(review,'검토로 돌아가기').click();
+  await edit.press('ControlOrMeta+z');
+  assert.doesNotMatch(await edit.textContent(),/테스트를 추가했습니다/);
+  await edit.press('ControlOrMeta+Shift+z');
+  assert.match(await edit.textContent(),/테스트를 추가했습니다/);
+  await button(review,'나란히').click();
+  assert.match(await edit.textContent(),/테스트를 추가했습니다/);
+  await button(review,'검토 닫기').click();
+  await button(page,'계속 검토').click();
+  assert.deepEqual(writes,[]);
+  await button(review,'결과 미리보기').click();
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),result);
+  await button(review,'본문에 적용').click();
+  await button(review,'아니요, 바로 적용').click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),result);
+  await page.getByRole('button',{name:/^되돌리기 \(/}).click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),body);
+});
+
+test('AI가 첫 문장을 바꾼 뒤 다음 문장에 한글을 입력해도 해당 어절만 비교한다',async t=>{
+  const quote='중학교 때부터 개발을 좋아해 다양한 프로젝트에 참여했습니다.';
+  const suggestion='주문 처리 방식을 바꿔 축제 부스의 대기 시간을 4분의 1로 줄였습니다.';
+  const rest=' 대학 축제에서 주문 처리 시스템을 만들며 협업의 중요성을 배웠습니다.';
+  const body=quote+rest;
+  const point={...feedbackMessage.feedback.points[0],quote,suggestion};
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,baseText:body,feedback:{checks:[],points:[point]}}],
+  });
+  await button(page,'수정안 보기').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  for(const char of ' 대학 축제에')await edit.press('ArrowRight');
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'에',selectionStart:1,selectionEnd:1});
+  await page.waitForTimeout(200);
+  await cdp.send('Input.insertText',{text:'ㄹㅇ'});
+  await page.waitForTimeout(220);
+  assert.deepEqual(await edit.locator('del').allTextContents(),[quote,'축제에서']);
+  assert.deepEqual(await edit.locator('ins').allTextContents(),[suggestion,'축제에ㄹㅇ서']);
+  await button(review,'결과 미리보기').click();
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),suggestion+rest.replace('축제에서','축제에ㄹㅇ서'));
+});
+
+test('AI 변경 비교는 연필 없이 제안을 직접 고치고 나란히에서도 원문과 최신 수정안을 비교한다',async t=>{
+  const body='대학 축제에서 주문 시스템을 개발했습니다. 점심시간에 주문이 몰렸습니다.';
+  const candidate=body.replace('대학','학교').replace('점심시간에','점심 무렵');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  assert.equal(await review.getByRole('button',{name:/직접 수정|전체 제안 수정|선택|그대로 두기|변경 내용 보기/}).count(),0);
+  assert.deepEqual(await edit.locator('ins').allTextContents(),['학교','점심 무렵']);
+  await edit.locator('ins').first().dblclick();
+  assert.equal(await page.evaluate(()=>getSelection().toString()),'학교');
+  await page.keyboard.insertText('교내');
+  await button(review,'나란히').click();
+  const left=review.getByLabel('원문',{exact:true}).locator('.review-doc');
+  const right=review.getByLabel('수정안',{exact:true});
+  assert.equal(await left.textContent(),body);
+  assert.equal(await left.locator('mark,ins,del,button,[contenteditable=true]').count(),0);
+  assert.equal(await right.getByRole('textbox').count(),1);
+  assert.equal(await right.locator('button,[role=button]').count(),0);
+  assert.equal(await review.getByRole('button',{name:/선택|그대로 두기|이전 변경|다음 변경/}).count(),0);
+  await edit.locator('ins').filter({hasText:'교내'}).waitFor();
+  assert.deepEqual(await edit.locator('ins').allTextContents(),['교내','점심 무렵']);
+  assert.equal(await edit.locator('del').count(),0);
+  assert.equal(await right.locator('[aria-pressed=true],[title="다시 누르면 취소"]').count(),0);
+  await button(review,'부분 수정').click();
+  const choices=review.getByLabel('바뀌는 문장').getByRole('button');
+  assert.equal(await choices.count(),1);
+  assert.match(await choices.innerText(),/점심 무렵/);
+  await button(review,'나란히').click();
+  await edit.locator('ins').last().click();
+  await page.keyboard.press('ControlOrMeta+ArrowDown');
+  await page.keyboard.insertText(' ajkxu');
+  await button(review,'변경 비교').click();
+  await edit.locator('ins').filter({hasText:'ajkxu'}).waitFor();
+  await edit.press('ControlOrMeta+z');
+  assert.doesNotMatch(await edit.textContent(),/ajkxu/);
+  await edit.press('ControlOrMeta+Shift+z');
+  await button(review,'결과 미리보기').click();
+  const expected=candidate.replace('학교','교내')+' ajkxu';
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),expected);
+  await button(review,'본문에 적용').click();
+  await button(page,'아니요, 바로 적용').click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),expected);
+});
+
+test('AI 나란히는 오른쪽에 바뀐 단어만 파란색으로 표시하고 변경 비교에서만 교체 전 표현을 겹쳐 보여 준다',async t=>{
+  const body='중학교 때부터 개발을 좋아해 다양한 프로젝트에 참여했습니다. 대학 축제에서 주문 처리 시스템을 만들었습니다.';
+  const candidate=body.replace('대학','학교');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await page.setViewportSize({width:1440,height:850});
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await button(review,'나란히').click();
+  const edit=review.getByRole('textbox');
+  await edit.locator('ins').waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  assert.equal(await edit.locator('del').count(),0);
+  assert.equal(await edit.innerText(),candidate);
+  const style=await edit.locator('ins').evaluate(el=>{
+    const css=getComputedStyle(el);
+    return [css.color,css.backgroundColor,css.textDecorationLine];
+  });
+  assert.deepEqual(style,['rgb(38, 83, 180)','rgb(238, 244, 255)','none']);
+  await button(review,'변경 비교').click();
+  const removed=await edit.locator('del').boundingBox(),added=await edit.locator('ins').boundingBox();
+  assert.ok(Math.abs(removed.x-added.x)<2 && added.y-removed.y>0 && added.y-removed.y<22,JSON.stringify({removed,added}));
+});
+
+test('AI 부분 수정은 기존 글로 시작하고 오른쪽에서 누른 문장만 왼쪽에 반영하거나 취소한다',async t=>{
+  const body='대학 축제에서 주문을 받았습니다. 점심시간에 손님이 몰렸습니다.';
+  const candidate=body.replace('대학','학교').replace('점심시간에','점심 무렵');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const apply=button(review,'본문에 적용');
+  await button(review,'부분 수정').click();
+  const left=review.getByLabel('선택 결과').locator('.review-doc');
+  const choices=review.getByLabel('바뀌는 문장').getByRole('button');
+  assert.equal(await left.textContent(),body);
+  assert.ok((await left.boundingBox()).x<(await choices.first().boundingBox()).x);
+  assert.ok(await apply.isDisabled());
+  assert.equal(await review.locator('.review-card[aria-pressed=true]').count(),0);
+  await button(review,'변경 비교').click();
+  assert.deepEqual(await review.getByRole('textbox').locator('ins').allTextContents(),['학교','점심 무렵']);
+  await button(review,'부분 수정').click();
+  await choices.last().click();
+  assert.equal(await left.textContent(),body.replace('점심시간에','점심 무렵'));
+  assert.ok(await apply.isEnabled());
+  await choices.first().click();
+  assert.equal(await left.textContent(),candidate);
+  await choices.last().click();
+  assert.equal(await left.textContent(),body.replace('대학','학교'));
+  await choices.first().click();
+  assert.equal(await left.textContent(),body);
+  assert.ok(await apply.isDisabled());
+});
+
+test('AI 적용 버튼은 세 가지 검토 보기와 결과 미리보기에서 항상 글 위에 위치한다',async t=>{
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':[feedbackMessage]});
+  await button(page,'수정안 보기').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await review.getByRole('textbox').waitFor();
+  for(const view of ['변경 비교','나란히','부분 수정','결과 미리보기']){
+    await button(review,view).click();
+    const bar=await button(review,'본문에 적용').boundingBox();
+    const content=await review.locator('.review-body').boundingBox();
+    assert.ok(bar.y>=0&&bar.y+bar.height<=content.y,view);
+  }
+});
+
+test('AI 나란히에서 직접 원문으로 되돌린 곳은 강조가 사라지고 새로 쓴 부분만 강조한다',async t=>{
+  const body='대학 축제에서 주문 시스템을 개발했습니다.';
+  const candidate=body.replace('대학','학교');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await button(review,'나란히').click();
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  await edit.press('ControlOrMeta+a');
+  await page.keyboard.insertText(body);
+  await edit.locator('ins').waitFor({state:'detached'});
+  assert.equal(await edit.locator('del').count(),0);
+  assert.ok(await button(review,'본문에 적용').isDisabled());
+  await page.keyboard.insertText(' 운영했습니다.');
+  await edit.locator('ins').filter({hasText:'운영했습니다.'}).waitFor();
+  await button(review,'변경 비교').click();
+  assert.deepEqual(await edit.locator('ins').allTextContents(),['운영했습니다.']);
+  assert.equal(await edit.locator('del').count(),0);
+});
+
+test('AI 구절을 한글로 바꾸다가 바로 나란히와 부분 수정으로 이동해도 입력과 선택이 모두 남는다',async t=>{
+  const body='대학 축제에서 주문 시스템을 개발했습니다. 점심시간에 주문이 몰렸습니다.';
+  const candidate=body.replace('대학','학교').replace('점심시간에','점심 무렵');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.locator('ins').first().dblclick();
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'교내',selectionStart:2,selectionEnd:2});
+  const choice=await button(review,'나란히').boundingBox();
+  await page.mouse.click(choice.x+12,choice.y+12);
+  await edit.locator('ins').filter({hasText:'교내'}).waitFor();
+  assert.deepEqual(await edit.locator('ins').allTextContents(),['교내','점심 무렵']);
+  await button(review,'부분 수정').click();
+  const cards=review.getByLabel('바뀌는 문장').getByRole('button');
+  assert.equal(await cards.count(),1);
+  const result=review.getByLabel('선택 결과').locator('.review-doc');
+  assert.equal(await result.textContent(),body.replace('대학','교내'));
+  await cards.first().click();
+  assert.equal(await result.textContent(),candidate.replace('학교','교내'));
+  await cards.first().click();
+  await button(review,'변경 비교').click();
+  assert.deepEqual(await edit.locator('ins').allTextContents(),['교내']);
+  await button(review,'결과 미리보기').click();
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),body.replace('대학','교내'));
+});
+
+test('AI 편집 중 긴 글의 처음과 끝으로 이동해도 선택한 어절은 위아래 도구에 가리지 않는다',async t=>{
+  const body='대학 축제에서 주문 시스템을 개발했습니다.\n'+'팀원들과 문제를 해결했습니다.\n'.repeat(45)+'점심시간에 주문이 몰렸습니다.';
+  const candidate=body.replace('대학','학교').replace('점심시간에','점심 무렵');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await page.setViewportSize({width:360,height:740});
+  await button(page,'AI 채팅').click();
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  for(const name of ['변경 비교','나란히']){
+    await button(review,name).click();
+    for(const end of [true,false]){
+      await edit.press(process.platform==='darwin'?(end?'Meta+ArrowDown':'Meta+ArrowUp'):(end?'Control+End':'Control+Home'));
+      await frames(page);
+      const mark=await edit.evaluate(el=>{
+        const selection=getSelection(),rect=selection.getRangeAt(0).getBoundingClientRect();
+        return {focused:el.contains(selection.anchorNode),top:rect.top,bottom:rect.bottom};
+      });
+      const footer=await review.locator('.review-footer').boundingBox();
+      assert.ok(mark.focused&&mark.top>=footer.y+footer.height&&mark.bottom<=page.viewportSize().height,JSON.stringify({mark,footer}));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth));
+    }
+  }
+});
+
+test('AI에서 선택한 구절만 비교 편집하고 직접 바꾼 문장은 보기 전환과 일괄 선택 뒤에도 보존한다',async t=>{
+  const body='처음입니다.\n\n중간입니다.\n\n끝입니다.';
+  const candidate='시작입니다.\n\n가운데입니다.\n\n마지막입니다.';
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,feedback:null,action:'proofread',baseText:body,candidate}],
+  });
+  await page.setViewportSize({width:360,height:740});
+  await button(page,'AI 채팅').click();
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await button(review,'부분 수정').click();
+  await review.getByLabel('바뀌는 문장').getByRole('button').first().click();
+  await button(review,'나란히').click();
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  assert.equal(await edit.locator('ins').textContent(),'시작입니다.');
+  await edit.press(process.platform==='darwin'?'Meta+ArrowUp':'Control+Home');
+  await edit.press(process.platform==='darwin'?'Meta+Shift+ArrowRight':'Shift+End');
+  await page.keyboard.insertText('직접 고친 첫 문장입니다.');
+  await button(review,'변경 비교').click();
+  await edit.locator('ins').filter({hasText:'직접 고친 첫 문장입니다.'}).waitFor();
+  await button(review,'부분 수정').click();
+  const selected=review.getByLabel('선택 결과').locator('.review-doc');
+  assert.equal(await selected.textContent(),'직접 고친 첫 문장입니다.\n\n중간입니다.\n\n끝입니다.');
+  await button(review,'모두 선택').click();
+  await button(review,'결과 미리보기').click();
+  const result=review.getByLabel('적용할 글',{exact:true});
+  assert.equal(await result.textContent(),'직접 고친 첫 문장입니다.\n\n가운데입니다.\n\n마지막입니다.');
+  await button(review,'검토로 돌아가기').click();
+  await button(review,'전체 해제').click();
+  await button(review,'결과 미리보기').click();
+  assert.equal(await result.textContent(),'직접 고친 첫 문장입니다.\n\n중간입니다.\n\n끝입니다.');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth));
+  await button(review,'검토 닫기').click();
+  await button(page,'버리고 이동').click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),body);
+});
+
+test('AI 변경 비교는 스냅샷과 같이 본문 안에서 바뀐 어절만 짚고 누른 위치에서 바로 편집한다',async t=>{
+  const body='저는 프로젝트의 응답 시간을 줄였습니다. 많은 성과가 있었습니다.';
+  const candidate='저는 주문 API의 응답 시간을 단축했습니다. 많은 성과가 있었습니다.';
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  const snapshot={id:7,body,parentIds:[],number:1,createdAt:draft.updatedAt};
+  const historyPage=await open(t,'/write/1/2?compare=1',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],snapshots:[snapshot],draft:{...draft,body:candidate,baseSnapshotId:7}}]},
+  });
+  const snapshotText=historyPage.locator('.inline-comparison .document-body');
+  await snapshotText.waitFor();
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  assert.deepEqual(await edit.locator('del').allTextContents(),await snapshotText.locator('del').allTextContents());
+  assert.deepEqual(await edit.locator('ins').allTextContents(),await snapshotText.locator('ins').allTextContents());
+  assert.deepEqual(await edit.locator('ins').allTextContents(),['주문 API의','단축했습니다.']);
+  assert.equal(await page.locator('.ai-review .lucide-sparkles,#chat-panel .lucide-sparkles').count(),0);
+  await edit.locator('ins').last().click({position:{x:1,y:7}});
+  await page.keyboard.insertText('크게 ');
+  await button(review,'결과 미리보기').click();
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),candidate.replace('단축','크게 단축'));
+});
+
+test('AI 나란히는 오른쪽 제안에만 변경을 표시하고 부분 수정은 본문 옆 문장을 골라 위에서 적용한다',async t=>{
+  const body='대학 축제에서 주문 시스템을 만들었습니다.\n팀과 협력했습니다.\n반복된 문장입니다.';
+  const candidate='학교 축제에서 주문 시스템을 만들었습니다.\n팀과 협력했습니다.';
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await button(review,'나란히').click();
+  const original=review.getByLabel('원문',{exact:true}).locator('.review-doc');
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  assert.equal(await original.textContent(),body);
+  assert.equal(await original.locator('button,[role=button],mark,ins,del').count(),0);
+  assert.equal(await review.getByLabel('수정안',{exact:true}).getByRole('button').count(),0);
+  assert.deepEqual(await edit.locator('ins').allTextContents(),['학교']);
+  assert.deepEqual(await edit.locator('del').allTextContents(),['반복된 문장입니다.']);
+  for(const width of [1440,1280]){
+    await page.setViewportSize({width,height:800});
+    await frames(page);
+    const left=await original.boundingBox(),right=await edit.boundingBox();
+    assert.ok(left.x+left.width<right.x);
+    assert.ok(Math.abs(left.width-right.width)<1&&Math.abs(left.y-right.y)<1,JSON.stringify({left,right}));
+  }
+  await button(review,'부분 수정').click();
+  const result=review.getByLabel('선택 결과').locator('.review-doc');
+  const cards=review.getByLabel('바뀌는 문장');
+  assert.ok((await result.boundingBox()).x<(await cards.boundingBox()).x);
+  assert.equal(await result.textContent(),body);
+  assert.equal(await cards.getByRole('button',{pressed:true}).count(),0);
+  const deletion=cards.getByRole('button',{name:/반복된 문장/});
+  await deletion.press('Space');
+  assert.equal(await result.textContent(),body.replace('\n반복된 문장입니다.',''));
+  await deletion.press('Space');
+  await cards.getByRole('button',{name:/학교 축제/}).click();
+  assert.equal(await result.textContent(),body.replace('대학','학교'));
+  await deletion.click();
+  assert.equal(await result.textContent(),candidate);
+  const apply=button(review,'본문에 적용');
+  const bar=await apply.boundingBox();
+  assert.ok(bar.y+bar.height<=(await cards.boundingBox()).y);
+  await apply.click();
+  assert.ok((await review.getByRole('dialog').boundingBox()).y>=bar.y+bar.height);
+  await button(page,'아니요, 바로 적용').click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),candidate);
+});
+
+test('AI 변경 비교에서 피드백 한 건은 긴 교체를 문맥 안에 표시하고 따로 선택하지 않아도 미리 본 글을 적용한다',async t=>{
+  const quote='여러 팀과 소통하며 끈기 있게 문제를 해결했습니다.';
+  const suggestion='주문 처리 방식을 바꿔 평균 대기 시간을 20분에서 5분으로 줄였습니다.';
+  const point={...feedbackMessage.feedback.points[0],quote,suggestion};
+  const body='대학 축제에 참여했습니다. '+quote+'\n\n마지막 문장입니다.';
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,baseText:body,feedback:{checks:[],points:[point]}}],
+  });
+  await button(page,'수정안 보기').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  await edit.waitFor();
+  assert.equal(await button(review,'선택').count(),0);
+  assert.equal(await edit.locator('del').textContent(),quote);
+  assert.equal(await edit.locator('ins').textContent(),suggestion);
+  assert.match(await edit.textContent(),/^대학 축제에 참여했습니다\..+마지막 문장입니다\.$/s);
+  await button(review,'결과 미리보기').click();
+  const proposed=body.replace(quote,suggestion);
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),proposed);
+  await button(review,'검토로 돌아가기').click();
+  await button(review,'본문에 적용').click();
+  assert.equal(await review.getByText(/선택하지 않은/).count(),0);
+  await page.keyboard.press('Escape');
+  await button(review,'검토 닫기').click();
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  assert.equal(await editor.inputValue(),body);
+  await button(page,'수정안 보기').click();
+  await button(review,'본문에 적용').click();
+  await button(review,'아니요, 바로 적용').click();
+  assert.equal(await editor.inputValue(),proposed);
+});
+
+test('AI 변경 두 곳 중 한 곳만 선택하면 결과 미리보기와 실제 적용 결과가 같다',async t=>{
+  const body='처음입니다.\n\n끝입니다.';
+  const writes=[];
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate:'시작입니다.\n\n마지막입니다.'}],
+    '/versions/3/draft':route=>{
+      const saved=route.request().postDataJSON();
+      writes.push(saved.body);
+      return route.fulfill({json:{...draft,body:saved.body,revision:2}});
+    },
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await button(review,'부분 수정').click();
+  assert.ok(await button(review,'본문에 적용').isDisabled());
+  await review.locator('.review-card').first().press('Enter');
+  for(const name of ['나란히','부분 수정','변경 비교'])await button(review,name).click();
+  await button(review,'결과 미리보기').click();
+  const preview=review.getByLabel('적용할 글',{exact:true});
+  assert.equal(await preview.textContent(),'시작입니다.\n\n끝입니다.');
+  await page.keyboard.press('a');
+  assert.equal(await preview.textContent(),'시작입니다.\n\n끝입니다.');
+  await button(review,'검토 닫기').click();
+  await button(page,'버리고 이동').click();
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  assert.equal(await editor.inputValue(),body);
+  assert.deepEqual(writes,[]);
+  await button(page,'본문에서 검토').click();
+  await button(review,'부분 수정').click();
+  await review.locator('.review-card').first().click();
+  await button(review,'결과 미리보기').click();
+  await button(review,'본문에 적용').click();
+  await button(page,'아니요, 바로 적용').click();
+  assert.equal(await editor.inputValue(),'시작입니다.\n\n끝입니다.');
+});
+
+test('모바일에서 피드백 한 건의 원문과 제안을 읽고 버튼에 가리지 않게 마지막 문단까지 검토한다',async t=>{
+  const body='기존 설명입니다.\n'.repeat(50)+'첫 글';
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,baseText:body}],
+  });
+  await page.setViewportSize({width:360,height:740});
+  await button(page,'AI 채팅').click();
+  await button(page,'수정안 보기').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox',{name:'적용할 글 수정'});
+  const change=edit.locator('ins');
+  await change.waitFor();
+  assert.equal((await change.textContent()).trim(),'번째');
+  assert.equal(await edit.locator('del').count(),0);
+  await frames(page);
+  assert.ok((await button(review,'본문에 적용').boundingBox()).y>=0);
+  const bounds=await change.boundingBox();
+  const bar=await review.locator('.review-footer').boundingBox();
+  assert.ok(bounds.y>=bar.y+bar.height&&bounds.y+bounds.height<=page.viewportSize().height);
+  await change.click();
+  assert.ok(await button(review,'본문에 적용').isEnabled());
+  await button(review,'결과 미리보기').click();
+  const preview=review.getByLabel('적용할 글',{exact:true});
+  await preview.evaluate(el=>el.scrollIntoView({block:'end'}));
+  const apply=button(review,'본문에 적용');
+  assert.ok(await preview.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+  assert.ok((await apply.boundingBox()).y>=0);
+  await apply.click();
+  await button(page,'아니요, 바로 적용').click({trial:true});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth));
+});
+
+test('긴 글의 처음과 끝에 삽입과 삭제가 있을 때 모바일에서 활성 구절이 적용 막대에 가리지 않는다',async t=>{
+  const middle=Array(50).fill('본문입니다.').join('\n');
+  const body=middle+'\n마지막으로 삭제할 문장입니다.';
+  const candidate='새 문장을 넣습니다.\n'+middle;
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await page.setViewportSize({width:360,height:740});
+  await button(page,'AI 채팅').click();
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  for(const name of ['나란히','부분 수정','변경 비교']){
+    await button(review,name).click();
+    if(name!=='부분 수정')await review.getByRole('textbox').press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');
+    const active=name==='부분 수정'?review.locator('.review-card').last():review.locator('.inline-comparison del').last();
+    await active.waitFor();
+    await active.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await frames(page);
+    assert.match(await active.innerText(),/마지막으로 삭제할 문장입니다[.]/);
+    const box=await active.boundingBox();
+    const bar=await review.locator('.review-footer').boundingBox();
+    assert.ok(box.y>=0&&box.y+box.height<=page.viewportSize().height,name);
+    assert.ok(box.y>=bar.y+bar.height,name);
+  }
+  await button(review,'결과 미리보기').click();
+  assert.equal(await review.getByLabel('적용할 글',{exact:true}).textContent(),candidate);
+});
+
+for(const scenario of ['버전 삭제','본문 저장','본문 저장 후 스냅샷 선택','직접 수정 중 본문 저장']){
   test('검토 중 다른 탭에서 '+scenario+' 시 이전 수정안을 저장하지 않는다',async t=>{
     const removed=scenario==='버전 삭제';
     const other={...history.versions[0],id:4,name:'별도 버전',position:2};
@@ -1342,7 +2259,14 @@ for(const scenario of ['버전 삭제','본문 저장','본문 저장 후 스냅
       if(/\/versions\/\d+\/(draft|snapshots)$/.test(req.url()))writes.push(req.postDataJSON());
     });
     await button(page,removed?'수정안 보기':'본문에서 검토').click();
-    await button(page,'모두 반영').click();
+    await page.getByRole('textbox',{name:'적용할 글 수정'}).waitFor();
+    const manual=scenario.startsWith('직접 수정');
+    if(manual){
+      const edit=page.getByRole('textbox',{name:'적용할 글 수정'});
+      await edit.waitFor();
+      await edit.press('ControlOrMeta+a');
+      await page.keyboard.insertText('아직 적용하지 않은 수정입니다.');
+    }
     const second=await open(t,'/write/1/2',{
       ...responses,
       '/versions/3':route=>{
@@ -1367,11 +2291,18 @@ for(const scenario of ['버전 삭제','본문 저장','본문 저장 후 스냅
     }
     await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
     await page.getByRole('log').getByText(removed?'다른 버전의 피드백':'이전 본문 기준').waitFor();
-    await button(page,'적용하기').click();
+    await button(page,'본문에 적용').click();
     await button(page,scenario.endsWith('선택')?'네, 남기고 적용':'아니요, 바로 적용').click();
     await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
     await frames(page);
     assert.deepEqual(writes,[]);
+    if(manual){
+      await page.getByText(/수정안을 적용하지 않았어요/).waitFor();
+      await button(page,'결과 미리보기').click();
+      assert.equal(await page.getByLabel('적용할 글',{exact:true}).textContent(),'아직 적용하지 않은 수정입니다.');
+      await button(page,'검토 닫기').click();
+      await button(page,'버리고 이동').click();
+    }
     assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),removed?'첫 글':'첫 글에 문장을 추가했습니다.');
     assert.ok(await page.getByText(/수정안을 적용하지 않았어요/).isVisible());
   });
@@ -1383,10 +2314,10 @@ for(const width of [1024,1440]){
     await page.setViewportSize({width,height:768});
     if(width===1440)await page.getByRole('separator',{name:'AI 채팅 너비 조절'}).press('End');
     await button(page,'수정안 보기').click();
-    await button(page,'모두 반영').click();
-    await button(page,'적용하기').click();
+    await page.getByRole('textbox',{name:'적용할 글 수정'}).waitFor();
+    await button(page,'본문에 적용').click();
     const panel=await page.locator('#writing-panel').boundingBox();
-    const dialog=page.getByRole('dialog',{name:'적용하기'});
+    const dialog=page.getByRole('dialog',{name:'본문에 적용'});
     const box=await dialog.boundingBox();
     assert.ok(box.x>=panel.x && box.x+box.width<=panel.x+panel.width);
     await button(dialog,'네, 남기고 적용').click({trial:true});
@@ -1438,6 +2369,71 @@ for(const edited of [false,true]){
   });
 }
 
+test('채팅이 닫혀 있을 때 받은 피드백도 패널을 열면 첫 항목부터 보인다',async t=>{
+  const gate=Promise.withResolvers();
+  const messages=Array.from({length:35},(_,i)=>({id:i+1,role:'user',clientId:'old'+i,text:'지난 대화 '+i}));
+  const points=Array.from({length:5},(_,i)=>({...feedbackMessage.feedback.points[0],title:'표현 '+i}));
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':async route=>{
+    await gate.promise;
+    return route.fulfill({json:[...messages,{...feedbackMessage,id:36,feedback:{checks:[],points}}]});
+  }});
+  await button(page,'AI 채팅 접기').click();
+  gate.resolve();
+  await page.locator('.feedback-point').first().waitFor({state:'attached'});
+  await button(page,'AI 채팅 펼치기').click();
+  await frames(page);
+  const first=page.locator('.feedback-point').first();
+  const panel=await page.locator('.chat-messages').boundingBox();
+  const item=await first.boundingBox();
+  assert.ok(item.y>=panel.y&&item.y+item.height<=panel.y+panel.height);
+});
+
+test('긴 피드백 첫 질문에 답변해도 읽던 카드를 유지하고 새 답변으로 이동할 수 있다',async t=>{
+  const gate=Promise.withResolvers();
+  const points=[{type:'ask',title:'역할',quote:'첫 글',question:'무엇을 했나요?',reason:'역할을 적어 주세요.'},
+    ...Array(5).fill(feedbackMessage.feedback.points[0])];
+  const messages=[{...feedbackMessage,feedback:{checks:[],points}}];
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':async route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:messages});
+    await gate.promise;
+    const user={...route.request().postDataJSON(),id:3,role:'user'};
+    const assistant={...user,id:4,role:'assistant',clientId:'reply',text:'역할을 확인했어요.'};
+    messages.push(user,assistant);
+    return route.fulfill({json:{user,assistant}});
+  }});
+  t.after(()=>gate.resolve());
+  await button(page,'답변하기').click();
+  await page.getByLabel('피드백 질문에 답변').fill('개발을 맡았어요.');
+  const first=page.locator('.feedback-point').first();
+  const start=(await first.boundingBox()).y;
+  await button(page,'답변 보내기').click();
+  await page.getByText(/답변을 작성하고/).waitFor();
+  assert.equal((await first.boundingBox()).y,start);
+  gate.resolve();
+  const reply=page.getByText('역할을 확인했어요.');
+  await reply.waitFor();
+  assert.equal((await first.boundingBox()).y,start);
+  await button(page,'새 답변 보기').click();
+  const panel=await page.locator('.chat-messages').boundingBox();
+  assert.ok((await reply.boundingBox()).y<panel.y+panel.height);
+});
+
+test('피드백으로 문장을 줄였을 때도 반영됨으로 접고 원문으로 되돌리면 다시 검토할 수 있다',async t=>{
+  const body='직접 문제를 해결했습니다.';
+  const point={...feedbackMessage.feedback.points[0],quote:body,suggestion:'문제를 해결했습니다.'};
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,baseText:body,feedback:{checks:[],points:[point]}}],
+  });
+  await button(page,'수정안 보기').click();
+  await page.getByRole('textbox',{name:'적용할 글 수정'}).waitFor();
+  await button(page,'본문에 적용').click();
+  await button(page,'아니요, 바로 적용').click();
+  assert.ok(await page.getByText('반영됨',{exact:true}).isVisible());
+  await page.getByRole('button',{name:/^되돌리기 \(/}).click();
+  assert.ok(await button(page,'수정안 보기').isEnabled());
+});
+
 test('최근 대화가 200개여도 새 피드백의 첫 항목까지 스크롤한다',async t=>{
   let messages=Array.from({length:200},(_,i)=>({id:i+1,role:i%2?'assistant':'user',clientId:'old'+i,kind:'chat',text:'이전 대화 '+i}));
   const page=await open(t,'/write/1/2',{
@@ -1473,8 +2469,8 @@ test('스냅샷 응답보다 먼저 최신 글을 받으면 고른 변경을 유
     '/versions/3/draft':route=>{writes.push(route.request().postDataJSON());return route.abort();},
   });
   await button(page,'수정안 보기').click();
-  await button(page,'모두 반영').click();
-  await button(page,'적용하기').click();
+  await page.getByRole('textbox',{name:'적용할 글 수정'}).waitFor();
+  await button(page,'본문에 적용').click();
   await button(page,'네, 남기고 적용').click();
   const response=await pending.promise;
   const snapshot={id:7,body:'첫 글',parentIds:[],number:1,createdAt:draft.updatedAt};
@@ -1484,7 +2480,7 @@ test('스냅샷 응답보다 먼저 최신 글을 받으면 고른 변경을 유
   await page.locator('#history-panel').getByText('스냅샷 1개').waitFor();
   await response.fulfill({json:{snapshot,draft:saved}});
   await page.getByText(/수정안을 적용하지 않았어요/).waitFor();
-  assert.ok(await button(page,'모두 되돌리기').isVisible());
+  assert.ok(await page.getByRole('textbox',{name:'적용할 글 수정'}).isVisible());
   await button(page,'아니요, 바로 적용').click();
   assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),'다른 탭에서 바꾼 글');
   assert.deepEqual(writes,[]);
@@ -1500,8 +2496,8 @@ test('이전에 받은 AI 초안도 검토를 연 뒤 글이 그대로면 그 �
     '/versions/3/draft':route=>route.fulfill({json:{...draft,body:'새 본문',revision:3,baseSnapshotId:7}}),
   });
   await button(page,'본문에서 검토').click();
-  await button(page,'모두 반영').click();
-  await button(page,'적용하기').click();
+  assert.equal(await button(page,'모두 선택').count(),0);
+  await button(page,'본문에 적용').click();
   const before=page.waitForRequest('**/versions/3/snapshots');
   const after=page.waitForRequest('**/versions/3/draft');
   await button(page,'네, 남기고 적용').click();
@@ -1538,23 +2534,38 @@ test('수정안을 검토하는 동안에도 다른 항목을 열고 반영한 �
   });
   const log=page.getByRole('log');
   const editor=page.getByLabel('자소서 본문',{exact:true});
+  await button(log,'답변하기').click();
+  const answer=page.getByLabel('피드백 질문에 답변');
+  await answer.fill('통합 테스트로 확인했습니다.');
   await button(log,'수정안 보기').last().click();
+  const active=log.locator('[aria-current=true]');
+  assert.match(await active.innerText(),/저장 순서/);
   await button(log,'수정안 보기').click();
-  await button(page,'모두 반영').click();
-  assert.ok(await button(log,'답변하기').isVisible());
+  assert.match(await active.innerText(),/발견 과정/);
+  const inlineEdit=page.getByRole('textbox',{name:'적용할 글 수정'});
+  await inlineEdit.waitFor();
+  await inlineEdit.press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');
+  await page.keyboard.insertText('!');
+  assert.equal(await answer.inputValue(),'통합 테스트로 확인했습니다.');
   await button(log,'수정안 보기').click();
   await button(page,'계속 검토').click();
-  await button(page,'적용하기').click();
+  await inlineEdit.press('ControlOrMeta+z');
+  await button(page,'본문에 적용').click();
   await button(page,'아니요, 바로 적용').click();
   assert.equal(await editor.inputValue(),body.replace('문제를 발견했습니다.',first));
+  assert.equal(await active.count(),0);
+  const applied=log.getByRole('button',{name:/발견 과정.*반영됨/});
+  assert.equal(await applied.getAttribute('aria-expanded'),'false');
+  await applied.click();
+  assert.ok(await log.getByText('경위를 밝혀 주세요.').isVisible());
+  await applied.click();
   await button(log,'수정안 보기').click();
-  await button(page,'모두 반영').click();
-  await button(page,'적용하기').click();
+  await page.getByRole('textbox',{name:'적용할 글 수정'}).waitFor();
+  await button(page,'본문에 적용').click();
   await button(page,'아니요, 바로 적용').click();
   const latest=first+'\n\n'+second+'\n\n결과를 확인했습니다.';
   assert.equal(await editor.inputValue(),latest);
-  await button(log,'답변하기').click();
-  await page.getByLabel('피드백 질문에 답변').fill('통합 테스트로 확인했습니다.');
+  assert.equal(await answer.inputValue(),'통합 테스트로 확인했습니다.');
   await button(log,'답변 보내기').click();
   await log.getByText('답변을 확인했어요.').waitFor();
   assert.equal(requests.length,1);
@@ -1685,8 +2696,8 @@ test('문항 피드백에서 원문을 찾고 질문에 답하거나 선택한 �
   assert.equal(requests[1].action,'answer');
   assert.match(requests[1].text,/무엇을 맡았나요[?][\s\S]*복구를 담당했습니다/);
   assert.ok(await log.getByText('본문에서 검토 중').isVisible());
-  await button(page,'모두 반영').click();
-  await button(page,'적용하기').click();
+  await page.getByRole('textbox',{name:'적용할 글 수정'}).waitFor();
+  await button(page,'본문에 적용').click();
   await button(page,'아니요, 바로 적용').click();
   assert.equal(await editor.inputValue(),'첫 번째 글');
   assert.equal(await button(log,'수정안 보기').count(),0);

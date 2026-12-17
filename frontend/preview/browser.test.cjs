@@ -15,6 +15,23 @@ async function open(t,width,height,file='JaNovel.html') {
   return page;
 }
 
+test('오프라인 랜딩에서도 SVG의 비행기와 점선을 각각 한 번만 그린다',async t=>{
+  const page=await open(t,390,844);
+  const layers=await page.locator('.land-trail,.land-plane').evaluateAll(nodes=>
+    nodes.map(el=>getComputedStyle(el).backgroundImage.match(/#(trail|plane)["']?\)$/)?.[1]));
+  assert.deepEqual(layers,['trail','plane']);
+});
+
+test('랜딩에서 탭 키를 누르면 비행을 끝내고 첫 링크에 포커스를 둔다',async t=>{
+  const page=await open(t,390,844);
+  const intro=page.locator('.land-intro');
+  await intro.waitFor({timeout:1500});
+  await page.keyboard.press('Tab');
+  await intro.waitFor({state:'detached',timeout:750});
+  assert.equal(await page.locator('.land-logo').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await page.locator('.land-plane').evaluate(el=>el.getAnimations().length),0);
+});
+
 for(const [width,height] of [[1366,768],[390,844],[375,667],[320,640]]) {
   test(width+'px 첫 화면에서 스크롤 없이 경험이 도착하고 다시 재생할 수 있다', async t=>{
     const page=await open(t,width,height);

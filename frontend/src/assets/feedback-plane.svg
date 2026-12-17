@@ -1,0 +1,26 @@
+<svg id="still" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="az" x2=".34" y2="1"><stop stop-color="#54d6ff" offset="0"/><stop stop-color="#388bff" offset="0.5"/><stop stop-color="#3354e4" offset="1"/></linearGradient>
+  </defs>
+  <style>
+    #still:target *{animation:none}
+    @media(prefers-reduced-motion:no-preference){
+      .gleam,.glint{animation:twinkle 1.2s ease-in-out infinite}.glint{animation-delay:-.56s}
+      @keyframes twinkle{0%,100%{transform:scale(.55);opacity:.35}45%{transform:scale(1.05);opacity:1}}
+      .trail{animation:travel 1.2s linear infinite}
+      @keyframes travel{to{stroke-dashoffset:50}}
+      .cruise{animation:cruise 1.2s ease-in-out infinite;transform-origin:81px 79px}
+      @keyframes cruise{0%,100%{transform:translate(-1px,3px) rotate(2deg)}50%{transform:translate(2px,-4px) rotate(-2deg)}}}
+  </style>
+  <path class="trail" d="M6 122C19 131 54 129 56 111C58 95 28 100 39 119Q54 140 99 103" stroke="#88b3ff" stroke-width="2.5" stroke-dasharray="3 7"/>
+  <g transform="translate(43 42) scale(0.9)">
+    <path class="gleam" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8Z" fill="#65baff"/></g>
+  <g transform="translate(60 28) scale(0.5)">
+    <path class="glint" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8Z" fill="#4c64f8"/></g>
+  <g class="cruise">
+    <g transform="translate(15 62) rotate(-17) scale(1.68)">
+      <path fill="#a8d7ff" d="M0 15 81 0 15 31Z"/>
+      <path fill="#2545be" d="M15 31 81 0 19 48Z"/>
+      <path fill="#698fe5" d="M19 48 24 32 81 0Z"/>
+      <path fill="url(#az)" d="M24 32 81 0 47 53Z"/></g></g>
+</svg>

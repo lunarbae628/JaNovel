@@ -403,7 +403,7 @@ function Root() {
       // index.html이 먼저 보인 시간도 센다. 첫 응답이 화면 표시보다 빠르면 타이머가 끝날 때 다시 확인한다.
       const firstPaint = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? startedAt;
       const remaining = Math.ceil(firstPaint + 300 - performance.now());
-      if (attempt || remaining <= 0) setLoading(false);
+      if (attempt || remaining <= 0 || (!current && location.pathname === '/')) setLoading(false);
       else timer = setTimeout(finishLoading, remaining);
     }
 
@@ -447,7 +447,7 @@ function Root() {
     }
   }, [view, path, route, navigate]);
   if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
-    return <LoadingScreen initial={loading && !attempt}/>;
+    return <LoadingScreen initial={loading && !attempt} folded={path==='/'}/>;
   }
   if (view === 'landing') return <Landing/>;
   if (view === 'unreachable') {

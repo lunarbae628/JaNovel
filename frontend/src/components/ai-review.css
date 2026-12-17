@@ -1,81 +1,109 @@
-.ai-review { display: flex; flex-direction: column; gap: 18px; padding-top: 4px; }
-.review-bar {
-  position: sticky; top: 0; z-index: 5;
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 8px 10px 8px 14px; border: 1px solid #dde3f0; border-radius: 8px; background: #f3f5fa;
+.ai-review {
+  container-type:inline-size;display:flex;flex:1 0 auto;flex-direction:column;gap:18px;
+  min-width:0;color:var(--ink);--review-blue:#2653b4;--review-tint:#eef4ff;
 }
-/* 첫 줄은 무엇을 검토 중인지와 진행 상황, 둘째 줄은 고른 변경 처리와 적용. 좁으면 각 줄 안에서만 접힌다. */
-.review-bar-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.review-spacer { flex: 1; }
-.review-bar-row > strong { color: var(--primary); font-size: 13px; }
-.review-bar-row > strong:focus { outline: none; }
-.review-nav { display: flex; align-items: center; gap: 2px; color: #555; font-size: 12px; font-variant-numeric: tabular-nums; }
-.review-nav span { min-width: 38px; text-align: center; }
-.review-progress { color: #53627c; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.review-progress b { color: #302b27; font-weight: 600; }
-.review-progress .over-limit b { color: #b3452f; }
-.review-views { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: #e6eaf2; }
-.review-views button { padding: 5px 10px; border-radius: 4px; color: #666; font-size: 12px; white-space: nowrap; }
-.review-views button[aria-selected=true] { background: #fff; color: var(--primary); font-weight: 600; box-shadow: 0 1px 2px #0002; }
-.review-cancel { color: #666; }
-.review-apply { margin-left: auto; }
+.editor-page .writing-content:has(.ai-review) {padding-bottom:0}
+.editor-page .writing-panel:has(.ai-review) .writing-foot {display:none}
+.review-bar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 20px;padding-top:5px}
+.review-title,.review-title strong,.review-views,.review-views button,.review-size,.review-footer {display:flex;align-items:center}
+.review-title {display:contents}
+.review-title strong {gap:7px;color:var(--ink);font-size:16px;letter-spacing:-.03em}
+.review-progress,.review-size {color:#536582;font-size:13px;font-variant-numeric:tabular-nums}
+.review-progress {margin-right:auto}
+.review-all {padding:6px;color:var(--review-blue);font-weight:600;font-size:13px}
+.review-all:hover {text-decoration:underline}
+.review-title .icon-button {order:1}
+.review-views {margin-left:auto;gap:2px;padding:3px;border-radius:10px;background:#f1f4f9}
+.review-views button {
+  flex:auto;justify-content:center;gap:5px;min-height:32px;padding:4px 10px;border-radius:8px;
+  color:#52617b;font-size:13px;white-space:nowrap;
+}
+.review-views button:hover {color:var(--primary)}
+.review-views button[aria-pressed=true] {background:#fff;color:var(--review-blue);font-weight:650;box-shadow:0 1px 4px #233d701c}
+.review-body {display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:22px;flex:1 0 auto}
+.ai-review [hidden] {display:none}
+.review-document .comparison-legend {padding:4px 0 12px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.ai-review .inline-diff-editor .cm-content {line-height:2.12;padding-bottom:24px;min-height:32dvh}
+.ai-review .inline-diff-editor .cm-line {scroll-margin-block:100px}
+/* 줄 끝에서 CodeMirror의 커서용 이미지 앞뒤로 교체 전후 단어가 갈라지지 않게 한다. */
+.ai-review .diff-editor-previous.short {display:inline}
+.ai-review .diff-editor-previous.short+.cm-widgetBuffer {position:absolute}
+.ai-review .diff-editor-previous.short del {inset-block-end:1.58em}
+.ai-review .diff-editor-previous.space {
+  margin-inline:3px;padding:2px 5px;border-radius:4px;white-space:nowrap;
+  font-size:12px;font-weight:600;color:var(--review-blue);background:#e2edff;
+}
+.review-card {border:1px solid #d9e2f1;border-radius:14px;overflow:hidden;background:#fff}
+.review-card em {font-style:normal;font-size:14px;color:#5d6f8d}
+.review-columns>section {min-width:0}
+.review-columns h3 {display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:13px;line-height:20px;font-weight:600;color:#526481}
+.review-columns h3 small {font-size:12px;font-weight:400}
+.review-doc {
+  font-size:16px;line-height:1.95;letter-spacing:-.01em;white-space:pre-wrap;overflow-wrap:anywhere;color:#25344d;
+  padding:0 0 16px;scroll-margin-top:110px;
+}
+.review-partial .review-context .review-doc,.review-cards {
+  max-height:61dvh;overflow:auto;scrollbar-width:thin;scrollbar-color:#ccd6e6 transparent;
+}
+.review-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.review-context {padding-right:20px}
+.review-columns>section+section {padding-left:19px;border-left:1px solid var(--border)}
+.review-split .review-doc,.review-split .inline-diff-editor .cm-content {
+  font-size:15px;line-height:1.9;letter-spacing:-.1px;word-break:keep-all;
+}
+.ai-review .review-split ins {color:var(--review-blue);background:var(--review-tint);text-decoration:none;border-radius:4px}
+.review-cards {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.review-card {display:flex;flex-direction:column;align-items:stretch;padding:0;text-align:left;font-size:15px;line-height:1.65;overflow-wrap:anywhere;scroll-margin-top:110px}
+.review-card:hover,.review-card.active {border-color:#8faee7}
+.review-card.applied {border-color:#529580}
+.review-card-current,.review-card-proposed {padding:10px 14px;white-space:pre-wrap}
+.review-card-current {color:#526481;background:#f7f9fc;padding-top:2px}
+.review-card mark {padding:1px;border-radius:3px}
+.review-card mark.old {background:#ffefd8;color:#764710}
+.review-card mark.new {background:#e2edff;color:var(--review-blue);font-weight:600}
+.review-card-state {display:flex;justify-content:flex-end;align-items:center;gap:5px;padding:6px 14px 0;background:#f7f9fc;font-size:13px;color:var(--review-blue);font-weight:600}
+.review-card.applied .review-card-state {color:#10755f}
+.review-empty {font-size:14px;color:#536582}
+.review-footer {
+  position:sticky;top:0;z-index:4;flex-wrap:wrap;justify-content:flex-end;gap:10px;
+  padding:6px 0 12px;border-bottom:1px solid var(--border);background:white;
+}
+.review-footer .button.small {font-size:13px;min-height:38px;padding-inline:15px;border-radius:9px;justify-content:center}
+.review-size {gap:6px;margin-right:auto}
+.review-size small {color:var(--review-blue);font-size:12px}
+.review-size.over-limit,.review-size.over-limit small {color:#b33d2e}
 .review-confirm {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
-  display: grid; gap: 8px; width: min(300px, 100%); padding: 12px;
-  border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: 0 14px 40px #1b264f26;
+  position:absolute;right:0;top:calc(100% - 4px);display:grid;gap:12px;width:min(328px,100%);padding:16px;
+  border:1px solid var(--border);border-radius:14px;background:white;box-shadow:0 10px 40px #1b264f26;
 }
-.review-confirm p { font-size: 13px; font-weight: 500; line-height: 1.6; }
-.review-confirm small { padding: 6px 9px; border-radius: 4px; background: #f3f5fa; color: #53627c; font-size: 11px; }
-.review-confirm div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.review-confirm p {font-size:15px;font-weight:600;line-height:1.6}
+.review-confirm small {font-size:13px;color:#536582}
+.review-confirm div {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.review-confirm .button.small {padding-inline:10px}
 
-.review-doc { position: relative; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 2; }
-.review-change { padding: 1px 0; border-radius: 3px; cursor: pointer; }
-.review-change:hover:not(.active) { box-shadow: 0 0 0 1px #dde3f0; }
-.review-change.active { background: #f6f8fd; box-shadow: 0 0 0 2px var(--primary); }
-.review-change:focus-visible { outline: 2px solid #576ca8; outline-offset: 2px; }
-/* 표시는 두 가지만 쓴다. 회색 취소선은 빠질 글, 파란 글은 AI가 넣는 글이다. 처리한 곳은 본문에 남은 글만 보이고, 넣은 글은 파랗게 남는다. */
-.review-change del, .review-legend del { color: #8a8f99; text-decoration: line-through; text-decoration-color: #a0a4ad; }
-.review-change ins.whole { display: block; }
-.review-change ins, .review-legend ins { padding: 1px; border-radius: 2px; background: #e3ecfd; color: #1d4aa8; font-weight: 500; text-decoration: none; }
-.review-change.accepted, .review-change.result-accepted { background: #e3ecfd; color: #1d4aa8; }
-.review-change.accepted:has(> del) { background: none; }
-.review-legend { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
-.ai-review .version-change.left { color: #1d4aa8; background: #f1f5fd; text-decoration: none; }
-.ai-review .version-change.left[role=button]:hover { background: #e3ecfd; }
-.ai-review .version-change.left.selected { color: #1d4aa8; background: #d6e3fb; box-shadow: inset 0 -2px 0 var(--primary); }
-.review-change:empty { box-shadow: none !important; }
-.review-tools { display: flex; gap: 2px; padding: 2px; border: 1px solid #dde3f0; border-radius: 6px; background: #fff; }
-.review-tools button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 4px; color: #555; font-size: 12px; white-space: nowrap; }
-.review-tools button:hover { background: #f3f5fa; }
-.review-tools .review-accept { color: var(--primary); font-weight: 600; }
-.review-tools kbd { margin-left: 2px; padding: 0 4px; border: 1px solid #dcdde1; border-radius: 3px; color: #888; font: 10px/1.5 inherit; }
-
-.review-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
-.review-columns > section { min-width: 0; }
-.review-columns > section + section { padding-left: 28px; border-left: 1px solid var(--border); }
-.review-columns h3 { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: #555; font-size: 12px; font-weight: 600; }
-.review-columns h3 small { color: #888; font-weight: 400; }
-.review-columns .review-doc, .editor-page .ai-review .review-columns .version-text { font-size: 15px; line-height: 1.9; }
-.review-cards { display: flex; flex-direction: column; gap: 10px; }
-.review-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 13px; line-height: 1.75; text-align: left; }
-.review-card:hover { border-color: #b9c3da; }
-.review-card.applied { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
-.review-card.active { outline: 2px solid #576ca8; outline-offset: 2px; }
-.review-card-current { padding: 11px 14px; border-bottom: 1px solid var(--border); background: #fafafb; color: #777; }
-.review-card.applied .review-card-current { text-decoration: line-through; text-decoration-color: #bbb; }
-.review-card-proposed { padding: 11px 14px; color: #1d4aa8; }
-.review-card mark { padding: 0 1px; border-radius: 2px; color: inherit; }
-.review-card mark.old { background: none; color: #8a8f99; text-decoration: line-through; text-decoration-color: #a0a4ad; }
-.review-card mark.new { background: #e3ecfd; font-weight: 600; }
-.review-card em { color: #999; font-style: normal; }
-.review-card-state { align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; margin: -4px 12px 9px; color: var(--primary); font-size: 11px; font-weight: 600; }
-.review-card-state.partial { color: #777; }
-.review-empty { color: #777; font-size: 13px; }
-
-@media (max-width: 1100px) {
-  .review-columns { grid-template-columns: minmax(0, 1fr); }
-  .review-columns > section + section { padding: 16px 0 0; border-left: 0; border-top: 1px solid var(--border); }
+@container (max-width:675px) {
+  .review-bar {gap:8px}
+  .review-title {display:flex;gap:8px;width:100%;flex-wrap:wrap}
+  .review-title .icon-button {margin-left:auto}
+  .review-views {width:100%}
 }
-@media (max-width: 800px) { .review-bar { position: static; } }
-.ai-review .review-columns .version-text { padding-top: 0; }
-@media (hover: none) { .review-tools kbd { display: none; } }
+@container (max-width:540px) {
+  .review-split .review-context .review-doc {max-height:22dvh;overflow:auto;padding-bottom:0;scrollbar-width:thin}
+  .review-split>section.inline-comparison {order:0;border:0;padding:0}
+  .review-columns {grid-template-columns:minmax(0,1fr);gap:18px}
+  .review-context {padding-right:0}
+  .review-columns>section+section {order:-1;padding:0 0 15px;border-left:0;border-bottom:1px solid var(--border)}
+  .review-partial .review-cards {max-height:44dvh}
+}
+@container (max-width:470px) {
+  .review-title strong {font-size:14px}
+  .review-progress,.review-all {font-size:12px}
+  .review-views button {padding-inline:5px;font-size:12px}
+  .review-footer {gap:6px;padding-top:10px}
+  .review-size {width:100%}
+  .review-footer>.button,.review-apply {flex:auto}
+  .review-apply>.button {width:100%}
+}
+@media (max-width:900px), (hover:none) {
+  .review-footer .button.small,.review-views button {min-height:44px}
+}
