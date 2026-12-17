@@ -279,3 +279,13 @@ test('문항 대화 전송은 AI 자리 대기와 응답을 합쳐 80초까지 �
   await api.send('experience', {clientId:'exp', text:'경험'});
   assert.deepEqual(calls.map(options => options.timeoutMs), [80_000, 80_000]);
 });
+
+test('브라우저 대기 시간이 지나면 무엇을 해야 하는지 알려 준다', async t => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  t.mock.method(auth, 'bindFetch', () => async () => {
+    throw new DOMException('signal timed out', 'TimeoutError');
+  });
+  await chat(client, question).send({kind:'chat', text:'요청'});
+  assert.equal(chat(client, question).failure.message, '답변이 너무 오래 걸려 멈췄어요. 다시 보내 주세요.');
+});

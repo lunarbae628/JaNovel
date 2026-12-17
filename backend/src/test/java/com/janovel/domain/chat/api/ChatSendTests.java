@@ -408,7 +408,8 @@ class ChatSendTests {
 
         send(path, key, body).andExpect(status().isOk());
         send(path, key, body.replace("message", "late")).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("CHAT_CLEARED"));
+                .andExpect(jsonPath("$.error").value("CHAT_CLEARED"))
+                .andExpect(jsonPath("$.message").value("답을 기다리는 동안 대화를 지워서 이 답은 저장하지 않았어요."));
         assertEquals(0, messageCount(userId));
         send(path, key, body.replace("message", "next")).andExpect(status().isOk());
         assertEquals(2, messageCount(userId));

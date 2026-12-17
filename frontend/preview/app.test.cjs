@@ -2556,14 +2556,14 @@ test('대화 삭제 보호 · 늦은 답변이 거절되면 다른 탭에서 지
     '/experience-chat':route=>{
       if(route.request().method()==='GET')return route.fulfill({json:cleared?[]:[{id:1,role:'assistant',text:'지우기 전의 대화'}]});
       cleared=true;
-      return route.fulfill({status:409,json:{error:'CHAT_CLEARED',message:'대화를 지워 답변을 저장하지 않았어요.'}});
+      return route.fulfill({status:409,json:{error:'CHAT_CLEARED',message:'답을 기다리는 동안 대화를 지워서 이 답은 저장하지 않았어요.'}});
     },
   });
   const previous=page.getByText('지우기 전의 대화');
   await previous.waitFor();
   await page.getByLabel('AI에게 보낼 메시지').fill('다음 답변');
   await button(page,'보내기').click();
-  await page.getByText(/대화를 지워 답변을/).waitFor();
+  await page.getByText(/대화를 지워서 이 답은/).waitFor();
   assert.equal(await previous.count(),0);
 });
 

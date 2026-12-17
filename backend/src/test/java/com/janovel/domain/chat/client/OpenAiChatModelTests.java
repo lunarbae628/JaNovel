@@ -251,6 +251,13 @@ class OpenAiChatModelTests {
     }
 
     @Test
+    @DisplayName("시간 초과와 형식 오류는 사용자가 다시 보내면 된다고 안내한다")
+    void explainsRetryableFailures() {
+        assertThat(ChatErrorCode.WRITING_CHAT_TIMEOUT.getMessage()).isEqualTo("답변이 너무 오래 걸려 멈췄어요. 다시 보내 주세요.");
+        assertThat(ChatErrorCode.WRITING_CHAT_FAILED.getMessage()).isEqualTo("AI가 답을 제대로 만들지 못했어요. 다시 보내 주세요.");
+    }
+
+    @Test
     @DisplayName("OpenAI가 429로 거절하면 AI_BUSY를 돌려준다")
     void reportsBusy() throws IOException {
         assertError(startModel(429, "{\"error\":{\"code\":\"rate_limit_exceeded\",\"type\":\"requests\"}}"),

@@ -5,7 +5,7 @@ import {experienceKey} from './experiences.js';
 import {serverRequest} from './server-api.js';
 
 function sendFailure(request, error) {
-  const message = error.name === 'TimeoutError' ? 'AI 응답이 지연됐어요. 다시 시도해 주세요.'
+  const message = error.name === 'TimeoutError' ? '답변이 너무 오래 걸려 멈췄어요. 다시 보내 주세요.'
     : error.body?.message || 'AI에 연결하지 못했어요. 다시 시도해 주세요.';
   return {request, message, code:error.code};
 }
