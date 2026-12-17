@@ -3,7 +3,9 @@ package com.janovel.global.jobs;
 import com.janovel.global.exception.CustomException;
 import com.janovel.global.exception.ErrorCode;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -24,31 +26,43 @@ public class OperationLeases {
     public Lease acquire(String key, int slots, Duration wait, ErrorCode busy) {
         var id = UUID.randomUUID();
         long end = System.nanoTime() + wait.toNanos();
-        do {
-            for (int slot = 0; slot < slots; slot++) {
-                String name = slot + ":" + key;
-                int inserted = jdbc.sql("""
-                        INSERT INTO operation_leases (lease_key, holder, expires_at)
-                        VALUES (encode(sha256(convert_to(?, 'UTF8')), 'hex'), ?, now() + interval '90 seconds')
-                        ON CONFLICT (lease_key) DO UPDATE SET holder=excluded.holder, expires_at=excluded.expires_at
-                        WHERE operation_leases.expires_at <= now()
-                        """).params(name, id).update();
-                if (inserted == 1) {
-                    return () -> jdbc.sql("""
-                            DELETE FROM operation_leases
-                            WHERE lease_key=encode(sha256(convert_to(?, 'UTF8')), 'hex') AND holder=?
-                            """).params(name, id).update();
-                }
+        while (true) {
+            // 같은 빈 자리를 동시에 고른 요청은 충돌로 0행을 받으므로 한 번 더 고른다.
+            var claimed = claim(key, slots, id).or(() -> claim(key, slots, id));
+            if (claimed.isPresent()) {
+                String leaseKey = claimed.get();
+                return () -> jdbc.sql("DELETE FROM operation_leases WHERE lease_key=? AND holder=?")
+                        .params(leaseKey, id).update();
             }
-            if (System.nanoTime() >= end) break;
+            long left = end - System.nanoTime();
+            if (left <= 0) break;
             try {
-                Thread.sleep(125);
+                // 기다리는 요청이 많아도 DB 확인이 한꺼번에 몰리지 않게 간격을 흩뜨린다.
+                long pause = Duration.ofMillis(200 + ThreadLocalRandom.current().nextLong(101)).toNanos();
+                Thread.sleep(Duration.ofNanos(Math.min(pause, left)));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 break;
             }
-        } while (System.nanoTime() < end);
+        }
         throw new CustomException(busy);
+    }
+
+    /** 비었거나 만료된 자리 하나를 한 번의 쿼리로 잡고 그 키를 돌려준다. */
+    private Optional<String> claim(String key, int slots, UUID holder) {
+        return jdbc.sql("""
+                INSERT INTO operation_leases (lease_key, holder, expires_at)
+                SELECT c.k, :holder, now() + interval '90 seconds'
+                FROM (SELECT encode(sha256(convert_to(s || ':' || :key, 'UTF8')), 'hex') AS k
+                      FROM generate_series(0, :slots - 1) AS s) AS c
+                WHERE NOT EXISTS (SELECT 1 FROM operation_leases l WHERE l.lease_key = c.k AND l.expires_at > now())
+                ORDER BY random()
+                LIMIT 1
+                ON CONFLICT (lease_key) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at
+                WHERE operation_leases.expires_at <= now()
+                RETURNING lease_key
+                """).param("holder", holder).param("key", key).param("slots", slots)
+                .query(String.class).optional();
     }
 
     @Scheduled(fixedDelayString = "PT1M")
