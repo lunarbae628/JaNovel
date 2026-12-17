@@ -17,16 +17,22 @@ python3 infra/setup.py homeserver_from_cafe --backup
 
 입력은 숨기고 기존 파일은 덮어쓰지 않는다. `secrets`는 0700, 내부 파일은 0600을 유지한다. 앱과 백업에 서로 다른 권한을 준다. 백업 기록 디렉터리 `backup-status`는 UID 1000이 쓸 수 있어야 한다. 운영 키와 서명 키는 CI, 프론트, Git, 명령행 인자에 넣지 않는다. 비밀값을 포함하는 Compose 설정과 컨테이너 환경 변수 전체를 로그에 남기지 않는다.
 
+## 자동 배포
+
+[릴리스 작업](../.github/workflows/release.yml)은 검증한 JAR을 해시로 대조해 main에서 GHCR에 발행한 뒤 `deploy` 작업에서 홈서버 API를 전환한다. `deploy`는 `main`에서만 쓸 수 있게 제한한 `production` 환경의 비밀값 `HOME_SERVER_HOST`, `HOME_SERVER_PORT`, `HOME_SERVER_USER`, `HOME_SERVER_SSH_KEY`, `HOME_SERVER_KNOWN_HOSTS`로 접속해 이미지 참조 한 줄만 보낸다. 그사이 `main`이 다음 커밋으로 넘어갔으면 배포를 건너뛴다.
+
+배포는 `docker` 그룹에 없는 전용 계정 `janovel-deploy`로 접속한다. 관리자가 서버에서 `sudo bash deploy-user.sh <배포 공개키 파일>`을 한 번 실행하면 [설정 스크립트](deploy-user.sh)가 계정을 만들고, root 소유의 `authorized_keys`에 `restrict`와 강제 명령을 붙여 키를 등록한다. 이 계정은 sudo로 관리자 계정 권한의 `/srv/janovel/auto-deploy.sh`만 실행할 수 있다. `HOME_SERVER_USER`는 `janovel-deploy`다. [자동 배포 스크립트](auto_deploy.py)는 GHCR 다이제스트 참조만 받고 한 번에 하나만 실행한다. 중단된 전환이 남아 있거나 활성 이미지보다 먼저 만든 이미지면 거부하고, 활성 슬롯에 기록된 이미지와 같으면 그대로 끝낸다. 직전 전환 뒤 10분이 지나지 않았으면 기다린다. 현재 릴리스와 맞는 50분 이내 백업이 없으면 백업을 한 번 실행한 뒤 이미지 ID를 승인하고 `deploy.sh`를 실행한다. 자식 명령은 SSH 입출력을 쓰지 않아 연결이 끊겨도 이어지며, 전체 출력은 `state/auto-deploy.log`에만 남기고 공개 Actions 로그에는 결과 요약만 보낸다. 이 두 파일은 CI가 갱신하지 않으므로 바꾸면 관리자가 `/srv/janovel`에 다시 설치한다.
+
 ## 이미지 승인과 최초 기동
 
-[릴리스 작업](../.github/workflows/release.yml)은 검증한 JAR을 해시로 대조해 main에서 GHCR에 발행한다. 관리자가 빌드 출처와 커밋을 확인한다. 저장소 접근 권한과 Docker 인증을 갖춘 관리자 단말에서 아래의 `IMAGE`는 작업 요약에 나온 전체 `ghcr.io/lunarbae628/janovel@sha256:…`로 지정한다.
+자동 배포를 쓸 수 없거나 최초 설치·복구 때는 관리자가 직접 승인한다. 관리자가 빌드 출처와 커밋을 확인한다. 저장소 접근 권한과 Docker 인증을 갖춘 관리자 단말에서 아래의 `IMAGE`는 작업 요약에 나온 전체 `ghcr.io/lunarbae628/janovel@sha256:…`로 지정한다.
 
 ```sh
 gh attestation verify "oci://$IMAGE" --repo lunarbae628/JaNovel \
   --signer-workflow lunarbae628/JaNovel/.github/workflows/release.yml --source-digest "$COMMIT"
 ```
 
-서버에서 동일한 참조로 `docker pull "$IMAGE"`를 실행한다. 첫 설치 시 직접 빌드한다면 검증한 JAR의 SHA-256을 대조하고 고정된 Dockerfile로 빌드한 `janovel:<JAR SHA-256>`을 사용한다. 운영 호스트에 배포 권한이 있는 관리자가 해당 이미지 ID를 승인한다. 자동 빌드 작업에는 서버 접속 권한을 주지 않는다.
+서버에서 동일한 참조로 `docker pull "$IMAGE"`를 실행한다. 첫 설치 시 직접 빌드한다면 검증한 JAR의 SHA-256을 대조하고 고정된 Dockerfile로 빌드한 `janovel:<JAR SHA-256>`을 사용한다. 운영 호스트에 배포 권한이 있는 관리자가 해당 이미지 ID를 승인한다. 빌드 작업은 서버에 접속하지 않고, 배포 작업만 강제 명령 키를 쓴다.
 
 ```sh
 cd /srv/janovel

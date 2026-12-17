@@ -1,6 +1,6 @@
 # JaNovel 홈서버 배포와 클라우드 이전 계획
 
-작성일 2026-12-13 · 수정일 2026-12-16 · v0.7 · Cloudflare Pages와 홈서버 API 분리
+작성일 2026-12-13 · 수정일 2026-12-18 · v0.8 · main 푸시 후 API 자동 배포
 
 [제품 기획](../../planning/01-product-plan.md) · [백엔드 실행 가이드](../../../backend/README.md) · [인증 설계](../../planning/10-authentication-plan.md) · [파일 저장소](../../planning/14-schedule-interview-sync.md#3-파일-저장소와-녹음)
 
@@ -67,7 +67,7 @@ janovel-proxy (전용 Nginx, API 슬롯 전환)
 - DB 실행 계정, Flyway 전용 계정, 백업 계정과 배포 계정을 분리한다. 운영용 Google·OpenAI·R2·DB 키와 서명 키는 Git·이미지·CI 출력에 넣지 않는다. 홈서버에서는 접근을 제한한 파일로 주입하고 클라우드에서는 비밀 관리 서비스로 교체한다. 키 유출 시 폐기·교체하고 기존 토큰의 유효 범위를 검사한다.
 - R2에는 JaNovel 전용 비공개 버킷을 미리 만든다. 앱 키는 이 버킷의 필요한 작업만 허용한다. 공개 호스팅은 끈다. [기존 저장소 코드](../../../backend/src/main/java/com/janovel/global/storage/S3ObjectStorage.java)에서 시작 시 버킷 확인 실패가 경고로 끝날 수 있으므로 별도 시험 객체의 업로드·서명 조회·만료·삭제까지 검증한다. [R2 서명 주소](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 - 공고 링크 수집은 외부 페이지를 실행한다. [Chromium 샌드박스](../../../backend/src/main/java/com/janovel/domain/application/client/PostingBrowserClient.java)와 공개 주소 검사를 유지하고 일반 사용자로 실행한다. 기본 권한을 줄이고 필요한 seccomp 규칙만 검증한다. HTTP와 Chromium 모두 리디렉션·DNS 재조회 뒤에도 홈 LAN, 다른 컨테이너, 링크 로컬·클라우드 메타데이터에 접근하지 못하게 한다. 앱에 필요한 DB 연결과 수집 경로의 권한을 분리한다. 같은 컨테이너에서 격리가 부족하면 공개 전 수집 워커를 별도 네트워크로 분리한다. [Playwright](https://playwright.dev/java/docs/docker) · [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
-- CI는 보호된 릴리스 커밋을 테스트하고 취약점·비밀값을 검사한다. 외부 Action은 커밋 SHA로 고정하고 GHCR에 올린 이미지의 출처와 다이제스트를 확인한다. 운영 서버가 승인된 목록만 가져오는 방식을 우선한다. 배포 자격으로 임의의 셸이나 Compose 파일, 공용 게이트웨이 설정을 실행·변경할 수 없게 한다. [GitHub Actions 보안](https://docs.github.com/en/actions/reference/security/secure-use)
+- CI는 보호된 릴리스 커밋을 테스트하고 취약점·비밀값을 검사한다. 외부 Action은 커밋 SHA로 고정하고 GHCR에 올린 이미지의 출처와 다이제스트를 확인한다. `main` 릴리스는 배포 전용 SSH 키로 이미지 참조 한 줄만 홈서버에 보낸다. 이 키는 강제 명령으로 [자동 배포 스크립트](../../../infra/auto_deploy.py)만 실행해 임의의 셸이나 Compose 파일, 공용 게이트웨이 설정을 실행·변경할 수 없다. [자동 배포 설계](2026-12-18-auto-deploy-design.md) [GitHub Actions 보안](https://docs.github.com/en/actions/reference/security/secure-use)
 - AI는 두 슬롯이 같은 DB에서 [분당 제한과 요금제별 한도](../../planning/13-request-limits.md#요금제와-이벤트)를 확인한다. V2 적용 후 서버가 작업별 모델을 정하고, 호출한 모델이 반환한 사용량으로 [원가를 기록](../../../backend/README.md#openai-사용량과-원가)한다. 응답을 받지 못해도 자동으로 다시 호출하지 않는다.
 
 ## 4. 무중단 전환이 가능한 조건
