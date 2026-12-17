@@ -135,7 +135,7 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 - **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 면접 PUT은 `If-Match`가 없으면 `400 INVALID_VERSION`이며 처음 생성은 0이다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다. 각 항목의 한도와 별도로 UTF-8 JSON 요청 전체가 2 MiB를 넘으면 413으로 거절한다. 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
 - **답변 흐름**은 질문의 `answerFlow` 배열에 말할 순서대로 보낸다. 항목은 한 줄에 1~40자, 질문당 최대 10개다. 빈 배열을 보내면 지우고 필드를 생략하면 이전 값을 유지한다. [V2](src/main/resources/db/migration/V2__ai_features.sql)는 기존 질문에 빈 배열을 추가한다. 서버를 먼저 갱신한 뒤 화면을 배포한다.
 - **AI 추출**은 `POST /api/applications/{id}/interview/answer-flow`에 `{"answer":"현재 답변"}`을 보내 `{"answerFlow":["주문·수령 혼재","창구 분리"]}` 형태로 제안받는다. 현재 답변만 모델에 보내며 면접 준비와 대화 이력은 바꾸지 않는다. `OPENAI_ANSWER_FLOW_MODEL`(기본 `gpt-6-luna`, 추론 강도 `low`)과 `OPENAI_API_KEY`를 쓴다. 키가 없으면 `local`에서도 503을 반환한다. [모델 비교](../docs/planning/11-ai-experiments.md#면접-답변-흐름-모델-비교)
-- **추출 한도**는 사용자별로 최근 60초간 10회다. 초과하면 `429 TOO_MANY_REQUESTS`와 `Retry-After`를 반환한다. 대화의 분당 제한과 요금제별 하루·월 횟수에는 포함하지 않는다. 채팅과 동시 호출 4자리를 공유하고 호출별 원가를 기록한다.
+- **추출 한도**는 사용자별로 최근 60초간 10회다. 초과하면 `429 TOO_MANY_REQUESTS`와 `Retry-After`를 반환한다. 대화의 분당 제한과 요금제별 하루·월 횟수에는 포함하지 않는다. 문항 대화와 서비스 전체 AI 호출 자리(기본 16)를 공유하고 호출별 원가를 기록한다.
 - **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소와 녹음 버전 `{url, expiresAt, version}`을 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다. `If-Match`에는 최초 PUT이면 `0`, 교체와 DELETE에는 조회한 녹음 UUID 또는 직전 PUT 응답의 `ETag`를 보낸다. 없거나 형식이 틀리면 `400 INVALID_RECORDING_VERSION`, 녹음이 바뀌었으면 `409 RECORDING_CONFLICT`다.
 
 ### 파일 저장소
@@ -230,7 +230,7 @@ RETURNING account_id, role;
 
 서버는 응답에 사용한 모델 ID를 저장한다. `local`이 켜져 있고 `prod`가 꺼져 있을 때만 문항 대화와 경험 정리의 전송·재전송·조회 응답에 `model`을 포함한다. 사용자 메시지, 예시, 모델 기록이 없는 과거 답변에서는 이 필드를 생략한다. 같은 `clientId`로 재전송하면 첫 답변이 돌아오므로 로컬에서 다른 모델로 비교하려면 새 요청을 보낸다.
 
-두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 일반 문항 대화·초안·피드백·답변 반영에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙인다. 내 경험 정리, 맞춤법 검사, 경험 추출에는 [각 작업의 지시](src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java)를 적용한다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
+두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 두 서버가 공유하는 AI 호출 자리(`janovel.ai.concurrency.slots`, 기본 16) 안에서 병렬로 진행한다. 자리가 없으면 `janovel.ai.concurrency.wait`(기본 15초)까지 기다리고, 그래도 없거나 OpenAI가 429를 주면 `503 AI_BUSY`를 반환하며 개인 한도를 돌려준다. 같은 요청의 중복 방지는 75초, 브라우저는 80초까지 기다린다. 면접 키워드 추출도 같은 자리를 쓰며 브라우저는 50초까지 기다린다. 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 일반 문항 대화·초안·피드백·답변 반영에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙인다. 내 경험 정리, 맞춤법 검사, 경험 추출에는 [각 작업의 지시](src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java)를 적용한다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
 ### AI 요금제와 사용 횟수
 
