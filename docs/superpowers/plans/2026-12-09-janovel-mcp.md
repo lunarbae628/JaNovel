@@ -2,9 +2,9 @@
 
 > 당시 구현 계획의 기록이다. 웹 화면 주소는 [프론트 가이드](../../../frontend/README.md#화면-주소)를 따른다.
 
-수정일 2026-12-14
+수정일 2026-12-18
 
-> 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다. **새 화면(Task 7~8)은 Task 6의 레퍼런스 조사를 사용자에게 보고하고 확인받은 뒤에 시작한다.** 실제 ChatGPT·Claude 연결(Task 10)은 사용자가 한다.
+> 실행자는 `superpowers:executing-plans` 또는 `superpowers:subagent-driven-development`로 작업별 체크박스를 진행한다. **새 화면(Task 7~8)은 Task 6의 레퍼런스 조사를 사용자에게 보고하고 확인받은 뒤에 시작한다.** 실제 ChatGPT·Claude 연결 결과는 Task 10에 기록했다.
 
 **목표** — 사용자가 ChatGPT·Claude에 JaNovel MCP를 한 번 연결해 두면, 쓰던 AI 대화에서 **경험 가져오기·공고 등록·일정 추가**를 한다. JaNovel이 OAuth 인가 서버가 되어 연결할 때 사용자가 허용할 작업을 고른다. 가져온 경험은 바로 저장하지 않고 **받은 경험**에 두었다가 사용자가 웹에서 고른 것만 내 경험에 넣는다. 경험 가져오기 안내는 MCP 연결을 먼저 보여 주고, 붙여넣기는 MCP를 쓸 수 없는 사용자의 경로로 남긴다.
 
@@ -233,6 +233,8 @@ mcp_request_key varchar(64), UNIQUE (user_id, mcp_request_key)
 
 ## Task 10. A4·A5 실제 연결 (사용자)
 
-- [ ] 사용자가 터널 주소로 Claude 커넥터와 ChatGPT 개발자 모드에 JaNovel MCP를 등록하고 연결한다. ChatGPT의 실제 `redirect_uri`가 허용 목록과 다르면 관리 화면에서 정확한 콜백을 확인하고 해당 실행의 허용 목록에 반영한다.
-- [ ] A4: 액세스 토큰 만료(1시간) 뒤 재로그인 없이 이어지는지 본다.
-- [ ] A5: 공고 링크·일정 문장·"내 경력 가져가줘"를 보내고, 자소서 본문 읽기와 수정·삭제 요청이 거절되는지 본다. 결과는 [AI 실험 기록](../../planning/11-ai-experiments.md)에 남긴다.
+- [x] ChatGPT·Claude 실계정에서 JaNovel MCP를 연결한다.
+- [x] A4에서 토큰 만료 뒤 재로그인 없이 연결이 유지되는지 확인한다.
+- [x] A5에서 재연결 전후의 작업별 조회·저장 권한과 허용 범위를 벗어난 요청의 차단을 확인한다.
+
+사용자 확인으로 완료했다. [실계정 검증 기록](../../planning/11-ai-experiments.md#a4a5-janovel-mcp-실계정-검증)
