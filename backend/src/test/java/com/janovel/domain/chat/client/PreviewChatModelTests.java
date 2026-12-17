@@ -31,7 +31,8 @@ class PreviewChatModelTests {
                  "previousFeedback":[{"title":"내 역할","quote":"장애에 대응했습니다."}]}
                 """;
         var review = model.reply(new ChatPrompt(1L, "chat", materials, "피드백", List.of(), null, "feedback"));
-        assertThat(review.feedback().validFor("장애에 대응했습니다.", List.of("내 역할"))).isTrue();
+        assertThat(review.feedback().hasValidContent(List.of("내 역할"))).isTrue();
+        assertThat(review.feedback().quotesMatch("장애에 대응했습니다.")).isTrue();
         assertThat(review.feedback().checks().getFirst().resolved()).isFalse();
         var answer = model.reply(new ChatPrompt(1L, "chat", materials, "질문: 무엇을 맡았나요?\n답변: 원인을 찾았습니다.",
                 List.of(), null, "answer"));
@@ -44,7 +45,9 @@ class PreviewChatModelTests {
     @DisplayName("로컬 피드백은 첫 줄이 반복돼도 한 곳만 가리키는 구절을 인용한다")
     void quotesUniquePassage() {
         var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"검증\\n검증\"}", "피드백", List.of(), null, "feedback");
-        assertThat(model.reply(prompt).feedback().validFor("검증\n검증", List.of())).isTrue();
+        var feedback = model.reply(prompt).feedback();
+        assertThat(feedback.hasValidContent(List.of())).isTrue();
+        assertThat(feedback.quotesMatch("검증\n검증")).isTrue();
     }
 
     @Test

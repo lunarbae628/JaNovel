@@ -22,9 +22,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -137,11 +140,48 @@ class ChatMaterialsTests {
     void guardsFeedbackAnchors() {
         var point = new WritingFeedback.Point("improve", "성과", "증가", "수치 근거 필요", "", "늘어남");
         var feedback = new WritingFeedback(List.of(point), List.of());
-        assertThat(feedback.validFor("감소", List.of())).isFalse();
-        assertThat(feedback.validFor("증가 후 증가", List.of())).isFalse();
-        assertThat(feedback.validFor("증가", List.of())).isTrue();
+        assertThat(feedback.hasValidContent(List.of())).isTrue();
+        assertThat(feedback.quotesMatch("감소")).isFalse();
+        assertThat(feedback.quotesMatch("증가 후 증가")).isFalse();
+        assertThat(feedback.quotesMatch("증가")).isTrue();
         var checks = List.of(new WritingFeedback.Check("성과", true));
-        assertThat(new WritingFeedback(List.of(point), checks).validFor("증가", List.of())).isFalse();
+        assertThat(new WritingFeedback(List.of(point), checks).hasValidContent(List.of())).isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedFeedback")
+    @DisplayName("필수 내용·항목 수·이전 제목이 잘못된 피드백은 인용 위치와 무관하게 502로 거절하고 저장·차감하지 않는다")
+    void rejectsMalformedFeedback(WritingFeedback feedback) throws Exception {
+        when(model.reply(any())).thenReturn(new ModelReply("검토 결과", "", List.of(), "gpt-6.3-astra", feedback));
+        action("invalid", version(16), "현재 본문", "feedback").andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("WRITING_CHAT_FAILED"));
+        assertNothingSavedOrCharged();
+    }
+
+    private static Stream<WritingFeedback> malformedFeedback() {
+        var point = new WritingFeedback.Point("keep", "장점", "현재", "구체적이에요.", "", "");
+        var missingQuestion = new WritingFeedback.Point("ask", "역할", "없는 말", "더 설명해 주세요.", "", "");
+        return Stream.of(
+                new WritingFeedback(List.of(), List.of()),
+                new WritingFeedback(List.of(point, point, point, point, point), List.of()),
+                new WritingFeedback(List.of(missingQuestion), List.of()),
+                new WritingFeedback(List.of(point), List.of(new WritingFeedback.Check("다른 제목", true))));
+    }
+
+    @Test
+    @DisplayName("버린 수정안의 설명에서 NUL을 빼면 공백뿐인 경우 안내문만 저장하거나 횟수를 차감하지 않는다")
+    void rejectsNulOnlyPartialReply() throws Exception {
+        when(model.reply(any())).thenReturn(new ModelReply("\0 \0", "", List.of(), "gpt-6.2-sol", null, true));
+        action("nul", version(16), "현재 본문", "answer").andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("WRITING_CHAT_FAILED"));
+        assertNothingSavedOrCharged();
+    }
+
+    private void assertNothingSavedOrCharged() {
+        assertThat(jdbc.sql("SELECT count(*) FROM chat_messages WHERE user_id=?").param(user)
+                .query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?").param(user)
+                .query(Long.class).single()).isZero();
     }
 
     @Test

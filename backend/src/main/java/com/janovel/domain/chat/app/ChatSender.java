@@ -96,25 +96,30 @@ public class ChatSender {
             response = model.reply(prepared.prompt());
         }
         if ("feedback".equals(send.action())) {
-            if (response.feedback() == null) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
-            if (!response.feedback().validFor(send.baseText(), prepared.previousTitles())) {
-                String reply = withoutNul(response.reply()).strip();
-                if (reply.isBlank()) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
-                return new ModelReply(reply + PARTIAL_NOTE, "", List.of(), response.model(), null, true);
+            var feedback = response.feedback();
+            if (feedback == null || !feedback.hasValidContent(prepared.previousTitles())) {
+                throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
             }
-            return new ModelReply(withoutNul(response.reply()), "", List.of(), response.model(), response.feedback());
+            if (!feedback.quotesMatch(send.baseText())) return explanationOnly(response);
+            return new ModelReply(withoutNul(response.reply()), "", List.of(), response.model(), feedback);
         }
+        if (response.partial()) return explanationOnly(response);
         boolean extract = "extract".equals(send.action());
-        var reply = new ModelReply(withoutNul(response.reply()) + (response.partial() ? PARTIAL_NOTE : ""),
+        var reply = new ModelReply(withoutNul(response.reply()),
                 questionId == null || extract ? "" : withoutNul(response.candidate()),
-                send.action() == null || extract ? sanitizeCandidates(response.candidates()) : List.of(), response.model(),
-                null, response.partial());
+                send.action() == null || extract ? sanitizeCandidates(response.candidates()) : List.of(), response.model());
         boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();
         if (!visible || ("draft".equals(send.kind()) && reply.candidate().isBlank())) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
         }
 
         return reply;
+    }
+
+    private ModelReply explanationOnly(ModelReply response) {
+        String reply = withoutNul(response.reply()).strip();
+        if (reply.isEmpty()) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
+        return new ModelReply(reply + PARTIAL_NOTE, "", List.of(), response.model(), null, true);
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {

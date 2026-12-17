@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
@@ -241,6 +242,12 @@ public class OpenAiChatModel implements ChatModel {
                     if (output == null || !output.path("reply").isString()) break;
                     if (feedback) {
                         if (!output.path("points").isArray() || !output.path("checks").isArray()) break;
+                        // DTO 변환 전에 검사해 숫자 제목이나 문자열 "true"가 정상 값으로 바뀌지 않게 한다.
+                        var fields = feedbackSchema.at("/properties/points/items/required");
+                        if (output.path("points").valueStream().anyMatch(point -> fields.valueStream()
+                                .anyMatch(field -> !point.path(field.asString()).isString()))) break;
+                        if (output.path("checks").valueStream().anyMatch(check ->
+                                !check.path("title").isString() || !check.path("resolved").isBoolean())) break;
                         var points = output.path("points").valueStream()
                                 .map(point -> json.treeToValue(point, WritingFeedback.Point.class)).toList();
                         var checks = output.path("checks").valueStream()
@@ -254,23 +261,22 @@ public class OpenAiChatModel implements ChatModel {
                     if (revisionBase == null) {
                         return new ModelReply(reply, output.path("candidate").asString().strip(), candidates, selectedModel);
                     }
-                    try {
-                        return new ModelReply(reply, applyChanges(revisionBase, output.path("changes")), candidates, selectedModel);
-                    } catch (CustomException unusable) {
-                        // 본문에 맞지 않는 수정안만 버리고, 설명 글이 있으면 사용자가 읽을 수 있게 남긴다.
-                        if (reply.isBlank()) throw unusable;
-                        return new ModelReply(reply, "", candidates, selectedModel, null, true);
+                    var revision = applyChanges(revisionBase, output.path("changes"));
+                    if (revision.isEmpty()) {
+                        if (reply.isBlank()) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
+                        return new ModelReply(reply, "", List.of(), selectedModel, null, true);
                     }
+                    return new ModelReply(reply, revision.get(), candidates, selectedModel);
                 }
             }
         }
         throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
     }
 
-    // 위치를 모두 요청 시점의 원문에서 구해야 앞선 수정으로 다른 구절의 위치나 유일성이 바뀌지 않는다.
-    private static String applyChanges(String body, JsonNode changes) {
+    // 형식은 맞지만 원문에서 위치를 정할 수 없으면 Optional.empty(), 수정할 내용이 없으면 빈 문자열이다.
+    private static Optional<String> applyChanges(String body, JsonNode changes) {
         if (!changes.isArray()) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
-        if (changes.isEmpty()) return "";
+        if (changes.isEmpty()) return Optional.of("");
         record Edit(int start, int end, String replacement) {}
         var edits = new ArrayList<Edit>();
         for (var change : changes) {
@@ -279,24 +285,26 @@ public class OpenAiChatModel implements ChatModel {
             }
             String original = change.path("original").asString();
             String replacement = change.path("replacement").asString();
-            int start = body.indexOf(original);
-            if (start < 0 || start != body.lastIndexOf(original) || (body.isEmpty() && changes.size() != 1)
-                    || replacement.indexOf(0) >= 0) {
+            if (original.indexOf(0) >= 0 || replacement.indexOf(0) >= 0) {
                 throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
             }
+            // 앞선 수정으로 위치가 바뀌지 않도록 요청 시점의 본문에서 찾고, 불일치 뒤에도 나머지 형식을 검사한다.
+            int start = body.indexOf(original);
+            if (start < 0 || start != body.lastIndexOf(original) || (body.isEmpty() && changes.size() != 1)) continue;
             edits.add(new Edit(start, start + original.length(), replacement));
         }
+        if (edits.size() != changes.size()) return Optional.empty();
         edits.sort(Comparator.comparingInt(Edit::start));
         var result = new StringBuilder();
         int cursor = 0;
         for (var edit : edits) {
-            if (edit.start() < cursor) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
+            if (edit.start() < cursor) return Optional.empty();
             result.append(body, cursor, edit.start()).append(edit.replacement());
             cursor = edit.end();
         }
         String candidate = result.append(body, cursor, body.length()).toString();
         if (candidate.isBlank() || candidate.length() > 100_000) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
-        return candidate.equals(body) ? "" : candidate;
+        return Optional.of(candidate.equals(body) ? "" : candidate);
     }
 
     private List<ExperienceCandidate> readCandidates(JsonNode candidates) {

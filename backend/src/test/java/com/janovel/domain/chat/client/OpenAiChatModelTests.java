@@ -16,10 +16,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
@@ -89,6 +91,25 @@ class OpenAiChatModelTests {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"title", "resolved", "missing"})
+    @DisplayName("피드백의 문자열과 개선 여부가 잘못된 형식이거나 빠지면 형식을 자동 변환하지 않고 거절한다")
+    void rejectsMalformedFeedbackFields(String field) throws IOException {
+        String answer = """
+                {"reply":"검토","points":[{"type":"keep","title":"장점","quote":"없는 말",
+                "reason":"구체적이에요.","question":"","suggestion":""}],"checks":[{"title":"역할","resolved":true}]}
+                """;
+        answer = switch (field) {
+            case "title" -> answer.replace("\"장점\"", "123");
+            case "resolved" -> answer.replace("true", "\"true\"");
+            default -> answer.replace(",\"resolved\":true", "");
+        };
+        var model = startModel(200, modelResponse(answer));
+        var prompt = new ChatPrompt(1L, "chat", PROMPT.materials(), "피드백", List.of(), null, "feedback");
+        assertThatThrownBy(() -> model.reply(prompt)).isInstanceOfSatisfying(CustomException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo(ChatErrorCode.WRITING_CHAT_FAILED));
+    }
+
+    @ParameterizedTest
     @NullSource
     @ValueSource(strings = "answer")
     @DisplayName("일반 첨삭과 답변 반영은 원문에서 찾은 구절만 바꾸고 비교용 본문의 공백과 나머지 문단을 지킨다")
@@ -122,13 +143,36 @@ class OpenAiChatModelTests {
     void rejectsAmbiguousEdits(String original) throws IOException {
         var model = startModel(200, modelResponse("""
                 {"reply":"수정","changes":[{"original":"공고와","replacement":"새로운"},
-                {"original":"%s","replacement":"수정"}],"experienceCandidates":[]}
+                {"original":"%s","replacement":"수정"}],"experienceCandidates":[
+                  {"key":"","category":"experience","title":"경험","organization":"","period":"",
+                   "situation":"","task":"","action":"","result":"","content":""}]}
                 """.formatted(original)));
         var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"공고와 경험, 다른 경험\"}", "수정", List.of());
         var reply = model.reply(prompt);
         assertThat(reply.reply()).isEqualTo("수정");
         assertThat(reply.candidate()).isEmpty();
+        assertThat(reply.candidates()).isEmpty();
         assertThat(reply.partial()).isTrue();
+    }
+
+    @ParameterizedTest(name = "형식 오류 {index}")
+    @MethodSource("malformedChanges")
+    @DisplayName("수정안 형식이 깨졌거나 적용 결과가 비거나 10만 자를 넘으면 설명이 있어도 거절한다")
+    void rejectsMalformedEdits(Object changes) throws IOException {
+        var answer = json.writeValueAsString(Map.of("reply", "수정", "changes", changes, "experienceCandidates", List.of()));
+        assertError(startModel(200, modelResponse(answer)), ChatErrorCode.WRITING_CHAT_FAILED);
+    }
+
+    private static Stream<Object> malformedChanges() {
+        return Stream.of(
+                Map.of(),
+                List.of(Map.of("original", 1, "replacement", "수정")),
+                List.of(Map.of("original", "공고", "replacement", false)),
+                List.of(Map.of("original", "공\0고", "replacement", "수정")),
+                List.of(Map.of("original", "공고", "replacement", "수\0정")),
+                List.of(Map.of("original", "공고와 경험", "replacement", " ")),
+                List.of(Map.of("original", "공고와 경험", "replacement", "가".repeat(100_001))),
+                List.of(Map.of("original", "없는 말", "replacement", "수정"), Map.of("original", "경험")));
     }
 
     @Test

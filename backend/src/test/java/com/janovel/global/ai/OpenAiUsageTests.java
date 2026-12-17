@@ -207,7 +207,7 @@ class OpenAiUsageTests {
     }
 
     @Test
-    @DisplayName("일반 첨삭에서 모호한 구절을 받으면 수정안을 버린 설명 글만 저장하고 개인 한도를 차감하지 않는다")
+    @DisplayName("수정안 형식 오류는 저장 없이 502로 재시도할 수 있고 모호한 구절은 설명만 저장하며 둘 다 미차감이다")
     void retriesInvalidRevision() throws Exception {
         long question = jdbc.sql("""
                 WITH s AS (INSERT INTO question_sets (user_id, kind) VALUES (?, 'template') RETURNING id)
@@ -218,6 +218,14 @@ class OpenAiUsageTests {
         String request = """
                 {"clientId":"retry","kind":"chat","text":"첫 문장만 고쳐 줘","baseText":"첫 글. 다음 글."}
                 """;
+        body = CHAT.replace("\\\"candidate\\\":\\\"비공개초안\\\"", "\\\"changes\\\":{}");
+        mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(request))
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.error").value("WRITING_CHAT_FAILED"));
+        assertThat(jdbc.sql("SELECT count(*) FROM chat_messages WHERE user_id=?")
+                .param(owner).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?")
+                .param(owner).query(Long.class).single()).isZero();
+
         body = CHAT.replace("\\\"candidate\\\":\\\"비공개초안\\\"",
                 "\\\"changes\\\":[{\\\"original\\\":\\\"글\\\",\\\"replacement\\\":\\\"내용\\\"}]");
         mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(request))
