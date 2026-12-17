@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Check, ChevronDown, ChevronRight, Download, Loader2, Search, Sparkles, X} from 'lucide-react';
 import {pickerSections, relatedExperiences} from '../experience-recommend.js';
 import {Modal, Notice} from './UI.jsx';
+import {ChatPending} from './ChatComposer.jsx';
 import {asExperience, experienceFields, groupExperiences} from '../experiences.js';
 import {serverErrorMessage} from '../server-errors.js';
 import './experience-selection-preview.css';
@@ -59,7 +60,7 @@ function ExperienceDetail({item, reasons, inline}) {
   </section>;
 }
 
-function ExperiencePicker({experiences, application, question, recommended, selectedIds, onDraft, onClose, busy, failure, onRetry, onImport, importing}) {
+function ExperiencePicker({experiences, application, question, recommended, selectedIds, onDraft, onClose, busy, drafting, failure, onRetry, onImport, importing}) {
   const search = useRef(null);
   const [query, setQuery] = useState('');
   const [reviewedId, setReviewedId] = useState(selectedIds[0] ?? recommended[0]?.experience.id);
@@ -151,22 +152,23 @@ function ExperiencePicker({experiences, application, question, recommended, sele
         </button>)}
       </div>}
       <div className="picker-actions">
-        <button type="button" className="button" onClick={onClose}>취소</button>
-        <button type="button" className="button primary" disabled={busy || !selection.length}
-          onClick={() => onDraft(selection.map(item => item.id))}><Sparkles size={15} aria-hidden="true"/>초안 만들기</button>
+        {drafting && <ChatPending kind="draft"/>}
+        <button type="button" className="button" onClick={onClose}>{drafting?'닫기':'취소'}</button>
+        {!drafting && <button type="button" className="button primary" disabled={busy || !selection.length}
+          onClick={() => onDraft(selection.map(item => item.id))}><Sparkles size={15} aria-hidden="true"/>초안 만들기</button>}
       </div>
     </footer>
   </Modal>;
 }
 
 // 본문을 쓰기 시작한 뒤 경험으로 다시 초안을 받을 때 여는 창.
-export function ExperienceDraftDialog({contextQuery, importing, onImport, application, question, onDraft, onClose, busy, failure, onRetry}) {
+export function ExperienceDraftDialog({contextQuery, importing, onImport, application, question, onDraft, onClose, busy, drafting, failure, onRetry}) {
   const experiences = library(contextQuery);
   if (!experiences.length || contextQuery.isError) return importing ? null : <Modal title="경험 고르기" onClose={onClose}>
     <LibraryState query={contextQuery} onImport={onImport} onWrite={onClose}/></Modal>;
   const recommended = relatedExperiences(experiences, application, question);
   return <ExperiencePicker importing={importing} onImport={onImport} experiences={experiences} application={application} question={question} recommended={recommended} selectedIds={failure?.request.experienceIds ?? []}
-    busy={busy} failure={failure} onRetry={onRetry} onDraft={onDraft} onClose={onClose}/>;
+    busy={busy} drafting={drafting} failure={failure} onRetry={onRetry} onDraft={onDraft} onClose={onClose}/>;
 }
 
 // 본문이 빈 문항에서 본문 자리에 보여 준다. 공고·문항에 맞는 경험을 고르면 바로 초안을 요청한다.
@@ -206,6 +208,7 @@ export default function DraftStarter({contextQuery, open, setOpen, importing, on
         <Search size={14} aria-hidden="true"/>전체 경험에서 고르기</button>
       <span/>
       <button type="button" className="text-button draft-starter-write" onClick={onWrite}>직접 쓰기</button>
+      {drafting && <ChatPending kind="draft"/>}
       <button type="button" className="button primary" disabled={busy || !selectedIds.length} onClick={() => onDraft(selectedIds)}>
         {drafting ? <><Loader2 size={14} className="draft-starter-spin" aria-hidden="true"/>초안을 쓰고 있어요</>
           : <><Sparkles size={14} aria-hidden="true"/>{draftLabel(selectedIds.length)}</>}

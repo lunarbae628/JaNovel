@@ -1,0 +1,67 @@
+<svg id="still" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 160" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="sky" x1="5%" y1="40%" x2="95%" y2="65%">
+      <stop stop-color="#49daf7"/>
+      <stop offset="1" stop-color="#3694ff"/>
+    </linearGradient>
+    <linearGradient id="top" x1="90%" y1="0%" x2="56%" y2="95%">
+      <stop stop-color="#35bfff"/>
+      <stop offset=".5" stop-color="#3469ff"/>
+      <stop offset="1" stop-color="#1a2bae"/>
+    </linearGradient>
+    <linearGradient id="roll" x1="96%" y1="3%" x2="15%" y2="94%">
+      <stop stop-color="#171e77"/>
+      <stop offset=".5" stop-color="#4048e0"/>
+      <stop offset="1" stop-color="#7969ff"/>
+    </linearGradient>
+    <linearGradient id="az" x2=".34" y2="1"><stop stop-color="#54d6ff" offset="0"/><stop stop-color="#388bff" offset="0.5"/><stop stop-color="#3354e4" offset="1"/></linearGradient>
+  </defs>
+  <style>
+    #still:target *{animation:none}
+    @media(prefers-reduced-motion:no-preference){
+      .gleam,.glint{animation:twinkle 1.2s ease-in-out infinite}.glint{animation-delay:-.56s}
+      @keyframes twinkle{0%,100%{transform:scale(.55);opacity:.35}45%{transform:scale(1.05);opacity:1}}
+      .shadow{animation:shadowSize 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+      @keyframes shadowSize{50%{transform:scaleX(.77);opacity:.65}}
+      .jbody{transform-origin:16px 30px;animation:stretch 2.4s ease-in-out infinite}
+      .page{transform-origin:2px 18px;animation:curl 2.4s ease-in-out infinite}
+      .corner{transform-origin:8px 8px;animation:fold 2.4s ease-in-out infinite}
+      @keyframes stretch{0%,26%,100%{transform:scale(1)}12%{transform:scale(1.04,.92)}44%,64%{transform:translateY(-1px) scale(.97,1.02)}81%{transform:scale(1.04,.94)}}
+      @keyframes curl{0%,100%{transform:none}42%{transform:skewX(-5deg) scaleX(.85)}73%{transform:scaleX(1.07)}}
+      @keyframes fold{0%,8%,77%,100%{transform:none;opacity:1}18%{transform:translate(-4px,4px) rotate(-32deg) scale(.58);opacity:0}19%,63%{transform:translate(8px,-4px) scale(.2);opacity:0}70%{transform:scale(1.1) translateY(-1px);opacity:1}}
+      .orbit{opacity:0;animation:arc 2.4s ease infinite}
+      @keyframes arc{12%,68%{opacity:0;stroke-dashoffset:0}30%,48%{opacity:.9}66%{stroke-dashoffset:-20}}
+      .air{animation:soar 2.4s linear infinite}
+      @keyframes soar{12%{opacity:0;transform:translate(78px,43px) rotate(-200deg) scale(.5)}
+        18%{opacity:1;transform:translate(53px,63px) rotate(-205deg)}
+        24%{transform:translate(34px,82px) rotate(-255deg)}29%{transform:translate(37px,100px) rotate(-310deg)}
+        35%{transform:translate(68px,107px) rotate(-350deg) scale(1.3)}
+        43%{transform:translate(130px,88px) rotate(-364deg) scale(1.5)}
+        51%{transform:translate(176px,54px) rotate(-397deg)}
+        56%{transform:translate(176px,34px) rotate(-470deg)}
+        61%{transform:translate(149px,28px) rotate(-530deg);opacity:1}
+        67%,100%{transform:translate(85px,40px) rotate(-550deg) scale(.4);opacity:0}}
+    }
+  </style>
+  <ellipse class="shadow" cx="107" cy="138" rx="41" ry="4" fill="#dfeafd"/>
+  <g transform="translate(55 16) scale(3.2)">
+    <g class="jbody">
+      <path fill="url(#top)" d="M18 2h10v14a14 14 0 0 1-14 14A12 12 0 0 1 2 18h11a5 5 0 0 0 5-5Z"/>
+      <g class="page">
+        <path fill="url(#roll)" d="M2 18H13C20.5 18 23.65 24.55 21.1 28.07A14 14 0 0 1 14 30A12 12 0 0 1 2 18Z"/></g></g>
+    <g class="corner">
+      <path fill="url(#sky)" d="M2 15 15 2v8a5 5 0 0 1-5 5Z"/></g>
+  </g>
+  <g class="orbit">
+    <path d="M57 61C19 76 13 118 82 105S192 43 176 33Q170 27 150 29" pathLength="100" stroke="#8ab4ff" stroke-width="2" stroke-dasharray="2 3"/></g>
+  <g class="air" opacity="0">
+    <g transform="translate(-13 -7) scale(.42)">
+      <path fill="#a8d7ff" d="M0 15 81 0 15 31Z"/>
+      <path fill="#2545be" d="M15 31 81 0 19 48Z"/>
+      <path fill="#698fe5" d="M19 48 24 32 81 0Z"/>
+      <path fill="url(#az)" d="M24 32 81 0 47 53Z"/></g></g>
+  <g transform="translate(171 93) scale(0.85)">
+    <path class="gleam" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8Z" fill="#65baff"/></g>
+  <g transform="translate(46 40) scale(0.55)">
+    <path class="glint" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8Z" fill="#6ad6ff"/></g>
+</svg>

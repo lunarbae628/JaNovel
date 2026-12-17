@@ -2,31 +2,25 @@
   display:flex;align-items:center;justify-content:center;gap:6px;min-height:64px;color:#3564d5;
 }
 body:has(#root>.app-loading) {margin:0}
-#root>.app-loading {min-height:100dvh;background:white;flex-direction:column;gap:10px}
+#root>.app-loading{min-height:100dvh;background:white;flex-direction:column;gap:10px}
 .career-main>.app-loading {flex:1;min-height:160px}
 :is(#root,.career-main,.experience-library)>.app-loading.is-delayed {
   animation:loading-enter 0s ease-out 250ms backwards;
 }
 @keyframes loading-enter {from {opacity:0} to {opacity:1}}
 :is(#root,.career-main)>.app-loading i {
-  position:relative;width:88px;aspect-ratio:5/4;
-  background:center/contain no-repeat url(./assets/writing-hamster.svg);
+  width:min(168px,90%);aspect-ratio:216/160;
+  background:center/contain no-repeat url(./assets/loading-j.svg);
 }
-:is(#root,.career-main)>.app-loading i::after {
-  content:"";position:absolute;left:74%;top:-22%;width:40%;aspect-ratio:44/31;
-  background:center/contain no-repeat url(./assets/writing-bubble.svg);
-  transform:rotate(6deg);
-}
-#root>.app-loading i {width:112px}
+#root>.app-loading i{width:min(216px,85%);aspect-ratio:216/160}
 .app-loading strong {display:none}
-#root>.app-loading strong {
+#root>.app-loading strong{
   display:block;color:#192956;letter-spacing:-.06em;
   font:800 19px/1 Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;
 }
-.app-loading strong span {color:#3564d5}
+.app-loading strong span{color:#3564d5}
 @media (prefers-reduced-motion:reduce) {
-  :is(#root,.career-main)>.app-loading i {background-image:url(./assets/writing-hamster.svg#still)}
-  :is(#root,.career-main)>.app-loading i::after {background-image:url(./assets/writing-bubble.svg#still)}
+  :is(#root,.career-main)>.app-loading i {background-image:url(./assets/loading-j.svg#still)}
 }
 
 /* 패널 안의 작은 로딩 표시는 점 세 개로 유지한다. */

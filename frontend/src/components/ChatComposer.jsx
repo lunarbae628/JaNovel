@@ -1,9 +1,25 @@
 import React from 'react';
 import {ArrowUp, Send} from 'lucide-react';
+import writingHamster from '../assets/writing-hamster.svg';
+import wheelHamster from '../assets/wheel-hamster.svg';
 
 const models = import.meta.env.DEV ? new Map([
   ['gpt-6-luna', 'Luna'], ['gpt-6.1-terra', 'Terra'], ['gpt-6.2-sol', 'Sol'], ['gpt-6.3-astra', 'Astra'],
 ]) : null;
+
+export function ChatPending({kind, action}) {
+  const feedback = action === 'feedback';
+  const proofread = action === 'proofread';
+  const hamster = feedback || proofread ? wheelHamster : writingHamster;
+  return <p role="status" className="chat-pending">
+    <picture>
+      <source media="(prefers-reduced-motion:reduce)" srcSet={hamster+'#still'}/>
+      <img src={hamster} alt=""/>
+    </picture>
+    {feedback ? '문항과 본문을 살펴보고 있어요.' : proofread ? '맞춤법을 확인하고 있어요.' :
+      kind === 'draft' ? '초안을 작성하고 있어요.' : '답변을 작성하고 있어요.'}
+  </p>;
+}
 
 export function ReplyModel({message, showModelId = true}) {
   if (message.responder === 'preview') return <small className="chat-candidate-preview">예시</small>;

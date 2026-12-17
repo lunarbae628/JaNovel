@@ -66,6 +66,8 @@ test('작성 중에 닫은 의견은 이력에서 다시 열리고 전송 실패
   await launch.click();
   assert.equal(await text.inputValue(),'마감 전에 알려 주세요.');
   const dialog=page.getByRole('dialog',{name:'의견 보내기'});
+  const plane=dialog.locator('.feedback-plane');
+  const waiting=await plane.screenshot();
   await button(dialog,'보내기').press('Enter');
   await page.locator('.improvement-dialog [role=alert]').waitFor();
   assert.ok(await dialog.evaluate(node=>node.contains(document.activeElement)));
@@ -74,6 +76,7 @@ test('작성 중에 닫은 의견은 이력에서 다시 열리고 전송 실패
   await launch.click();
   await button(dialog,'보내기').click();
   await page.getByText('잘 전달했어요!').waitFor();
+  assert.ok(!waiting.equals(await plane.screenshot()));
   assert.equal(requests.length,2);
   assert.deepEqual(requests[0],requests[1]);
   assert.deepEqual(Object.keys(requests[0]).sort(),['content','requestId']);
@@ -213,6 +216,76 @@ test('안 읽음에서 펼친 의견은 재연결 후에도 남고 권한 회수
   await reconnect();
   await page.getByText('접근 권한이 없어요.').waitFor();
   assert.equal(await page.getByText(opinion(1).content).count(),0);
+});
+
+for(const [task,description,image] of [
+  ['초안','초안을 작성하고 있어요.','writing-hamster'],
+  ['피드백 받기','문항과 본문을 살펴보고 있어요.','wheel-hamster'],
+  ['맞춤법 검사','맞춤법을 확인하고 있어요.','wheel-hamster'],
+  ['답변','답변을 작성하고 있어요.','writing-hamster'],
+]){
+  test(task+' 요청을 기다리는 동안에만 작업에 맞는 햄스터가 보인다',async t=>{
+    const gate=Promise.withResolvers();
+    t.after(()=>gate.resolve());
+    const page=await open(t,'/write/1/2',{
+      '/experiences':[saved],
+      '/questions/2/chat':async route=>{
+        if(route.request().method()==='GET')return route.fulfill({json:[]});
+        await gate.promise;
+        return route.fulfill({status:503});
+      },
+    });
+    if(task==='초안'){
+      await button(page,'경험으로 초안 받기').click();
+      const picker=page.getByRole('dialog',{name:'경험 고르기'});
+      await button(picker,saved.title).click();
+      await button(picker,'초안 만들기').click();
+    }else if(task==='답변'){
+      await page.getByLabel('AI에게 보낼 메시지').fill('다듬어 줘');
+      await button(page,'보내기').click();
+    }else await button(page,task).click();
+    const status=page.locator((task==='초안'?'.experience-picker-modal ':'.chat-panel ')+'.chat-pending[role=status]');
+    await status.waitFor();
+    assert.equal(await status.innerText(),description);
+    const hamster=status.locator('img[alt=""]');
+    const picture=await hamster.evaluate(async img=>{await img.decode();return img.currentSrc;});
+    assert.ok(picture.includes(image) && picture.endsWith('#still'),picture);
+    if(task==='피드백 받기'||task==='초안'){
+      const still=await hamster.screenshot();
+      await page.waitForTimeout(160);
+      assert.ok(still.equals(await hamster.screenshot()));
+      await page.emulateMedia({reducedMotion:'no-preference'});
+      await page.waitForTimeout(260);
+      assert.ok(!still.equals(await hamster.screenshot()));
+    }
+    gate.resolve();
+    await status.waitFor({state:'detached'});
+  });
+}
+
+test('모바일 빈 문항에서 초안 요청 후 채팅을 열지 않아도 글 쓰는 햄스터가 보인다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+    '/experiences':[saved],
+    '/questions/2/chat':async route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:[]});
+      await gate.promise;
+      return route.fulfill({status:503});
+    },
+  });
+  await page.setViewportSize({width:360,height:740});
+  await button(page,'전체 경험에서 고르기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await button(picker,saved.title).click();
+  await button(picker,'초안 만들기').click();
+  const pending=page.locator('.draft-starter .chat-pending');
+  await pending.waitFor();
+  assert.equal(await page.locator('.chat-pending:visible').count(),1);
+  assert.ok(await pending.locator('img').isVisible());
+  gate.resolve();
+  await pending.waitFor({state:'detached'});
 });
 
 for (const [path,api] of [['/write/1/2','/questions/2/chat'],['/experiences?chat=1','/experience-chat']]) {
@@ -391,7 +464,7 @@ test('배포 CSS 재시도까지 실패하면 깨진 화면 대신 직접 다시
   assert.equal(requests,3);
 });
 
-test('첫 화면의 햄스터는 로그인이 빨리 끝나도 첫 표시부터 최소 300ms 동안 보인다',async t=>{
+test('첫 화면의 로고는 로그인이 빨리 끝나도 첫 표시부터 최소 300ms 동안 보인다',async t=>{
   const page=await open(t,'/applications',{'/experiences':[saved]});
   const shown=await page.waitForFunction(()=>{
     const first=performance.getEntriesByName('first-contentful-paint')[0];
@@ -402,7 +475,7 @@ test('첫 화면의 햄스터는 로그인이 빨리 끝나도 첫 표시부터 
   await page.getByRole('navigation',{name:'전역 메뉴'}).waitFor();
 });
 
-test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표시하고 동작 줄이기를 따른다',async t=>{
+test('로그인 확인부터 작성 이력을 열 때까지 접힌 J가 움직이고 동작 줄이기에서는 멈춘다',async t=>{
   const refresh=Promise.withResolvers(), writingReady=Promise.withResolvers();
   t.after(()=>{refresh.resolve();writingReady.resolve()});
   const page=await open(t,'/write/1/2',{
@@ -412,36 +485,15 @@ test('로그인 확인부터 작성 이력을 열 때까지 로딩 상태를 표
   const loading=page.getByRole('status',{name:'불러오는 중'});
   await loading.waitFor();
   assert.ok(await loading.getByText('JaNovel.',{exact:true}).isVisible());
-  const writer=loading.locator('i');
-  assert.ok(await writer.isVisible());
-  assert.equal(await loading.evaluate(el=>getComputedStyle(el,'::after').content),'none');
-  // 햄스터 위 말풍선만 캡처해 펜이 움직이는 것과 별도로 확인한다.
-  const {x,y,width,height}=await writer.boundingBox();
-  const bubble=()=>page.screenshot({clip:{x:x+width*.75,y:y-height*.24,width:width*.4,height:height*.31}});
-  assert.notEqual(await writer.evaluate(el=>getComputedStyle(el,'::after').backgroundImage),'none');
+  const scene=loading.locator('i');
+  assert.ok(await scene.isVisible());
   assert.equal(await loading.evaluate(el=>el.getAnimations({subtree:true}).length),0);
-  // SVG 내부 동작은 getAnimations()에 잡히지 않는다. 가장자리의 미세한 색상 반올림은 무시한다.
-  const changed=(before,after)=>page.evaluate(async frames=>{
-    const [a,b]=await Promise.all(frames.map(async bytes=>{
-      const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
-      const ctx=new OffscreenCanvas(image.width,image.height).getContext('2d');
-      ctx.drawImage(image,0,0);
-      return ctx.getImageData(0,0,image.width,image.height).data;
-    }));
-    return a.some((value,i)=>Math.abs(value-b[i])>8);
-  },[Array.from(before),Array.from(after)]);
-  const still=await writer.screenshot();
-  const quiet=await bubble();
+  const still=await scene.screenshot();
   await page.waitForTimeout(180);
-  assert.equal(await changed(still,await writer.screenshot()),false);
-  assert.equal(await changed(quiet,await bubble()),false);
+  assert.ok(still.equals(await scene.screenshot()));
   await page.emulateMedia({reducedMotion:'no-preference'});
-  const start=await writer.screenshot();
-  const first=await bubble();
-  await page.waitForTimeout(180);
-  assert.equal(await changed(start,await writer.screenshot()),true);
-  await page.waitForTimeout(450);
-  assert.equal(await changed(first,await bubble()),true);
+  await page.waitForTimeout(600);
+  assert.ok(!still.equals(await scene.screenshot()));
   refresh.resolve();
   await page.getByRole('status',{name:'작성 이력을 불러오는 중이에요.'}).waitFor();
   writingReady.resolve();
@@ -651,7 +703,6 @@ test('지원 현황에서 면접을 열면 사이드바가 유지되고 목록 �
   assert.equal(await loading.evaluate(el=>getComputedStyle(el).opacity),'1');
   assert.ok(await loading.locator('i').evaluate(el=>getComputedStyle(el).backgroundImage!=='none'));
   assert.ok(!(await loading.getByText('JaNovel.',{exact:true}).isVisible()));
-  assert.notEqual(await loading.locator('i').evaluate(el=>getComputedStyle(el,'::after').backgroundImage),'none');
   await menu('내 경험').click();
   await page.getByRole('heading',{name:'내 경험',exact:true}).waitFor();
   const response=page.waitForResponse('**/api/interviews');

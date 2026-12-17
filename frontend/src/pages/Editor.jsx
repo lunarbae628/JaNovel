@@ -879,7 +879,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   {importing&&<Suspense fallback={null}><ContextImport existing={contextQuery.data??[]} importItems={importItems}
    onClose={()=>setImporting(false)} onSaved={()=>setImporting(false)}/></Suspense>}
   {draftDialog&&!showStarter&&<Suspense fallback={null}><ExperienceDraftDialog importing={importing} onImport={()=>setImporting(true)} contextQuery={contextQuery} application={a} question={q}
-   busy={chatBusy} failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onClose={()=>setDraftDialog(false)}/></Suspense>}
+   busy={chatBusy} drafting={drafting} failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onClose={()=>setDraftDialog(false)}/></Suspense>}
   {pendingLeave&&<Modal title="검토 중인 내용을 버릴까요?" onClose={()=>setPendingLeave(null)}>
    <p>본문에 적용하지 않은 선택과 직접 고친 내용이 사라져요.</p>
    <div className="form-actions">

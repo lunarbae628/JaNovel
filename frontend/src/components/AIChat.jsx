@@ -3,7 +3,7 @@ import {ArrowDown, BookOpenCheck, Columns2, Feather, SpellCheck} from 'lucide-re
 import WritingFeedback from './WritingFeedback.jsx';
 import './writing-chat.css';
 import ExperienceCandidates from './ExperienceCandidates.jsx';
-import ChatComposer, {ReplyModel} from './ChatComposer.jsx';
+import ChatComposer, {ChatPending, ReplyModel} from './ChatComposer.jsx';
 import {changeSummary, draftRequestBranch} from '../ai-review.js';
 
 // 요약을 계산하는 최근 수정안 수. 본문을 고칠 때마다 다시 비교하므로 오래된 수정안은 버튼만 둔다.
@@ -143,9 +143,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
         </React.Fragment>)}
       {outgoing && !messages.some(item=>item.clientId===outgoing.clientId) &&
         <div className="chat-message user"><p>{outgoing.text}</p></div>}
-      {pending && <p role="status" className="chat-pending">
-        {pending.action==='feedback'?'문항과 본문을 살펴보고 있어요.':pending.action==='proofread'?'맞춤법을 확인하고 있어요.':
-          pending.kind === 'draft' ? '초안을 작성하고 있어요.' : '답변을 작성하고 있어요.'}</p>}
+      {pending && <ChatPending kind={pending.kind} action={pending.action}/>}
       {chatFailure && <div role="alert" className="chat-failure">
         <p>{chatFailure.message}</p><button type="button" className="text-button" disabled={blocked}
           onClick={retry}>다시 시도</button>

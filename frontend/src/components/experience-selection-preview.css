@@ -28,6 +28,14 @@
 .draft-starter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .draft-starter-actions > span { flex: 1; }
 .draft-starter-actions .button { min-height: 40px; }
+.draft-starter-actions .chat-pending,.picker-actions .chat-pending { margin: 0; }
+@media (min-width: 901px) {
+  .editor-layout:not(.right-closed) .draft-starter-actions .chat-pending { display: none; }
+}
+.right-closed .draft-starter-actions .chat-pending + .button { display: none; }
+@media (max-width: 900px) {
+  .draft-starter-actions .chat-pending + .button { display: none; }
+}
 .draft-starter-write { color: #666; }
 .draft-starter-spin { animation: draft-starter-spin 1s linear infinite; }
 @keyframes draft-starter-spin { to { transform: rotate(360deg); } }
@@ -110,7 +118,7 @@
 }
 .picker-chips button:hover { background: #dfeaff; }
 .picker-chips button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker-actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.picker-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; max-width: 100%; }
 .picker-actions .button { min-height: 42px; font-size: 14px; }
 @media (max-width: 900px) {
   .experience-picker-detail { padding: 24px; }

@@ -1,4 +1,14 @@
-.mail-hamster {width:50px;flex:none;overflow:visible;display:block}
+.feedback-plane {
+  position:relative;width:50px;aspect-ratio:1;flex:none;display:block;
+}
+.feedback-plane::before {
+  content:"";display:block;height:100%;
+  background:center/contain no-repeat url(../assets/feedback-plane.svg#still);
+}
+.improvement-dialog:has(.improvement-sent) .feedback-plane::after {
+  content:"✓";position:absolute;right:5%;bottom:8%;width:26%;aspect-ratio:1;display:grid;place-items:center;
+  background:#3564d5;color:white;border-radius:50%;font:700 15px/1 Pretendard,sans-serif;
+}
 .career-account .improvement-button {
   min-height:52px;gap:8px;padding:0 10px 0 6px;margin:2px 0 8px;border-radius:12px;
   background:#eff5ff;color:#28447c;font-size:14px;font-weight:620;white-space:nowrap
@@ -7,28 +17,34 @@
 .improvement-button .lucide {margin-left:auto;color:#6984b7}
 .improvement-button.compact {display:grid;place-items:center;width:44px;height:44px;border-radius:10px}
 .improvement-button.compact:hover {background:#eff5ff}
-.improvement-button.compact .mail-hamster,.left-closed .improvement-button .mail-hamster {width:41px}
+.improvement-button.compact .feedback-plane,.left-closed .improvement-button .feedback-plane {width:41px}
 .merge-navigation {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .merge-navigation .page-back {margin:0}
 .history-panel .improvement-button {background:#e8f0ff}
 .left-closed .career-account .improvement-button {padding:0;justify-content:center}
 .left-closed .improvement-button :is(span,.lucide) {display:none}
 @media (min-width:761px) {
-  .is-collapsed .improvement-button .mail-hamster {width:43px}
+  .is-collapsed .improvement-button .feedback-plane {width:43px}
   .is-collapsed .improvement-button .lucide {display:none}
 }
 @media (prefers-reduced-motion:no-preference) {
-  .improvement-button:is(:hover,:focus-visible) .mail-hamster-head {transform-origin:88px 86px;animation:hamster-nod .5s ease both}
-  .improvement-button:is(:hover,:focus-visible) .mail-hamster-eyes {transform-origin:88px 64px;animation:hamster-blink .5s ease}
-  .improvement-dialog:has(.improvement-sent) .mail-hamster {animation:hamster-nod .45s ease}
+  .improvement-button:is(:hover,:focus-visible) .feedback-plane {transform:translate(1px,-2px) rotate(-4deg);transition:transform .25s ease}
+  .improvement-dialog .feedback-plane::before {background-image:url(../assets/feedback-plane.svg)}
+  .improvement-dialog:has(.improvement-sent) .feedback-plane::before {animation:plane-flight 1.2s ease-in-out}
+  .improvement-dialog:has(.improvement-sent) .feedback-plane::after {animation:plane-arrival .25s .9s backwards}
+  @keyframes plane-flight {
+    15% {transform:translate(-12%,8%) rotate(5deg)}
+    42% {transform:translate(95%,-65%) rotate(-12deg);opacity:0}
+    43% {transform:translate(-95%,38%);opacity:0}
+    85% {transform:translate(4%,-3%);opacity:1}
+  }
+  @keyframes plane-arrival {from {transform:scale(0)}}
 }
-@keyframes hamster-nod {50%{transform:translateY(-5px) rotate(-7deg)}100%{transform:rotate(-4deg)}}
-@keyframes hamster-blink {0%,25%,75%,100%{transform:scaleY(1)}45%,55%{transform:scaleY(.12)}}
 
 .modal.improvement-dialog {position:relative;width:min(428px,100%);padding:26px;text-align:center;border-radius:21px}
 .improvement-dialog .modal-heading {position:absolute;top:14px;right:14px;margin:0}
 .improvement-dialog .modal-heading h2 {display:none}
-.improvement-dialog .mail-hamster {width:100px;margin:0 auto 16px}
+.improvement-dialog .feedback-plane {width:104px;margin:0 auto 16px}
 .improvement-dialog h3 {margin:0;font-size:22px;line-height:1.35;letter-spacing:-.04em;color:var(--ink)}
 .improvement-dialog h3 + p {font-size:14px;line-height:1.55;color:var(--hint);margin:6px 0 0}
 .improvement-content {margin:20px 0 0;border:1px solid #d6dfeb;border-radius:12px;text-align:right}
@@ -44,7 +60,7 @@
 @media(max-width:500px) {
   .modal.improvement-dialog {padding:22px 16px}
   .improvement-dialog h3 {font-size:19px}
-  .improvement-dialog .mail-hamster {width:88px}
+  .improvement-dialog .feedback-plane {width:88px}
   .improvement-dialog footer {font-size:12px}
   .improvement-dialog .button.primary {padding-inline:13px}
   .improvement-content #improvement-content {font-size:16px}
