@@ -73,6 +73,8 @@ jobs:
       packages: write
       id-token: write
       attestations: write
+    outputs:
+      image: ghcr.io/lunarbae628/janovel@${{ steps.image.outputs.digest }}
     env:
       IMAGE: ghcr.io/lunarbae628/janovel
     steps:
@@ -102,3 +104,29 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
+  deploy:
+    # 서버의 강제 명령 키로 이미지 참조 한 줄만 보낸다. 셸과 저장소 파일은 넘기지 않는다.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    permissions: {}
+    steps:
+      - name: Deploy API on home server
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          HOME_SERVER_HOST: ${{ secrets.HOME_SERVER_HOST }}
+          HOME_SERVER_PORT: ${{ secrets.HOME_SERVER_PORT }}
+          HOME_SERVER_USER: ${{ secrets.HOME_SERVER_USER }}
+          HOME_SERVER_SSH_KEY: ${{ secrets.HOME_SERVER_SSH_KEY }}
+          HOME_SERVER_KNOWN_HOSTS: ${{ secrets.HOME_SERVER_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          printf '%s\n' "$HOME_SERVER_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          printf '%s\n' "$HOME_SERVER_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          ssh -p "$HOME_SERVER_PORT" -i "$RUNNER_TEMP/deploy_key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+            "$HOME_SERVER_USER@$HOME_SERVER_HOST" "$IMAGE"
