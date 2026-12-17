@@ -145,16 +145,47 @@ class ChatMaterialsTests {
     }
 
     @Test
-    @DisplayName("여러 곳에 나오는 구절을 인용한 질문은 저장하지 않고 사용자 횟수를 돌려준다")
-    void rejectsAmbiguousFeedbackQuestion() throws Exception {
+    @DisplayName("본문과 맞지 않는 구절을 인용한 피드백은 설명 글만 저장하고 사용자 횟수를 차감하지 않는다")
+    void keepsExplanationOfAmbiguousFeedback() throws Exception {
         var point = new WritingFeedback.Point("ask", "기여도", "검증", "담당 범위가 모호해요.", "무엇을 맡았나요?", "");
         when(model.reply(any())).thenReturn(new ModelReply("검토 결과", "", List.of(), "gpt-6.3-astra",
+                new WritingFeedback(List.of(point), List.of())));
+
+        action("ambiguous", version(16), "검증 절차를 만들고 검증 결과를 기록했습니다.", "feedback")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.text").value("검토 결과\n\n본문에 표시할 수 없는 제안은 뺐어요."))
+                .andExpect(jsonPath("$.assistant.feedback").doesNotExist());
+        mvc.perform(get("/api/questions/{id}/chat", question).header(AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?").param(user)
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("맞지 않는 피드백에 설명 글도 없으면 저장하지 않고 사용자 횟수를 돌려준다")
+    void rejectsAmbiguousFeedbackWithoutExplanation() throws Exception {
+        var point = new WritingFeedback.Point("ask", "기여도", "검증", "담당 범위가 모호해요.", "무엇을 맡았나요?", "");
+        when(model.reply(any())).thenReturn(new ModelReply(" ", "", List.of(), "gpt-6.3-astra",
                 new WritingFeedback(List.of(point), List.of())));
 
         action("ambiguous", version(16), "검증 절차를 만들고 검증 결과를 기록했습니다.", "feedback")
                 .andExpect(status().isBadGateway());
         mvc.perform(get("/api/questions/{id}/chat", question).header(AUTHORIZATION, token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?").param(user)
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("본문에 적용할 수 없는 수정안을 버린 답은 설명 글과 안내를 저장하고 사용자 횟수를 차감하지 않는다")
+    void keepsExplanationOfDroppedRevision() throws Exception {
+        when(model.reply(any())).thenReturn(new ModelReply("수정 방향을 설명했어요.", "", List.of(), "gpt-6.2-sol", null, true));
+
+        action("revision", version(17), "현재 본문", "answer").andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.text").value("수정 방향을 설명했어요.\n\n본문에 표시할 수 없는 제안은 뺐어요."))
+;
+        assertThat(jdbc.sql("SELECT coalesce(candidate, '') FROM chat_messages WHERE user_id=? AND role='assistant'")
+                .param(user).query(String.class).single()).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?").param(user)
                 .query(Long.class).single()).isZero();
     }

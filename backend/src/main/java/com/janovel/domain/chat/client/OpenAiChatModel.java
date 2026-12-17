@@ -250,9 +250,17 @@ public class OpenAiChatModel implements ChatModel {
                     }
                     if (revisionBase == null && !output.path("candidate").isString()) break;
                     String reply = output.path("reply").asString("").strip();
-                    String candidate = revisionBase == null ? output.path("candidate").asString().strip()
-                            : applyChanges(revisionBase, output.path("changes"));
-                    return new ModelReply(reply, candidate, readCandidates(output.path("experienceCandidates")), selectedModel);
+                    var candidates = readCandidates(output.path("experienceCandidates"));
+                    if (revisionBase == null) {
+                        return new ModelReply(reply, output.path("candidate").asString().strip(), candidates, selectedModel);
+                    }
+                    try {
+                        return new ModelReply(reply, applyChanges(revisionBase, output.path("changes")), candidates, selectedModel);
+                    } catch (CustomException unusable) {
+                        // 본문에 맞지 않는 수정안만 버리고, 설명 글이 있으면 사용자가 읽을 수 있게 남긴다.
+                        if (reply.isBlank()) throw unusable;
+                        return new ModelReply(reply, "", candidates, selectedModel, null, true);
+                    }
                 }
             }
         }

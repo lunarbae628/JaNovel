@@ -118,13 +118,26 @@ class OpenAiChatModelTests {
 
     @ParameterizedTest
     @ValueSource(strings = {"없는 말", "공고", "공고와 경험", "경험", "새로운", ""})
-    @DisplayName("다른 구절을 먼저 바꿔도 없거나 겹치거나 여러 곳인 원문을 포함한 수정안은 통째로 거절한다")
+    @DisplayName("다른 구절을 먼저 바꿔도 없거나 겹치거나 여러 곳인 원문을 포함한 수정안은 통째로 버리고 설명 글만 남긴다")
     void rejectsAmbiguousEdits(String original) throws IOException {
         var model = startModel(200, modelResponse("""
                 {"reply":"수정","changes":[{"original":"공고와","replacement":"새로운"},
                 {"original":"%s","replacement":"수정"}],"experienceCandidates":[]}
                 """.formatted(original)));
         var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"공고와 경험, 다른 경험\"}", "수정", List.of());
+        var reply = model.reply(prompt);
+        assertThat(reply.reply()).isEqualTo("수정");
+        assertThat(reply.candidate()).isEmpty();
+        assertThat(reply.partial()).isTrue();
+    }
+
+    @Test
+    @DisplayName("본문과 맞지 않는 수정안에 설명 글도 없으면 형식 오류로 거절한다")
+    void rejectsBrokenEditsWithoutExplanation() throws IOException {
+        var model = startModel(200, modelResponse("""
+                {"reply":"","changes":[{"original":"없는 말","replacement":"수정"}],"experienceCandidates":[]}
+                """));
+        var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"공고와 경험\"}", "수정", List.of());
         assertThatThrownBy(() -> model.reply(prompt)).isInstanceOfSatisfying(CustomException.class,
                 error -> assertThat(error.getErrorCode()).isEqualTo(ChatErrorCode.WRITING_CHAT_FAILED));
     }

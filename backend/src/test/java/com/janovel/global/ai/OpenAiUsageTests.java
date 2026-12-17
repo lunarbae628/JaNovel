@@ -207,7 +207,7 @@ class OpenAiUsageTests {
     }
 
     @Test
-    @DisplayName("일반 첨삭에서 모호한 구절을 받으면 저장과 개인 한도 차감을 취소하고 같은 요청을 다시 받는다")
+    @DisplayName("일반 첨삭에서 모호한 구절을 받으면 수정안을 버린 설명 글만 저장하고 개인 한도를 차감하지 않는다")
     void retriesInvalidRevision() throws Exception {
         long question = jdbc.sql("""
                 WITH s AS (INSERT INTO question_sets (user_id, kind) VALUES (?, 'template') RETURNING id)
@@ -221,12 +221,15 @@ class OpenAiUsageTests {
         body = CHAT.replace("\\\"candidate\\\":\\\"비공개초안\\\"",
                 "\\\"changes\\\":[{\\\"original\\\":\\\"글\\\",\\\"replacement\\\":\\\"내용\\\"}]");
         mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(request))
-                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.error").value("WRITING_CHAT_FAILED"));
-        mvc.perform(get(path).header("Authorization", token)).andExpect(jsonPath("$").isEmpty());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistant.text").value(org.hamcrest.Matchers.endsWith("본문에 표시할 수 없는 제안은 뺐어요.")));
+        assertThat(jdbc.sql("SELECT coalesce(candidate, '') FROM chat_messages WHERE user_id=? AND role='assistant'")
+                .param(owner).query(String.class).single()).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?")
                 .param(owner).query(Long.class).single()).isZero();
         body = body.replace("글", "첫 글").replace("내용", "첫 문장");
-        mvc.perform(post(path).header("Authorization", token).contentType("application/json").content(request))
+        mvc.perform(post(path).header("Authorization", token).contentType("application/json")
+                        .content(request.replace("\"retry\"", "\"again\"")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.assistant.candidate").value("첫 문장. 다음 글."));
     }
 
