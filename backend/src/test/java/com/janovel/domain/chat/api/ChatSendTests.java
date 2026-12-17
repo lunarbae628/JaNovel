@@ -2,6 +2,8 @@ package com.janovel.domain.chat.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -18,6 +20,7 @@ import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.chat.client.ChatModel;
 import com.janovel.domain.chat.app.AiSlots;
+import com.janovel.global.exception.ErrorCode;
 import com.janovel.global.jobs.OperationLeases;
 import java.util.concurrent.CompletableFuture;
 import org.springframework.test.context.TestPropertySource;
@@ -30,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -49,7 +53,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
-@TestPropertySource(properties = "janovel.ai.concurrency.wait=PT1S")
+@TestPropertySource(properties = {"janovel.ai.concurrency.wait=PT1S", "janovel.ai.concurrency.max-waiting=1"})
 class ChatSendTests {
 
     private static final String EXPERIENCE = """
@@ -366,6 +370,31 @@ class ChatSendTests {
                 .andExpect(jsonPath("$.error").value("AI_BUSY"));
         assertEquals(0, quotaCount(userId));
         assertEquals(0, messageCount(userId));
+    }
+
+    @Test
+    @DisplayName("서버 대기 한도가 한 건이면 초과 요청은 즉시 AI_BUSY가 되고 먼저 기다린 요청은 빈 자리를 쓴다")
+    void rejectsExcessWaitersImmediately() throws Exception {
+        var held = holdAllSlots();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var requests = new ExecutorCompletionService<ErrorCode>(pool);
+            for (int i = 0; i < 2; i++) {
+                requests.submit(() -> {
+                    try (var slot = slots.acquire()) {
+                        return null;
+                    } catch (CustomException busy) {
+                        return busy.getErrorCode();
+                    }
+                });
+            }
+            var rejected = requests.poll(500, TimeUnit.MILLISECONDS);
+            assertNotNull(rejected, "대기 한도를 넘긴 요청은 1초를 기다리지 않는다");
+            assertEquals(ChatErrorCode.AI_BUSY, rejected.get());
+            held.removeFirst().close();
+            assertNull(requests.take().get());
+        } finally {
+            held.forEach(OperationLeases.Lease::close);
+        }
     }
 
     @Test

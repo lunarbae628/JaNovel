@@ -230,7 +230,11 @@ RETURNING account_id, role;
 
 서버는 응답에 사용한 모델 ID를 저장한다. `local`이 켜져 있고 `prod`가 꺼져 있을 때만 문항 대화와 경험 정리의 전송·재전송·조회 응답에 `model`을 포함한다. 사용자 메시지, 예시, 모델 기록이 없는 과거 답변에서는 이 필드를 생략한다. 같은 `clientId`로 재전송하면 첫 답변이 돌아오므로 로컬에서 다른 모델로 비교하려면 새 요청을 보낸다.
 
-두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 두 서버가 공유하는 AI 호출 자리(`janovel.ai.concurrency.slots`, 기본 16) 안에서 병렬로 진행한다. 자리가 없으면 `janovel.ai.concurrency.wait`(기본 15초)까지 기다리고, 그래도 없거나 OpenAI가 요청 한도로 429를 주면 `503 AI_BUSY`를 반환하며 개인 한도를 돌려준다. 크레딧·예산 소진(`insufficient_quota`) 429는 다시 보내도 풀리지 않으므로 `503 WRITING_CHAT_UNAVAILABLE`과 경고 로그로 구분한다. 같은 요청의 중복 방지는 75초, 브라우저는 80초까지 기다린다. 면접 키워드 추출도 같은 자리를 쓰며 브라우저는 50초까지 기다린다. 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 일반 문항 대화·초안·피드백·답변 반영에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙인다. 내 경험 정리, 맞춤법 검사, 경험 추출에는 [각 작업의 지시](src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java)를 적용한다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
+두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 문항 대화·경험 정리·면접 키워드 추출은 두 서버가 공유하는 AI 호출 자리(`janovel.ai.concurrency.slots`, 기본 16개)를 쓴다. 만석이면 서버마다 `janovel.ai.concurrency.max-waiting`(기본 32건)까지 `janovel.ai.concurrency.wait`(기본 15초) 동안 기다릴 수 있다. 대기 한도를 넘으면 즉시 `503 AI_BUSY`를 반환한다. 대기 시간이 지나도 자리가 없거나 OpenAI가 요청 한도로 429를 보내도 같은 오류를 반환하고, 어느 경우에도 개인 한도를 차감하지 않는다. 크레딧·예산 소진(`insufficient_quota`) 429는 다시 보내도 풀리지 않으므로 `503 WRITING_CHAT_UNAVAILABLE`과 경고 로그로 구분한다.
+
+서버 시작 시 자리 수는 1 이상, 대기 건수는 0 이상, 대기 시간은 0~15초인지 검사한다. 대기 건수나 시간이 0이면 빈 자리가 있을 때만 바로 실행한다. 대기 상한 15초는 모델 응답(채팅 55초·면접 30초)과 저장 시간을 합쳐 브라우저 제한(채팅 80초·면접 50초), 같은 채팅 요청의 중복 방지 시간(75초), 사용량 선점 만료(90초) 안에 처리하기 위해 정했다.
+
+같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 일반 문항 대화·초안·피드백·답변 반영에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙인다. 내 경험 정리, 맞춤법 검사, 경험 추출에는 [각 작업의 지시](src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java)를 적용한다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
 ### AI 요금제와 사용 횟수
 

@@ -5,6 +5,7 @@ import com.janovel.global.exception.ErrorCode;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,27 +25,34 @@ public class OperationLeases {
     }
 
     public Lease acquire(String key, int slots, Duration wait, ErrorCode busy) {
+        return acquire(key, slots, wait, busy, null);
+    }
+
+    public Lease acquire(String key, int slots, Duration wait, ErrorCode busy, Semaphore waiting) {
         var id = UUID.randomUUID();
         long end = System.nanoTime() + wait.toNanos();
-        while (true) {
-            var claimed = claim(key, slots, id);
-            if (claimed.isPresent()) {
-                String leaseKey = claimed.get();
-                return () -> jdbc.sql("DELETE FROM operation_leases WHERE lease_key=? AND holder=?")
-                        .params(leaseKey, id).update();
-            }
-            long left = end - System.nanoTime();
-            if (left <= 0) break;
+        var claimed = claim(key, slots, id);
+        if (claimed.isEmpty()) {
+            if (wait.isZero() || (waiting != null && !waiting.tryAcquire())) throw new CustomException(busy);
             try {
-                // 기다리는 요청이 많아도 DB 확인이 한꺼번에 몰리지 않게 간격을 흩뜨린다.
-                long pause = Duration.ofMillis(200 + ThreadLocalRandom.current().nextLong(101)).toNanos();
-                Thread.sleep(Duration.ofNanos(Math.min(pause, left)));
+                while (claimed.isEmpty()) {
+                    long left = end - System.nanoTime();
+                    if (left <= 0) throw new CustomException(busy);
+                    // 기다리는 요청이 많아도 DB 확인이 한꺼번에 몰리지 않게 간격을 흩뜨린다.
+                    long pause = Duration.ofMillis(200 + ThreadLocalRandom.current().nextLong(101)).toNanos();
+                    Thread.sleep(Duration.ofNanos(Math.min(pause, left)));
+                    claimed = claim(key, slots, id);
+                }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                break;
+                throw new CustomException(busy, interrupted);
+            } finally {
+                if (waiting != null) waiting.release();
             }
         }
-        throw new CustomException(busy);
+        String leaseKey = claimed.orElseThrow();
+        return () -> jdbc.sql("DELETE FROM operation_leases WHERE lease_key=? AND holder=?")
+                .params(leaseKey, id).update();
     }
 
     private Optional<String> claim(String key, int slots, UUID holder) {

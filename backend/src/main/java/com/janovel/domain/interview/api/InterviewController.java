@@ -77,7 +77,7 @@ public class InterviewController {
     @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND. 없거나 내 것이 아닌 지원 건")
     @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 사용자별 답변 흐름 추출 요청이 최근 60초간 10회를 초과함. Retry-After 초 뒤에 재시도")
     @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 키워드 응답 형식 오류")
-    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델 연결 불가. AI_BUSY. AI 호출 자리를 15초 안에 얻지 못했거나 OpenAI 요청 한도 초과")
+    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델 연결 불가. AI_BUSY. 설정한 서버별 대기 건수나 AI 호출 자리 대기 시간 초과 또는 OpenAI 요청 한도 초과")
     @ApiResponse(responseCode = "504", description = "WRITING_CHAT_TIMEOUT. 모델 응답 시간 초과")
     @PostMapping("/answer-flow")
     public ResponseEntity<AnswerFlowSuggestion> suggest(@LoginUser long userId, @PathVariable long id,
