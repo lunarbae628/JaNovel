@@ -88,8 +88,9 @@ function FlowEditor({question, supported, suggest, apply, onClose}) {
       setRows(result);
     } catch (problem) {
       if (controller.signal.aborted) return;
-      setError(problem.status === 429 && problem.body?.message
-        ? problem.body.message : '키워드를 추출하지 못했어요. 직접 입력하거나 다시 시도해 주세요.');
+      const message = problem.body?.message;
+      setError(typeof message === 'string' && message.trim()
+        ? message : '키워드를 추출하지 못했어요. 직접 입력하거나 다시 시도해 주세요.');
     } finally {
       if (!controller.signal.aborted) setPending(false);
     }
