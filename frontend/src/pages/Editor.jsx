@@ -8,6 +8,7 @@ import QuestionForm from '../components/QuestionForm.jsx';
 import {BackLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import PanelResizer from '../components/PanelResizer.jsx';
+import WritingTour from '../components/WritingTour.jsx';
 import {MIN_CHAT_WIDTH, MAX_CHAT_WIDTH} from '../preferences.js';
 import OptionHistory from '../components/OptionHistory.jsx';
 import VersionGraph from '../components/VersionGraph.jsx';
@@ -265,8 +266,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[referenceKey,setReferenceKey]=useState(view.key);
  const[mode,setMode]=useState(view.comparing?'compare':initialRecord.kind==='snapshot'?'read':'write');
  const[target,setTarget]=useState(view.target),[aiReference,setAiReference]=useState(null);
- const[leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
- const[compactView,setCompactView]=useState('writing');
+ const[leftOpen,setLeftOpen]=useState(true),[chatOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
+ const[activePanel,setCompactView]=useState('writing'),[tourPanel,setTourPanel]=useState(null);
+ const compactView=tourPanel||activePanel,rightOpen=chatOpen||tourPanel==='chat';
  const[editing,setEditing]=useState(null);
  const[adding,setAdding]=useState(false);
  const questionForm=adding?newQuestion:editing;
@@ -763,6 +765,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        onClick={()=>guard(openNewQuestion)}><Plus size={16}/></IconButton>
      </nav>
      {!questionForm&&<div className="editor-actions">
+      {mode==='write'&&!comparing&&<WritingTour onPanel={setTourPanel}/>}
       {(comparing||(mode==='read'&&selected!==defaultRecordKey(q,activeId)))&&
        <button className="text-button return-writing" onClick={returnToWrite}><ArrowLeft size={15}/>{comparing?'비교 닫기':'작성으로'}</button>}
       {!comparing&&!aiReference&&<button className="text-button compare-action" title="비교하기" aria-label="비교하기"
