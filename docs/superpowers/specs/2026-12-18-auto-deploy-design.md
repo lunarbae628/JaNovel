@@ -24,7 +24,7 @@
 ## 설계
 
 - `release.yml`의 `publish`가 `ghcr.io/lunarbae628/janovel@sha256:…` 참조를 출력한다. 새 `deploy` 작업은 `main` 푸시에서만 `publish` 뒤에 실행되고 `production` 환경의 비밀값만 쓴다. 저장소를 체크아웃하지 않고 SSH로 이미지 참조 한 줄만 보낸다.
-- 홈서버 `authorized_keys`에 배포 전용 키를 `command="/srv/janovel/auto-deploy.sh",restrict`로 등록한다. 셸, 포트 전달, 다른 명령은 쓸 수 없다. 스크립트는 저장소 `infra/`에서 관리하고 서버에는 관리자가 설치한다. CI는 서버 스크립트를 바꾸지 않는다.
+- 홈서버에 `docker` 그룹이 없는 배포 전용 계정 `janovel-deploy`를 만든다. root 소유 `authorized_keys`에 배포 키를 `restrict`와 강제 명령으로 등록하고, sudo 규칙으로 관리자 계정 권한의 `/srv/janovel/auto-deploy.sh` 하나만 실행하게 한다. 강제 명령이 우회돼도 권한 없는 계정에 갇힌다. 스크립트는 저장소 `infra/`에서 관리하고 서버에는 관리자가 설치한다. CI는 서버 스크립트를 바꾸지 않는다.
 - `auto-deploy.sh`(`auto_deploy.py`)는 다음 순서로 동작한다.
   1. 전달받은 값이 GHCR 다이제스트 참조인지 검사한다.
   2. 자동 배포 잠금을 잡지 못하거나 중단된 전환이 있으면 멈춘다. 이미지를 받아 활성 슬롯과 같으면 성공으로 끝내고, 활성 이미지보다 먼저 만든 이미지면 거부한다.

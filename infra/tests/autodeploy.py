@@ -162,5 +162,15 @@ class AutoDeployGuards(Base):
         self.assertIn("SECRET-LIKE", (Path("state") / "auto-deploy.log").read_text())
 
 
+class DeployUser(unittest.TestCase):
+    def test_deploy_user_can_only_run_entry_as_owner(self):
+        script = (INFRA / "deploy-user.sh").read_text()
+        self.assertIn("NOPASSWD: %s", script)
+        self.assertIn('entry=/srv/janovel/auto-deploy.sh', script)
+        self.assertIn(",restrict %s", script)
+        self.assertIn("install -d -m 755 -o root -g root", script)
+        self.assertNotRegex(script, r"usermod[^\n]*-[a-zA-Z]*G")
+
+
 if __name__ == "__main__":
     unittest.main()
