@@ -131,8 +131,17 @@ jobs:
           umask 077
           printf '%s\n' "$HOME_SERVER_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
           printf '%s\n' "$HOME_SERVER_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
-          ssh -n -p "$HOME_SERVER_PORT" -i "$RUNNER_TEMP/deploy_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
-            -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
-            "$HOME_SERVER_USER@$HOME_SERVER_HOST" "$IMAGE"
+          # 홈서버 sshd가 동시 접속 제한으로 연결을 끊으면 ssh가 255로 끝난다. 그때만 다시 시도한다.
+          # 서버 스크립트는 같은 이미지면 그대로 끝내고 진행 중인 배포가 있으면 거부해 중복 전환이 없다.
+          for attempt in 1 2 3 4 5 6; do
+            status=0
+            ssh -n -p "$HOME_SERVER_PORT" -i "$RUNNER_TEMP/deploy_key" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -o ConnectTimeout=15 \
+              -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+              "$HOME_SERVER_USER@$HOME_SERVER_HOST" "$IMAGE" || status=$?
+            [ "$status" -ne 255 ] && exit "$status"
+            echo "홈서버 SSH 접속 실패($attempt/6). 10초 뒤 다시 시도합니다."
+            sleep 10
+          done
+          exit 255

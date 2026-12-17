@@ -35,12 +35,18 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("actions/checkout", block)
         for option in ("BatchMode=yes", "IdentitiesOnly=yes", "StrictHostKeyChecking=yes"):
             self.assertIn(option, block)
-        self.assertRegex(block, r'"\$HOME_SERVER_USER@\$HOME_SERVER_HOST" "\$IMAGE"\n')
+        self.assertRegex(block, r'"\$HOME_SERVER_USER@\$HOME_SERVER_HOST" "\$IMAGE"( \|\| status=\$\?)?\n')
         for name in ("HOME_SERVER_HOST", "HOME_SERVER_PORT", "HOME_SERVER_USER",
                      "HOME_SERVER_SSH_KEY", "HOME_SERVER_KNOWN_HOSTS"):
             self.assertIn(f"secrets.{name}", block)
         self.assertIn("needs.publish.outputs.image", block)
         self.assertRegex(block, r"ssh -n ")
+
+    def test_deploy_retries_only_connection_failures(self):
+        block = self.deploy_block()
+        self.assertIn("for attempt in 1 2 3 4 5 6", block)
+        self.assertIn('[ "$status" -ne 255 ] && exit "$status"', block)
+        self.assertIn("sleep 10", block)
 
     def test_deploy_skips_when_main_moved(self):
         block = self.deploy_block()
