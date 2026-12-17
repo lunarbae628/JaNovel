@@ -38,7 +38,7 @@ public class ChatSendController {
     @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 분당 한도 초과. AI_MONTHLY_LIMIT_EXCEEDED. 월 요청 한도 초과. AI_DAILY_LIMIT_EXCEEDED. 하루 한도 초과. AI_DRAFT_LIMIT_EXCEEDED. 초안 한도 초과",
             headers = @Header(name = "Retry-After", description = "분당 한도 초과 시 다시 요청할 수 있을 때까지 남은 초"))
     @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 모델 응답 형식 오류")
-    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델을 사용할 수 없거나 처리 한도에 도달함")
+    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델을 사용할 수 없음. AI_BUSY. AI 호출 자리를 15초 안에 얻지 못했거나 OpenAI 요청 한도 초과")
     @ApiResponse(responseCode = "504", description = "WRITING_CHAT_TIMEOUT. 모델 응답 제한 시간 초과")
     @PostMapping("/api/questions/{questionId}/chat")
     public ResponseEntity<ChatExchange> sendQuestionMessage(
@@ -55,7 +55,7 @@ public class ChatSendController {
     @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 분당 한도 초과. AI_MONTHLY_LIMIT_EXCEEDED. 월 요청 한도 초과. AI_DAILY_LIMIT_EXCEEDED. 하루 한도 초과",
             headers = @Header(name = "Retry-After", description = "분당 한도 초과 시 다시 요청할 수 있을 때까지 남은 초"))
     @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 모델 응답 형식 오류")
-    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델을 사용할 수 없거나 처리 한도에 도달함")
+    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE. 모델을 사용할 수 없음. AI_BUSY. AI 호출 자리를 15초 안에 얻지 못했거나 OpenAI 요청 한도 초과")
     @ApiResponse(responseCode = "504", description = "WRITING_CHAT_TIMEOUT. 모델 응답 제한 시간 초과")
     @PostMapping("/api/experience-chat")
     public ResponseEntity<ChatExchange> sendExperienceMessage(@LoginUser long userId, @Valid @RequestBody ChatSend request) {

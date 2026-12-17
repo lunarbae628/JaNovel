@@ -55,6 +55,10 @@ janovel:
     access-key: ${JANOVEL_STORAGE_ACCESS_KEY:}
     secret-key: ${JANOVEL_STORAGE_SECRET_KEY:}
   ai:
+    # 문항 대화와 면접 키워드 추출이 함께 쓰는 서비스 전체 OpenAI 호출 자리와 빈 자리 대기 시간
+    concurrency:
+      slots: 16
+      wait: 15s
     # 표준 요금, 100만 토큰당 USD. 캐시 쓰기는 요청 기본값인 30분 기준이다.
     prices:
       "[gpt-6.3-astra]":

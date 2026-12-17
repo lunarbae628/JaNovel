@@ -11,11 +11,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
+import com.janovel.domain.chat.app.AiSlots;
+import com.janovel.global.jobs.OperationLeases;
 import com.janovel.global.security.RequestRateLimiter;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -34,7 +37,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {"OPENAI_API_KEY=test",
-        "OPENAI_WRITING_MODEL=gpt-6.1-terra", "OPENAI_ANSWER_FLOW_MODEL="})
+        "OPENAI_WRITING_MODEL=gpt-6.1-terra", "OPENAI_ANSWER_FLOW_MODEL=", "janovel.ai.concurrency.wait=PT1S"})
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 class AnswerFlowTests {
@@ -177,5 +180,19 @@ class AnswerFlowTests {
             jdbc.sql("DELETE FROM ai_usage WHERE id = ?").param(id).update();
         }
         assertThat(input).contains("답변");
+    }
+
+    @Test
+    @DisplayName("면접 키워드 추출도 같은 AI 자리를 쓰고 자리가 없으면 AI_BUSY를 준다")
+    void answerFlowSharesSlots(@Autowired AiSlots slots) throws Exception {
+        var held = new ArrayList<OperationLeases.Lease>();
+        for (int i = 0; i < 16; i++) held.add(slots.acquire());
+        try {
+            extract(key, "답변").andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("AI_BUSY"));
+            assertThat(input).isNull();
+        } finally {
+            held.forEach(OperationLeases.Lease::close);
+        }
     }
 }

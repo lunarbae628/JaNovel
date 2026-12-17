@@ -8,7 +8,7 @@ import com.janovel.domain.interview.dto.AnswerFlowSuggestion;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite;
 import com.janovel.global.ai.OpenAiResponses;
 import com.janovel.global.exception.CustomException;
-import com.janovel.global.jobs.OperationLeases;
+import com.janovel.domain.chat.app.AiSlots;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -36,7 +36,7 @@ public class AnswerFlowExtractor {
             """;
     private static final int MAX_OUTPUT = 1200;
     private final InterviewPreparations preparations;
-    private final OperationLeases leases;
+    private final AiSlots aiSlots;
     private final OpenAiResponses responses;
     private final JsonMapper json;
     private final URI endpoint;
@@ -44,12 +44,12 @@ public class AnswerFlowExtractor {
     private final String model;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    public AnswerFlowExtractor(InterviewPreparations preparations, OperationLeases leases,
+    public AnswerFlowExtractor(InterviewPreparations preparations, AiSlots aiSlots,
             OpenAiResponses responses, JsonMapper json,
             @Value("${janovel.writing.model-endpoint:https://api.openai.com/v1/responses}") URI endpoint,
             @Value("${OPENAI_API_KEY:}") String key, @Value("${OPENAI_ANSWER_FLOW_MODEL:}") String model) {
         this.preparations = preparations;
-        this.leases = leases;
+        this.aiSlots = aiSlots;
         this.responses = responses;
         this.json = json;
         this.endpoint = endpoint;
@@ -60,7 +60,7 @@ public class AnswerFlowExtractor {
     public AnswerFlowSuggestion suggest(long userId, long applicationId, String answer) {
         preparations.requireOwned(userId, applicationId);
         if (key.isEmpty()) throw new CustomException(WRITING_CHAT_UNAVAILABLE);
-        try (var slot = leases.acquire("model:chat", 4, Duration.ZERO, WRITING_CHAT_UNAVAILABLE)) {
+        try (var slot = aiSlots.acquire()) {
             return extract(userId, answer);
         }
     }

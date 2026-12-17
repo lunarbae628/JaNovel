@@ -38,11 +38,13 @@ public class ChatSender {
     private final ChatModel model;
     private final OperationLeases leases;
     private final AiQuota quota;
+    private final AiSlots aiSlots;
 
     public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
                       ChatMessages messages, ChatMaterials materials, ChatModel model,
-                      OperationLeases leases, AiQuota quota) {
+                      OperationLeases leases, AiQuota quota, AiSlots aiSlots) {
         this.quota = quota;
+        this.aiSlots = aiSlots;
         this.leases = leases;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -85,8 +87,7 @@ public class ChatSender {
 
     private ModelReply generate(Long questionId, ChatSend send, ChatMaterials.Prepared prepared) {
         ModelReply response;
-        try (var slot = leases.acquire("model:chat", 4, java.time.Duration.ZERO,
-                ChatErrorCode.WRITING_CHAT_UNAVAILABLE)) {
+        try (var slot = aiSlots.acquire()) {
             response = model.reply(prepared.prompt());
         }
         if ("feedback".equals(send.action())) {

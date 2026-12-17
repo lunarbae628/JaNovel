@@ -13,6 +13,7 @@ public enum ChatErrorCode implements ErrorCode {
     AI_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 AI 사용 한도를 다 썼어요."),
     WRITING_CHAT_FAILED(HttpStatus.BAD_GATEWAY, "AI 답변을 읽지 못했어요."),
     WRITING_CHAT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 채팅에 연결할 수 없어요."),
+    AI_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "지금 사용자가 많아요. 잠시 후 다시 시도해 주세요."),
     WRITING_CHAT_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "AI 답변이 제시간에 도착하지 않았어요.");
 
     private final HttpStatus status;

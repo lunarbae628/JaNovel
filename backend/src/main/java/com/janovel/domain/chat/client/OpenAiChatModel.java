@@ -18,7 +18,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeoutException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -132,7 +131,6 @@ public class OpenAiChatModel implements ChatModel {
     private final JsonNode revisionSchema;
     private final JsonNode feedbackSchema;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    private final Semaphore activeRequests = new Semaphore(4);
 
     public OpenAiChatModel(JsonMapper json, URI endpoint, String key, String model, String draftModel,
                            OpenAiResponses responses) {
@@ -160,7 +158,7 @@ public class OpenAiChatModel implements ChatModel {
 
     @Override
     public ModelReply reply(ChatPrompt request) {
-        if (key.isEmpty() || !activeRequests.tryAcquire()) {
+        if (key.isEmpty()) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_UNAVAILABLE);
         }
         try {
@@ -204,8 +202,6 @@ public class OpenAiChatModel implements ChatModel {
             return readReply(response, selectedModel, feedback, revisionBase);
         } catch (JacksonException exception) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED, exception);
-        } finally {
-            activeRequests.release();
         }
     }
 

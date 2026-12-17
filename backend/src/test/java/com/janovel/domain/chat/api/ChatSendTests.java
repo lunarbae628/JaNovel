@@ -17,6 +17,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.chat.client.ChatModel;
+import com.janovel.domain.chat.app.AiSlots;
+import com.janovel.global.jobs.OperationLeases;
+import java.util.concurrent.CompletableFuture;
+import org.springframework.test.context.TestPropertySource;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.exception.ChatErrorCode;
@@ -45,6 +49,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "janovel.ai.concurrency.wait=PT1S")
 class ChatSendTests {
 
     private static final String EXPERIENCE = """
@@ -65,6 +70,9 @@ class ChatSendTests {
 
     @MockitoBean
     private ChatModel model;
+
+    @Autowired
+    private AiSlots slots;
 
     private final List<Long> userIds = new ArrayList<>();
 
@@ -325,6 +333,51 @@ class ChatSendTests {
         assertClearedWhileSending(true);
     }
 
+    @Test
+    @DisplayName("AI 자리가 모두 차 있으면 1초 기다린 뒤 503 AI_BUSY를 주고 하루 횟수를 쓰지 않는다")
+    void busyKeepsQuota() throws Exception {
+        long userId = createUser();
+        String key = users.bearerFor(userId);
+        String endpoint = questionEndpoint(key);
+        modelReplies(new ModelReply("AI 답변", "", List.of()));
+        var held = holdAllSlots();
+        try {
+            send(endpoint, key, QUESTION).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("AI_BUSY"))
+                    .andExpect(jsonPath("$.message").value("지금 사용자가 많아요. 잠시 후 다시 시도해 주세요."));
+            verify(model, times(0)).reply(any());
+            assertEquals(0, quotaCount(userId));
+        } finally {
+            held.forEach(OperationLeases.Lease::close);
+        }
+        send(endpoint, key, QUESTION).andExpect(status().isOk());
+        assertEquals(1, quotaCount(userId));
+    }
+
+    @Test
+    @DisplayName("대기 중에 자리가 비면 실패 없이 답한다")
+    void waitsForFreedSlot() throws Exception {
+        long userId = createUser();
+        String key = users.bearerFor(userId);
+        String endpoint = questionEndpoint(key);
+        modelReplies(new ModelReply("AI 답변", "", List.of()));
+        var held = holdAllSlots();
+        CompletableFuture.runAsync(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            held.removeFirst().close();
+        });
+        try {
+            send(endpoint, key, QUESTION).andExpect(status().isOk());
+        } finally {
+            Thread.sleep(400);
+            held.forEach(OperationLeases.Lease::close);
+        }
+    }
+
     private void assertClearedWhileSending(boolean writing) throws Exception {
         long userId = createUser();
         String key = users.bearerFor(userId);
@@ -364,6 +417,19 @@ class ChatSendTests {
     private ResultActions send(String endpoint, String key, String body) throws Exception {
         return mvc.perform(post(endpoint).header(AUTHORIZATION, key)
                 .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private List<OperationLeases.Lease> holdAllSlots() {
+        var held = new java.util.concurrent.CopyOnWriteArrayList<OperationLeases.Lease>();
+        for (int i = 0; i < 16; i++) {
+            held.add(slots.acquire());
+        }
+        return held;
+    }
+
+    private int quotaCount(long userId) {
+        return jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id = :userId")
+                .param("userId", userId).query(Integer.class).single();
     }
 
     private int messageCount(long userId) {
