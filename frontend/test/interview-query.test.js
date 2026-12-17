@@ -215,3 +215,13 @@ for (const answerFlow of [['새 키워드'], []]) {
     assert.deepEqual(editor.saved().questions[0].answerFlow,answerFlow);
   });
 }
+
+test('면접 키워드 추출은 AI 자리 대기를 포함해 50초까지 기다린다', async () => {
+  let options;
+  const api = interviewApi(async (method, path, body, version, given) => {
+    options = given;
+    return {body:{answerFlow:['부분 실패']}};
+  });
+  assert.deepEqual(await api.suggestFlow(3, '답변'), ['부분 실패']);
+  assert.equal(options.timeoutMs, 50_000);
+});

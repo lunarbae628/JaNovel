@@ -62,8 +62,9 @@ public class ChatSender {
             return previous.get();
         }
 
+        // AI 자리 대기 15초 + 모델 55초 + 저장을 넘겨 기다려야 같은 요청의 첫 응답을 돌려줄 수 있다.
         try (var requestLease = leases.acquire("chat:" + userId + ":" + send.clientId(), 1,
-                java.time.Duration.ofSeconds(57), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
+                java.time.Duration.ofSeconds(75), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
             return storedExchange(userId, questionId, send.clientId())
                     .orElseGet(() -> complete(userId, questionId, send, generation));
         }

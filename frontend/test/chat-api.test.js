@@ -268,3 +268,14 @@ test('지우기보다 늦게 돌아온 목록이 지운 대화를 복구하지 �
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(client.getQueryData(key), []);
 });
+
+test('문항 대화 전송은 AI 자리 대기와 응답을 합쳐 80초까지 기다린다', async () => {
+  const calls = [];
+  const api = chatApi(async (method, path, body, version, options) => {
+    calls.push(options);
+    return {body:exchange};
+  });
+  await api.send(question, {clientId:'turn', text:'질문', kind:'chat'});
+  await api.send('experience', {clientId:'exp', text:'경험'});
+  assert.deepEqual(calls.map(options => options.timeoutMs), [80_000, 80_000]);
+});
