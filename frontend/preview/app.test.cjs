@@ -464,6 +464,54 @@ test('배포 CSS 재시도까지 실패하면 깨진 화면 대신 직접 다시
   assert.equal(requests,3);
 });
 
+test('동작 줄이기에서는 로그인 확인 뒤 비행을 생략하고 랜딩 첫 화면을 바로 연다',async t=>{
+  const refresh=Promise.withResolvers();
+  t.after(()=>refresh.resolve());
+  const page=await open(t,'/',{'/auth/refresh':async route=>{
+    await refresh.promise;
+    await route.fulfill({status:401});
+  }});
+  const scene=page.locator('#root > .app-loading i');
+  await scene.waitFor();
+  assert.match(await scene.evaluate(el=>getComputedStyle(el).backgroundImage),/loading-j/);
+  refresh.resolve();
+  await page.locator('.land-hero').waitFor();
+  assert.equal(await scene.count(),0);
+  assert.equal(await page.locator('.land-intro').count(),0);
+  assert.equal(await page.locator('.land-plane').evaluate(el=>el.getAnimations().length),0);
+});
+
+test('J 주위를 돌며 커진 비행기 한 대가 랜딩 제목 옆 점선 끝에 그대로 남는다',async t=>{
+  const refresh=Promise.withResolvers();
+  t.after(()=>refresh.resolve());
+  const page=await open(t,'/',{'/auth/refresh':async route=>{
+    await refresh.promise;
+    await route.fulfill({status:401});
+  }});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  refresh.resolve();
+  await page.locator('.land-hero').waitFor();
+  const plane=page.locator('.land-plane');
+  assert.equal(await plane.count(),1);
+  const [left,right,large,end,still]=await plane.evaluate(async el=>{
+    const [flight]=el.getAnimations();
+    flight.pause();
+    function at(progress) {
+      flight.currentTime=progress*flight.effect.getTiming().duration;
+      return el.getBoundingClientRect().toJSON();
+    }
+    const samples=[.12,.35,.64,1].map(at);
+    flight.finish();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return [...samples,el.getBoundingClientRect().toJSON()];
+  });
+  assert.ok(left.x+left.width<720 && right.x>720);
+  assert.ok(large.width>left.width*2 && large.width>end.width);
+  assert.ok(end.x>0 && end.x+end.width<left.x && end.y<left.y);
+  assert.ok(Math.abs(still.x-end.x)<1 && Math.abs(still.y-end.y)<1);
+  assert.equal(await page.locator('.land-intro').count(),0);
+});
+
 test('첫 화면의 로고는 로그인이 빨리 끝나도 첫 표시부터 최소 300ms 동안 보인다',async t=>{
   const page=await open(t,'/applications',{'/experiences':[saved]});
   const shown=await page.waitForFunction(()=>{

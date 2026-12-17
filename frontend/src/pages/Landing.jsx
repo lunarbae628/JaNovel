@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {ArrowRight, BriefcaseBusiness, ChevronDown, CircleCheck, FileText, Laptop, MessagesSquare, NotebookText} from 'lucide-react';
 import {BoardTour, ChatTransfer, ExperienceTransfer} from './LandingDemos.jsx';
+import LandingFlight, {canFly} from './LandingFlight.jsx';
 import LandingSchedule from './LandingSchedule.jsx';
 import LandingVersions, {LandingAI, showVersions, SubmittedExample} from './LandingVersions.jsx';
 import LandingInterview, {showInterview} from './LandingInterview.jsx';
@@ -44,6 +45,7 @@ function Sample({page}) {
 
 export default function Landing() {
   const [page,setPage] = useState(0);
+  const [flying,setFlying] = useState(canFly);
   const tour = () => document.getElementById('tour').scrollIntoView({block:'start'});
   return <div className="landing">
     <header className="land-nav">
@@ -60,13 +62,14 @@ export default function Landing() {
     </header>
     <main>
       <section className="land-hero">
+        <LandingFlight flying={flying} setFlying={setFlying}/>
         <h1>평소 쓰는 AI와 함께<br/><em>자소서부터 면접까지</em></h1>
         <p>ChatGPT·Claude 또는 JaNovel AI와<br className="small-break"/> 내 경험을 담은 자소서를 써 보세요.</p>
         <div><a className="land-cta" href="/signup">지금 시작하기<ArrowRight size={18}/></a>
           <button onClick={showVersions}>자소서 비교해 보기<ChevronDown size={17}/></button></div>
       </section>
       <section className="land-connection" aria-label="내 AI와 JaNovel 연결">
-        <ChatTransfer/>
+        <ChatTransfer waiting={flying}/>
       </section>
       <section className="land-writing">
         <div><span className="ai-label">내 AI 연결 <small>MCP</small></span>

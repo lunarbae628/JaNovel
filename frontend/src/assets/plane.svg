@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 226 568 265"  fill="none">
+<svg id="trail" xmlns="http://www.w3.org/2000/svg" viewBox="0 226 568 265" fill="none">
+  <view id="plane" viewBox="470 310 90 70"/>
+  <style>#trail:target g,#plane:target ~ path{display:none}</style>
   <defs>
     <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".52" stop-color="#edf5ff"/><stop offset="1" stop-color="#b0ccff"/></linearGradient>
     <linearGradient id="far" x2=".07" y2="1"><stop stop-color="#d8e7ff"/><stop offset="1" stop-color="#abc8ff"/></linearGradient>

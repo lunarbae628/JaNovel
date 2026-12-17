@@ -2,7 +2,7 @@
   display:flex;align-items:center;justify-content:center;gap:6px;min-height:64px;color:#3564d5;
 }
 body:has(#root>.app-loading) {margin:0}
-#root>.app-loading{min-height:100dvh;background:white;flex-direction:column;gap:10px}
+#root>.app-loading,.land-intro {min-height:100dvh;background:white;flex-direction:column;gap:10px}
 .career-main>.app-loading {flex:1;min-height:160px}
 :is(#root,.career-main,.experience-library)>.app-loading.is-delayed {
   animation:loading-enter 0s ease-out 250ms backwards;
@@ -12,13 +12,14 @@ body:has(#root>.app-loading) {margin:0}
   width:min(168px,90%);aspect-ratio:216/160;
   background:center/contain no-repeat url(./assets/loading-j.svg);
 }
-#root>.app-loading i{width:min(216px,85%);aspect-ratio:216/160}
+#root>.app-loading i,.land-intro i {width:min(216px,85%);aspect-ratio:216/160}
+#root>.app-loading i.is-folded,.land-intro i:after {background:center/contain no-repeat url(./assets/loading-j.svg#still)}
 .app-loading strong {display:none}
-#root>.app-loading strong{
+#root>.app-loading strong,.land-intro strong {
   display:block;color:#192956;letter-spacing:-.06em;
   font:800 19px/1 Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;
 }
-.app-loading strong span{color:#3564d5}
+.app-loading strong span,.land-intro strong span {color:#3564d5}
 @media (prefers-reduced-motion:reduce) {
   :is(#root,.career-main)>.app-loading i {background-image:url(./assets/loading-j.svg#still)}
 }

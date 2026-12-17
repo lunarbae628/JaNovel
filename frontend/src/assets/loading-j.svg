@@ -17,7 +17,8 @@
     <linearGradient id="az" x2=".34" y2="1"><stop stop-color="#54d6ff" offset="0"/><stop stop-color="#388bff" offset="0.5"/><stop stop-color="#3354e4" offset="1"/></linearGradient>
   </defs>
   <style>
-    #still:target *{animation:none}
+    #still:target *,svg:has(#depart:target) *{animation:none}
+    #depart:target{opacity:0}
     @media(prefers-reduced-motion:no-preference){
       .gleam,.glint{animation:twinkle 1.2s ease-in-out infinite}.glint{animation-delay:-.56s}
       @keyframes twinkle{0%,100%{transform:scale(.55);opacity:.35}45%{transform:scale(1.05);opacity:1}}
@@ -49,7 +50,7 @@
       <path fill="url(#top)" d="M18 2h10v14a14 14 0 0 1-14 14A12 12 0 0 1 2 18h11a5 5 0 0 0 5-5Z"/>
       <g class="page">
         <path fill="url(#roll)" d="M2 18H13C20.5 18 23.65 24.55 21.1 28.07A14 14 0 0 1 14 30A12 12 0 0 1 2 18Z"/></g></g>
-    <g class="corner">
+    <g id="depart" class="corner">
       <path fill="url(#sky)" d="M2 15 15 2v8a5 5 0 0 1-5 5Z"/></g>
   </g>
   <g class="orbit">
