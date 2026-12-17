@@ -218,7 +218,7 @@ RETURNING account_id, role;
 | `/api/experience-chat` | GET·POST·DELETE 경험 정리 대화 |
 | `/api/chat-messages/{messageId}/experience-candidates` | POST 저장할 후보의 키 배열. 빈 배열은 넣지 않기 |
 
-문항 대화와 경험 정리 모두 `local` 프로필에서만 요청의 `model`로 모델을 선택할 수 있다. 허용값은 `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`다. 생략하거나 `local`이 꺼져 있거나 `prod`가 켜져 있으면 서버가 작업별 기본 모델을 쓴다. 허용 목록 밖의 값은 모든 환경에서 `400 INVALID_REQUEST`로 거절한다. 개인 한도는 모델을 바꿔도 합산하며 비용은 실제 사용할 모델의 단가로 예약·정산한다.
+문항 대화와 경험 정리 모두 `local` 프로필에서만 요청의 `model`로 모델을 선택할 수 있다. 허용값은 `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`다. 생략하거나 `local`이 꺼져 있거나 `prod`가 켜져 있으면 서버가 작업별 기본 모델을 쓴다. 허용 목록 밖의 값은 모든 환경에서 `400 INVALID_REQUEST`로 거절한다. 개인 한도는 모델을 바꿔도 합산하며 원가는 실제 사용한 모델의 단가로 호출마다 기록한다.
 
 문항의 `kind=chat`에는 선택 필드 `action`을 보낼 수 있다. `feedback`(피드백·재검토), `answer`(확인 질문에 답변), `proofread`(맞춤법 검사), `extract`(경험 추출)는 `baseText`에 작성 중인 글, `source`에 `draft:server-version-{id}`를 전달한다. 본문·형식 오류는 400, 해당 문항 소유자의 버전이 아니면 404다. 네 작업 모두 문항 대화 횟수에 포함한다.
 
