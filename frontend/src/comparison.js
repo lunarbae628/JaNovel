@@ -58,6 +58,7 @@ function alignParagraphs(left,right){
 
 // 어절 단위로 비교해 바뀐 구절을 고른다. 공백만 사이에 둔 변경은 한 구절로 묶는다.
 const words=text=>text.match(/\s+|\S+/g)||[];
+export const spaceOnly=change=>!change.left.trim()&&!change.right.trim();
 function wordDiff(a,b){
  const codes=new Map(),encode=list=>list.map(word=>{if(!codes.has(word))codes.set(word,String.fromCharCode(codes.size+1));return codes.get(word);}).join('');
  const wa=words(a),wb=words(b),pieces=[];let ia=0,ib=0;
@@ -70,7 +71,10 @@ function wordDiff(a,b){
  const merged=[];
  for(const piece of pieces){
   const gap=merged.at(-1),before=merged.at(-2);
-  if(piece.type==='change'&&gap?.type==='equal'&&before?.type==='change'&&compact(gap.text).length<=1){merged.pop();before.left+=gap.text+piece.left;before.right+=gap.text+piece.right;continue;}
+  if(piece.type==='change'&&gap?.type==='equal'&&before?.type==='change'&&compact(gap.text).length<=1
+    &&!(spaceOnly(before)&&spaceOnly(piece))){
+   merged.pop();before.left+=gap.text+piece.left;before.right+=gap.text+piece.right;continue;
+  }
   merged.push(piece);
  }
  return merged;
@@ -96,11 +100,52 @@ export function compareRows(leftText,rightText){
  });
 }
 
-// 본문 보기에서만 빠진 문단과 새 문단을 한 자리로 묶는다. 문장 반영에 쓰는 조각은 그대로 둔다.
+// 문장 사이의 공백을 분리해 앞 문장의 교체와 다음 문장 첫 어절의 수정을 따로 고를 수 있게 한다.
+function sentencePieces(left,right){
+ const split=text=>text.split(/(?<=[.!?。…])([ \t]+)/);
+ const a=split(left),b=split(right);
+ if(a.length<3||a.length!==b.length)return null;
+ // 문단 전체가 크게 바뀌어도 같은 위치에 거의 같은 문장이 있으면 그 문장을 기준으로 비교한다.
+ if(!a.some((text,i)=>i%2===0&&similarity(text,b[i])>=0.7))return null;
+ // 문장 부호와 뒤 공백을 한 조각에 두어 부분 수정 카드도 같은 경계에서 나뉜다.
+ const pieces=[];
+ for(let i=0;i<a.length;i++){
+  for(const piece of wordDiff(a[i],b[i])){
+   const last=pieces.at(-1);
+   if(piece.type==='equal'&&last?.type==='equal')last.text+=piece.text;
+   else pieces.push(piece);
+  }
+ }
+ return pieces;
+}
+
+// 본문 비교와 AI 선택은 교체를 한 쌍으로 다룬다. 버전 조합의 독립적인 삽입·삭제는 유지한다.
+export function revisionRows(rows,{pairRewrites=false}={}){
+ const result=[];
+ for(let i=0;i<rows.length;i++){
+  const row=rows[i];
+  if(row.status==='modified'){
+   const pieces=sentencePieces(row.left.text,row.right.text);
+   result.push({...row,pieces:pieces??wordDiff(row.left.text,row.right.text)});
+   continue;
+  }
+  if(row.status==='deleted'&&rows[i+1]?.status==='added'&&rows[i-1]?.status!=='deleted'&&rows[i+2]?.status!=='added'){
+   const right=rows[i+1].right,pieces=sentencePieces(row.left.text,right.text);
+   if(pieces||pairRewrites){
+    result.push({...row,status:'modified',right,pieces:pieces??[{type:'change',left:row.left.text,right:right.text}]});
+    i++;
+    continue;
+   }
+  }
+  result.push(row);
+ }
+ return result;
+}
+
 export function inlineComparisonRows(rows){
  const result=[];
  let unmatched=null;
- for(const row of rows){
+ for(const row of revisionRows(rows)){
   if(row.status==='added'||row.status==='deleted'){
    if(!unmatched){
     unmatched={key:row.key,status:'rewrite',removed:[],added:[]};
@@ -111,22 +156,7 @@ export function inlineComparisonRows(rows){
    continue;
   }
   unmatched=null;
-  if(row.status==='same'){result.push(row);continue;}
-
-  const common=row.pieces.reduce((length,piece)=>length+(piece.type==='equal'?compact(piece.text).length:0),0);
-  if(common*2<Math.min(compact(row.left.text).length,compact(row.right.text).length)){
-   result.push({key:row.key,status:'rewrite',removed:[row.left],added:[row.right]});
-   continue;
-  }
-
-  const pieces=[];
-  for(const piece of row.pieces){
-   const previous=pieces.at(-1);
-   if(piece.type==='change'&&previous?.type==='change'&&!previous.right&&!piece.left){
-    pieces[pieces.length-1]={...previous,right:piece.right};
-   }else pieces.push(piece);
-  }
-  result.push({...row,pieces});
+  result.push(row);
  }
  return result;
 }
@@ -135,8 +165,8 @@ export const shortComparisonReplacement=(left,right)=>left.length<=14&&right.len
 export const comparisonBlockText=blocks=>blocks.map((block,index)=>(index?block.sep:'')+block.text).join('');
 
 // 이전 글은 본문에 섞지 않고 현재 글의 시작·끝 위치에 연결한다.
-export function comparisonAnnotations(before,after){
- if(compact(before)===compact(after))return [];
+export function comparisonAnnotations(before,after,{showSpaces=false}={}){
+ if(before===after||(!showSpaces&&compact(before)===compact(after)))return [];
  const annotations=[];
  let nextStart=after.length;
  for(const row of inlineComparisonRows(compareRows(before,after)).reverse()){
@@ -155,6 +185,11 @@ export function comparisonAnnotations(before,after){
    const end=added?offset+piece.right.trimEnd().length:start;
    const kind=!added?'plain':shortComparisonReplacement(piece.left,piece.right)?'short':'stacked';
    if(previous||added)annotations.push({start,end,previous,kind});
+   else if(showSpaces){
+    const from=piece.left.length,to=piece.right.length;
+    const label=!to?'공백 '+from+'칸 삭제':!from?'공백 '+to+'칸 추가':'공백 '+from+'칸 → '+to+'칸';
+    annotations.push({start,end,kind:'space',label});
+   }
    offset+=piece.right.length;
   }
  }

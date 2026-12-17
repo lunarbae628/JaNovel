@@ -139,7 +139,7 @@ test('문항과 계정을 옮겨도 대기 표시와 늦게 도착한 응답은 
   assert.equal(chat(client, question).pending.text, '질문');
   assert.equal(chat(client, {questionId:19}).pending, null);
   assert.equal(chat(otherAccount, question).pending, null);
-  assert.equal(await original.send({kind:'chat', text:'중복 클릭'}), null);
+  assert.equal(original.send({kind:'chat', text:'중복 클릭'}), null);
   assert.equal(calls, 1);
   response.resolve(Response.json(exchange));
   await sent;

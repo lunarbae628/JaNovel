@@ -4,7 +4,7 @@
   left:2px;width:4px;height:44px;background:var(--primary);outline:2px solid transparent;
 }
 .editor-page .editor-layout .chat-panel {
-  background:#f8f9fc;
+  background:#f7f9fd;
   container-type:inline-size;
 }
 .editor-page .chat-panel .panel-toolbar {background:#fff;border-bottom:1px solid #e6ecf6;gap:8px}
@@ -23,12 +23,19 @@
   width:56px;height:56px;margin-bottom:10px;border:1px solid #dce6fd;box-shadow:0 6px 20px #3154ac0e;
 }
 .writing-chat-empty p {max-width:190px;color:#62708b;font-size:13px;line-height:1.65;text-wrap:balance}
-.chat-panel .chat-message {margin-bottom:24px;overflow-wrap:anywhere;scroll-margin-top:14px;color:#202d43;font-size:15px}
+.chat-panel .chat-message {margin-bottom:20px;overflow-wrap:anywhere;scroll-margin-top:14px;color:#263751;font-size:14px}
 .chat-panel .chat-message p {line-height:1.75;letter-spacing:-.01em;word-break:keep-all;text-wrap:pretty}
 .chat-panel .chat-message.user {
   width:fit-content;max-width:92%;margin-left:auto;padding:10px 13px;background:#eaf0fc;color:#253f70;border-radius:15px 15px 4px 15px;font-size:14px;
 }
-.writing-reply-heading {display:flex;align-items:baseline;gap:8px;color:var(--ink);margin-bottom:7px}
+.chat-panel .chat-jump {
+  display:flex;align-items:center;gap:6px;align-self:center;min-height:36px;padding:6px 14px;
+  margin:4px 0 8px;border:1px solid #d6e1f5;border-radius:20px;color:var(--primary);background:white;
+  font-size:13px;font-weight:600;box-shadow:0 2px 8px #234eaa0a;
+}
+.chat-panel .chat-jump:hover {background:#edf3ff}
+.writing-reply-heading {display:flex;align-items:center;gap:6px;color:var(--ink);margin-bottom:8px}
+.writing-reply-heading span {color:#52688c;font-size:12px;font-weight:550}
 .writing-reply-heading .chat-reply-model {margin:0;font-size:12px;font-weight:500;color:var(--hint)}
 .writing-reply-heading .chat-reply-model::before {content:'·';margin-right:8px}
 .chat-panel .chat-used summary {font-size:13px;color:var(--hint);width:fit-content;line-height:1.85}
@@ -41,54 +48,61 @@
 .editor-page .chat-panel .chat-candidate-preview {font-size:12px;color:var(--hint);border-radius:5px;white-space:nowrap}
 .editor-page .chat-panel .chat-candidate-button {justify-content:center;width:100%;border:none;background:#eef3ff;color:#234eaa;font-weight:600}
 .editor-page .chat-panel .chat-candidate-button:hover {background:#e1ebff}
-.writing-chat-actions {display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 14px 0}
+.writing-chat-actions {display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 14px 0;border-top:1px solid #e6ecf6}
 .writing-chat-actions button,.point-actions button,.point-kept {
   display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:5px 10px;
   font-size:12px;font-weight:600;letter-spacing:-.02em;border-radius:9px;white-space:nowrap;color:#455672;
 }
-.writing-chat-actions button {border:1px solid #dbe3f1;border-radius:20px;background:white}
+.writing-chat-actions button {border:1px solid #dbe3f1;border-radius:20px;background:white;flex:auto;font-size:13px}
 .writing-chat-actions button:first-child {background:#edf3ff;border-color:#d1defc;color:#204ea8}
 .writing-chat-actions button:hover:not(:disabled),.point-actions button:hover:not(:disabled),.point-kept:hover {background:#dfeaff;color:#143c91}
 .editor-page .chat-panel .chat-compose {
-  margin:9px 14px 14px;padding:10px;background:white;border:1px solid #d6dfef;border-radius:15px;box-shadow:0 4px 14px #20356008;
+  margin:10px 14px max(14px,env(safe-area-inset-bottom));padding:9px;background:white;border:1px solid #d6dfef;border-radius:16px;box-shadow:0 3px 12px #20356009;
 }
 .editor-page .chat-panel .chat-compose:focus-within {border-color:var(--primary);box-shadow:0 0 0 2px #284fa412}
 .editor-page .chat-panel .chat-compose textarea {
-  resize:none;font-size:14px;min-height:68px;line-height:1.6;padding:4px;border:none;outline:none;
+  display:block;resize:none;field-sizing:content;min-height:38px;max-height:min(150px,22dvh);font-size:14px;line-height:1.6;padding:4px;border:none;outline:none;
 }
 .editor-page .chat-panel .chat-compose textarea::placeholder {color:#6a7891}
-.editor-page .chat-panel .chat-submit {gap:5px}
+.editor-page .chat-panel .chat-submit {gap:5px;margin-top:2px}
 .editor-page .chat-panel .chat-model {font-weight:550;color:#405474;font-size:12px;border:none;background-color:transparent}
 .editor-page .chat-panel .chat-submit .button {flex:none;width:36px;min-height:36px;padding:0;border-radius:50%}
 .editor-page .chat-panel .chat-submit .button span {display:none}
 .editor-page .chat-panel .chat-submit .button:disabled {border-color:transparent;background:#ebeff7;color:#7383a1;opacity:1}
 .editor-page .chat-panel .chat-draft-action {padding:4px 2px;font-size:12px;letter-spacing:-.025em}
 .chat-panel .chat-failure {padding:11px 12px;align-items:center;background:#fff6f4;color:#97361e;border-radius:12px}
-.writing-feedback {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:12px}
+.writing-feedback {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px}
 .writing-feedback small {color:#62718c;font-size:12px}
 .feedback-point,.feedback-checks,.point-kept {
-  background:#fff;border:1px solid #dfe6f2;border-radius:14px;padding:15px;
+  background:#fff;border:1px solid #e1e7f1;border-radius:14px;padding:14px;scroll-margin-block:12px;
   word-break:keep-all;overflow-wrap:anywhere;
 }
-.feedback-point h4 {margin:0 0 8px}
+.chat-panel :is(.feedback-point,.chat-candidate)[aria-current=true] {
+  border-color:#6489e4;box-shadow:0 0 0 2px #e1eaff,0 4px 14px #24459109;
+}
+.point-meta,.point-meta span,.point-expand,.point-summary {display:flex;align-items:center;gap:5px}
+.point-meta {justify-content:space-between;margin:-6px 0 2px;font-size:12px;font-weight:650;color:#2954b4}
+.ask .point-meta {color:#995409}
+.keep .point-meta {color:#0c775e}
+.point-expand {min-height:30px;padding:0;color:#5e6f8b;font-weight:450}
+.point-expand:hover {color:var(--primary)}
+.feedback-point h4 {margin:0 0 5px}
 .feedback-point h4 button {
   display:flex;align-items:flex-start;gap:7px;width:100%;padding:0;text-align:left;font-weight:680;
   color:#192d52;font-size:15px;line-height:1.45;letter-spacing:-.025em;
 }
 .feedback-point h4 button:hover:not(:disabled) {color:#224eab}
-.feedback-point h4 svg {flex:none;margin-top:2px;color:#3561be}
-.feedback-point.ask h4 svg:first-child {color:#ad610c}
-.feedback-point.keep h4 svg:first-child {color:#138062}
-.feedback-point h4 svg:last-child {margin-left:auto;color:#7386a5}
+.feedback-point h4 svg {flex:none;margin-top:2px;color:#7386a5}
 .feedback-point h4 button:disabled,.point-quote:disabled {opacity:1;cursor:default}
-.feedback-point .point-main {white-space:pre-wrap}
+.feedback-point .point-main {white-space:pre-wrap;color:#394a65}
 .feedback-point textarea {margin-top:10px;resize:vertical;font-size:14px;padding:8px;min-height:72px}
-.point-actions {display:flex;align-items:center;gap:4px;margin-top:12px;flex-wrap:wrap}
-.point-actions button {font-size:13px;padding-inline:8px}
-.point-actions .point-primary {color:white;background:#305bd0;padding-inline:12px}
+.point-actions {display:flex;align-items:center;gap:6px;margin-top:12px;flex-wrap:wrap}
+.point-actions:empty {display:none}
+.point-actions button {font-size:13px;padding-inline:10px}
+.point-actions .point-primary {color:#214eae;background:#eaf1ff;padding-inline:12px}
 .point-actions .point-primary:hover:not(:disabled) {color:white;background:#2249b2}
-.point-actions .point-expand {margin-left:auto;gap:3px;padding-inline:4px;color:#576888;font-weight:500}
-.point-expand[aria-expanded=true] svg {transform:rotate(180deg)}
+.feedback-point[aria-current=true] small {color:var(--primary);font-weight:600}
+.point-expand[aria-expanded=true] svg,.point-summary[aria-expanded=true] svg:last-child {transform:rotate(180deg)}
 .point-details {margin-top:12px;padding-top:12px;border-top:1px solid #e8edf5;font-size:14px;color:#425474}
 .point-quote {
   display:block;width:100%;padding:5px 10px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;
@@ -96,7 +110,13 @@
 }
 .point-quote:hover:not(:disabled) {background:#eaf1ff}
 .point-details p {margin-top:9px}
-.point-kept {justify-content:start;white-space:normal;width:100%;padding-block:12px}
+.point-kept,.point-summary {justify-content:start;white-space:normal;width:100%;text-align:left;font-size:12px;min-height:44px}
+.point-kept {padding:8px 12px}
+.point-summary {color:#10755f;padding:0;gap:7px}
+.point-summary strong,.point-kept strong {margin-right:auto;font-size:13px;color:#415471;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.point-summary :not(strong),.point-kept svg {flex:none}
+.feedback-point.applied {padding-block:0}
+.feedback-point.applied .point-details {margin:0 0 12px}
 .feedback-checks {font-size:13px}
 .feedback-checks summary,.feedback-checks div {display:flex;align-items:center;gap:6px}
 .feedback-checks summary {cursor:pointer;font-weight:650;color:#1b488f}
@@ -110,22 +130,17 @@
 }
 @container (max-width:320px) {
   .feedback-point {padding:12px}
-  .point-actions {gap:2px}
-  .point-actions button {font-size:12px;padding-inline:5px}
-  .point-actions .point-primary {padding-inline:8px}
 }
 @container (max-width:300px) {
-  .point-actions .point-expand {padding-inline:0;gap:1px}
-  .point-actions .point-primary {padding-inline:6px}
   .editor-page .chat-panel .chat-messages {padding-inline:10px}
   .writing-chat-actions {padding-inline:8px;gap:4px}
-  .writing-chat-actions button {padding-inline:7px}
+  .writing-chat-actions button {padding-inline:6px;font-size:12px}
   .editor-page .chat-panel .chat-compose {margin-inline:8px;padding:8px}
   .editor-page .chat-panel .chat-submit {gap:2px}
 }
 @media(max-width:900px) {
   .editor-page .editor-layout[data-compact-view=chat] .chat-panel {height:calc(100dvh - 48px);min-height:320px}
-  .writing-chat-actions button,.point-actions button {min-height:40px}
+  .writing-chat-actions button,.point-actions button,.point-expand {min-height:44px}
   .editor-page .chat-panel .chat-submit .button {width:44px;min-height:44px}
   .editor-page .chat-panel .chat-compose textarea,.feedback-point textarea {font-size:16px}
 }

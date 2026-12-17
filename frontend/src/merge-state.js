@@ -1,5 +1,5 @@
 import DiffMatchPatch from 'diff-match-patch';
-import {compareRows,paragraphs} from './comparison.js';
+import {compareRows,paragraphs,spaceOnly} from './comparison.js';
 
 const matcher=new DiffMatchPatch();
 function editGroups(diffs){
@@ -41,9 +41,9 @@ function paragraphSep(rows){
 
 // 두 본문을 문단 행으로 맞추고 바뀐 구절마다 결과 본문 안의 범위를 둔다.
 // keep이 'right'이면 오른쪽 본문을 그대로 두고 시작하고(비교), 없으면 공통 부분만 두고 시작한다(병합).
-export function createMergeState(left,right,keep=null){
+export function createMergeState(left,right,keep=null,base=compareRows(left,right)){
  const changes=[],add=change=>{const next={...change,id:changes.length};changes.push(next);return next;};
- const base=compareRows(left,right),sep=paragraphSep(base);
+ const sep=paragraphSep(base);
  const rows=base.map(row=>{
   if(row.status==='modified')return {...row,pieces:row.pieces.map(piece=>piece.type==='equal'?piece:add({...piece,whole:false}))};
   if(row.status==='same')return row;
@@ -73,7 +73,12 @@ export const choiceOf=(state,id)=>id in state.choices?state.choices[id]:state.ke
 // 구절 자리에 지금 고른 쪽 글이 그대로 있는지. 직접 고쳐 달라졌으면 카드로 바꾸지 않는다.
 export function isIntact(state,id){
  const range=state.ranges.find(r=>r.id===id),choice=choiceOf(state,id);
- return !!range&&state.text.slice(range.start,range.end).trim()===(choice?state.changes[id][choice]:'').trim();
+ if(!range)return false;
+ const change=state.changes[id],expected=choice?change[choice]:'';
+ const actual=state.text.slice(range.start,range.end);
+ // 양 끝에 직접 넣은 공백은 위치 추적 범위 바깥으로 밀릴 수 있다.
+ if(spaceOnly(change))return actual===expected&&!/[ \t]/.test(state.text[range.start-1]||'')&&!/[ \t]/.test(state.text[range.end]||'');
+ return actual.trim()===expected.trim();
 }
 
 // 구절 하나를 바꿔 넣는다. 한쪽에만 있는 문단은 앞뒤 문단 구분을 함께 넣고 뺀다.
@@ -139,11 +144,15 @@ function trimParts(parts){
  return list.filter(part=>part.text);
 }
 // 달라진 부분을 문장 단위 카드로 묶는다. current는 오른쪽(작성 중) 문장, reference는 왼쪽(참고본) 문장이다.
-export function changeCards(state){
+export function changeCards(state,{showSpaces=false}={}){
  const cards=[];
  const add=(key,segments)=>{
   const ids=segments.filter(item=>item.id!=null).map(item=>item.id);if(!ids.length||!ids.every(id=>isIntact(state,id)))return;
-  const side=name=>trimParts(segments.map(item=>({text:item.id==null?item.text:item[name],changed:item.id!=null})));
+  const side=name=>trimParts(segments.map(item=>{
+   if(item.id==null)return {text:item.text,changed:false};
+   const text=showSpaces&&spaceOnly(item)?'공백 '+item[name].length+'칸':item[name];
+   return {text,changed:true};
+  }));
   const current=side('right'),reference=side('left'),plain=parts=>parts.map(part=>part.text).join('');
   if(plain(current)===plain(reference))return;
   cards.push({key,ids,current,reference,applied:ids.every(id=>choiceOf(state,id)==='left')});
@@ -154,7 +163,11 @@ export function changeCards(state){
   let sentence=[],n=0;
   const close=()=>{add(row.key+':'+n++,sentence);sentence=[];};
   for(const piece of row.pieces){
-   if(piece.type!=='equal'){sentence.push(piece);if([piece.left,piece.right].every(text=>!text.trim()||ENDS_SENTENCE.test(text)))close();continue;}
+   if(piece.type!=='equal'){
+    sentence.push(piece);
+    if(!(showSpaces&&spaceOnly(piece))&&[piece.left,piece.right].every(text=>!text.trim()||ENDS_SENTENCE.test(text)))close();
+    continue;
+   }
    let last=0;
    for(const match of piece.text.matchAll(SENTENCE_END)){const end=match.index+match[0].length;sentence.push({text:piece.text.slice(last,end)});last=end;close();}
    if(last<piece.text.length)sentence.push({text:piece.text.slice(last)});

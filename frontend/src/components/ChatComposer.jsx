@@ -14,7 +14,9 @@ export function ReplyModel({message, showModelId = true}) {
 export default function ChatComposer({value, onChange, onSend, disabled, placeholder, label, action, model, onModelChange, writing = false}) {
   return <form className="chat-compose" onSubmit={event => {
     event.preventDefault();
-    if (!disabled && value.trim()) onSend();
+    if (disabled || !value.trim()) return;
+    if (writing) event.currentTarget.querySelector('textarea').focus({preventScroll:true});
+    onSend();
   }}>
     <textarea aria-label={label} rows={3} value={value} maxLength={4_000} placeholder={placeholder}
       onChange={event => onChange(event.target.value)} onKeyDown={event => {

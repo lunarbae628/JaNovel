@@ -1,5 +1,5 @@
-import React, {useDeferredValue, useEffect, useMemo, useRef, useState} from 'react';
-import {BookOpenCheck, Columns2, Feather, SpellCheck} from 'lucide-react';
+import React, {useDeferredValue, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {ArrowDown, BookOpenCheck, Columns2, Feather, SpellCheck} from 'lucide-react';
 import WritingFeedback from './WritingFeedback.jsx';
 import './writing-chat.css';
 import ExperienceCandidates from './ExperienceCandidates.jsx';
@@ -16,7 +16,7 @@ function CandidateCard({message, draftText, summarize, reviewing, onReview}) {
   const same = summary?.count === 0;
   // 요청한 뒤 본문이 바뀌었으면, 이 수정안으로 검토할 때 그 사이 바뀐 내용도 되돌리는 변경으로 보인다.
   const stale = !reviewing && !same && message.baseText != null && message.baseText !== draftText;
-  return <div className={'chat-candidate' + (stale ? ' stale' : '')}>
+  return <div className={'chat-candidate' + (stale ? ' stale' : '')} aria-current={reviewing||undefined}>
     <div className="chat-candidate-heading">
       <strong>{message.kind === 'draft' ? 'AI 초안' : 'AI 수정안'}</strong>
       {stale && <small className="chat-candidate-preview" title="요청한 뒤 본문이 바뀌었어요. 검토하면 그 사이 바뀐 내용도 되돌리는 변경으로 보여요.">이전 본문 기준</small>}
@@ -34,30 +34,47 @@ function CandidateCard({message, draftText, summarize, reviewing, onReview}) {
 
 export default function AIChat({question, chat, contextQuery, draftId, draftText, reviewingId, onReview, canReview, onPassage, onRetryDraft, draftAction, draftInChat = false}) {
   const [input, setInput] = useState('');
-  const scrollTarget = useRef(null);
+  const [showJump, setShowJump] = useState(false);
+  const scroller = useRef(null);
+  const following = useRef(true);
   const lastMessage = useRef(null);
   const {query, pending, failure} = chat;
   const messages = query.data ?? [];
   const latest = messages.at(-1);
-  const lastId = useRef(latest?.id);
   const retryAnswer = useRef(null);
   const deferredDraft = useDeferredValue(draftText);
   const summarized = new Set(messages.filter(message => message.candidate).slice(-SUMMARY_LIMIT).map(message => message.id));
 
-  useEffect(() => {
-    if (pending || failure) {
-      scrollTarget.current?.scrollIntoView({block:'nearest'});
+  function showLatest() {
+    const box = scroller.current;
+    if (!pending && !failure && lastMessage.current) {
+      box.scrollTop += lastMessage.current.getBoundingClientRect().top - box.getBoundingClientRect().top - 14;
+    } else box.scrollTop = box.scrollHeight;
+    setShowJump(false);
+  }
+  useLayoutEffect(() => {
+    if (pending) following.current = pending.action!=='answer';
+    const box = scroller.current;
+    function update() {
+      if (following.current) showLatest();
+      else setShowJump(box.scrollHeight - box.scrollTop - box.clientHeight > 40);
+    }
+    if (box.clientHeight) {
+      update();
       return;
     }
-    if (lastId.current === latest?.id) return;
-    lastId.current = latest?.id;
-    if (latest?.feedback) lastMessage.current?.scrollIntoView({block:'start'});
-    else scrollTarget.current?.scrollIntoView({block:'nearest'});
-  }, [pending, failure, latest]);
+    // 접힌 패널이나 모바일 본문 탭에서는 높이를 잴 수 있을 때까지 기다린다.
+    const observer = new ResizeObserver(()=>{
+      if (!box.clientHeight) return;
+      observer.disconnect();
+      update();
+    });
+    observer.observe(box);
+    return ()=>observer.disconnect();
+  }, [pending, failure, latest?.id]);
 
-  async function send(inputAtSend, request) {
-    const answer = await request;
-    if (answer) setInput(current => current.trim() === inputAtSend.trim() ? '' : current);
+  function send() {
+    if (chat.requestChat(input)) setInput('');
   }
   const chatFailure = failure?.request.kind === 'chat' || (draftInChat && failure?.request.kind === 'draft') ? failure : null;
   // 문항마다 실패한 요청은 하나다. 재시도에도 처음 답변을 보낸 항목의 성공 처리를 쓴다.
@@ -67,19 +84,23 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
     if (result) onSuccess?.();
   }
   function retry() {
-    const {kind, action, text} = chatFailure.request;
+    const {kind, action} = chatFailure.request;
     if (kind === 'draft') return onRetryDraft();
     if (action === 'answer') return sendAnswer(chat.retry(), retryAnswer.current);
-    if (action) return chat.retry();
-    return send(text, chat.retry());
+    return chat.retry();
   }
   const blocked = query.isPending || query.isError || Boolean(pending) || chat.clearing;
   const source = 'draft:'+draftId;
   const again = messages.some(message=>message.source===source&&message.feedback);
   const empty = !blocked && !messages.length && !failure;
+  const outgoing = pending ?? chatFailure?.request;
 
   return <>
-    <div className="chat-messages">
+    <div className="chat-messages" ref={scroller} onScroll={({currentTarget:box})=>{
+      if (!box.clientHeight) return;
+      following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      if (following.current) setShowJump(false);
+    }}>
       {empty && <div className="writing-chat-empty">
         <span><Feather size={26} strokeWidth={1.6} aria-hidden="true"/></span>
         <strong>{draftText?.trim()?'어디부터 다듬을까요?':'어떤 이야기를 담을까요?'}</strong>
@@ -96,6 +117,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
           return <div ref={index===messages.length-1?lastMessage:null} className={'chat-message ' + message.role} key={message.id}>
             {message.role==='assistant' && <div className="writing-reply-heading">
               <strong>{message.kind==='draft'?'초안 작성':replyTitles[message.action] ?? 'AI 답변'}</strong>
+              {message.feedback && <span>{message.feedback.points.length}개</span>}
               <ReplyModel message={message} showModelId={false}/>
             </div>}
             {message.text && <p>{message.text}</p>}
@@ -111,7 +133,8 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
           </div>;
         })}
       </div>
-      {pending && <div className="chat-message user"><p>{pending.text}</p></div>}
+      {outgoing && !messages.some(item=>item.clientId===outgoing.clientId) &&
+        <div className="chat-message user"><p>{outgoing.text}</p></div>}
       {pending && <p role="status" className="chat-pending">
         {pending.action==='feedback'?'문항과 본문을 살펴보고 있어요.':pending.action==='proofread'?'맞춤법을 확인하고 있어요.':
           pending.kind === 'draft' ? '초안을 작성하고 있어요.' : '답변을 작성하고 있어요.'}</p>}
@@ -119,8 +142,10 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
         <p>{chatFailure.message}</p><button type="button" className="text-button" disabled={blocked}
           onClick={retry}>다시 시도</button>
       </div>}
-      <div ref={scrollTarget}/>
     </div>
+    {showJump && <button type="button" className="chat-jump" onClick={showLatest}>
+      <ArrowDown size={14}/>{pending?'답변 작성 중':failure?'전송 오류 보기':'새 답변 보기'}
+    </button>}
     {canReview && !reviewingId && <div className="writing-chat-actions">
       <button type="button" disabled={blocked} onClick={()=>chat.requestFeedback(again)}>
         <BookOpenCheck size={15} aria-hidden="true"/>{again?'다시 피드백 받기':'피드백 받기'}
@@ -131,6 +156,6 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
     </div>}
     <ChatComposer writing label="AI에게 보낼 메시지" placeholder="이 문항에 대해 물어보세요"
       model={chat.model} onModelChange={chat.setModel}
-      value={input} onChange={setInput} disabled={blocked} action={draftAction} onSend={() => send(input, chat.requestChat(input))}/>
+      value={input} onChange={setInput} disabled={blocked} action={draftAction} onSend={send}/>
   </>;
 }

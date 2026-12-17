@@ -29,12 +29,17 @@ export function useChat(thread) {
     void client.invalidateQueries(filter);
   }
 
-  async function send(input) {
+  // 전송을 시작한 경우에만 Promise를 돌려줘 입력창이 즉시 수락 여부를 알 수 있게 한다.
+  function send(input) {
     if (currentState()?.pending || currentState()?.clearing) return null;
     const failed = currentState()?.failure?.request;
     const retryExperience = thread === 'experience' && failed?.text === input.text && failed?.model === input.model;
     const request = {...input, clientId:input.clientId ?? (retryExperience ? failed.clientId : crypto.randomUUID())};
     client.setQueryData(stateKey, {pending:request});
+    return exchangeMessages(request);
+  }
+
+  async function exchangeMessages(request) {
     try {
       const exchange = await api.send(thread, request);
       await updateMessages((messages = []) => {
@@ -75,9 +80,9 @@ export function useChat(thread) {
   }
 
   return {
-    query, clear, resolveCandidates, pending:state?.pending ?? null, failure:state?.failure ?? null,
+    query, clear, resolveCandidates, clearing:!!state?.clearing, pending:state?.pending ?? null, failure:state?.failure ?? null,
     model, setModel:value => client.setQueryData(modelKey, value),
     send:input => send(model ? {...input, model} : input),
-    retry:() => currentState()?.failure ? send(currentState().failure.request) : Promise.resolve(null),
+    retry:() => currentState()?.failure ? send(currentState().failure.request) : null,
   };
 }
