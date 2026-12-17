@@ -122,10 +122,16 @@ jobs:
           HOME_SERVER_SSH_KEY: ${{ secrets.HOME_SERVER_SSH_KEY }}
           HOME_SERVER_KNOWN_HOSTS: ${{ secrets.HOME_SERVER_KNOWN_HOSTS }}
         run: |
+          # 오래된 실행을 다시 돌려도 최신 main보다 앞선 커밋은 배포하지 않는다.
+          latest=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "main이 $latest로 이동해 이 실행의 배포를 건너뜁니다."
+            exit 0
+          fi
           umask 077
           printf '%s\n' "$HOME_SERVER_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
           printf '%s\n' "$HOME_SERVER_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
-          ssh -p "$HOME_SERVER_PORT" -i "$RUNNER_TEMP/deploy_key" \
+          ssh -n -p "$HOME_SERVER_PORT" -i "$RUNNER_TEMP/deploy_key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
             -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \

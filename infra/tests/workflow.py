@@ -40,6 +40,12 @@ class Workflow(unittest.TestCase):
                      "HOME_SERVER_SSH_KEY", "HOME_SERVER_KNOWN_HOSTS"):
             self.assertIn(f"secrets.{name}", block)
         self.assertIn("needs.publish.outputs.image", block)
+        self.assertRegex(block, r"ssh -n ")
+
+    def test_deploy_skips_when_main_moved(self):
+        block = self.deploy_block()
+        self.assertIn("git ls-remote", block)
+        self.assertIn("$GITHUB_SHA", block)
 
 
 if __name__ == '__main__':

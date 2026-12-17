@@ -22,12 +22,36 @@ BACKUP = ["docker", "compose", "-f", "compose.yaml", "-f", "backup/compose.yaml"
 LOG = Path("state/auto-deploy.log")
 
 
-def say(message):
-    # SSH가 끊겨도 배포는 이어가야 하므로 출력 실패는 무시한다.
+def say(message, log=None):
+    # SSH가 끊겨도 배포는 이어가야 하므로 화면 출력 실패는 무시하고 로그에는 남긴다.
+    if log:
+        log.write(message + "\n")
+        log.flush()
     try:
         print(message, flush=True)
     except OSError:
         pass
+
+
+def run(args, log, **kwargs):
+    # 자식이 SSH의 표준 입출력을 물려받으면 연결이 끊길 때 SIGPIPE로 죽는다.
+    log.flush()
+    return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **kwargs)
+
+
+def inspect(target, log):
+    result = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}} {{.Created}}", target],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, text=True,
+                            check=False)
+    fields = result.stdout.split()
+    if result.returncode or len(fields) != 2:
+        return "", ""
+    return fields[0], fields[1][:19]
+
+
+def last_line():
+    lines = LOG.read_text().strip().splitlines()
+    return lines[-1] if lines else ""
 
 
 def parse_image(raw):
@@ -57,26 +81,39 @@ def backup_marker():
 def main(raw):
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     image = parse_image(raw)
-    with open("state/auto-deploy.lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        subprocess.run(["docker", "pull", "-q", image], check=True)
-        image_id = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", image],
-                                  check=True, capture_output=True, text=True).stdout.strip()
+    with open("state/auto-deploy.lock", "a") as lock, LOG.open("w") as log:
+        LOG.chmod(0o600)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("다른 자동 배포가 진행 중입니다.", log)
+            return 1
+        if read("switching"):
+            say("중단된 전환이 있어 자동 배포를 멈춥니다. 관리자가 deploy.sh recover를 실행하세요.", log)
+            return 1
+        run(["docker", "pull", "-q", image], log, check=True)
+        image_id, created = inspect(image, log)
         active = read("active")
-        if active and read(active + ".id") == image_id:
-            say(f"이미 활성 슬롯 {active}에서 실행 중인 이미지입니다.")
+        active_id = read(active + ".id") if active else ""
+        if active_id == image_id:
+            say(f"이미 활성 슬롯 {active}에서 실행 중인 이미지입니다.", log)
             return 0
+        if active_id:
+            _, active_created = inspect(active_id, log)
+            if not image_id or not active_created or created < active_created:
+                say("활성 이미지보다 오래된 이미지는 배포하지 않습니다.", log)
+                return 1
 
         wait = observation_wait(int(read("since", "0") or 0), time.time())
         if wait:
-            say(f"이전 슬롯 관찰 시간이 끝날 때까지 {int(wait) + 5}초 기다립니다.")
+            say(f"이전 슬롯 관찰 시간이 끝날 때까지 {int(wait) + 5}초 기다립니다.", log)
             time.sleep(wait + 5)
 
         if needs_backup(backup_marker(), read("release"), time.time()):
-            say("현재 릴리스의 백업을 실행합니다.")
-            subprocess.run(BACKUP, check=False)
+            say("현재 릴리스의 백업을 실행합니다.", log)
+            run(BACKUP, log, check=False)
             if needs_backup(backup_marker(), read("release"), time.time()):
-                say("백업을 확인하지 못해 배포를 중단합니다.")
+                say("백업을 확인하지 못해 배포를 중단합니다.", log)
                 return 1
 
         approved = Path("state/approved-image")
@@ -85,15 +122,13 @@ def main(raw):
         tmp.chmod(0o600)
         tmp.replace(approved)
 
-        say(f"{image} 배포를 시작합니다.")
-        with LOG.open("w") as log:
-            LOG.chmod(0o600)
-            result = subprocess.run(["./deploy.sh", image], stdout=log, stderr=subprocess.STDOUT, check=False)
-        try:
-            say(LOG.read_text()[-6000:])
-        except OSError:
-            pass
-        say(f"deploy.sh 종료 코드 {result.returncode}")
+        say(f"{image} 배포를 시작합니다.", log)
+        result = run(["./deploy.sh", image], log, check=False)
+        # 공개 저장소의 Actions 로그에는 결과 요약만 보낸다. 전체 출력은 서버 로그에 남긴다.
+        log.flush()
+        summary = last_line()
+        say(summary, None)
+        say(f"deploy.sh 종료 코드 {result.returncode}. 전체 출력은 서버의 {LOG}에 있습니다.", log)
         return result.returncode
 
 

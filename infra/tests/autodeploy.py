@@ -1,9 +1,12 @@
 """운영 서버 없이 자동 배포 진입 스크립트의 판단을 검사한다."""
+import io
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,13 +21,16 @@ IMAGE = "ghcr.io/lunarbae628/janovel@sha256:" + "a" * 64
 class Server:
     """임시 디렉터리에 상태 파일을 두고 docker·deploy 호출을 기록한다."""
 
-    def __init__(self, root, active_id="sha256:old", pulled_id="sha256:new", backup_fixes=True):
+    def __init__(self, root, active_id="sha256:old", pulled_id="sha256:new", backup_fixes=True,
+                 created="2026-12-18T00:00:00.5Z", active_created="2026-12-17T00:00:00Z"):
         self.root = Path(root)
         (self.root / "state").mkdir()
         (self.root / "backup-status").mkdir()
         self.pulled_id = pulled_id
         self.backup_fixes = backup_fixes
+        self.created = {pulled_id: created, active_id: active_created}
         self.calls = []
+        self.options = []
         for name, value in {"active": "blue", "blue.id": active_id, "since": "0",
                             "release": "janovel:old"}.items():
             (self.root / "state" / name).write_text(value + "\n")
@@ -38,10 +44,12 @@ class Server:
     def run(self, args, **kwargs):
         import subprocess
         self.calls.append(list(args))
+        self.options.append(kwargs)
         if args[:2] == ["docker", "pull"]:
             return subprocess.CompletedProcess(args, 0, "", "")
         if args[:3] == ["docker", "image", "inspect"]:
-            return subprocess.CompletedProcess(args, 0, self.pulled_id + "\n", "")
+            target = self.pulled_id if args[-1] == IMAGE else args[-1]
+            return subprocess.CompletedProcess(args, 0, f"{target} {self.created[target]}\n", "")
         if "backup" in args and "once" in args:
             if self.backup_fixes:
                 self.marker(release="janovel:old")
@@ -49,11 +57,12 @@ class Server:
         if args[0] == "./deploy.sh":
             self.hangup = signal.getsignal(signal.SIGHUP)
             self.deploy_stdout = kwargs.get("stdout")
+            kwargs["stdout"].write("내부 설정 SECRET-LIKE\n" * 50 + "활성 슬롯 blue 완료\n")
             return subprocess.CompletedProcess(args, 0, "", "")
         raise AssertionError(f"예상하지 못한 명령 {args}")
 
 
-class AutoDeploy(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.cwd = os.getcwd()
         self.tmp = tempfile.TemporaryDirectory()
@@ -70,6 +79,8 @@ class AutoDeploy(unittest.TestCase):
                 patch("auto_deploy.time.sleep"):
             return auto_deploy.main(IMAGE)
 
+
+class AutoDeploy(Base):
     def test_accepts_only_this_repository_digest(self):
         self.assertEqual(IMAGE, auto_deploy.parse_image(f"  {IMAGE}\n"))
 
@@ -115,6 +126,40 @@ class AutoDeploy(unittest.TestCase):
         self.assertEqual(signal.SIG_IGN, server.hangup)
         self.assertTrue(hasattr(server.deploy_stdout, "write"))
         self.assertTrue((Path("state") / "auto-deploy.log").exists())
+
+
+class AutoDeployGuards(Base):
+    def test_children_never_share_ssh_streams(self):
+        server = Server(self.tmp.name)
+        self.start(server)
+        for args, options in zip(server.calls, server.options):
+            with self.subTest(args=args[:3]):
+                # 표준 출력·오류를 SSH에서 물려받지 않고 입력도 닫는다.
+                self.assertIsNotNone(options.get("stdout"))
+                self.assertIsNotNone(options.get("stderr"))
+                self.assertEqual(subprocess.DEVNULL, options.get("stdin"))
+
+    def test_rejects_image_older_than_active(self):
+        server = Server(self.tmp.name, created="2026-12-16T00:00:00Z")
+        self.assertEqual(1, self.start(server))
+        self.assertFalse(any(call[0] == "./deploy.sh" for call in server.calls))
+        self.assertFalse((Path("state") / "approved-image").exists())
+
+    def test_stops_when_switch_was_interrupted(self):
+        server = Server(self.tmp.name)
+        (Path("state") / "switching").write_text("blue\n")
+        self.assertEqual(1, self.start(server))
+        self.assertFalse(any(call[0] == "./deploy.sh" for call in server.calls))
+        self.assertFalse((Path("state") / "approved-image").exists())
+
+    def test_prints_only_summary_but_keeps_full_log(self):
+        server = Server(self.tmp.name)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.start(server)
+        self.assertIn("활성 슬롯 blue 완료", out.getvalue())
+        self.assertNotIn("SECRET-LIKE", out.getvalue())
+        self.assertIn("SECRET-LIKE", (Path("state") / "auto-deploy.log").read_text())
 
 
 if __name__ == "__main__":
