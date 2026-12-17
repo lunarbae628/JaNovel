@@ -83,7 +83,7 @@ public class AnswerFlowExtractor {
             return switch (result.statusCode()) {
                 case 200 -> parse(result.body());
                 case 408, 504 -> throw new CustomException(WRITING_CHAT_TIMEOUT);
-                case 429 -> throw new CustomException(AI_BUSY);
+                case 429 -> throw new CustomException(result.quotaExhausted() ? WRITING_CHAT_UNAVAILABLE : AI_BUSY);
                 default -> throw new CustomException(WRITING_CHAT_UNAVAILABLE);
             };
         } catch (TimeoutException exception) {

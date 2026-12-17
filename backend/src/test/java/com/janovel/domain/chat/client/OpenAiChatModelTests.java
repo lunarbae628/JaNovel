@@ -253,7 +253,15 @@ class OpenAiChatModelTests {
     @Test
     @DisplayName("OpenAI가 429로 거절하면 AI_BUSY를 돌려준다")
     void reportsBusy() throws IOException {
-        assertError(startModel(429, "{}"), ChatErrorCode.AI_BUSY);
+        assertError(startModel(429, "{\"error\":{\"code\":\"rate_limit_exceeded\",\"type\":\"requests\"}}"),
+                ChatErrorCode.AI_BUSY);
+    }
+
+    @Test
+    @DisplayName("OpenAI 크레딧이나 예산이 소진된 429는 사용자 많음이 아니라 연결 불가로 돌려준다")
+    void reportsExhaustedQuotaAsUnavailable() throws IOException {
+        assertError(startModel(429, "{\"error\":{\"code\":\"insufficient_quota\",\"type\":\"insufficient_quota\"}}"),
+                ChatErrorCode.WRITING_CHAT_UNAVAILABLE);
     }
 
     @Test

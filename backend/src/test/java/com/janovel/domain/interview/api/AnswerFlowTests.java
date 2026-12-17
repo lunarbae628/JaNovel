@@ -197,6 +197,19 @@ class AnswerFlowTests {
     }
 
     @Test
+    @DisplayName("키워드 추출에서 OpenAI 크레딧이 소진된 429는 AI_BUSY가 아니라 연결 불가로 돌려준다")
+    void reportsExhaustedQuota() throws Exception {
+        responseStatus = 429;
+        output = "{\"error\":{\"code\":\"insufficient_quota\",\"type\":\"insufficient_quota\"}}";
+        try {
+            extract(key, "답변").andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("WRITING_CHAT_UNAVAILABLE"));
+        } finally {
+            responseStatus = 200;
+        }
+    }
+
+    @Test
     @DisplayName("면접 키워드 추출도 같은 AI 자리를 쓰고 자리가 없으면 AI_BUSY를 준다")
     void answerFlowSharesSlots(@Autowired AiSlots slots) throws Exception {
         var held = new ArrayList<OperationLeases.Lease>();
