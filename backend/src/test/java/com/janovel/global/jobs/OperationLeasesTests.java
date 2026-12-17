@@ -56,6 +56,27 @@ class OperationLeasesTests {
     }
 
     @Test
+    @DisplayName("공고 모델 세 자리를 세 요청이 동시에 선점하면 대기 없이 모두 성공한다")
+    void concurrentClaimsFillAllSlotsWithoutWaiting() {
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            for (int round = 0; round < 100; round++) {
+                var start = new CountDownLatch(1);
+                var claims = new ArrayList<CompletableFuture<OperationLeases.Lease>>();
+                for (int i = 0; i < 3; i++) {
+                    claims.add(CompletableFuture.supplyAsync(() -> {
+                        await(start);
+                        return leases.acquire("model:posting", 3, Duration.ZERO, BUSY);
+                    }, pool));
+                }
+                start.countDown();
+                var held = claims.stream().map(CompletableFuture::join).toList();
+                assertThat(jdbc.sql("SELECT count(*) FROM operation_leases").query(Long.class).single()).isEqualTo(3);
+                held.forEach(OperationLeases.Lease::close);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("대기 시간 안에 자리가 비면 기다렸다가 잡는다")
     void waitsUntilReleased() {
         var first = leases.acquire("test:b", 1, Duration.ZERO, BUSY);

@@ -27,8 +27,7 @@ public class OperationLeases {
         var id = UUID.randomUUID();
         long end = System.nanoTime() + wait.toNanos();
         while (true) {
-            // 같은 빈 자리를 동시에 고른 요청은 충돌로 0행을 받으므로 한 번 더 고른다.
-            var claimed = claim(key, slots, id).or(() -> claim(key, slots, id));
+            var claimed = claim(key, slots, id);
             if (claimed.isPresent()) {
                 String leaseKey = claimed.get();
                 return () -> jdbc.sql("DELETE FROM operation_leases WHERE lease_key=? AND holder=?")
@@ -48,21 +47,32 @@ public class OperationLeases {
         throw new CustomException(busy);
     }
 
-    /** 비었거나 만료된 자리 하나를 한 번의 쿼리로 잡고 그 키를 돌려준다. */
     private Optional<String> claim(String key, int slots, UUID holder) {
-        return jdbc.sql("""
-                INSERT INTO operation_leases (lease_key, holder, expires_at)
-                SELECT c.k, :holder, now() + interval '90 seconds'
-                FROM (SELECT encode(sha256(convert_to(s || ':' || :key, 'UTF8')), 'hex') AS k
-                      FROM generate_series(0, :slots - 1) AS s) AS c
-                WHERE NOT EXISTS (SELECT 1 FROM operation_leases l WHERE l.lease_key = c.k AND l.expires_at > now())
-                ORDER BY random()
-                LIMIT 1
-                ON CONFLICT (lease_key) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at
-                WHERE operation_leases.expires_at <= now()
-                RETURNING lease_key
-                """).param("holder", holder).param("key", key).param("slots", slots)
-                .query(String.class).optional();
+        record Candidate(String key, boolean acquired) {}
+        while (true) {
+            var candidate = jdbc.sql("""
+                    WITH candidate AS (
+                        SELECT c.k
+                        FROM (SELECT encode(sha256(convert_to(s || ':' || :key, 'UTF8')), 'hex') AS k
+                              FROM generate_series(0, :slots - 1) AS s) AS c
+                        WHERE NOT EXISTS (SELECT 1 FROM operation_leases l WHERE l.lease_key = c.k AND l.expires_at > now())
+                        ORDER BY random()
+                        LIMIT 1
+                    ), claimed AS (
+                        INSERT INTO operation_leases (lease_key, holder, expires_at)
+                        SELECT k, :holder, now() + interval '90 seconds' FROM candidate
+                        ON CONFLICT (lease_key) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at
+                        WHERE operation_leases.expires_at <= now()
+                        RETURNING lease_key
+                    )
+                    SELECT k, EXISTS (SELECT 1 FROM claimed) FROM candidate
+                    """).param("holder", holder).param("key", key).param("slots", slots)
+                    .query((rs, row) -> new Candidate(rs.getString(1), rs.getBoolean(2))).optional();
+            // 처음부터 만석이면 조회를 끝내고, 고른 자리를 다른 요청이 먼저 잡았을 때만 즉시 다시 고른다.
+            if (candidate.isEmpty() || candidate.get().acquired()) {
+                return candidate.map(Candidate::key);
+            }
+        }
     }
 
     @Scheduled(fixedDelayString = "PT1M")
