@@ -3,6 +3,7 @@ import {Annotation,EditorState,StateEffect,StateField,Transaction} from '@codemi
 import {Decoration,EditorView,WidgetType,keymap} from '@codemirror/view';
 import {defaultKeymap,history,historyKeymap,isolateHistory} from '@codemirror/commands';
 import {comparisonAnnotations} from '../comparison.js';
+import {textEdits} from '../merge-state.js';
 
 class PreviousText extends WidgetType {
  constructor(text,kind,breakBefore){
@@ -109,15 +110,11 @@ export default function InlineDiffEditor({before,text,label,startAt,activeView,s
   view.contentDOM.setAttribute('aria-label',label);
   const old=view.state.doc.toString();
   if(composing.current||old===text)return;
-  const {anchor,head}=view.state.selection.main;
-  // 편집 중 다른 제안을 고르면 그 구간만 교체해 앞서 직접 입력한 부분의 실행 취소를 보존한다.
-  let from=0,to=old.length,end=text.length;
-  while(from<to&&from<end&&old[from]===text[from])from++;
-  while(to>from&&end>from&&old[to-1]===text[end-1]){to--;end--;}
-  view.dispatch({changes:{from,to,insert:text.slice(from,end)},
-   selection:{anchor:Math.min(anchor,text.length),head:Math.min(head,text.length)},
+  // 앞뒤 문장을 함께 골라도 중간의 편집 이력과 커서는 각 변경 구간을 따라 이동한다.
+  const changes=textEdits(old,text).map(({start,end,text})=>({from:start,to:end,insert:text}));
+  view.dispatch({changes,
    effects:setAnnotations.of(decorations(current.current,text)),
-   annotations:[externalEdit.of(true),Transaction.addToHistory.of(false)]});
+   annotations:[externalEdit.of(true),Transaction.addToHistory.of(false),isolateHistory.of('full')]});
  },[text,label]);
 
  useLayoutEffect(()=>{

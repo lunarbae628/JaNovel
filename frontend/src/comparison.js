@@ -164,12 +164,36 @@ export function inlineComparisonRows(rows){
 export const shortComparisonReplacement=(left,right)=>left.length<=14&&right.length<=14&&left.trim()===left&&right.trim()===right;
 export const comparisonBlockText=blocks=>blocks.map((block,index)=>(index?block.sep:'')+block.text).join('');
 
+// 두 글에서 같은 문단 경계에 있는 줄바꿈은 뒤 문장의 선택에 포함한다.
+// 문단을 통째로 넣거나 빼는 경우에는 문단 자체가 줄바꿈을 처리한다.
+export function withParagraphSpacing(rows,left,right){
+ return rows.map((row,i)=>{
+  if(!row.left||!row.right)return row;
+  const previous=rows[i-1];
+  const leadingChange=(!i||previous.left&&previous.right)&&row.left.sep!==row.right.sep;
+  const tailA=i===rows.length-1?left.slice(row.left.end):'';
+  const tailB=i===rows.length-1?right.slice(row.right.end):'';
+  if(!leadingChange&&tailA===tailB)return row;
+  const pieces=row.pieces?[...row.pieces]:[{type:'equal',text:row.right.text}];
+  if(leadingChange)pieces.unshift({type:'change',left:row.left.sep,right:row.right.sep});
+  if(tailA!==tailB)pieces.push({type:'change',left:tailA,right:tailB});
+  return {...row,status:'modified',pieces,leadingChange,trailingChange:tailA!==tailB};
+ });
+}
+
+export function spacingLabel(text){
+ const lines=text.split('\n').length-1;
+ const spaces=text.length-lines;
+ return lines?'줄바꿈 '+lines+'회'+(spaces?' · 공백 '+spaces+'칸':''):'공백 '+spaces+'칸';
+}
+
 // 이전 글은 본문에 섞지 않고 현재 글의 시작·끝 위치에 연결한다.
 export function comparisonAnnotations(before,after,{showSpaces=false}={}){
  if(before===after||(!showSpaces&&compact(before)===compact(after)))return [];
  const annotations=[];
  let nextStart=after.length;
- for(const row of inlineComparisonRows(compareRows(before,after)).reverse()){
+ const rows=inlineComparisonRows(compareRows(before,after));
+ for(const row of (showSpaces?withParagraphSpacing(rows,before,after):rows).reverse()){
   if(row.status==='rewrite'){
    const start=row.added[0]?.start??nextStart;
    annotations.push({start,end:row.added.at(-1)?.end??start,previous:comparisonBlockText(row.removed),kind:'stacked'});
@@ -177,7 +201,7 @@ export function comparisonAnnotations(before,after,{showSpaces=false}={}){
    continue;
   }
   nextStart=row.right.start;
-  let offset=nextStart;
+  let offset=nextStart-(row.leadingChange?row.right.sep.length:0);
   for(const piece of row.pieces??[]){
    if(piece.type==='equal'){offset+=piece.text.length;continue;}
    const previous=piece.left.trim(),added=piece.right.trim();
@@ -186,9 +210,12 @@ export function comparisonAnnotations(before,after,{showSpaces=false}={}){
    const kind=!added?'plain':shortComparisonReplacement(piece.left,piece.right)?'short':'stacked';
    if(previous||added)annotations.push({start,end,previous,kind});
    else if(showSpaces){
-    const from=piece.left.length,to=piece.right.length;
-    const label=!to?'공백 '+from+'칸 삭제':!from?'공백 '+to+'칸 추가':'공백 '+from+'칸 → '+to+'칸';
-    annotations.push({start,end,kind:'space',label});
+    const from=spacingLabel(piece.left),to=spacingLabel(piece.right);
+    const lines=piece.left.includes('\n')||piece.right.includes('\n');
+    const unit=lines?'줄바꿈 ':'공백 ';
+    const label=!piece.right?from+' 삭제':!piece.left?to+' 추가':from+' → '+(from.startsWith(unit)?to.replace(unit,''):to);
+    const at=lines?start+piece.right.length:start;
+    annotations.push({start:at,end:at,kind:'space',label});
    }
    offset+=piece.right.length;
   }

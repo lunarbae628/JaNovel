@@ -38,7 +38,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
   const scroller = useRef(null);
   const following = useRef(true);
   const lastMessage = useRef(null);
-  const {query, pending, failure} = chat;
+  const {query, pending, failure, failedMessages = []} = chat;
   const messages = query.data ?? [];
   const latest = messages.at(-1);
   const retryAnswer = useRef(null);
@@ -77,7 +77,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
     if (chat.requestChat(input)) setInput('');
   }
   const chatFailure = failure?.request.kind === 'chat' || (draftInChat && failure?.request.kind === 'draft') ? failure : null;
-  // 문항마다 실패한 요청은 하나다. 재시도에도 처음 답변을 보낸 항목의 성공 처리를 쓴다.
+  // 재시도에도 처음 답변을 보낸 항목의 성공 처리를 쓴다.
   async function sendAnswer(request, onSuccess) {
     const result = await request;
     retryAnswer.current = result ? null : onSuccess;
@@ -92,7 +92,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
   const blocked = query.isPending || query.isError || Boolean(pending) || chat.clearing;
   const source = 'draft:'+draftId;
   const again = messages.some(message=>message.source===source&&message.feedback);
-  const empty = !blocked && !messages.length && !failure;
+  const empty = !blocked && !messages.length && !failure && !failedMessages.length;
   const outgoing = pending ?? chatFailure?.request;
 
   return <>
@@ -133,6 +133,14 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
           </div>;
         })}
       </div>
+      {failedMessages.map(({request, message}) => !messages.some(item=>item.clientId===request.clientId) &&
+        <React.Fragment key={request.clientId}>
+          <div className="chat-message user"><p>{request.text}</p></div>
+          <div className="chat-failure"><p>{message}</p>
+            <button type="button" className="text-button" disabled={blocked}
+              onClick={()=>chat.retryMessage(request.clientId)}>다시 시도</button>
+          </div>
+        </React.Fragment>)}
       {outgoing && !messages.some(item=>item.clientId===outgoing.clientId) &&
         <div className="chat-message user"><p>{outgoing.text}</p></div>}
       {pending && <p role="status" className="chat-pending">

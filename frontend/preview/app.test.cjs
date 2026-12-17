@@ -1327,6 +1327,97 @@ const feedbackMessage={id:2,clientId:'feedback',role:'assistant',kind:'chat',act
   source:'draft:server-version-3',baseText:'첫 글',text:'표현을 다듬어 보세요.',
   feedback:{checks:[],points:[{type:'improve',title:'표현',quote:'첫 글',reason:'순서를 명확하게 써 주세요.',suggestion:'첫 번째 글'}]}};
 
+for(const width of [1440,360]){
+  test('지원 현황으로 이동할 때 AI 검토 중 직접 쓴 글을 보호한다 · '+width,async t=>{
+    const page=await open(t,'/write/1/2',{'/questions/2/chat':[feedbackMessage]});
+    await page.setViewportSize({width,height:800});
+    if(width===360)await button(page,'AI 채팅').click();
+    await button(page,'수정안 보기').click();
+    const edit=page.getByRole('textbox',{name:'적용할 글 수정'});
+    await edit.press('ControlOrMeta+a');
+    await page.keyboard.insertText('직접 고친 글');
+    const back=page.getByRole('link',{name:'지원 현황'});
+    await back.click();
+    await button(page,'계속 검토').click();
+    assert.match(await edit.textContent(),/직접 고친 글/);
+    await back.click();
+    await button(page,'버리고 이동').click();
+    await page.waitForURL('**/applications');
+  });
+}
+
+test('AI 중간 문장을 고치고 앞뒤 제안을 모두 선택해도 실행 취소는 중간 문장만 고친다',async t=>{
+  const body='대학 축제에 갔습니다.\n\n점심시간에 주문이 몰렸습니다.\n\n대기 시간이 10분이었습니다.';
+  const candidate=body.replace('대학','학교').replace('점심시간에','점심').replace('10분','5분');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  const edit=review.getByRole('textbox');
+  await button(review,'부분 수정').click();
+  await review.locator('.review-card').nth(1).click();
+  await button(review,'변경 비교').click();
+  await edit.locator('ins').dblclick();
+  await page.keyboard.insertText('오후');
+  await button(review,'부분 수정').click();
+  await button(review,'모두 선택').click();
+  await button(review,'변경 비교').click();
+  const preview=review.getByLabel('적용할 글',{exact:true});
+  await edit.press('ControlOrMeta+z');
+  await button(review,'결과 미리보기').click();
+  assert.equal(await preview.textContent(),candidate);
+  await button(review,'검토로 돌아가기').click();
+  await edit.press('ControlOrMeta+Shift+z');
+  await button(review,'결과 미리보기').click();
+  assert.equal(await preview.textContent(),candidate.replace('점심','오후'));
+});
+
+test('AI가 문단 사이에 빈 줄만 추가해도 검토하고 취소할 수 있다',async t=>{
+  const body='첫 문장입니다.\n다음 문장입니다.',candidate=body.replace('\n','\n\n');
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body}}]},
+    '/questions/2/chat':[{...feedbackMessage,action:'proofread',feedback:null,baseText:body,candidate}],
+  });
+  await button(page,'본문에서 검토').click();
+  const review=page.getByRole('region',{name:'AI 수정안 검토'});
+  await review.getByRole('textbox').getByText('줄바꿈 1회 → 2회').waitFor();
+  await button(review,'부분 수정').click();
+  const card=review.getByRole('button',{name:/줄바꿈/});
+  await card.click();
+  assert.equal(await review.getByLabel('선택 결과').locator('.review-doc').textContent(),candidate);
+  await card.click();
+  assert.ok(await button(review,'본문에 적용').isDisabled());
+});
+
+test('자소서 채팅이 실패한 뒤 맞춤법 검사를 해도 실패한 글만 같은 요청으로 다시 보낼 수 있다',async t=>{
+  const requests=[],messages=[];
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':async route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:messages});
+    const request=route.request().postDataJSON();
+    requests.push(request);
+    if(requests.length===1)return route.abort('connectionreset');
+    const user={...request,id:messages.length+1,role:'user'};
+    const assistant={id:user.id+1,clientId:request.clientId+'-reply',role:'assistant',text:request.action?'검사 완료':'답변 완료'};
+    messages.push(user,assistant);
+    return route.fulfill({json:{user,assistant}});
+  }});
+  const input=page.getByLabel('AI에게 보낼 메시지');
+  await input.fill('첫 문장을 다듬어 줘');
+  await input.press('Enter');
+  await button(page,'다시 시도').waitFor();
+  await input.fill('다음 질문');
+  await button(page,'맞춤법 검사').click();
+  await page.getByText('검사 완료',{exact:true}).waitFor();
+  await button(page,'다시 시도').click();
+  await page.getByText('답변 완료',{exact:true}).waitFor();
+  assert.deepEqual(requests[0],requests[2]);
+  assert.equal(await input.inputValue(),'다음 질문');
+  assert.equal(await button(page,'다시 시도').count(),0);
+  assert.equal(await page.getByText('첫 문장을 다듬어 줘',{exact:true}).count(),1);
+});
+
 for(const entry of ['버전 목록','작성 메뉴']){
   test(entry+'에서 새 버전을 만들기 전에 검토 중 직접 쓴 내용을 버릴지 확인한다',async t=>{
     const page=await open(t,'/write/1/2',{'/questions/2/chat':[feedbackMessage]});

@@ -1,8 +1,9 @@
 import DiffMatchPatch from 'diff-match-patch';
-import {compareRows,paragraphs,spaceOnly} from './comparison.js';
+import {compareRows,paragraphs,spaceOnly,spacingLabel} from './comparison.js';
 
 const matcher=new DiffMatchPatch();
-function editGroups(diffs){
+export function textEdits(from,to){
+ const diffs=matcher.diff_main(from,to);
  const edits=[];let offset=0;
  for(let i=0;i<diffs.length;i++){
   const[op,value]=diffs[i];if(op===0){offset+=value.length;continue;}
@@ -24,7 +25,7 @@ function moveOffset(point,edits,bias){
  return point+delta;
 }
 // 앞 본문 기준 구간을 바뀐 본문 위치로 옮긴다.
-export function followRanges(ranges,from,to){return from===to?ranges:moveRanges(ranges,editGroups(matcher.diff_main(from,to)));}
+export function followRanges(ranges,from,to){return from===to?ranges:moveRanges(ranges,textEdits(from,to));}
 function moveRanges(ranges,edits){return ranges.map(range=>{
  const empty=range.start===range.end;
  const start=moveOffset(range.start,edits,'right');
@@ -52,7 +53,8 @@ export function createMergeState(left,right,keep=null,base=compareRows(left,righ
  });
  // 오른쪽 본문을 두고 시작할 때는 첫 문단 앞과 끝 문단 뒤의 줄만 그대로 붙인다. 줄 안의 공백은 이미 문단에 들어 있다.
  const blocks=keep==='right'?paragraphs(right):[];
- const lead=keep!=='right'?'':blocks.length?right.slice(0,blocks[0].start):right,trail=blocks.length?right.slice(blocks.at(-1).end):'';
+ const lead=keep!=='right'||rows[0]?.leadingChange?'':blocks.length?right.slice(0,blocks[0].start):right;
+ const trail=blocks.length&&!rows.at(-1)?.trailingChange?right.slice(blocks.at(-1).end):'';
  let text=lead,emitted=false;const ranges=[];
  const range=(id,value)=>{ranges.push({id,start:text.length,end:text.length+value.length});text+=value;};
  for(const row of rows){
@@ -61,7 +63,7 @@ export function createMergeState(left,right,keep=null,base=compareRows(left,righ
    if(value&&emitted)text+=row.change.sep;
    range(row.change.id,value);emitted||=!!value;continue;
   }
-  if(emitted)text+=row.right.start>0?row.right.sep:sep;
+  if(emitted&&!row.leadingChange)text+=row.right.start>0?row.right.sep:sep;
   emitted=true;
   if(row.status==='same'){text+=row.right.text;continue;}
   for(const piece of row.pieces)if(piece.type==='equal')text+=piece.text;else range(piece.id,keep?piece[keep]:'');
@@ -73,11 +75,14 @@ export const choiceOf=(state,id)=>id in state.choices?state.choices[id]:state.ke
 // 구절 자리에 지금 고른 쪽 글이 그대로 있는지. 직접 고쳐 달라졌으면 카드로 바꾸지 않는다.
 export function isIntact(state,id){
  const range=state.ranges.find(r=>r.id===id),choice=choiceOf(state,id);
- if(!range)return false;
+ if(!range||range.edited)return false;
  const change=state.changes[id],expected=choice?change[choice]:'';
  const actual=state.text.slice(range.start,range.end);
  // 양 끝에 직접 넣은 공백은 위치 추적 범위 바깥으로 밀릴 수 있다.
- if(spaceOnly(change))return actual===expected&&!/[ \t]/.test(state.text[range.start-1]||'')&&!/[ \t]/.test(state.text[range.end]||'');
+ if(spaceOnly(change)){
+  if(change.left.includes('\n')||change.right.includes('\n'))return actual===expected;
+  return actual===expected&&!/[ \t]/.test(state.text[range.start-1]||'')&&!/[ \t]/.test(state.text[range.end]||'');
+ }
  return actual.trim()===expected.trim();
 }
 
@@ -124,10 +129,19 @@ export function chooseAllRegions(state,side,{intact=false}={}){
  return {...next,last:null};
 }
 
-export function editMergeText(state,text){
+export function editMergeText(state,text,{protectEdges=false}={}){
  if(text===state.text)return state;
- const edits=editGroups(matcher.diff_main(state.text,text));
- return {...state,text,manual:true,last:null,ranges:moveRanges(state.ranges,edits)};
+ const edits=textEdits(state.text,text);
+ const ranges=moveRanges(state.ranges,edits);
+ if(protectEdges){
+  // '5분' 앞에 '1'을 붙여 '15분'으로 썼다면 옛 범위의 '5분'만 되돌릴 수 없다.
+  for(const [index,{start,end}] of state.ranges.entries()){
+   if(edits.some(edit=>edit.end===start&&/\S$/.test(edit.text)||edit.start===end&&/^\S/.test(edit.text))){
+    ranges[index].edited=true;
+   }
+  }
+ }
+ return {...state,text,manual:true,last:null,ranges};
 }
 
 // 결과 본문에서 고른 구절의 위치와 출처. 결과 칸 뒤에 같은 색으로 표시한다.
@@ -150,7 +164,7 @@ export function changeCards(state,{showSpaces=false}={}){
   const ids=segments.filter(item=>item.id!=null).map(item=>item.id);if(!ids.length||!ids.every(id=>isIntact(state,id)))return;
   const side=name=>trimParts(segments.map(item=>{
    if(item.id==null)return {text:item.text,changed:false};
-   const text=showSpaces&&spaceOnly(item)?'공백 '+item[name].length+'칸':item[name];
+   const text=showSpaces&&spaceOnly(item)?spacingLabel(item[name]):item[name];
    return {text,changed:true};
   }));
   const current=side('right'),reference=side('left'),plain=parts=>parts.map(part=>part.text).join('');

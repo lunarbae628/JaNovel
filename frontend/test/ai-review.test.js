@@ -221,3 +221,30 @@ test('원문에 이미 포함된 확장 표현은 무관한 편집만으로 반�
  assert.equal(passageStatus(point,original,'직접 문제를 해결했습니다. 새 성과가 있었습니다.'),'');
  assert.equal(passageStatus(point,'문제를 해결했습니다. 성과가 있었습니다.',original),'반영됨');
 });
+
+test('AI 구절 앞뒤에 이어 쓴 숫자를 원문과 섞지 않고 다른 문장의 제안만 해제한다',()=>{
+ for(const [from,to,typed] of [['20분','5분','15분'],['20','5','50'],['20','5','15']]){
+  const body='대기 시간은 '+from+' 정도입니다. 주문을 받았습니다.';
+  const candidate=body.replace(from,to).replace('주문을','예약을');
+  const edited=editReview(acceptAllChanges(createReview(candidate,body),candidate),candidate.replace(to,typed));
+  const reset=revertAllChanges(edited);
+  assert.equal(reset.merge.text,body.replace(from,typed));
+  assert.equal(reviewCards(reset).length,1);
+  assert.equal(acceptAllChanges(reset,candidate).merge.text,edited.merge.text);
+ }
+});
+
+test('문단 사이와 글 양 끝의 줄바꿈도 선택하고 개별·일괄 해제하면 원문과 같아진다',()=>{
+ for(const [before,after] of [['첫 글\n다음 글','첫 글\n\n다음 글'],['첫 글\n\n다음 글','첫 글\n다음 글'],
+  ['첫 글\n다음 글','첫 문장\n\n다음 문장'],['첫 글','\n첫 글\n'],['\n첫 글\n\n','첫 글']]){
+  const original=createReview(after,before);
+  assert.equal(original.merge.text,before);
+  assert.ok(changeSummary(after,before).count>0);
+  const cards=reviewCards(original);
+  assert.ok(cards.some(c=>[...c.current,...c.reference].some(p=>p.text.includes('줄바꿈'))));
+  const chosen=cards.reduce((r,card)=>toggleSentence(r,card.ids),original);
+  assert.equal(chosen.merge.text,after);
+  assert.equal(revertAllChanges(acceptAllChanges(original,after)).merge.text,before);
+  assert.equal(cards.reduce((r,card)=>toggleSentence(r,card.ids),chosen).merge.text,before);
+ }
+});

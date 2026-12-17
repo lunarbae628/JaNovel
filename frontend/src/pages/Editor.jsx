@@ -26,6 +26,7 @@ import {submissionChange,submissionHistoryFor,versionIdOf,writingApi,writingQues
 import {InlineComparison,MergeDraft,ChangeCards} from '../components/Diff.jsx';
 import {createMergeState,chooseAllRegions,choiceOf,editMergeText,followRanges,isIntact,toggleCard,draftHighlights} from '../merge-state.js';
 import {differingRanges} from '../comparison.js';
+import {clickedRoute} from '../navigation.js';
 import {createHistory,recordText,undoText,redoText} from '../text-history.js';
 import {resolveRecord,updateDraft,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,recordKey} from '../model.js';
 import {canDeleteSnapshot,deleteSnapshot,deleteBranch} from '../history-actions.js';
@@ -558,6 +559,17 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  // 검토에서 하나라도 골랐으면 다른 수정안·문항·버전으로 옮기기 전에 버릴지 묻는다.
  const[reviewDirty,setReviewDirty]=useState(false),[pendingLeave,setPendingLeave]=useState(null);
  function guard(action){if(aiReference&&reviewDirty){setPendingLeave({run:action});return;}action();}
+ function leaveEditor(event){
+  if(!aiReference||!reviewDirty||!clickedRoute(event))return;
+  event.preventDefault();
+  guard(()=>navigate(backPath));
+ }
+ useEffect(()=>{
+  if(!aiReference||!reviewDirty)return;
+  const warn=event=>{event.preventDefault();event.returnValue=true;};
+  window.addEventListener('beforeunload',warn);
+  return ()=>window.removeEventListener('beforeunload',warn);
+ },[aiReference,reviewDirty]);
  function openNewVersion(){guard(()=>{setError('');setModal('option')});}
  // 빈 문항에서 경험으로 받은 초안은 비교 없이 본문에 넣고, 넣기 전으로 되돌릴 수 있게 한다.
  const[manualWriting,setManualWriting]=useState(essayTemplate);
@@ -716,7 +728,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   </div>;
  return <div className="editor-page">
   <nav className="editor-view-switch" aria-label="작성 화면 보기">
-   <a className="editor-mobile-back" href={backPath} aria-label={backLabel}><ArrowLeft size={16} aria-hidden="true"/></a>
+   <a className="editor-mobile-back" href={backPath} onClick={leaveEditor} aria-label={backLabel}><ArrowLeft size={16} aria-hidden="true"/></a>
    {compactViews.map(([view,label,Icon,panel])=><button type="button" key={view} disabled={adding&&view==='chat'} aria-pressed={compactView===view} aria-controls={panel} onClick={()=>{
     setCompactView(view);
     if(view==='history')setLeftOpen(true);
@@ -726,7 +738,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   <div className={'editor-layout '+(!leftOpen?'left-closed ':'')+(!rightOpen?'right-closed':'')} data-compact-view={compactView} style={{'--left-width':lw+'px','--right-width':rw+'px'}}>
    <aside className="history-panel" id="history-panel">
     <div className="panel-toolbar option-panel-toolbar">
-     <BackLink className="editor-applications-link" to={backPath}><span className={leftOpen?undefined:'visually-hidden'}>{backLabel}</span></BackLink>
+     <BackLink className="editor-applications-link" to={backPath} onClick={leaveEditor}><span className={leftOpen?undefined:'visually-hidden'}>{backLabel}</span></BackLink>
      <div><IconButton disabled={adding} label={overviewOpen?'버전별 기록 보기':'전체 버전 그래프'} aria-pressed={overviewOpen} onClick={()=>{setOverviewOpen(!overviewOpen);setLeftOpen(true)}}><PanelGlyph kind={overviewOpen?'shrink':'expand'}/></IconButton><IconButton label={leftOpen?'왼쪽 패널 접기':'왼쪽 패널 펼치기'} onClick={()=>setLeftOpen(!leftOpen)}><PanelGlyph kind={leftOpen?'left':'right'}/></IconButton></div>
     </div>
     {leftOpen&&identity}

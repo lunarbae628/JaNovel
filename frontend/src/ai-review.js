@@ -1,4 +1,4 @@
-import {compareRows,revisionRows} from './comparison.js';
+import {compareRows,revisionRows,withParagraphSpacing} from './comparison.js';
 import {createMergeState,choiceOf,chooseMergeRegion,chooseAllRegions,editMergeText,followRanges,isIntact,changeCards,toggleCard} from './merge-state.js';
 
 export function draftRequestBranch(messages,message){
@@ -39,7 +39,7 @@ export function passageStatus({quote,suggestion},original,current){
 // rejected는 그대로 두기로 한 변경이다. 반영한 변경은 merge에서 left를 고른 변경이다.
 export function createReview(candidate,draft,point){
  if(!point){
-  const rows=revisionRows(compareRows(candidate,draft),{pairRewrites:true});
+  const rows=withParagraphSpacing(revisionRows(compareRows(candidate,draft),{pairRewrites:true}),candidate,draft);
   return {merge:createMergeState(candidate,draft,'right',rows),rejected:{}};
  }
  // 피드백에서 이미 한 곳으로 확인한 인용문은 삭제와 삽입으로 쪼개지 않는다.
@@ -56,7 +56,7 @@ const flip=(merge,id)=>chooseMergeRegion(merge,id,'left');
 // 직접 수정한 부분은 AI 제안을 다시 고르거나 일괄 취소해도 덮어쓰지 않는다.
 export function editReview(review,text){
  if(text===review.merge.text)return review;
- return {...review,merge:editMergeText(review.merge,text)};
+ return {...review,merge:editMergeText(review.merge,text,{protectEdges:true})};
 }
 
 export function changeStatus(review,id){
