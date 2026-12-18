@@ -250,6 +250,64 @@ test('권한 회수 뒤 인증 갱신에서 같은 계정의 운영자 권한이
   await page.getByText('1,250',{exact:true}).waitFor();
 });
 
+test('한국 자정을 넘어 도착한 대시보드는 새 날짜의 오늘과 이번 달 통계로 갱신한다',async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  await context.clock.setFixedTime(new Date('2026-12-31T23:59:50+09:00'));
+  const previous={...dashboardData,daily:dashboardData.daily.map((day,i)=>({...day,date:'2026-12-'+(25+i)}))};
+  const next={...previous,month:{calls:0,costMicrousd:null,unpriced:0},
+    daily:[...previous.daily.slice(1),{...previous.daily[0],date:'2027-01-01'}]};
+  const gate=Promise.withResolvers();
+  let count=0;
+  const page=await open(t,'/admin',{
+    '/auth/refresh':adminSession,
+    '/admin/dashboard':async route=>{
+      const index=++count;
+      if (index===2) await gate.promise;
+      return route.fulfill({json:index<3?previous:next});
+    },
+  },url,context);
+  await page.getByText('1,234',{exact:true}).waitFor();
+  try {
+    const loading=page.waitForRequest(r=>r.url().includes('/admin/dashboard'));
+    await button(page,'새로고침').click();
+    await loading;
+    await page.clock.setFixedTime(new Date('2027-01-01T00:00:00.100+09:00'));
+  } finally {gate.resolve();}
+  await page.getByRole('slider').and(page.locator('[aria-valuetext="2027-01-01 0회"]')).waitFor();
+  assert.match(await page.locator('.admin-metrics').innerText(),/이번 달 \$0\.00/);
+  assert.equal(count,3);
+});
+
+test('열어 둔 AI 사용량은 한국 자정에 기간을 유지하고 새 날짜로 이동한다',async t=>{
+  const context=await browser.newContext({timezoneId:'America/Los_Angeles'});
+  t.after(()=>context.close());
+  await context.clock.install({time:new Date('2026-12-16T23:59:30+09:00')});
+  const periods=[];
+  const page=await open(t,'/admin/ai-usage?days=30',{
+    '/auth/refresh':adminSession,
+    '/admin/ai-usage':route=>{
+      periods.push(new URL(route.request().url()).searchParams.get('days'));
+      const range=periods.length===1?['2026-11-17','2026-12-16']:['2026-11-18','2026-12-17'];
+      return route.fulfill({json:{...usageData,start:range[0],end:range[1]}});
+    },
+  },url,context);
+  await page.getByText('11/17 – 12/16').waitFor();
+  await page.clock.fastForward(31000);
+  await page.getByText('11/18 – 12/17').waitFor();
+  assert.deepEqual(periods,['30','30']);
+});
+
+test('브라우저와 서버의 한국 날짜가 다르면 대시보드에 서버의 집계 날짜를 표시한다',async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  await context.clock.setFixedTime(new Date('2026-12-17T00:00:10+09:00'));
+  const page=await open(t,'/admin',{'/auth/refresh':adminSession,'/admin/dashboard':dashboardData},url,context);
+  await page.getByText('1,234',{exact:true}).waitFor();
+  assert.match(await page.locator('.admin-toolbar').innerText(),/12\/16 기준/);
+  assert.doesNotMatch(await page.locator('.admin-metrics').innerText(),/오늘|이번 달/);
+});
+
 test('운영자 화면에서 안 읽음 바로가기로 들어온 뒤 전체를 선택하면 새로고침해도 전체가 열린다',async t=>{
   const page=await open(t,improvements+'?unread=true',{
     '/auth/refresh':adminSession,[improvements]:{items:[opinion(1)],total:1,unread:1},

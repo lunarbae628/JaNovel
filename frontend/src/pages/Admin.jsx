@@ -13,6 +13,7 @@ const tabs = [['/admin','대시보드'],[usagePath,'AI 사용량'],[improvementP
 const features = {chat:'문항 대화',draft:'자소서 초안',experience:'경험 정리',posting:'공고 추출',answerflow:'면접 답변 흐름'};
 const number = value => value == null ? '—' : value.toLocaleString('ko-KR');
 const shortDate = date => date.slice(5).replace('-', '/');
+const koreaDate = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 const dateTime = new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul', month:'numeric', day:'numeric',
   hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const unpriced = row => row.unpriced ? '미산정 ' + number(row.unpriced) + '건' : '';
@@ -36,21 +37,30 @@ export default function Admin({path, query, navigate, setDenied}) {
 function Report({usage, days, setDays, setDenied}) {
   const [field, setField] = useState('calls');
   const [rank, setRank] = useState('callRank');
+  const [day, setDay] = useState(koreaDate);
   const send = serverRequest();
   const path = usage ? usagePath : '/admin/dashboard';
   const query = useQuery({
     // 의견 접수 시 대시보드의 최근 의견과 미열람 건수도 함께 갱신한다.
-    queryKey:usage ? ['admin-usage', days] : [...dashboardKey, days],
+    queryKey:usage ? ['admin-usage', days, day] : [...dashboardKey, days, day],
     gcTime:0,
     queryFn:async ({signal}) => (await send('GET', '/api' + path + '?days=' + days, undefined, undefined, {signal})).body,
   });
+  useEffect(() => {
+    // 자정 전에 시작한 조회가 자정 뒤 끝나면 즉시 새 날짜로 조회한다.
+    const midnight = Date.parse(day + 'T00:00:00+09:00') + 86_400_000;
+    const timer = setTimeout(() => setDay(koreaDate()), midnight - Date.now());
+    return () => clearTimeout(timer);
+  }, [day, query.dataUpdatedAt]);
   const forbidden = [401,403].includes(query.error?.status);
   useEffect(() => {if (forbidden) setDenied(true);}, [forbidden, setDenied]);
   if (forbidden) return null;
   const data = query.data;
+  const end = usage ? data?.end : data?.daily.at(-1).date;
+  const current = end === koreaDate();
   return <>
     <div className="admin-toolbar">
-      <span>{query.dataUpdatedAt > 0 && <>{dateTime.format(query.dataUpdatedAt)} 기준 · KST</>}</span>
+      <span>{end && <>{current ? dateTime.format(query.dataUpdatedAt) : shortDate(end)} 기준 · KST</>}</span>
       <div className="admin-switch" role="group" aria-label="조회 기간">
         {[7,30].map(value => <button key={value} aria-pressed={days === value}
           onClick={() => setDays(value)}>{value}일</button>)}
@@ -60,7 +70,7 @@ function Report({usage, days, setDays, setDenied}) {
     </div>
     <ServerState query={query} onRetry={() => query.refetch()} refreshLabel={usage ? 'AI 사용량' : '대시보드'}>
       {data && (usage ? <Usage data={data} rank={rank} setRank={setRank}/> :
-        <Dashboard data={data} days={days} field={field} setField={setField}/>)}
+        <Dashboard data={data} current={current} days={days} field={field} setField={setField}/>)}
     </ServerState>
   </>;
 }
@@ -74,23 +84,25 @@ function Metric({icon:Icon, title, value, unit, detail, href}) {
   </Tag>;
 }
 
-function Dashboard({data, days, field, setField}) {
+function Dashboard({data, current, days, field, setField}) {
   const {daily, members, month, recent, unread} = data;
   const today = daily.at(-1);
+  const dateLabel = current ? '오늘' : shortDate(today.date);
+  const monthLabel = current ? '이번 달' : Number(today.date.slice(5,7)) + '월';
   const delta = today.calls - daily.at(-2).calls;
   return <>
     <div className="career-sheet admin-metrics">
-      <Metric icon={Users} title="전체 회원" value={number(members)} unit="명" detail={'오늘 가입 ' + number(today.signups) + '명'}/>
-      <Metric icon={UserRoundCheck} title="AI 이용 회원" value={number(today.users)} unit="명" detail="오늘 · 중복 제외"/>
-      <Metric icon={Zap} title="오늘 AI 호출" value={number(today.calls)} unit="회"
-        detail={'어제 대비 ' + (delta > 0 ? '+' : '') + number(delta) + '회'}/>
-      <Metric icon={CircleDollarSign} title="오늘 예상 비용" value={cost(today, true)}
-        detail={'이번 달 ' + cost(month, true)}/>
-      <Metric icon={Activity} title="오늘 AI 오류율" value={errorRate(today)}
+      <Metric icon={Users} title="전체 회원" value={number(members)} unit="명" detail={dateLabel + ' 가입 ' + number(today.signups) + '명'}/>
+      <Metric icon={UserRoundCheck} title="AI 이용 회원" value={number(today.users)} unit="명" detail={dateLabel + ' · 중복 제외'}/>
+      <Metric icon={Zap} title={dateLabel + ' AI 호출'} value={number(today.calls)} unit="회"
+        detail={'전일 대비 ' + (delta > 0 ? '+' : '') + number(delta) + '회'}/>
+      <Metric icon={CircleDollarSign} title={dateLabel + ' 예상 비용'} value={cost(today, true)}
+        detail={monthLabel + ' ' + cost(month, true)}/>
+      <Metric icon={Activity} title={dateLabel + ' AI 오류율'} value={errorRate(today)}
         detail={'실패 ' + number(today.failed) + ' · 시간 초과 ' + number(today.timeouts)}/>
       <Metric icon={Mail} title="안 읽은 의견" value={number(unread)} unit="건" detail="개선 요청 보기" href={improvementPath + '?unread=true'}/>
     </div>
-    {month.unpriced > 0 && <p className="admin-note">이번 달 비용을 계산하지 못한 호출 {number(month.unpriced)}건은 합계에서 제외했어요.</p>}
+    {month.unpriced > 0 && <p className="admin-note">{monthLabel} 비용을 계산하지 못한 호출 {number(month.unpriced)}건은 합계에서 제외했어요.</p>}
     <div className="admin-charts">
       <Trend daily={daily} field={field} setField={setField}/>
       <Share rows={data.features} days={days}/>
