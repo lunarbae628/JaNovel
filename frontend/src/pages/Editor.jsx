@@ -8,6 +8,7 @@ import QuestionForm from '../components/QuestionForm.jsx';
 import {BackLink,IconButton,PanelGlyph,Modal,RecordForm,Field,Notice,Empty,copyText} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import PanelResizer from '../components/PanelResizer.jsx';
+import WritingTour from '../components/WritingTour.jsx';
 import {MIN_CHAT_WIDTH, MAX_CHAT_WIDTH} from '../preferences.js';
 import OptionHistory from '../components/OptionHistory.jsx';
 import VersionGraph from '../components/VersionGraph.jsx';
@@ -265,8 +266,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[referenceKey,setReferenceKey]=useState(view.key);
  const[mode,setMode]=useState(view.comparing?'compare':initialRecord.kind==='snapshot'?'read':'write');
  const[target,setTarget]=useState(view.target),[aiReference,setAiReference]=useState(null);
- const[leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
- const[compactView,setCompactView]=useState('writing');
+ const[historyOpen,setLeftOpen]=useState(true),[chatOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
+ const[activePanel,setCompactView]=useState('writing'),[tourPanel,setTourPanel]=useState(null);
+ const compactView=tourPanel||activePanel,rightOpen=chatOpen||tourPanel==='chat',leftOpen=historyOpen||tourPanel==='history';
  const[editing,setEditing]=useState(null);
  const[adding,setAdding]=useState(false);
  const questionForm=adding?newQuestion:editing;
@@ -605,7 +607,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  },[work.text,activeId]);
  const[draftDialog,setDraftDialog]=useState(false);
  const[importing,setImporting]=useState(false);
- const historyReady=!adding&&!settingsOpen&&!importing&&!draftDialog&&mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
+ const historyReady=!adding&&!settingsOpen&&!importing&&!draftDialog&&!tourPanel&&mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
  const canUndo=historyReady&&textHistory.history.past.length>0,canRedo=historyReady&&textHistory.history.future.length>0;
  function stepHistory(step){
   if(!(step<0?canUndo:canRedo))return;
@@ -742,7 +744,10 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
      <div><IconButton disabled={adding} label={overviewOpen?'버전별 기록 보기':'전체 버전 그래프'} aria-pressed={overviewOpen} onClick={()=>{setOverviewOpen(!overviewOpen);setLeftOpen(true)}}><PanelGlyph kind={overviewOpen?'shrink':'expand'}/></IconButton><IconButton label={leftOpen?'왼쪽 패널 접기':'왼쪽 패널 펼치기'} onClick={()=>setLeftOpen(!leftOpen)}><PanelGlyph kind={leftOpen?'left':'right'}/></IconButton></div>
     </div>
     {leftOpen&&identity}
-    {leftOpen&&!adding&&(overviewOpen?<VersionGraph question={q} selected={selected} onSelect={key=>guard(()=>{selectOverview(key);setCompactView('writing')})} onPreview={setSourcePreview} expanded/>:<OptionHistory question={q} activeId={activeId} selected={selected} onChoose={id=>guard(()=>{if(comparing)changeReference(defaultRecordKey(q,id));else chooseBranch(id);setCompactView('writing')})} onSelect={key=>guard(()=>{select(key);setCompactView('writing')})} onAdd={openNewVersion} onRename={id=>{setRenamingId(id);setModal('rename-option')}}/>)}
+    {leftOpen&&!adding&&overviewOpen&&<div style={{display:tourPanel==='history'?'none':'contents'}}>
+     <VersionGraph question={q} selected={selected} onSelect={key=>guard(()=>{selectOverview(key);setCompactView('writing')})} onPreview={setSourcePreview} expanded/>
+    </div>}
+    {leftOpen&&!adding&&(!overviewOpen||tourPanel==='history')&&<OptionHistory question={q} activeId={activeId} selected={selected} onChoose={id=>guard(()=>{if(comparing)changeReference(defaultRecordKey(q,id));else chooseBranch(id);setCompactView('writing')})} onSelect={key=>guard(()=>{select(key);setCompactView('writing')})} onAdd={openNewVersion} onRename={id=>{setRenamingId(id);setModal('rename-option')}}/>}
     <footer className="career-account"><ImprovementButton/><AccountButton user={user} onOpenSettings={onOpenSettings}/></footer>
    </aside>
    {leftOpen&&<PanelResizer side="left" value={lw} min={200} max={maxLeft} controls="history-panel" onChange={v=>overviewOpen?setOverviewWidth(v):onPreferences({...preferences,leftWidth:v})}/>}
@@ -763,6 +768,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        onClick={()=>guard(openNewQuestion)}><Plus size={16}/></IconButton>
      </nav>
      {!questionForm&&<div className="editor-actions">
+      <WritingTour onPanel={setTourPanel} mode={mode} hasSnapshots={activeBranch.snapshotIds.length>0} hasOtherVersion={q.branches.length>1}
+       snapshotBasis={comparing&&right.kind==='snapshot'} latestMessageId={chat.query.data?.at(-1)?.id}/>
       {(comparing||(mode==='read'&&selected!==defaultRecordKey(q,activeId)))&&
        <button className="text-button return-writing" onClick={returnToWrite}><ArrowLeft size={15}/>{comparing?'비교 닫기':'작성으로'}</button>}
       {!comparing&&!aiReference&&<button className="text-button compare-action" title="비교하기" aria-label="비교하기"

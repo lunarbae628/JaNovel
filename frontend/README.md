@@ -96,8 +96,12 @@ NODE_PATH="$PWD/_workspace/checks/node_modules" node --test --test-concurrency=1
 
 **개인 설정 → 연결된 AI → 내 AI 연결**에서도 안내를 연다. 첫 안내와 내 경험에서는 **연결 없이 답변 붙여넣기**도 제공한다. Vite는 `/.well-known`·`/oauth2`·`/mcp`와 웹 API를 8080으로 전달한다. 연결에 쓸 주소는 `/.well-known/oauth-protected-resource/mcp`의 `resource`에서 읽는다. 공개 HTTPS 주소가 없거나 사설 IP·링크 로컬 IP·로컬 전용 호스트인 경우 주소를 복사하거나 외부 설정을 열지 않고 등록 방법만 보여 준다. [임시 터널과 실행 설정](../backend/README.md#임시-터널로-점검하기)
 
-- **Claude 연결하기**를 누르면 [JaNovel 이름과 주소를 채운 추가 화면](https://github.com/anthropics/claude-ai-mcp/issues/74)을 새 탭으로 연다. Claude는 표준 HTTPS 포트가 필요하다. 로그인 뒤 추가 화면이 사라지면 다시 연다. 자동 입력이 되지 않으면 [Claude 가이드](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)에 따라 Customize → Connectors에서 웹 커넥터를 추가하고 안내에 있는 주소를 복사한다.
-- **ChatGPT 연결하기**를 누르면 주소 복사를 시도하고 [플러그인 설정](https://chatgpt.com/plugins)을 새 탭으로 연다. **+ → Add custom MCP server**에서 이름은 JaNovel로 적고 주소를 붙여넣는다. 복사에 실패하면 직접 복사할 수 있게 입력칸이 열린다. 플러그인을 만든 뒤 설치한다. [계정과 조직별 제한](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+**웹**이나 **데스크톱 앱**을 고르고 연결할 AI를 선택한다. **이전 단계**와 **다음 단계**로 예시를 넘긴다. 화면 예시를 끝까지 봐도 계정이 연결되거나 권한이 부여되지는 않는다.
+
+- **Claude 웹**은 [이름과 주소를 채운 추가 화면](https://github.com/anthropics/claude-ai-mcp/issues/74#issuecomment-4436078150)을 새 탭으로 연다. 표준 HTTPS 포트가 필요하다. 로그인 뒤 추가 화면이 사라지면 **추가 화면 열기**를 누른다. 자동 입력이 안 되면 **직접 입력하기**를 선택한다.
+- **Claude 데스크톱 앱과 직접 입력**은 [Plugins](https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page)에서 **+ Add → Add custom connector**를 선택한다. Customize가 보이면 Connectors로 들어간다. 서버 주소를 붙여넣고 Continue를 누른 뒤 이름 JaNovel과 OAuth 자동 등록을 확인하고 추가한다. [Claude 연결 절차](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- **ChatGPT 웹**은 주소 복사를 시도하며 [플러그인](https://chatgpt.com/plugins)을 새 탭으로 연다. 복사가 안 되면 주소를 직접 선택해 복사하거나 **서버 주소 복사**를 다시 누른다.
+- **ChatGPT 데스크톱 앱**은 왼쪽 아래 프로필 → 설정 → 통합 → 플러그인 순서로 연다. 웹은 **+**, 앱은 **추가**를 누르고 **사용자 지정 MCP 서버 추가**를 선택한다. 이름 JaNovel, 서버 URL과 OAuth를 확인한다. 위험 안내를 읽고 신뢰할 수 있을 때만 동의한 뒤 **플러그인으로 생성**을 누른다. 발견된 도구와 권한을 확인하고 설치한다. JaNovel 연결 화면이 열리면 허용할 작업을 고른다. 메뉴가 없다면 **웹에서 열기**를 선택하거나 [계정과 조직별 제한](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)을 확인한다.
 
 두 서비스 모두 OAuth를 사용한다. 클라이언트 등록 방법을 묻는 경우 자동 등록(DCR)을 선택한다. [ChatGPT 관리 화면의 콜백](https://developers.openai.com/plugins/build/auth)이 기본값과 다르면 백엔드 실행 설정에 정확한 주소를 허용한 후 등록한다.
 
@@ -116,6 +120,10 @@ NODE_PATH="$PWD/_workspace/checks/node_modules" node --test --test-concurrency=1
 회사명과 직무는 왼쪽 버전 목록 위에, 글자 수와 저장 상태는 문항 제목 아래에 보인다. 왼쪽 패널을 접거나 화면이 좁으면 회사 정보가 본문 아래에 나온다. 왼쪽 하단 프로필을 누르면 개인 설정이 열린다. 휴대폰에서는 **버전** 탭에서 프로필을 연다. **더보기(…)**에서 버전을 만들거나 합치고 회사별 자소서의 제출본과 면접 연습을 연다.
 
 작성 화면에서는 경험을 골라 초안을 받거나 직접 쓴다. 일반 채팅과 초안·수정안은 문항별로 남는다. 빈 본문에 초안이 들어오면 안내 없이 바로 편집하거나 상단의 **되돌리기**로 취소한다. 본문은 스크롤 막대 없이 끝까지 읽을 수 있다. 최근 대화와 사용한 경험은 새로고침한 뒤에도 AI 채팅에서 확인할 수 있다. 경험 선택량이 10만 자를 넘으면 선택을 유지한 채 안내한다. 두 화면 모두 서버에 요청하며 예시 답변에는 **예시** 표시가 붙는다.
+
+작성 화면 상단의 **사용법**(물음표)을 누르면 **버전·스냅샷**부터 안내한다. 빈 문항에서는 버전을 바꾸거나 새로 만드는 방법과 수정 기록의 위치를 보여 준다. 글을 쓰면 스냅샷 남기기를, 비교할 버전이나 스냅샷이 있으면 비교 방법도 안내한다. 작성 중에는 **AI 작성**을 눌러 초안 만들기나 피드백 확인으로 바로 넘어갈 수 있다. AI 수정안을 검토할 때는 문장 선택과 적용을 짚는다.
+
+비교 화면에서 **사용법**을 열면 비교 기준과 대상을 짚는다. 작성 중인 글을 기준으로 **나란히 보기**를 열면 **부분**에서 문장을 고르거나 **일괄 반영**으로 이전 글의 문장을 가져오는 방법도 안내한다. 안내 자체는 글을 바꾸거나 AI에 요청하지 않는다. 안내 중에 앞서 요청한 초안이나 피드백이 도착하면 새 내용에 맞춰 설명이 바뀐다. **Esc**나 **건너뛰기**로 닫으면 원래 보던 패널로 돌아간다. 새 답변이 온 채팅은 이전 스크롤 위치로 되돌리지 않는다.
 
 작성 화면의 AI 채팅에서 메시지를 보내면 보낸 글이 대화에 나타나고 입력창이 비워진다. 응답을 기다리는 동안 다음 메시지를 쓸 수 있다. 전송에 실패해도 새로 입력한 글은 유지된다. 다른 질문을 보내거나 맞춤법 검사를 해도 실패한 질문 아래 **다시 시도**가 남는다. 실패한 질문은 새로고침하거나 대화를 지우면 사라진다. 이전 대화를 읽는 중에 답변이 오면 **새 답변 보기**를 눌러 이동한다.
 

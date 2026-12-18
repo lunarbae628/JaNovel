@@ -3,7 +3,8 @@ import {ArrowLeft, ArrowRight, Check, CircleCheck, ClipboardPaste, Copy, Loader2
 import {copyText, Notice} from '../src/components/UI.jsx';
 import {PreviewItems} from '../src/components/ImportPreview.jsx';
 import {importPrompt, isDuplicate, parseImport} from '../src/experience-import.js';
-import {GuideIntro, ProviderChoices, SetupSteps, TaskExamples, Tutorial, providers} from '../src/components/ImportTutorial.jsx';
+import ConnectionSetup from '../src/components/ConnectionSetup.jsx';
+import {GuideIntro, ProviderChoices, TaskExamples, Tutorial, providers} from '../src/components/ImportTutorial.jsx';
 import {requestPrompt, tasks} from '../src/mcp-guide.js';
 import {defaultScopes, workScopes} from '../src/mcp-api.js';
 const address='https://janovel.example/mcp';
@@ -41,6 +42,7 @@ function Review({items, saved, paste, onSave, onClose, onBack, question}) {
 
 export default function ImportFlow({initial,provider,setProvider,saved,inbox,setInbox,onSave,onClose,question}) {
   const [stage,go]=useState(initial);
+  const [desktop,setDesktop]=useState(false);
   const [name,setName]=useState(provider?.name);
   const [permitted,permit]=useState(provider?.scopes ?? defaultScopes(Object.keys(workScopes)));
   const [scope,setScope]=useState(permitted[0]);
@@ -89,10 +91,11 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
       <footer className="row"><button className="text-button" onClick={onClose}>취소</button>
         <button className="button primary" disabled={!text.trim()} onClick={preview}>미리보기<ArrowRight size={16}/></button></footer>
     </div>:
-    <Tutorial task={task} address={address} key={stage} stage={stage} name={name}>
-      {(frame,selectFrame)=><>
+    stage==='connect'?<ConnectionSetup name={name} provider={info} preview address={address}
+      desktop={desktop} onDevice={setDesktop} back={back('choose')} paste={pasteLink} onFinish={()=>go('consent')}/>:
+    <Tutorial task={task} key={stage} stage={stage} name={name}>
         {stage==='choose'&&<GuideIntro>
-          <ProviderChoices preview onChoose={service=>{
+          <ProviderChoices preview desktop={desktop} onDevice={setDesktop} onChoose={service=>{
             setName(service);
             const known=service===provider?.name;
             const scopes=known?provider.scopes:defaultScopes(Object.keys(workScopes));
@@ -101,14 +104,6 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
           }}/>
           <div className="guide-alternatives">{pasteLink}<button className="defer" onClick={onClose}>나중에</button></div>
         </GuideIntro>}
-        {stage==='connect'&&<>
-          {back('choose')}
-          <h1>{name}에 JaNovel 추가</h1>
-          <p>{name==='Claude'?'이름과 주소가 입력된 추가 화면을 열어요.':'주소를 복사하고 플러그인 설정을 열어요.'} 지금은 예시로 진행해요.</p>
-          <SetupSteps name={name} frame={frame} selectFrame={selectFrame}/>
-          <button className="button primary" onClick={()=>go('consent')}>허용할 작업 고르기<ArrowRight size={16}/></button>
-          {pasteLink}
-        </>}
         {stage==='consent'&&<>
           {back('connect')}
           <h1>{name}에 JaNovel 연결</h1>
@@ -138,7 +133,6 @@ export default function ImportFlow({initial,provider,setProvider,saved,inbox,set
           <button className="defer" disabled={sending} onClick={()=>go('choose')}>다른 AI 또는 답변 붙여넣기</button>
           <button className="defer" disabled={sending} onClick={onClose}>닫기</button>
         </>}
-      </>}
     </Tutorial>}
   </div>;
 }

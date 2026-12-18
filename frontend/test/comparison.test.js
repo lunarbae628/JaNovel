@@ -134,6 +134,24 @@ test('오른쪽 내 본문에는 참고본과 다른 구간만 칠하고 같은 
  const added=differingRanges('첫 문단입니다.','첫 문단입니다.\n전혀 다른 내용의 새 문단을 덧붙였습니다.').map(range=>range.end-range.start);
  assert.deepEqual(added,['전혀 다른 내용의 새 문단을 덧붙였습니다.'.length]);
 });
+test('서로 다른 첫 문장을 일괄 반영하거나 취소할 때 문장 사이 공백 수가 달라지지 않는다',()=>{
+ const left='대학 생활 중 주문 시스템을 만들었습니다.',right='중학교 때부터 개발을 좋아해 다양한 프로젝트에 참여했습니다.';
+ for(const gap of [' ','  ']){
+  const tail=gap+'대학 축제에서 주문 처리 시스템을 만들며 협업의 중요성을 배웠습니다.';
+  const base=createMergeState(left+tail,right+tail,'right');
+  const first=toggleCard(base,changeCards(base)[0].ids);
+  assert.equal(first.text,left+' '+right+tail);
+  for(const state of [base,first]){
+   const applied=chooseAllRegions(state,'left',{intact:true});
+   assert.equal(applied.text,left+tail);
+   assert.equal(chooseAllRegions(applied,'right',{intact:true}).text,right+tail);
+  }
+  const edited=editMergeText(first,first.text+' 직접 쓴 문장입니다.');
+  const applied=chooseAllRegions(edited,'left',{intact:true});
+  assert.equal(applied.text,left+tail+' 직접 쓴 문장입니다.');
+  assert.equal(chooseAllRegions(applied,'right',{intact:true}).text,right+tail+' 직접 쓴 문장입니다.');
+ }
+});
 test('직접 고쳐 달라진 문장의 카드는 숨기고 눌러도 내 본문을 바꾸지 않는다',()=>{
  let s=createMergeState('저는 Python으로 개발했습니다.','저는 Java로 개발했습니다.','right');
  const card=changeCards(s)[0];

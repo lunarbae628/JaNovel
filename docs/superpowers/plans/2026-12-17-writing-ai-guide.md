@@ -59,23 +59,24 @@
 - [x] 실제 배포 명령으로 빌드하고, 같은 데이터로 운영 설정 빌드와 로컬 미리보기의 화면을 대조한다.
 - [x] 사용자가 1단계 확인 후 다음 단계를 승인했다. 리뷰에서 발견한 글 편집과 채팅 입력 문제를 먼저 재현하고 재검증한다.
 
-## 2. 승인 후 자소서 작성 화면에만 코치마크 적용
+## Task 4. 2. 승인 후 자소서 작성 화면에만 코치마크 적용
 
 대상은 `frontend/src/pages/Editor.jsx`, `frontend/src/components/AIChat.jsx`, `AIReview.jsx`와 새 `frontend/src/components/WritingTour.jsx`, `writing-tour.css`다. 첨부 1·2의 어두운 배경, 밝은 대상, 짧은 말풍선을 참고한다.
 
-- [ ] `frontend/preview/app.test.cjs`에 ‘작성 안내는 보이는 컨트롤만 짚고 Esc로 종료하면 시작 버튼에 초점이 돌아온다’를 추가한다. 안내 중 패널 너비나 화면 방향이 바뀌어도 대상이 가려지지 않고 AI 요청·저장이 발생하지 않는지 검증한다. 변경 전 실패를 확인한다.
-- [ ] 시작 방식은 작성 화면의 **사용법 보기**에서 직접 여는 안을 우선한다. 빈 글은 경험으로 초안 받기와 질문 입력, 글이 있으면 피드백과 구절 확인, 검토 중이면 선택과 적용을 짚는다. 아직 없는 결과를 만들기 위해 AI를 호출하지 않는다.
-- [ ] `WritingTour({steps, onClose})`는 실제 요소와 안내 문구를 받아 현재 단계만 표시한다. 이전·다음·건너뛰기·완료와 Esc를 지원한다. 스크롤·크기 변경 시 위치와 말풍선 방향을 조정하고 종료하면 초점을 복원한다.
-- [ ] 모바일 패널 전환, 키보드 탐색, 동작 줄이기 및 다른 화면에 투어가 나타나지 않는지 확인한다.
+- [x] `frontend/preview/app.test.cjs`에 ‘작성 안내는 보이는 컨트롤만 짚고 Esc로 종료하면 시작 버튼에 초점이 돌아온다’를 추가한다. 안내 중 패널 너비나 화면 방향이 바뀌어도 대상이 가려지지 않고 AI 요청·저장이 발생하지 않는지 검증한다. 변경 전 실패를 확인한다.
+- [x] 작성 화면의 **사용법 보기**에서 버전 전환·생성, 스냅샷 남기기, 이전 글에서 이어 쓰기와 비교를 먼저 안내한다. 비교 중에는 기준과 대상을 짚고, 작성 중인 글을 나란히 비교할 때 부분 선택과 일괄 반영을 설명한다.
+- [x] **AI 작성**으로 바로 이동할 수 있게 한다. 빈 글은 경험으로 초안 받기와 질문 입력, 글이 있으면 피드백과 구절 확인, 검토 중이면 선택과 적용을 짚는다. 아직 없는 결과를 만들기 위해 AI를 호출하지 않는다.
+- [x] `WritingTour({steps, onClose})`는 실제 요소와 안내 문구를 받아 현재 단계만 표시한다. 이전·다음·건너뛰기·완료와 Esc를 지원한다. 스크롤·크기 변경 시 위치와 말풍선 방향을 조정하고 종료하면 초점을 복원한다.
+- [x] 모바일 패널 전환, 키보드 탐색, 동작 줄이기 및 다른 화면에 투어가 나타나지 않는지 확인한다.
 
-## 3. 별도 작업으로 MCP 연결 안내 개선
+## Task 5. 3. 별도 작업으로 MCP 연결 안내 개선
 
-대상은 `frontend/src/components/ImportGuide.jsx`, `ImportTutorial.jsx`, `import-tutorial.css`, 동일 안내를 쓰는 `frontend/preview/ImportFlow.jsx`다. `installUrl(provider, resource)`와 공개 주소 검사는 유지한다. 외부 앱 화면은 설명용 예시로 그린다.
+대상은 `frontend/src/components/ImportGuide.jsx`, `ConnectionSetup.jsx`, `ImportTutorial.jsx`, `import-tutorial.css`, 동일 안내를 쓰는 `frontend/preview/ImportFlow.jsx`다. `installUrl(provider, resource)`와 공개 주소 검사는 유지한다. 외부 앱 화면은 설명용 예시로 그린다.
 
-- [ ] `frontend/preview/app.test.cjs`에 ‘AI별 웹과 데스크톱 안내를 바꾸면 해당 메뉴와 입력 단계가 함께 바뀐다’를 추가한다. 주소 복사 실패 시 수동 복사, 비공개 주소일 때 외부 링크 차단도 확인한다. 변경 전 실패를 확인한다.
-- [ ] ChatGPT 웹은 [플러그인](https://chatgpt.com/plugins) → 추가(+) → 사용자 지정 MCP 서버 추가 → 이름·서버 URL·OAuth → 위험 안내 확인 → 플러그인으로 생성·설치를 보여 준다. 데스크톱은 첨부 3~8의 프로필 → 설정 → 통합 → 플러그인 → 추가 경로를 재현한다. 메뉴가 없으면 [웹 경로와 권한 안내](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)를 제공한다. 첨부 화면의 개인정보는 쓰지 않는다.
-- [ ] Claude 웹은 [이름·URL이 채워지는 추가 화면](https://github.com/anthropics/claude-ai-mcp/issues/74#issuecomment-4436078150)부터 시작한다. 데스크톱 또는 자동 입력 실패 시 [Customize → Connectors → Add](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)에서 사용자 지정 웹 커넥터와 OAuth 자동 등록(DCR)을 안내한다. 양쪽 모두 JaNovel에서 허용할 작업을 확인하는 단계까지 보여 준다.
-- [ ] 단계 이동과 안내 그림을 대조한다. 새 탭을 열었다 돌아와도 따라갈 수 있게 수동 이동을 기본으로 한다. 예시 진행과 실제 연결 완료를 구분한다.
+- [x] `frontend/preview/app.test.cjs`에 ‘AI별 웹과 데스크톱 안내를 바꾸면 해당 메뉴와 입력 단계가 함께 바뀐다’를 추가한다. 주소 복사 실패 시 수동 복사, 비공개 주소일 때 외부 링크 차단도 확인한다. 변경 전 실패를 확인한다.
+- [x] ChatGPT 웹은 [플러그인](https://chatgpt.com/plugins) → 추가(+) → 사용자 지정 MCP 서버 추가 → 이름·서버 URL·OAuth → 위험 안내 확인 → 플러그인으로 생성·설치를 보여 준다. 데스크톱은 첨부 3~8의 프로필 → 설정 → 통합 → 플러그인 → 추가 경로를 재현한다. 메뉴가 없으면 [웹 경로와 권한 안내](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)를 제공한다. 첨부 화면의 개인정보는 쓰지 않는다.
+- [x] Claude 웹은 [이름·URL이 채워지는 추가 화면](https://github.com/anthropics/claude-ai-mcp/issues/74#issuecomment-4436078150)부터 시작한다. 데스크톱 또는 자동 입력 실패 시 [Plugins](https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page) → + Add를 선택한다. 이전 메뉴에서는 [Customize → Connectors → Add](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)에서 사용자 지정 웹 커넥터와 OAuth 자동 등록(DCR)을 안내한다. 양쪽 모두 JaNovel에서 허용할 작업을 확인하는 단계까지 보여 준다.
+- [x] 단계 이동과 안내 그림을 대조한다. 새 탭을 열었다 돌아와도 따라갈 수 있게 수동 이동을 기본으로 한다. 예시 진행과 실제 연결 완료를 구분한다.
 
 ## 단계별 공통 검증
 

@@ -2,12 +2,13 @@ import {useQuery} from '@tanstack/react-query';
 import {apiOrigin} from '../auth.js';
 import {connectionsKey, mcpApi} from '../mcp-api.js';
 import React, {useEffect, useRef, useState} from 'react';
-import {ArrowDownToLine, ArrowLeft, ArrowRight, Bot, Check, ChevronRight, ClipboardPaste, Copy, ExternalLink, Inbox, Pause, Play, Plus, Send} from 'lucide-react';
+import {ArrowDownToLine, ArrowLeft, Bot, Check, ChevronRight, ClipboardPaste, Copy, Inbox, Pause, Play, Plus, Send} from 'lucide-react';
 import {importGuideSteps} from '../experience-import.js';
 import {copyText, IconButton, Notice} from './UI.jsx';
-import {GuideIntro, ProviderChoices, providers, SetupSteps, TaskExamples, Tutorial} from './ImportTutorial.jsx';
+import {GuideIntro, ProviderChoices, providers, TaskExamples, Tutorial} from './ImportTutorial.jsx';
+import ConnectionSetup from './ConnectionSetup.jsx';
 import {ScopeGuide} from './ScopeGuide.jsx';
-import {installUrl, mcpAddress, requestPrompt, tasks} from '../mcp-guide.js';
+import {mcpAddress, requestPrompt, tasks} from '../mcp-guide.js';
 import '../pages/context.css';
 import './import-tutorial.css';
 
@@ -97,7 +98,8 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
   const [copyState,setCopyState] = useState('');
   const address = useServerAddress();
   const heading = useRef(null);
-  const url = installUrl(name,address);
+  const [desktop,setDesktop] = useState(false);
+  const copyId = useRef(0);
   const pending = inbox?.query.data?.length;
   const linked = connections.map(row=>({...row, allowed:tasks.filter(item=>row.scopes.includes(item.scope))}))
     .filter(row=>row.allowed.length);
@@ -111,15 +113,31 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
     heading.current?.focus({preventScroll:true});
     heading.current?.closest('.modal')?.scrollTo(0,0);
   },[scene]);
-  function start(provider) {
+  function resetCopy() {
+    copyId.current++;
+    setCopyState('');
+  }
+  async function copyAddress(automatic=false) {
+    resetCopy();
+    const id = copyId.current;
+    try {
+      await copyText(address);
+      if (id===copyId.current) setCopyState('copied');
+    } catch {
+      if (id===copyId.current) setCopyState(automatic?'autoFailed':'failed');
+    }
+  }
+  function changeDevice(value) {
+    resetCopy();
+    setDesktop(value);
+  }
+  function start(provider,web=!desktop) {
     setClientId(null);
     setSelected(tasks[0]);
     setStatus('');
     setName(provider);
-    setCopyState('');
-    if (provider==='ChatGPT' && address) {
-      copyText(address).then(()=>setCopyState('copied'),()=>setCopyState('failed'));
-    }
+    if (provider==='ChatGPT' && web && address) copyAddress(true);
+    else resetCopy();
     go('connect');
   }
   function requestWith(row,first) {
@@ -157,7 +175,7 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
     setClientId(null);
     go('choose');
   }
-  const choices = <ProviderChoices address={address} loading={address===undefined} onChoose={start}/>;
+  const choices = <ProviderChoices desktop={desktop} onDevice={setDesktop} address={address} loading={address===undefined} onChoose={start}/>;
   if (scene==='checking') return <div className="instructions linked-chooser">
     <h1 ref={heading} tabIndex={-1}>내 AI 연결</h1>
     <div className="checking" role="status">연결한 AI 확인 중…</div>
@@ -203,8 +221,10 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
     </>}
   </>;
   if (clientId && request) return <div className="instructions linked-chooser">{request}</div>;
-  return <Tutorial key={scene} stage={scene} name={name} address={address} task={task}>
-    {(frame,selectFrame) => <>
+  if (scene==='connect') return <ConnectionSetup name={name} provider={providers[name]} address={address}
+    desktop={desktop} onDevice={changeDevice} onOpenWeb={()=>start(name,true)} heading={heading} back={back(linked.length?'add':'choose')}
+    paste={paste} onFinish={()=>go('request')} copyState={copyState} onCopy={()=>copyAddress()}/>;
+  return <Tutorial key={scene} stage={scene} name={name} task={task}>
       {stage==='choose' && (pending ? <>
         <h1 ref={heading} tabIndex={-1}>경험이 도착했어요</h1>
         <p>저장할 경험을 골라 자소서에 활용하세요.</p>
@@ -214,28 +234,6 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
         {choices}
         {alternatives}
       </GuideIntro>)}
-      {stage==='connect' && <>
-        <div className="guide-tools">{back(linked.length?'add':'choose')}
-          {url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={()=>start(name)}>
-            {name==='Claude'?'추가 화면 다시 열기':'주소 복사하고 다시 열기'}<ExternalLink size={14}/></a>}</div>
-        <h1 tabIndex={-1} ref={heading}>{name}에 JaNovel 추가</h1>
-        {!url ? <Notice>{address?'Claude는 기본 HTTPS 포트(443)에서만 연결할 수 있어요.':'연결에 필요한 공개 HTTPS 주소를 확인할 수 없어요.'}</Notice>
-          : name==='Claude' ? <p>로그인 후 추가 화면이 보이지 않으면 다시 열어 주세요.</p>
-          : copyState==='failed' ? <Notice type="error">자동 복사를 못 했어요. 아래 주소를 직접 복사해 주세요.</Notice>
-          : <p aria-live="polite">{copyState==='copied' && '주소를 복사했어요. '}추가 메뉴가 안 보이면 요금제와 조직 권한을 확인하세요.</p>}
-        <SetupSteps name={name} frame={frame} selectFrame={selectFrame}/>
-        {url && <details className="manual-setup" open={name==='ChatGPT' && copyState==='failed'}>
-          <summary>{name==='Claude'?'주소가 자동으로 입력되지 않았나요?':'서버 주소 직접 복사'}</summary>
-          {name==='Claude' && <p>Customize → Connectors에서 Add를 누르고 사용자 지정 웹 커넥터를 추가하세요. 이름은 JaNovel로 적어 주세요.</p>}
-          <div className="address">
-            <input readOnly aria-label="MCP 서버 주소" value={address} onFocus={event => event.target.select()}/>
-            <CopyButton text={address} label="서버 주소 복사"/>
-          </div>
-        </details>}
-        <button className="button primary" onClick={() => go('request')}>첫 요청 준비하기<ArrowRight size={16}/></button>
-        {paste}
-      </>}
       {request}
-    </>}
   </Tutorial>;
 }
