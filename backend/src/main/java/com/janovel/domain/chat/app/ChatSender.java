@@ -25,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class ChatSender {
 
+    private static final String PARTIAL_NOTE = "\n\n본문에 표시할 수 없는 제안은 뺐어요.";
     private static final Set<String> CHAT_MODELS = Set.of("gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra");
     private static final Set<String> STAR_CATEGORIES = Set.of("experience", "project");
     private static final Set<String> CONTENT_CATEGORIES = Set.of("education", "certificate", "award", "skill");
@@ -38,11 +39,13 @@ public class ChatSender {
     private final ChatModel model;
     private final OperationLeases leases;
     private final AiQuota quota;
+    private final AiSlots aiSlots;
 
     public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
                       ChatMessages messages, ChatMaterials materials, ChatModel model,
-                      OperationLeases leases, AiQuota quota) {
+                      OperationLeases leases, AiQuota quota, AiSlots aiSlots) {
         this.quota = quota;
+        this.aiSlots = aiSlots;
         this.leases = leases;
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -60,8 +63,9 @@ public class ChatSender {
             return previous.get();
         }
 
+        // AI 자리 대기 15초 + 모델 55초 + 저장을 넘겨 기다려야 같은 요청의 첫 응답을 돌려줄 수 있다.
         try (var requestLease = leases.acquire("chat:" + userId + ":" + send.clientId(), 1,
-                java.time.Duration.ofSeconds(57), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
+                java.time.Duration.ofSeconds(75), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
             return storedExchange(userId, questionId, send.clientId())
                     .orElseGet(() -> complete(userId, questionId, send, generation));
         }
@@ -74,7 +78,10 @@ public class ChatSender {
             var reply = generate(questionId, send, prepared);
             return transactions.execute(status -> {
                 var exchange = saveExchange(userId, questionId, send, prepared, reply, generation);
-                if (reservation != null) quota.confirm(reservation);
+                if (reservation != null) {
+                    if (reply.partial()) quota.release(reservation);
+                    else quota.confirm(reservation);
+                }
                 return exchange;
             });
         } catch (RuntimeException exception) {
@@ -85,18 +92,21 @@ public class ChatSender {
 
     private ModelReply generate(Long questionId, ChatSend send, ChatMaterials.Prepared prepared) {
         ModelReply response;
-        try (var slot = leases.acquire("model:chat", 4, java.time.Duration.ZERO,
-                ChatErrorCode.WRITING_CHAT_UNAVAILABLE)) {
+        try (var slot = aiSlots.acquire()) {
             response = model.reply(prepared.prompt());
         }
         if ("feedback".equals(send.action())) {
-            if (response.feedback() == null || !response.feedback().validFor(send.baseText(), prepared.previousTitles())) {
+            var feedback = response.feedback();
+            if (feedback == null || !feedback.hasValidContent(prepared.previousTitles())) {
                 throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
             }
-            return new ModelReply(withoutNul(response.reply()), "", List.of(), response.model(), response.feedback());
+            if (!feedback.quotesMatch(send.baseText())) return explanationOnly(response);
+            return new ModelReply(withoutNul(response.reply()), "", List.of(), response.model(), feedback);
         }
+        if (response.partial()) return explanationOnly(response);
         boolean extract = "extract".equals(send.action());
-        var reply = new ModelReply(withoutNul(response.reply()), questionId == null || extract ? "" : withoutNul(response.candidate()),
+        var reply = new ModelReply(withoutNul(response.reply()),
+                questionId == null || extract ? "" : withoutNul(response.candidate()),
                 send.action() == null || extract ? sanitizeCandidates(response.candidates()) : List.of(), response.model());
         boolean visible = !reply.reply().isBlank() || !reply.candidate().isBlank() || !reply.candidates().isEmpty();
         if (!visible || ("draft".equals(send.kind()) && reply.candidate().isBlank())) {
@@ -104,6 +114,12 @@ public class ChatSender {
         }
 
         return reply;
+    }
+
+    private ModelReply explanationOnly(ModelReply response) {
+        String reply = withoutNul(response.reply()).strip();
+        if (reply.isEmpty()) throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED);
+        return new ModelReply(reply + PARTIAL_NOTE, "", List.of(), response.model(), null, true);
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {

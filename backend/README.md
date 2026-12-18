@@ -135,7 +135,7 @@ OPENAI_POSTING_MODEL=gpt-6-luna
 - **면접 준비.** `GET·PUT /api/applications/{id}/interview`. 자료 출처, 예상 질문·답변, 연습 기록을 한 번에 바꾼다. 면접 PUT은 `If-Match`가 없으면 `400 INVALID_VERSION`이며 처음 생성은 0이다. 지원 건과 따로 버전을 두어 `If-Match`가 다르면 `409 INTERVIEW_CONFLICT`다. 답변과 연습 메모는 12,000자, 질문은 200개, 연습 기록은 1,000개, 기록 하나의 질문은 200개까지 받는다. 각 항목의 한도와 별도로 UTF-8 JSON 요청 전체가 2 MiB를 넘으면 413으로 거절한다. 질문을 빼고 저장하면 그 질문의 녹음에 삭제 요청을 남긴다.
 - **답변 흐름**은 질문의 `answerFlow` 배열에 말할 순서대로 보낸다. 항목은 한 줄에 1~40자, 질문당 최대 10개다. 빈 배열을 보내면 지우고 필드를 생략하면 이전 값을 유지한다. [V2](src/main/resources/db/migration/V2__ai_features.sql)는 기존 질문에 빈 배열을 추가한다. 서버를 먼저 갱신한 뒤 화면을 배포한다.
 - **AI 추출**은 `POST /api/applications/{id}/interview/answer-flow`에 `{"answer":"현재 답변"}`을 보내 `{"answerFlow":["주문·수령 혼재","창구 분리"]}` 형태로 제안받는다. 현재 답변만 모델에 보내며 면접 준비와 대화 이력은 바꾸지 않는다. `OPENAI_ANSWER_FLOW_MODEL`(기본 `gpt-6-luna`, 추론 강도 `low`)과 `OPENAI_API_KEY`를 쓴다. 키가 없으면 `local`에서도 503을 반환한다. [모델 비교](../docs/planning/11-ai-experiments.md#면접-답변-흐름-모델-비교)
-- **추출 한도**는 사용자별로 최근 60초간 10회다. 초과하면 `429 TOO_MANY_REQUESTS`와 `Retry-After`를 반환한다. 대화의 분당 제한과 요금제별 하루·월 횟수에는 포함하지 않는다. 채팅과 동시 호출 4자리를 공유하고 호출별 원가를 기록한다.
+- **추출 한도**는 사용자별로 최근 60초간 10회다. 초과하면 `429 TOO_MANY_REQUESTS`와 `Retry-After`를 반환한다. 대화의 분당 제한과 요금제별 하루·월 횟수에는 포함하지 않는다. 문항 대화와 서비스 전체 AI 호출 자리(기본 16)를 공유하고 호출별 원가를 기록한다.
 - **녹음.** `PUT·GET·DELETE /api/applications/{id}/interview/questions/{clientId}/recording`. 올리기는 multipart 파트 `audio`로 받는다. `audio/webm`·`audio/ogg`·`audio/mp4`가 아니면 `415 RECORDING_TYPE_UNSUPPORTED`, 10MB를 넘으면 `413 RECORDING_TOO_LARGE`, 저장소에 못 넣으면 `503 STORAGE_UNAVAILABLE`이다. 서버에 없는 질문이면 `404 INTERVIEW_QUESTION_NOT_FOUND`다. `GET`은 5분 동안 유효한 서명 주소와 녹음 버전 `{url, expiresAt, version}`을 주고, 녹음이 없으면 `404 RECORDING_NOT_FOUND`다. 브라우저는 이 주소로 저장소에서 바로 받는다. `If-Match`에는 최초 PUT이면 `0`, 교체와 DELETE에는 조회한 녹음 UUID 또는 직전 PUT 응답의 `ETag`를 보낸다. 없거나 형식이 틀리면 `400 INVALID_RECORDING_VERSION`, 녹음이 바뀌었으면 `409 RECORDING_CONFLICT`다.
 
 ### 파일 저장소
@@ -226,11 +226,20 @@ RETURNING account_id, role;
 
 일반 문항 대화와 피드백, 확인 질문에 대한 답변 반영에는 [공통 첨삭 원칙](src/main/resources/prompts/writing-revision.md)을 쓴다. 일반 대화와 답변 반영에서 OpenAI는 수정할 원문과 대체 문구를 `changes`로 돌려준다. 서버는 각 원문의 위치를 요청 시점의 `baseText`에서 찾아 비교용 본문을 조립한다. 채팅 API와 DB에는 기존대로 전체 수정안을 `candidate`에 담고, 조언만 하면 비워 둔다. 후속 대화에서는 수정 전 구절이 원문에 한 번만 나오고 변경 전후를 표시한 내용이 수정안 전문보다 짧을 때만 공통된 앞뒤를 생략한다. 그 외에는 수정안 전문을 보낸다.
 
-[피드백 지시](src/main/resources/prompts/writing-feedback.md)는 해당 버전의 최근 초안, 그때 고른 경험, 이전 피드백과 당시 본문을 참고한다. 응답의 `feedback.points`는 구절·이유와 확인 질문 또는 수정 제안, 유지할 점을 담고 `feedback.checks`는 직전 보완 항목별 개선 여부를 담는다. 인용한 구절이 본문에 없거나 확인 질문·수정 제안의 구절이 여러 곳에 나오면 502로 응답한다. 일반 대화와 답변 반영에서도 원문을 한 곳으로 특정할 수 없거나 여러 수정 범위가 겹치면 502로 응답한다. 이때 대화는 저장하지 않고 개인 한도를 돌려준다. V2 적용 후 새 서버로 전환한 다음 프론트를 배포한다.
+[피드백 지시](src/main/resources/prompts/writing-feedback.md)는 해당 버전의 최근 초안, 그때 고른 경험, 이전 피드백과 당시 본문을 참고한다. 응답의 `feedback.points`는 구절·이유와 확인 질문 또는 수정 제안, 유지할 점을 담고 `feedback.checks`는 직전 보완 항목별 개선 여부를 담는다. V2 적용 후 새 서버로 전환한 다음 프론트를 배포한다.
+
+- **부분 성공** 응답 형식과 내용이 유효하되 피드백 인용이나 수정 위치만 맞지 않으면 설명 글에 "본문에 표시할 수 없는 제안은 뺐어요."를 붙여 저장하고 개인 한도를 차감하지 않는다. 피드백은 인용 구절이 본문에 없거나 확인 질문·수정 제안의 구절이 여러 곳에 나올 때, 일반 대화와 답변 반영은 원문이 없거나 여러 곳에 나오거나 수정 범위가 겹칠 때 해당한다.
+- **형식 오류** `502 WRITING_CHAT_FAILED`를 반환하며 대화 저장과 개인 한도 차감은 하지 않는다. 부분 성공으로 남길 설명 글이 NUL 제거 후 비어 있어도 이 오류를 반환한다.
+  - 피드백은 필수 내용과 자료형, 항목 수(`points` 1~4개, `checks` 0~4개), 이전 보완 항목의 제목과 순서를 검사한다.
+  - 수정안은 `changes`가 배열이고 `original`과 `replacement`가 NUL 없는 문자열이어야 한다. 빈 배열은 조언만 한 정상 답변이다. 구절을 바꾼 결과가 공백뿐이거나 비어 있거나 10만 자를 넘으면 거절한다.
 
 서버는 응답에 사용한 모델 ID를 저장한다. `local`이 켜져 있고 `prod`가 꺼져 있을 때만 문항 대화와 경험 정리의 전송·재전송·조회 응답에 `model`을 포함한다. 사용자 메시지, 예시, 모델 기록이 없는 과거 답변에서는 이 필드를 생략한다. 같은 `clientId`로 재전송하면 첫 답변이 돌아오므로 로컬에서 다른 모델로 비교하려면 새 요청을 보낸다.
 
-두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 모델 호출은 병렬로 진행하며, 같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 일반 문항 대화·초안·피드백·답변 반영에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙인다. 내 경험 정리, 맞춤법 검사, 경험 추출에는 [각 작업의 지시](src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java)를 적용한다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
+두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. 문항 대화·경험 정리·면접 키워드 추출은 두 서버가 공유하는 AI 호출 자리(`janovel.ai.concurrency.slots`, 기본 16개)를 쓴다. 만석이면 서버마다 `janovel.ai.concurrency.max-waiting`(기본 32건)까지 `janovel.ai.concurrency.wait`(기본 15초) 동안 기다릴 수 있다. 대기 한도를 넘으면 즉시 `503 AI_BUSY`를 반환한다. 대기 시간이 지나도 자리가 없거나 OpenAI가 요청 한도로 429를 보내도 같은 오류를 반환하고, 어느 경우에도 개인 한도를 차감하지 않는다. 크레딧·예산 소진(`insufficient_quota`) 429는 다시 보내도 풀리지 않으므로 `503 WRITING_CHAT_UNAVAILABLE`과 경고 로그로 구분한다.
+
+서버 시작 시 자리 수는 1 이상, 대기 건수는 0 이상, 대기 시간은 0~15초인지 검사한다. 대기 건수나 시간이 0이면 빈 자리가 있을 때만 바로 실행한다. 대기 상한 15초는 모델 응답(채팅 55초·면접 30초)과 저장 시간을 합쳐 브라우저 제한(채팅 80초·면접 50초), 같은 채팅 요청의 중복 방지 시간(75초), 사용량 선점 만료(90초) 안에 처리하기 위해 정했다.
+
+같은 대화에서는 사용자 메시지와 응답 한 쌍씩 저장한다. 경험 정리 응답에 표시할 답변이나 유효한 경험 후보가 모두 없으면 저장 전에 502를 반환한다. 성공 후 같은 `clientId`로 재시도하면 저장한 답을 반환한다. 자료는 서버가 읽고 현재 편집 중인 본문·버전 식별자는 브라우저에서 전달한다. 일반 문항 대화·초안·피드백·답변 반영에는 공통 지시 뒤에 [자소서 작성·첨삭 원칙](src/main/resources/prompts/essay-guide.md)을 붙인다. 내 경험 정리, 맞춤법 검사, 경험 추출에는 [각 작업의 지시](src/main/java/com/janovel/domain/chat/client/OpenAiChatModel.java)를 적용한다. [채팅 API](src/main/java/com/janovel/domain/chat/api) · [요청 제한](../docs/planning/13-request-limits.md)
 
 ### AI 요금제와 사용 횟수
 

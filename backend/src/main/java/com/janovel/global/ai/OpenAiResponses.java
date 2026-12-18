@@ -29,7 +29,19 @@ public class OpenAiResponses {
         this.recorder = recorder;
     }
 
-    public record Result(int statusCode, JsonNode body) {}
+    public record Result(int statusCode, JsonNode body) {
+
+        /** 429 중 계정 크레딧·예산 소진은 잠시 뒤 다시 보내도 풀리지 않으므로 요청 한도 초과와 구분한다. */
+        public boolean quotaExhausted() {
+            var error = body.path("error");
+            boolean exhausted = statusCode == 429 && ("insufficient_quota".equals(error.path("code").asString(""))
+                    || "insufficient_quota".equals(error.path("type").asString("")));
+            if (exhausted) {
+                LOG.warn("OpenAI 크레딧 또는 예산이 소진돼 AI 요청을 처리하지 못했습니다.");
+            }
+            return exhausted;
+        }
+    }
 
     /** 호출 결과는 도메인별 출력 검증 전에 확정한다. 미완료나 잘못된 출력에도 비용이 든다. */
     public Result send(HttpClient client, HttpRequest request, long userId, String feature, String model, String effort)

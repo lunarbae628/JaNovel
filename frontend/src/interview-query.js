@@ -39,7 +39,7 @@ export function interviewApi(send) {
     async list() {return (await send('GET','/api/interviews')).body;},
     async get(id) {return (await send('GET',path(id))).body;},
     async suggestFlow(id,answer,signal) {
-      return (await send('POST',path(id)+'/answer-flow',{answer},undefined,{signal,timeoutMs:35000})).body.answerFlow;
+      return (await send('POST',path(id)+'/answer-flow',{answer},undefined,{signal,timeoutMs:50_000})).body.answerFlow;
     },
     async save(id,body,version,options) {
       if (!Number.isInteger(id)) throw new Error('지원 건을 서버에 저장한 뒤 다시 시도해 주세요.');

@@ -9,7 +9,7 @@ export function chatApi(request) {
     list: async (thread, options) => (await request('GET', chatPath(thread), undefined, undefined, options)).body,
     async send(thread, {clientId, text, model, kind, baseText, source, experienceIds, action}) {
       const body = thread === 'experience' ? {clientId, text, model} : {clientId, text, model, kind, baseText, source, experienceIds, action};
-      return (await request('POST', chatPath(thread), body, undefined, {timeoutMs:65_000})).body;
+      return (await request('POST', chatPath(thread), body, undefined, {timeoutMs:80_000})).body;
     },
     clear: thread => request('DELETE', chatPath(thread)),
     resolveCandidates: async (messageId, keys) =>

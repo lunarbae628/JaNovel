@@ -4,11 +4,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 public record WritingFeedback(List<Point> points, List<Check> checks) {
-    public boolean validFor(String body, List<String> previousTitles) {
+    public boolean hasValidContent(List<String> previousTitles) {
         return points != null && !points.isEmpty() && points.size() <= 4 && checks != null && checks.size() <= 4
-                && points.stream().allMatch(point -> point != null && point.validFor(body))
+                && points.stream().allMatch(point -> point != null && point.hasValidContent())
                 && checks.stream().allMatch(check -> check != null && valid(check.title()))
                 && checks.stream().map(Check::title).toList().equals(previousTitles);
+    }
+
+    public boolean quotesMatch(String body) {
+        return points.stream().allMatch(point -> point.quoteMatches(body));
     }
 
     private static boolean valid(String text) {
@@ -22,14 +26,18 @@ public record WritingFeedback(List<Point> points, List<Check> checks) {
             String reason,
             @Schema(description = "추가 확인이 필요한 사실 한 가지") String question,
             @Schema(description = "선택 반영할 대체 구절") String suggestion) {
-        boolean validFor(String body) {
-            if (!valid(title) || !valid(reason) || !valid(quote) || !body.contains(quote)
+        boolean quoteMatches(String body) {
+            int start = body.indexOf(quote);
+            return start >= 0 && ("keep".equals(type) || start == body.lastIndexOf(quote));
+        }
+
+        boolean hasValidContent() {
+            if (!valid(title) || !valid(reason) || !valid(quote)
                     || question == null || suggestion == null || type == null) return false;
-            boolean unique = body.indexOf(quote) == body.lastIndexOf(quote);
             return switch (type) {
-                case "ask" -> unique && valid(question) && question.length() <= 500 && suggestion.isEmpty();
+                case "ask" -> valid(question) && question.length() <= 500 && suggestion.isEmpty();
                 case "keep" -> question.isEmpty() && suggestion.isEmpty();
-                case "improve" -> unique && question.isEmpty() && valid(suggestion) && !quote.equals(suggestion);
+                case "improve" -> question.isEmpty() && valid(suggestion) && !quote.equals(suggestion);
                 default -> false;
             };
         }

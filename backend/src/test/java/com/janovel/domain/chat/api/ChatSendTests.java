@@ -2,6 +2,8 @@ package com.janovel.domain.chat.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
@@ -17,6 +19,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.janovel.domain.chat.client.ChatModel;
+import com.janovel.domain.chat.app.AiSlots;
+import com.janovel.global.exception.ErrorCode;
+import com.janovel.global.jobs.OperationLeases;
+import java.util.concurrent.CompletableFuture;
+import org.springframework.test.context.TestPropertySource;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.exception.ChatErrorCode;
@@ -26,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -45,6 +53,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = {"janovel.ai.concurrency.wait=PT1S", "janovel.ai.concurrency.max-waiting=1"})
 class ChatSendTests {
 
     private static final String EXPERIENCE = """
@@ -65,6 +74,9 @@ class ChatSendTests {
 
     @MockitoBean
     private ChatModel model;
+
+    @Autowired
+    private AiSlots slots;
 
     private final List<Long> userIds = new ArrayList<>();
 
@@ -325,6 +337,90 @@ class ChatSendTests {
         assertClearedWhileSending(true);
     }
 
+    @Test
+    @DisplayName("AI 자리가 모두 차 있으면 1초 기다린 뒤 503 AI_BUSY를 주고 하루 횟수를 쓰지 않는다")
+    void busyKeepsQuota() throws Exception {
+        long userId = createUser();
+        String key = users.bearerFor(userId);
+        String endpoint = questionEndpoint(key);
+        modelReplies(new ModelReply("AI 답변", "", List.of()));
+        var held = holdAllSlots();
+        try {
+            send(endpoint, key, QUESTION).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("AI_BUSY"))
+                    .andExpect(jsonPath("$.message").value("지금 사용자가 많아요. 잠시 후 다시 시도해 주세요."));
+            verify(model, times(0)).reply(any());
+            assertEquals(0, quotaCount(userId));
+        } finally {
+            held.forEach(OperationLeases.Lease::close);
+        }
+        send(endpoint, key, QUESTION).andExpect(status().isOk());
+        assertEquals(1, quotaCount(userId));
+    }
+
+    @Test
+    @DisplayName("모델이 AI_BUSY로 실패하면 503을 주고 하루 횟수와 대화를 남기지 않는다")
+    void busyFromModelKeepsQuota() throws Exception {
+        long userId = createUser();
+        String key = users.bearerFor(userId);
+        String endpoint = questionEndpoint(key);
+        when(model.responder()).thenReturn("janovel");
+        when(model.reply(any())).thenThrow(new CustomException(ChatErrorCode.AI_BUSY));
+        send(endpoint, key, QUESTION).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("AI_BUSY"));
+        assertEquals(0, quotaCount(userId));
+        assertEquals(0, messageCount(userId));
+    }
+
+    @Test
+    @DisplayName("서버 대기 한도가 한 건이면 초과 요청은 즉시 AI_BUSY가 되고 먼저 기다린 요청은 빈 자리를 쓴다")
+    void rejectsExcessWaitersImmediately() throws Exception {
+        var held = holdAllSlots();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var requests = new ExecutorCompletionService<ErrorCode>(pool);
+            for (int i = 0; i < 2; i++) {
+                requests.submit(() -> {
+                    try (var slot = slots.acquire()) {
+                        return null;
+                    } catch (CustomException busy) {
+                        return busy.getErrorCode();
+                    }
+                });
+            }
+            var rejected = requests.poll(500, TimeUnit.MILLISECONDS);
+            assertNotNull(rejected, "대기 한도를 넘긴 요청은 1초를 기다리지 않는다");
+            assertEquals(ChatErrorCode.AI_BUSY, rejected.get());
+            held.removeFirst().close();
+            assertNull(requests.take().get());
+        } finally {
+            held.forEach(OperationLeases.Lease::close);
+        }
+    }
+
+    @Test
+    @DisplayName("대기 중에 자리가 비면 실패 없이 답한다")
+    void waitsForFreedSlot() throws Exception {
+        long userId = createUser();
+        String key = users.bearerFor(userId);
+        String endpoint = questionEndpoint(key);
+        modelReplies(new ModelReply("AI 답변", "", List.of()));
+        var held = holdAllSlots();
+        CompletableFuture.runAsync(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            held.removeFirst().close();
+        });
+        try {
+            send(endpoint, key, QUESTION).andExpect(status().isOk());
+        } finally {
+            Thread.sleep(400);
+            held.forEach(OperationLeases.Lease::close);
+        }
+    }
+
     private void assertClearedWhileSending(boolean writing) throws Exception {
         long userId = createUser();
         String key = users.bearerFor(userId);
@@ -341,7 +437,8 @@ class ChatSendTests {
 
         send(path, key, body).andExpect(status().isOk());
         send(path, key, body.replace("message", "late")).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("CHAT_CLEARED"));
+                .andExpect(jsonPath("$.error").value("CHAT_CLEARED"))
+                .andExpect(jsonPath("$.message").value("답을 기다리는 동안 대화를 지워서 이 답은 저장하지 않았어요."));
         assertEquals(0, messageCount(userId));
         send(path, key, body.replace("message", "next")).andExpect(status().isOk());
         assertEquals(2, messageCount(userId));
@@ -364,6 +461,19 @@ class ChatSendTests {
     private ResultActions send(String endpoint, String key, String body) throws Exception {
         return mvc.perform(post(endpoint).header(AUTHORIZATION, key)
                 .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private List<OperationLeases.Lease> holdAllSlots() {
+        var held = new java.util.concurrent.CopyOnWriteArrayList<OperationLeases.Lease>();
+        for (int i = 0; i < 16; i++) {
+            held.add(slots.acquire());
+        }
+        return held;
+    }
+
+    private int quotaCount(long userId) {
+        return jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id = :userId")
+                .param("userId", userId).query(Integer.class).single();
     }
 
     private int messageCount(long userId) {

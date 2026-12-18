@@ -17,6 +17,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
@@ -177,7 +178,7 @@ class AiModelSelectionTests {
     }
 
     @Test
-    @DisplayName("실제 서버의 Swagger UI와 문항·경험·공고 응답 명세에 개인 한도와 모델 오류가 표시된다")
+    @DisplayName("실제 Swagger에 개인 한도와 모델 오류, 채팅·면접의 대기 설정에 따른 거절 사유를 표시한다")
     void swagger() throws Exception {
         String base = "http://127.0.0.1:" + port;
         try (var client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()) {
@@ -194,9 +195,11 @@ class AiModelSelectionTests {
             var question = paths.path("/api/questions/{questionId}/chat").path("post").path("responses");
             assertThat(question.path("429").toString()).contains("AI_MONTHLY_LIMIT_EXCEEDED",
                     "AI_DRAFT_LIMIT_EXCEEDED", "AI_DAILY_LIMIT_EXCEEDED");
-            assertThat(question.path("503").toString()).contains("WRITING_CHAT_UNAVAILABLE");
-            assertThat(paths.path("/api/experience-chat").path("post").path("responses").path("503").toString())
-                    .contains("WRITING_CHAT_UNAVAILABLE");
+            for (String path : List.of("/api/questions/{questionId}/chat", "/api/experience-chat",
+                    "/api/applications/{id}/interview/answer-flow")) {
+                assertThat(paths.path(path).path("post").path("responses").path("503").path("description").asString())
+                        .contains("WRITING_CHAT_UNAVAILABLE", "AI_BUSY", "설정").doesNotContain("15초");
+            }
             assertThat(paths.path("/api/postings/import").path("post").path("responses").path("503").toString())
                     .contains("POSTING_MODEL_UNAVAILABLE");
             assertThat(paths.toString()).doesNotContain("AI_BUDGET_EXCEEDED");

@@ -11,11 +11,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
+import com.janovel.domain.chat.app.AiSlots;
+import com.janovel.global.jobs.OperationLeases;
 import com.janovel.global.security.RequestRateLimiter;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -34,13 +37,14 @@ import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest(properties = {"OPENAI_API_KEY=test",
-        "OPENAI_WRITING_MODEL=gpt-6.1-terra", "OPENAI_ANSWER_FLOW_MODEL="})
+        "OPENAI_WRITING_MODEL=gpt-6.1-terra", "OPENAI_ANSWER_FLOW_MODEL=", "janovel.ai.concurrency.wait=PT1S"})
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 class AnswerFlowTests {
     private static HttpServer model;
     private static volatile String input;
     private static volatile String output;
+    private static volatile int responseStatus = 200;
     @Autowired MockMvc mvc;
     @Autowired TestUsers users;
     @Autowired JdbcClient jdbc;
@@ -56,7 +60,7 @@ class AnswerFlowTests {
             try (exchange) {
                 input = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 var body = output.getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(200, body.length);
+                exchange.sendResponseHeaders(responseStatus, body.length);
                 exchange.getResponseBody().write(body);
             }
         });
@@ -177,5 +181,45 @@ class AnswerFlowTests {
             jdbc.sql("DELETE FROM ai_usage WHERE id = ?").param(id).update();
         }
         assertThat(input).contains("답변");
+    }
+
+    @Test
+    @DisplayName("키워드 추출에서 OpenAI가 429를 주면 503 AI_BUSY이고 면접 준비를 바꾸지 않는다")
+    void reportsBusyFromModel() throws Exception {
+        responseStatus = 429;
+        try {
+            extract(key, "답변").andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("AI_BUSY"));
+        } finally {
+            responseStatus = 200;
+        }
+        mvc.perform(get(path).header(AUTHORIZATION, key)).andExpect(jsonPath("$.version").value(0));
+    }
+
+    @Test
+    @DisplayName("키워드 추출에서 OpenAI 크레딧이 소진된 429는 AI_BUSY가 아니라 연결 불가로 돌려준다")
+    void reportsExhaustedQuota() throws Exception {
+        responseStatus = 429;
+        output = "{\"error\":{\"code\":\"insufficient_quota\",\"type\":\"insufficient_quota\"}}";
+        try {
+            extract(key, "답변").andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("WRITING_CHAT_UNAVAILABLE"));
+        } finally {
+            responseStatus = 200;
+        }
+    }
+
+    @Test
+    @DisplayName("면접 키워드 추출도 같은 AI 자리를 쓰고 자리가 없으면 AI_BUSY를 준다")
+    void answerFlowSharesSlots(@Autowired AiSlots slots) throws Exception {
+        var held = new ArrayList<OperationLeases.Lease>();
+        for (int i = 0; i < 16; i++) held.add(slots.acquire());
+        try {
+            extract(key, "답변").andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.error").value("AI_BUSY"));
+            assertThat(input).isNull();
+        } finally {
+            held.forEach(OperationLeases.Lease::close);
+        }
     }
 }
