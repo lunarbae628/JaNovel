@@ -78,7 +78,8 @@ public class OpenAiUsageRecorder {
         }
     }
 
-    public void record(long userId, String feature, String model, String effort, String status,
+    /** `userId`가 `null`이면 `user_id`를 비워 기록한다. */
+    public void record(Long userId, String feature, String model, String effort, String status,
                        OffsetDateTime calledAt, long durationMs, JsonNode usage) {
         var details = usage.path("input_tokens_details");
         Integer input = tokens(usage, "input_tokens");

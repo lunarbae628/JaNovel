@@ -47,6 +47,8 @@ spring:
       max-request-size: 11MB
 
 janovel:
+  insight:
+    model-endpoint: https://api.openai.com/v1/responses
   auth:
     signing-key: ${JANOVEL_AUTH_SIGNING_KEY:}
   storage:
