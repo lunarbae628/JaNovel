@@ -48,10 +48,24 @@ class InsightSanitizerTests {
     @Test
     @DisplayName("괄호 없는 링크와 javascript 링크, 단독 [S1] 표기도 지운다")
     void stripsBareLinks() {
-        String raw = "앞 [제목](https://a.com/x) 중간 [x](javascript:alert(1) 뒤 [S3]";
+        String raw = "앞 [제목](https://a.com/x) 중간 [x](javascript:alert(1)) 뒤 [S3]";
         PostingInsight cleaned = InsightSanitizer.clean(insight(raw, List.of(), List.of()), Set.of());
 
-        assertThat(cleaned.summary()).doesNotContain("](").doesNotContain("[S3]").startsWith("앞").contains("뒤");
+        assertThat(cleaned.summary()).isEqualTo("앞 중간 뒤");
+    }
+
+    @Test
+    @DisplayName("괄호로 감싼 출처 표기를 지우고, 비거나 공백뿐인 주의 사항은 버린다")
+    void stripsParenthesizedMarkersAndBlankCaveats() {
+        PostingInsight raw = new PostingInsight("보입니다(S2·S3). 맞습니다 (S1, S2)", 
+                new Company(new Point("개요 (S1)", List.of()), List.of()),
+                List.of(), List.of(), List.of(), List.of(), List.of("[S1]", "  ", "남는 주의"), List.of());
+
+        PostingInsight cleaned = InsightSanitizer.clean(raw, Set.of());
+
+        assertThat(cleaned.summary()).isEqualTo("보입니다. 맞습니다");
+        assertThat(cleaned.company().overview().point()).isEqualTo("개요");
+        assertThat(cleaned.caveats()).containsExactly("남는 주의");
     }
 
     @Test
@@ -199,6 +213,14 @@ class InsightSanitizerTests {
         PostingInsight cleaned = InsightSanitizer.clean(raw, searched);
 
         assertThat(cleaned.summary()).doesNotContain("](").doesNotContain("utm_source");
+        List<String> texts = new ArrayList<>(List.of(cleaned.summary(), cleaned.company().overview().point()));
+        cleaned.company().recent().forEach(p -> texts.add(p.point()));
+        cleaned.roleReality().forEach(p -> texts.add(p.point()));
+        cleaned.voices().forEach(p -> texts.add(p.point()));
+        cleaned.hiringSignals().forEach(s -> texts.addAll(List.of(s.signal(), s.reading(), s.postingQuote())));
+        cleaned.essayAngles().forEach(a -> texts.addAll(List.of(a.competency(), a.howToProve())));
+        texts.addAll(cleaned.caveats());
+        assertThat(texts).noneMatch(t -> java.util.regex.Pattern.compile("S\\d+").matcher(t).find());
         assertThat(cleaned.company().recent()).allSatisfy(p -> assertThat(p.point()).doesNotContain("]("));
         assertThat(cleaned.sources()).hasSameSizeAs(raw.sources());
         List<String> ids = cleaned.sources().stream().map(Source::id).toList();

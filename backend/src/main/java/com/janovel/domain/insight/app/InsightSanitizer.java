@@ -28,9 +28,10 @@ public final class InsightSanitizer {
     static final int MAX_ITEMS = 8;
     static final int MAX_SOURCES = 15;
 
-    private static final Pattern WRAPPED_LINK = Pattern.compile("\\(\\s*\\[[^\\]]*\\]\\([^)]*\\)\\s*\\)");
-    private static final Pattern INLINE_LINK = Pattern.compile("\\[[^\\]]*\\]\\((https?|javascript|ftp)[^)]*\\)");
+    private static final Pattern WRAPPED_LINK = Pattern.compile("\\(\\s*\\[[^\\]]*\\]\\((?:[^()]|\\([^()]*\\))*\\)\\s*\\)");
+    private static final Pattern INLINE_LINK = Pattern.compile("\\[[^\\]]*\\]\\((https?|javascript|ftp)(?:[^()]|\\([^()]*\\))*\\)");
     private static final Pattern MARKER = Pattern.compile("\\[S\\d+(\\s*,\\s*S\\d+)*\\]");
+    private static final Pattern PAREN_MARKER = Pattern.compile("\\(\\s*S\\d+(\\s*[,·]\\s*S\\d+)*\\s*\\)");
     private static final Pattern SPACES = Pattern.compile("[ \\t]{2,}");
     private static final Pattern SPACE_BEFORE_PUNCT = Pattern.compile("\\s+([.,!?])");
 
@@ -62,7 +63,10 @@ public final class InsightSanitizer {
                 items(raw.hiringSignals(), s -> signal(s, ids)),
                 items(raw.essayAngles(), InsightSanitizer::angle),
                 items(raw.voices(), p -> point(p, ids)),
-                items(raw.caveats(), InsightSanitizer::text),
+                items(raw.caveats(), c -> {
+                    String text = text(c);
+                    return text == null || text.isBlank() ? null : text;
+                }),
                 sources);
     }
 
@@ -179,6 +183,7 @@ public final class InsightSanitizer {
         String text = WRAPPED_LINK.matcher(raw).replaceAll("");
         text = INLINE_LINK.matcher(text).replaceAll("");
         text = MARKER.matcher(text).replaceAll("");
+        text = PAREN_MARKER.matcher(text).replaceAll("");
         text = SPACES.matcher(text).replaceAll(" ");
         text = SPACE_BEFORE_PUNCT.matcher(text).replaceAll("$1").strip();
         return text.length() > MAX_TEXT ? null : text;
