@@ -90,23 +90,33 @@ export function isIntact(state,id){
 function replaceRegion(state,id,choice){
  const change=state.changes[id],range=state.ranges.find(r=>r.id===id),text=state.text;
  const value=choice?change[choice]:'';
- let edit,start,inserted=value;
+ let edit,start,inserted=value,joinBefore=false,joinAfter=false;
  if(change.whole&&!value&&range.start<range.end){
   let from=range.start,to=range.end;
   const before=text.slice(0,from).match(/\s*$/)[0].length,after=text.slice(to).match(/^\s*/)[0].length;
   if(from-before===0)to+=after;else from-=before;
   edit={start:from,end:to,text:''};start=from;
+ }else if(!value&&range.start<range.end){
+  // 서로 다른 두 문장을 잠시 나란히 넣었다면, 한쪽을 뺄 때 자동으로 넣은 한 칸만 함께 뺀다.
+  const prev=state.ranges[id-1],next=state.ranges[id+1];
+  start=range.start;
+  let end=range.end;
+  if(prev?.joinAfter&&prev.end===start&&text[start-1]===' ')start--;
+  if(next?.joinBefore&&next.start===end&&text[end]===' ')end++;
+  edit={start,end,text:''};
  }else if(value&&range.start===range.end){
   const at=range.start,joint=change.whole?change.sep:' ';
   // 문단은 앞뒤 문단과 줄을 나누고, 문장은 앞뒤 문장과 띄어 쓴다.
   const needBefore=change.whole?at>0&&text[at-1]!=='\n':at>0&&!/\s/.test(text[at-1])&&!/^\s/.test(value)&&/[.!?。…]/.test(text[at-1]),
    needAfter=change.whole?at<text.length&&text[at]!=='\n':at<text.length&&!/\s/.test(text[at])&&!/\s$/.test(value)&&/[.!?。…]$/.test(value);
   edit={start:at,end:at,text:(needBefore?joint:'')+value+(needAfter?joint:'')};
+  joinBefore=!change.whole&&needBefore;
+  joinAfter=!change.whole&&needAfter;
   // 문장 사이에 넣은 띄어쓰기는 구절 범위에 포함해 취소할 때 함께 지운다. 문단 구분은 뺄 때 따로 정리한다.
   start=change.whole?at+(needBefore?joint.length:0):at;inserted=change.whole?value:edit.text;
  }else{edit={start:range.start,end:range.end,text:value};start=range.start;}
  const ranges=moveRanges(state.ranges,[edit]).map((r,index)=>{
-  if(r.id===id)return {...r,start,end:start+inserted.length};
+  if(r.id===id)return {...r,start,end:start+inserted.length,joinBefore,joinAfter};
   // 같은 자리에 비어 있던 앞쪽 구절은 새로 넣은 내용 앞에 남겨 원래 순서를 지킨다.
   const old=state.ranges[index];
   if(edit.start===edit.end&&old.start===old.end&&old.start===edit.start&&r.id<id)return {...r,start:edit.start,end:edit.start};
