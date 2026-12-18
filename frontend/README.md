@@ -96,8 +96,12 @@ NODE_PATH="$PWD/_workspace/checks/node_modules" node --test --test-concurrency=1
 
 **개인 설정 → 연결된 AI → 내 AI 연결**에서도 안내를 연다. 첫 안내와 내 경험에서는 **연결 없이 답변 붙여넣기**도 제공한다. Vite는 `/.well-known`·`/oauth2`·`/mcp`와 웹 API를 8080으로 전달한다. 연결에 쓸 주소는 `/.well-known/oauth-protected-resource/mcp`의 `resource`에서 읽는다. 공개 HTTPS 주소가 없거나 사설 IP·링크 로컬 IP·로컬 전용 호스트인 경우 주소를 복사하거나 외부 설정을 열지 않고 등록 방법만 보여 준다. [임시 터널과 실행 설정](../backend/README.md#임시-터널로-점검하기)
 
-- **Claude 연결하기**를 누르면 [JaNovel 이름과 주소를 채운 추가 화면](https://github.com/anthropics/claude-ai-mcp/issues/74)을 새 탭으로 연다. Claude는 표준 HTTPS 포트가 필요하다. 로그인 뒤 추가 화면이 사라지면 다시 연다. 자동 입력이 되지 않으면 [Claude 가이드](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)에 따라 Customize → Connectors에서 웹 커넥터를 추가하고 안내에 있는 주소를 복사한다.
-- **ChatGPT 연결하기**를 누르면 주소 복사를 시도하고 [플러그인 설정](https://chatgpt.com/plugins)을 새 탭으로 연다. **+ → Add custom MCP server**에서 이름은 JaNovel로 적고 주소를 붙여넣는다. 복사에 실패하면 직접 복사할 수 있게 입력칸이 열린다. 플러그인을 만든 뒤 설치한다. [계정과 조직별 제한](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+**웹**이나 **데스크톱 앱**을 고르고 연결할 AI를 선택한다. **이전 단계**와 **다음 단계**로 예시를 넘긴다. 화면 예시를 끝까지 봐도 계정이 연결되거나 권한이 부여되지는 않는다.
+
+- **Claude 웹**은 [이름과 주소를 채운 추가 화면](https://github.com/anthropics/claude-ai-mcp/issues/74#issuecomment-4436078150)을 새 탭으로 연다. 표준 HTTPS 포트가 필요하다. 로그인 뒤 추가 화면이 사라지면 **추가 화면 열기**를 누른다. 자동 입력이 안 되면 **직접 입력하기**를 선택한다.
+- **Claude 데스크톱 앱과 직접 입력**은 [Plugins](https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page)에서 **+ Add → Add custom connector**를 선택한다. Customize가 보이면 Connectors로 들어간다. 서버 주소를 붙여넣고 Continue를 누른 뒤 이름 JaNovel과 OAuth 자동 등록을 확인하고 추가한다. [Claude 연결 절차](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+- **ChatGPT 웹**은 주소 복사를 시도하며 [플러그인](https://chatgpt.com/plugins)을 새 탭으로 연다. 복사가 안 되면 주소를 직접 선택해 복사하거나 **서버 주소 복사**를 다시 누른다.
+- **ChatGPT 데스크톱 앱**은 왼쪽 아래 프로필 → 설정 → 통합 → 플러그인 순서로 연다. 웹은 **+**, 앱은 **추가**를 누르고 **사용자 지정 MCP 서버 추가**를 선택한다. 이름 JaNovel, 서버 URL과 OAuth를 확인한다. 위험 안내를 읽고 신뢰할 수 있을 때만 동의한 뒤 **플러그인으로 생성**을 누른다. 발견된 도구와 권한을 확인하고 설치한다. JaNovel 연결 화면이 열리면 허용할 작업을 고른다. 메뉴가 없다면 **웹에서 열기**를 선택하거나 [계정과 조직별 제한](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)을 확인한다.
 
 두 서비스 모두 OAuth를 사용한다. 클라이언트 등록 방법을 묻는 경우 자동 등록(DCR)을 선택한다. [ChatGPT 관리 화면의 콜백](https://developers.openai.com/plugins/build/auth)이 기본값과 다르면 백엔드 실행 설정에 정확한 주소를 허용한 후 등록한다.
 

@@ -415,6 +415,8 @@
 ---
 ### [2026-12-13] AI 제안 조정 · 내 AI와 JaNovel AI의 역할 구분 및 MCP 연결 간소화
 
+- **2026-12-18 후속 조정** AI는 ChatGPT 플러그인을 설치한 뒤 새 대화에서 `@`로 JaNovel을 선택하는 단계를 넣었다. 사용자가 `@` 없이도 사용할 수 있었다고 알려 주어 웹과 데스크톱 앱 모두 설치 다음에 바로 권한 확인을 안내한다.
+
 - **배경 및 문제점** 기존 제안은 첫 안내에서 경험 가져오기만 보여 주고 두 서비스 모두 서버 주소를 직접 복사하도록 했다. 사용자는 MCP로 경험만 가져올 수 있다고 이해하기 쉽다고 지적했다. 쓰던 AI로 취업 준비를 관리하는 방법과 JaNovel AI로 자소서를 쓰는 방법을 랜딩에서 구분하고 연결에 필요한 입력을 줄이길 원했다.
 - **고려한 대안** [Claude의 설치 링크](https://github.com/anthropics/claude-ai-mcp/issues/74)는 이름과 주소를 미리 채울 수 있다. [ChatGPT의 사용자 지정 서버 등록 절차](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)에는 같은 입력 방식이 명시되어 있지 않아 주소 복사와 설정 열기를 묶었다. [플러그인 디렉터리 배포](https://developers.openai.com/plugins/deploy/submission)는 공개 주소와 심사 절차가 필요하다.
 - **해결 및 변경 사항** [작업 예시와 연결 주소](../frontend/src/mcp-guide.js)를 [서비스 소개](../frontend/src/pages/Landing.jsx)와 [연결 안내](../frontend/src/components/ImportGuide.jsx)에서 사용한다. 지원 목록·일정 조회, 공고 등록·일정 추가, 경험 보내기를 소개하고 JaNovel AI의 초안·첨삭과 분리했다. MCP 작업이 JaNovel AI를 호출하지 않는다는 범위에서 비용을 안내했다. 설정에서도 연결을 시작할 수 있고 기존 OAuth 승인과 작업별 권한은 유지했다.

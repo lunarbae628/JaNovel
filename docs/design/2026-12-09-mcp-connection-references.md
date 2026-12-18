@@ -37,12 +37,14 @@ GitHub 설정은 승인한 앱을 한 줄씩 보여 주고 해당 앱의 행에�
 
 ## 4. 내 AI 연결 안내
 
-첫 안내에는 공고·일정 등록, 경험 가져오기, 자소서 작성, 제출본 조회·변경과 면접 준비 예시를 둔다. 연결한 앱의 요청 화면에서는 같은 연결로 처리할 수 있는 예시를 보여 주고 추가 동의 방법을 안내한다. 작업별로 요청 문구와 결과를 확인할 곳을 보여 준다. 연결할 AI를 고르면 새 탭에서 해당 서비스의 설정을 열고 원래 창에 등록 단계를 남긴다. 이름과 주소를 다시 입력해야 하는 경우에만 수동 복사를 펼친다. 경험은 연결 없이 답변을 붙여 넣는 경로도 유지한다. [실행 가이드](../../frontend/README.md#내-경험과-ai-채팅)
+2026-12-18 · 공식 안내와 ChatGPT 데스크톱 앱의 한국어 화면을 대조했다.
+
+첫 안내에는 공고·일정 등록, 경험 가져오기, 자소서 작성, 제출본 조회·변경과 면접 준비 예시를 둔다. 연결한 앱의 요청 화면에서는 같은 연결로 처리할 수 있는 예시를 보여 주고 추가 동의 방법을 안내한다. 작업별로 요청 문구와 결과를 확인할 곳을 보여 준다. 웹에서는 새 탭에서 해당 서비스의 설정을 열고 원래 창에 등록 단계를 남긴다. 데스크톱 앱에서는 메뉴 위치부터 보여 준다. 설정 예시와 안내 문구는 사용자가 직접 넘긴다. 공개 주소가 있으면 주소와 복사 버튼을 함께 보여 준다. 경험은 연결 없이 답변을 붙여 넣는 경로도 유지한다. [실행 가이드](../../frontend/README.md#내-경험과-ai-채팅)
 
 | 서비스 | 등록 순서 |
 | --- | --- |
-| Claude | [이름과 서버 주소를 미리 채운 링크](https://github.com/anthropics/claude-ai-mcp/issues/74)를 먼저 제공한다. 자동 입력이 안 되면 Customize → Connectors에서 사용자 지정 커넥터를 추가한다. 인증은 OAuth, 등록은 **Automatic registration (DCR)**을 선택한다. 추가한 뒤 JaNovel에서 허용할 작업을 선택한다. 조직 계정은 관리자가 먼저 커넥터를 추가할 수 있다. [Claude 공식 가이드](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
-| ChatGPT | 서버 주소를 복사하면서 Plugins를 연다. 더하기를 눌러 **Add custom MCP server**를 연다. 이름·설명과 공개 서버 주소를 입력하고 OAuth를 설정한다. 안내를 확인해 플러그인을 만든 뒤 발견한 도구를 확인한다. 설치 후 대화에서 선택하고 JaNovel의 연결 화면에서 작업을 허용한다. 계정·워크스페이스 정책에 따라 등록 메뉴가 달라질 수 있다. [OpenAI 공식 등록 가이드](https://developers.openai.com/plugins/deploy/connect-chatgpt) |
+| Claude | [이름과 서버 주소를 미리 채운 링크](https://github.com/anthropics/claude-ai-mcp/issues/74)를 먼저 제공한다. 데스크톱 앱 또는 자동 입력 실패 시 [Plugins](https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page) → + Add → Add custom connector로 이동한다. 이전 메뉴는 Customize → Connectors다. 인증은 OAuth, 등록은 **Automatic registration (DCR)**을 선택한다. 추가한 뒤 JaNovel에서 허용할 작업을 선택한다. 조직 계정은 관리자가 먼저 커넥터를 추가할 수 있다. [Claude 공식 가이드](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
+| ChatGPT | 웹은 서버 주소 복사를 시도하면서 플러그인을 열고, 데스크톱 앱은 프로필 → 설정 → 통합 → 플러그인으로 이동한다. 웹은 **+**, 앱은 **추가**를 누른다. **사용자 지정 MCP 서버 추가**에서 이름과 공개 서버 주소를 입력하고 OAuth를 선택한다. 설명은 선택 사항이다. 안내를 확인해 플러그인을 만든 뒤 발견한 도구를 확인한다. 설치 후 JaNovel 연결 화면이 열리면 허용할 작업을 고른다. 계정·워크스페이스 정책에 따라 등록 메뉴가 달라질 수 있다. [OpenAI 공식 등록 가이드](https://developers.openai.com/plugins/deploy/connect-chatgpt) |
 
 **실연결에서 확인할 점.** ChatGPT는 인가 서버의 발급자 식별 지원 여부 등에 따라 고정 콜백 또는 연결별 콜백을 표시한다. Task 10에서 관리 화면의 정확한 주소와 JaNovel의 등록 허용 목록이 맞는지 확인한다. Claude는 실제 계정에서 자동 등록과 JaNovel 승인 뒤 대화로 돌아오는 동작을 확인한다. [OpenAI OAuth 콜백 안내](https://developers.openai.com/plugins/build/auth)
 

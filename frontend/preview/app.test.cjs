@@ -372,11 +372,11 @@ test('계정을 누르면 바로 설정이 열리고 연결 안내를 다녀와�
   await dialog.getByRole('button',{name:/희망 직무.*기획자/}).click();
   await dialog.getByLabel('희망 직무').fill('서비스 기획자');
   await button(dialog,'연결된 AI').click();
-  await dialog.getByText('달력 비서').waitFor();
+  await dialog.locator('.connection-heading').getByText('달력 비서',{exact:true}).waitFor();
   await button(dialog,'내 AI 연결').click();
   await page.getByRole('dialog',{name:'내 AI 연결'}).waitFor();
   await page.keyboard.press('Escape');
-  await dialog.getByText('달력 비서').waitFor();
+  await dialog.locator('.connection-heading').getByText('달력 비서',{exact:true}).waitFor();
   await button(dialog,'계정').click();
   assert.equal(await dialog.getByLabel('희망 직무').inputValue(),'서비스 기획자');
   await dialog.getByLabel('문체 선호').fill('짧은 문장으로');
@@ -3292,6 +3292,171 @@ for (const leave of [false,true]) {
     }
   });
 }
+
+async function openConnection(t,resource='https://ja.example/mcp'){
+  const page=await open(t,'/applications',{'/experiences':[saved]});
+  await page.route('**/.well-known/**',route=>route.fulfill({json:{resource}}));
+  await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+  await button(page,'연결된 AI').click();
+  await button(page,'내 AI 연결').click();
+  const dialog=page.getByRole('dialog',{name:'내 AI 연결'});
+  await dialog.getByText('어떤 AI를 쓰고 있나요?').waitFor();
+  // 외부 계정 화면을 열지 않고 실제 링크와 안내 전환을 확인한다.
+  await dialog.evaluate(el=>el.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()}));
+  return {page,dialog};
+}
+
+for(const name of ['ChatGPT','Claude']){
+  test('AI별 웹과 데스크톱 안내를 바꾸면 해당 메뉴와 입력 단계가 함께 바뀐다 · '+name,async t=>{
+    const {page,dialog}=await openConnection(t);
+    const gpt=name==='ChatGPT';
+    await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copied=text}});
+    const link=dialog.getByRole('link',{name:new RegExp(name+' 연결하기')});
+    const url=new URL(await link.getAttribute('href'));
+    if(gpt)assert.equal(url.href,'https://chatgpt.com/plugins');
+    else assert.equal(url.searchParams.get('connectorUrl'),'https://ja.example/mcp');
+    await link.click();
+    const art=dialog.getByRole('img',{name:/설정 예시/});
+    const next=button(dialog,'다음 단계');
+    const expectScene=async text=>{
+      await frames(page);
+      assert.ok((await art.textContent()).includes(text),text);
+      assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    };
+    await expectScene(gpt?'사용자 지정 MCP 서버 추가':'https://ja.example/mcp');
+    if(gpt)assert.ok(await art.locator('.mock-toolbar .lucide-plus').isVisible());
+    assert.equal(await page.evaluate(()=>window.copied),gpt?'https://ja.example/mcp':undefined);
+    await next.click();
+    await expectScene(gpt?'서버 URL':'Automatic registration (DCR)');
+    if(gpt){
+      await next.click();
+      await expectScene('플러그인으로 생성');
+      await next.click();
+      await expectScene('허용할 작업');
+      await expectScene('돌아갈 주소');
+    }
+    await button(dialog,'이전 단계').click();
+    if(!gpt){
+      await button(dialog,'직접 입력하기').click();
+      await expectScene('Add custom connector');
+    }
+    await page.setViewportSize({width:1024,height:720});
+    await button(dialog,'데스크톱 앱').click();
+    await expectScene(gpt?'설정':'Plugins');
+    if(gpt){
+      await next.click();
+      await expectScene('통합');
+      await next.click();
+      await expectScene('사용자 지정 MCP 서버 추가');
+      assert.ok(await art.locator('.mock-toolbar .lucide-chevron-down').isVisible());
+    }
+    await page.setViewportSize({width:360,height:720});
+    await next.click();
+    await expectScene('https://ja.example/mcp');
+    await next.click();
+    await expectScene(gpt?'플러그인으로 생성':'Automatic registration (DCR)');
+    await next.click();
+    await expectScene('허용할 작업');
+    await expectScene('돌아갈 주소');
+    assert.ok(await art.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft)>0));
+    assert.equal(await dialog.getByText('연결 완료',{exact:true}).count(),0);
+    await button(dialog,'웹').click();
+    await expectScene(gpt?'사용자 지정 MCP 서버 추가':'Continue');
+    await button(dialog,'이전').click();
+    await button(dialog,'데스크톱 앱').click();
+    assert.equal(await dialog.locator('a[href]').count(),0);
+    await dialog.getByRole('button',{name:new RegExp(name+' 연결 안내')}).click();
+    await expectScene(gpt?'설정':'Plugins');
+    await page.evaluate(()=>{window.copied=undefined});
+    await dialog.getByRole('link',{name:'웹에서 열기'}).click();
+    await expectScene(gpt?'사용자 지정 MCP 서버 추가':'Continue');
+    assert.equal(await button(dialog,'웹').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.evaluate(()=>window.copied),gpt?'https://ja.example/mcp':undefined);
+  });
+}
+
+test('연결 안내에서 휴대폰을 가로로 돌려 다음 단계로 가도 새 메뉴 예시가 보인다',async t=>{
+  const {page,dialog}=await openConnection(t);
+  await page.setViewportSize({width:740,height:360});
+  await button(dialog,'데스크톱 앱').click();
+  await dialog.getByRole('button',{name:/ChatGPT 연결 안내/}).click();
+  for(let i=0;i<5;i++){
+    await button(dialog,'다음 단계').click();
+    await frames(page);
+    const target=await dialog.locator('.guide-highlight').boundingBox(),area=await dialog.boundingBox();
+    assert.ok(target.y>=area.y && target.y+target.height<=area.y+area.height);
+    const help=await dialog.locator('.setup-step p').boundingBox();
+    assert.ok(help.y>=area.y && help.y+help.height<=area.y+area.height);
+  }
+});
+
+test('Claude 수동 안내에서 추가 화면 링크를 다시 열면 자동 입력 주소 확인으로 돌아간다',async t=>{
+  const {dialog}=await openConnection(t);
+  await dialog.getByRole('link',{name:/Claude 연결하기/}).click();
+  await button(dialog,'직접 입력하기').click();
+  await button(dialog,'다음 단계').click();
+  await dialog.getByRole('link',{name:'추가 화면 열기'}).click();
+  assert.ok(await dialog.getByRole('heading',{name:'자동 입력된 주소 확인하기'}).isVisible());
+});
+
+for(const manual of [false,true]){
+  test('연결 안내에서 '+(manual?'직접 입력하기':'첫 단계로 돌아가기')+' 후에도 초점이 남고 Esc로 닫힌다',async t=>{
+    const {page,dialog}=await openConnection(t);
+    await dialog.getByRole('link',{name:/Claude 연결하기/}).click();
+    const next=button(dialog,'다음 단계');
+    if(!manual)await next.click();
+    await button(dialog,manual?'직접 입력하기':'이전 단계').press('Enter');
+    const focused=await next.evaluate(el=>el===document.activeElement);
+    await page.keyboard.press('Escape');
+    await frames(page);
+    assert.equal(await dialog.isVisible(),false);
+    assert.equal(focused,true);
+  });
+}
+
+test('ChatGPT 주소 자동 복사 실패 시 직접 선택하고 복사를 재시도할 수 있다',async t=>{
+  const {page,dialog}=await openConnection(t);
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('denied')}});
+  await dialog.getByRole('link',{name:/ChatGPT 연결하기/}).click();
+  await dialog.getByText(/자동 복사를 못 했어요/).waitFor();
+  const address=dialog.getByLabel('MCP 서버 주소');
+  await address.focus();
+  assert.equal(await address.evaluate(el=>el.value.substring(el.selectionStart,el.selectionEnd)),'https://ja.example/mcp');
+  await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copied=text}});
+  await button(dialog,'서버 주소 복사').click();
+  await dialog.getByText('서버 주소를 복사했어요.',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.copied),'https://ja.example/mcp');
+  assert.equal(await dialog.getByText(/자동 복사를 못 했어요/).count(),0);
+});
+
+test('서버 주소 복사 성공 뒤 실패하면 마지막 결과만 표시하고 웹에서 다시 열면 오류를 지운다',async t=>{
+  const {page,dialog}=await openConnection(t);
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{}});
+  await dialog.getByRole('link',{name:/ChatGPT 연결하기/}).click();
+  await dialog.getByText('서버 주소를 복사했어요.').waitFor();
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied')}});
+  await button(dialog,'서버 주소 복사').click();
+  await dialog.getByText(/직접 선택해 복사하세요/).waitFor();
+  assert.equal(await dialog.getByText(/복사했어요/).count(),0);
+  await button(dialog,'데스크톱 앱').click();
+  assert.equal(await dialog.getByText(/직접 선택해 복사하세요/).count(),0);
+  await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{}});
+  await dialog.getByRole('link',{name:'웹에서 열기'}).click();
+  await dialog.getByText('서버 주소를 복사했어요.').waitFor();
+  assert.equal(await dialog.getByText(/직접 선택해 복사하세요/).count(),0);
+});
+
+test('비공개 주소에서는 두 서비스의 연결 안내에 외부 링크나 복사할 주소를 노출하지 않는다',async t=>{
+  const {dialog}=await openConnection(t,'https://192.168.0.10/mcp');
+  for(const name of ['Claude','ChatGPT']){
+    await dialog.getByRole('button',{name:new RegExp(name+' 연결 안내')}).click();
+    await dialog.getByText(/공개 HTTPS 주소/).first().waitFor();
+    assert.equal(await dialog.locator('a[href],input').count(),0);
+    assert.doesNotMatch(await dialog.textContent(),/자동 입력된 주소/);
+    assert.doesNotMatch(await dialog.textContent(),/192\.168/);
+    await button(dialog,'이전').click();
+  }
+});
 
 test('연결한 AI는 처음 연결 안내를 생략하고 앱마다 허용한 작업만 보여 준다',async t=>{
   const page=await open(t,'/applications',{'/experience-inbox':[], '/mcp/connections':[
