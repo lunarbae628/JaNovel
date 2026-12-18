@@ -37,7 +37,10 @@ a.admin-metric:hover small,.admin-panel header a:hover {text-decoration:underlin
 .admin-axis {display:flex;flex-direction:column;justify-content:space-between;text-align:right;line-height:0}
 .admin-plot {position:relative;flex:1;color:#3867d6}
 .admin-plot svg,.admin-plot input {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.admin-plot input {margin:0;padding:0;opacity:0;cursor:crosshair}
+/* 슬라이더 손잡이의 중심이 차트 양 끝의 점까지 닿도록 반지름만큼 넓힌다. */
+.admin-plot input {appearance:none;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px);margin:0;padding:0;opacity:0;cursor:crosshair}
+.admin-plot input::-webkit-slider-thumb {appearance:none;width:8px;height:8px}
+.admin-plot input::-moz-range-thumb {border:0;width:8px;height:8px}
 .admin-plot:has(:focus-visible) {outline:2px solid var(--primary);outline-offset:6px}
 .admin-plot>div {position:absolute;height:100%}
 .admin-plot .active {border-left:1px dashed #416dca70}

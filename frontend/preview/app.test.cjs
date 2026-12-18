@@ -207,6 +207,25 @@ test('일별 추이에서 손을 떼도 선택한 날짜가 남고 마우스와 
   assert.equal(await chart.getAttribute('aria-valuetext'),'2026-12-16 12회');
 });
 
+test('모바일 30일 추이의 점을 누르면 양 끝과 0회인 날도 해당 날짜를 선택한다',async t=>{
+  const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},reducedMotion:'reduce'});
+  t.after(()=>context.close());
+  const daily=Array.from({length:30},(_,i)=>({...dashboardData.daily[0],
+    date:'2026-12-'+String(i+1).padStart(2,'0'),calls:i===14?0:i+1}));
+  const page=await open(t,'/admin?days=30',{'/auth/refresh':adminSession,'/admin/dashboard':{...dashboardData,daily}},url,context);
+  const chart=page.getByRole('slider');
+  for (const width of [390,360]) {
+    await page.setViewportSize({width,height:844});
+    await chart.evaluate(el=>el.scrollIntoView({block:'center'}));
+    for (const [i,day] of daily.entries()) {
+      const point=await page.locator('.admin-plot i').nth(i).boundingBox();
+      await page.touchscreen.tap(point.x+point.width/2,point.y+point.height/2);
+      await frames(page);
+      assert.equal(await chart.getAttribute('aria-valuetext'),day.date+' '+day.calls+'회');
+    }
+  }
+});
+
 test('운영자 화면에서 안 읽음 바로가기로 들어온 뒤 전체를 선택하면 새로고침해도 전체가 열린다',async t=>{
   const page=await open(t,improvements+'?unread=true',{
     '/auth/refresh':adminSession,[improvements]:{items:[opinion(1)],total:1,unread:1},

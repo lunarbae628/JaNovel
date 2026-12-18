@@ -150,7 +150,7 @@ function Trend({daily, field, setField}) {
         <input type="range" min="0" max={daily.length-1} value={selected} aria-label={trends[field] + ' 날짜'}
           aria-valuetext={point.date + ' ' + format(values[selected])}
           onPointerMove={e => {
-            const rect = e.currentTarget.getBoundingClientRect();
+            const rect = e.currentTarget.parentElement.getBoundingClientRect();
             setHover(Math.round(Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width))*(daily.length-1)));
           }} onChange={e => setHover(Number(e.target.value))} onBlur={() => setHover(null)}/>
       </div>
