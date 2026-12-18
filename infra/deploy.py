@@ -48,12 +48,25 @@ def live(slot):
     raise RuntimeError("프록시와 준비 상태를 확인할 수 없습니다.")
 
 
+def reload_proxy():
+    # 방금 띄운 nginx는 PID 파일을 쓰기 전에 reload 신호를 받으면 실패한다.
+    for _ in range(20):
+        try:
+            compose("exec", "-T", "proxy", "test", "-s", "/run/nginx.pid")
+            break
+        except subprocess.CalledProcessError:
+            time.sleep(0.5)
+    else:
+        sys.exit("프록시가 시작되지 않았습니다.")
+    compose("exec", "-T", "proxy", "nginx", "-t")
+    compose("exec", "-T", "proxy", "nginx", "-s", "reload")
+
+
 def route(slot, initial=False):
     save("slot.conf", f"set $slot {slot};")
     if initial:
         compose("up", "-d", "--no-deps", "proxy")
-    compose("exec", "-T", "proxy", "nginx", "-t")
-    compose("exec", "-T", "proxy", "nginx", "-s", "reload")
+    reload_proxy()
     live(slot)
 
 
@@ -101,8 +114,7 @@ def check_slot(slot):
 def maintenance():
     save("slot.conf", "set $slot maintenance;")
     compose("up", "-d", "--no-deps", "proxy")
-    compose("exec", "-T", "proxy", "nginx", "-t")
-    compose("exec", "-T", "proxy", "nginx", "-s", "reload")
+    reload_proxy()
     for _ in range(10):
         if probe("slot") == "maintenance":
             return

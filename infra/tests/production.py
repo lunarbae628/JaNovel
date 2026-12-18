@@ -75,6 +75,45 @@ class Deployment(unittest.TestCase):
                 validate_backup({**source, field:bad}, 110, "123:456", "live", "hash", "candidate")
         validate_backup(source, 110, "123:456", "live", "hash", "candidate")
 
+    def test_reload_waits_for_new_proxy_pid(self):
+        import sys
+        sys.path.insert(0, str(INFRA))
+        import deploy
+        from unittest.mock import patch
+        calls = []
+
+        def compose(*args, capture=False):
+            calls.append(args)
+            if args[-2:] == ("-s", "/run/nginx.pid") and sum(c[-2:] == ("-s", "/run/nginx.pid") for c in calls) < 3:
+                raise subprocess.CalledProcessError(1, args)
+            return ""
+
+        with patch("deploy.compose", side_effect=compose), patch("deploy.time.sleep"):
+            deploy.reload_proxy()
+        reloads = [i for i, c in enumerate(calls) if c[-2:] == ("-s", "reload")]
+        checks = [i for i, c in enumerate(calls) if c[-2:] == ("-s", "/run/nginx.pid")]
+        self.assertEqual(3, len(checks))
+        self.assertEqual(1, len(reloads))
+        self.assertLess(checks[-1], reloads[0])
+
+    def test_reload_stops_when_proxy_never_starts(self):
+        import sys
+        sys.path.insert(0, str(INFRA))
+        import deploy
+        from unittest.mock import patch
+        calls = []
+
+        def compose(*args, capture=False):
+            calls.append(args)
+            if args[-2:] == ("-s", "/run/nginx.pid"):
+                raise subprocess.CalledProcessError(1, args)
+            return ""
+
+        with patch("deploy.compose", side_effect=compose), patch("deploy.time.sleep"), \
+                self.assertRaises(SystemExit):
+            deploy.reload_proxy()
+        self.assertFalse(any(c[-2:] == ("-s", "reload") for c in calls))
+
     def test_separate_backup_keys(self):
         import sys
         sys.path.insert(0, str(INFRA))
