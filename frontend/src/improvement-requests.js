@@ -1,5 +1,12 @@
 export const improvementPath = '/admin/improvement-requests';
 export const improvementKey = ['improvements'];
+export const dashboardKey = [...improvementKey, 'dashboard'];
+
+export async function refreshImprovements(client) {
+  // 변경 전에 시작한 첫 조회도 이전 결과를 덮어쓰지 않게 다시 요청한다.
+  await client.cancelQueries({queryKey:improvementKey});
+  await client.invalidateQueries({queryKey:improvementKey});
+}
 
 export function submission(value, previous) {
   const content = value.trim();

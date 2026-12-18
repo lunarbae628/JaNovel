@@ -1,7 +1,7 @@
 import React, {createContext, useContext, useRef, useState} from 'react';
 import {ChevronRight, Send} from 'lucide-react';
 import {useQueryClient} from '@tanstack/react-query';
-import {improvementApi, improvementKey, submission} from '../improvement-requests.js';
+import {improvementApi, refreshImprovements, submission} from '../improvement-requests.js';
 import {serverRequest} from '../server-api.js';
 import {serverErrorMessage} from '../server-errors.js';
 import {Modal, Notice} from './UI.jsx';
@@ -41,9 +41,7 @@ export function ImprovementProvider({children}) {
       previous.current = null;
       setText('');
       setPhase('sent');
-      // 접수 전에 시작한 첫 조회도 새 의견을 빠뜨리지 않게 다시 요청한다.
-      void client.cancelQueries({queryKey:improvementKey})
-        .then(() => client.invalidateQueries({queryKey:improvementKey}));
+      void refreshImprovements(client);
     } catch (problem) {
       setPhase('idle');
       setError(problem.status === 429 ? '잠시 후 다시 보내 주세요.' : serverErrorMessage(problem));

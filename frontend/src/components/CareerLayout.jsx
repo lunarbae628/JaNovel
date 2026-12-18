@@ -1,7 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Bell, BriefcaseBusiness, CalendarDays, Inbox, Menu, MessagesSquare, NotebookText, PanelLeftClose, PanelLeftOpen, Settings, UserRound, UsersRound, X} from 'lucide-react';
+import {Bell, BriefcaseBusiness, CalendarDays, LayoutDashboard, Menu, MessagesSquare, NotebookText, PanelLeftClose, PanelLeftOpen, Settings, UserRound, UsersRound, X} from 'lucide-react';
 import {ImprovementButton} from './ImprovementRequest.jsx';
-import {improvementPath} from '../improvement-requests.js';
 
 const links = [
   ['/applications', '지원 현황', BriefcaseBusiness],
@@ -29,9 +28,9 @@ export function AccountButton({user, onOpenSettings}) {
   </button>;
 }
 
-export function CareerLayout({section, view, user, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, onOpenSettings, children}) {
+export function CareerLayout({section, view, user, canAdmin, route, pageHasMain, onToggleSidebar, unreadCount, inboxOpen, onOpenInbox, onOpenSettings, children}) {
   const recent = recentApplications(view);
-  const menuLinks = user.role === 'ADMIN' ? [...links, [improvementPath, '개선 요청', Inbox]] : links;
+  const menuLinks = canAdmin ? [...links, ['/admin', '운영자 페이지', LayoutDashboard]] : links;
   const collapsed = view.preferences.sidebarCollapsed;
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [route]);

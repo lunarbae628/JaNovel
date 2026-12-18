@@ -43,7 +43,7 @@ export function createAuth({
   let generation = 0;
   let refreshing = null;
   let cookieQueue = Promise.resolve();
-  const listeners = new Set();
+  const listeners = new Map();
   const user = () => session?.user ?? null;
 
   function setSession(next, reason) {
@@ -54,8 +54,9 @@ export function createAuth({
       next.user = previousUser;
     }
     session = next;
-    if (user() !== previousUser || reason === 'logout') {
-      for (const listener of listeners) listener(user(), reason);
+    const changed = user() !== previousUser || reason === 'logout';
+    for (const [listener, includeRefresh] of listeners) {
+      if (changed || (includeRefresh && reason === 'refresh')) listener(user(), reason);
     }
     return user();
   }
@@ -146,8 +147,8 @@ export function createAuth({
 
   return {
     user,
-    subscribe(listener) {
-      listeners.add(listener);
+    subscribe(listener, {includeRefresh = false} = {}) {
+      listeners.set(listener, includeRefresh);
       return () => listeners.delete(listener);
     },
     refresh,
