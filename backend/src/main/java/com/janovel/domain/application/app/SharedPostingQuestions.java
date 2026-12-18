@@ -11,13 +11,11 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -43,7 +41,7 @@ public class SharedPostingQuestions {
     /** 서로 다른 계정 3명이 확인했고 다름 표시가 3건 미만인 세트를 찾는다. */
     public Optional<Confirmed> find(String url, String role) {
         String postingKey = PostingKeys.key(url);
-        String roleKey = normalizeRole(role);
+        String roleKey = PostingRoles.roleKey(role);
         var votes = jdbc.sql("""
                 SELECT user_id, questions, updated_at FROM shared_posting_question_votes
                 WHERE posting_key = :postingKey AND role_key = :roleKey
@@ -78,7 +76,7 @@ public class SharedPostingQuestions {
                 """)
                 .param("postingKey", PostingKeys.fingerprint(postingUrl))
                 .param("postingUrl", postingUrl)
-                .param("roleKey", normalizeRole(role))
+                .param("roleKey", PostingRoles.roleKey(role))
                 .param("userId", userId)
                 .param("questions", json.writeValueAsString(questions))
                 .update();
@@ -98,17 +96,9 @@ public class SharedPostingQuestions {
                 ON CONFLICT DO NOTHING
                 """)
                 .param("postingKey", PostingKeys.key(url))
-                .param("roleKey", normalizeRole(role))
+                .param("roleKey", PostingRoles.roleKey(role))
                 .param("setId", shownSetId)
                 .param("userId", userId)
                 .update();
     }
-
-    private String normalizeRole(String role) {
-        return Normalizer.normalize(role, Normalizer.Form.NFC).strip()
-                .replaceAll("(?U)\\s+", " ").toLowerCase(Locale.ROOT);
-    }
-
-
-
 }
