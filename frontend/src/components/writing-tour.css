@@ -31,6 +31,10 @@ dialog.writing-tour {
 .tour-bubble[data-side=right]::before {left:-6px}
 .tour-bubble header,.tour-bubble footer {display:flex;align-items:center;gap:8px}
 .tour-bubble header {color:var(--primary);font-size:12px;font-weight:700;line-height:20px}
+.tour-topics {display:flex;gap:2px;padding:3px;background:#f0f3f8;border-radius:9px;margin:-4px 0 0 -3px}
+.tour-topics button {padding:5px 9px;font-size:12px;font-weight:600;color:var(--hint);border-radius:6px}
+.tour-topics button[aria-pressed=true] {background:white;box-shadow:0 1px 3px #172b531c;color:var(--primary)}
+.tour-topics + .tour-count {background:none;color:var(--hint);padding:0;font-weight:550}
 .tour-count {font-variant-numeric:tabular-nums;background:#edf3ff;padding-inline:7px;border-radius:10px}
 .tour-bubble header .icon-button {margin:-5px -7px -5px auto;color:var(--hint);width:30px;height:30px}
 .tour-bubble h2 {font-size:17px;line-height:1.4;margin:12px 0 5px;letter-spacing:-.025em}
@@ -45,6 +49,11 @@ dialog.writing-tour {
   .tour-bubble h2 {font-size:16px;margin:5px 0 3px}
   .tour-bubble p {font-size:13px;line-height:1.45}
   .tour-bubble footer {margin-top:8px}
+}
+@media (min-width:560px) and (max-height:440px) {
+  .tour-bubble {width:min(640px, 100vw - 24px);display:grid;grid-template-columns:1fr auto;column-gap:14px}
+  .tour-bubble header {grid-column:1/-1}
+  .tour-bubble footer {margin-top:0;align-self:end}
 }
 @media (prefers-reduced-motion:no-preference) {
   .tour-bubble {animation:tour-appear .15s ease-out}

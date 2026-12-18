@@ -1427,6 +1427,112 @@ const feedbackMessage={id:2,clientId:'feedback',role:'assistant',kind:'chat',act
   source:'draft:server-version-3',baseText:'첫 글',text:'표현을 다듬어 보세요.',
   feedback:{checks:[],points:[{type:'improve',title:'표현',quote:'첫 글',reason:'순서를 명확하게 써 주세요.',suggestion:'첫 번째 글'}]}};
 
+const tourHistory={...history,versions:[{
+  ...history.versions[0],draft:{...draft,baseSnapshotId:5},
+  snapshots:[{id:5,title:'처음 쓴 글',body:'처음 쓴 내용',parentIds:[],number:1,createdAt:draft.updatedAt}],
+},{...history.versions[0],id:4,position:2,name:'다른 경험'}]};
+
+async function checkTourTarget(page,selector){
+  await frames(page);
+  const target=await page.locator(selector).boundingBox();
+  const spot=await page.locator('.tour-spotlight').boundingBox();
+  const bubble=await page.locator('.tour-bubble').boundingBox();
+  const {width,height}=page.viewportSize();
+  assert.ok(target && target.y>=0 && target.y+target.height<=height,selector);
+  assert.ok(spot.x<=target.x && spot.x+spot.width>=target.x+target.width && spot.y<=target.y && spot.y+spot.height>=target.y+target.height,selector);
+  assert.ok(bubble.x>=0&&bubble.y>=0&&bubble.x+bubble.width<=width&&bubble.y+bubble.height<=height);
+  // 말풍선 끝의 화살표까지 강조한 버튼을 가리지 않아야 한다.
+  assert.ok(Math.max(bubble.y-spot.y-spot.height,spot.y-bubble.y-bubble.height,
+    bubble.x-spot.x-spot.width,spot.x-bubble.x-bubble.width)>=8,selector);
+  assert.ok(await page.locator('.writing-tour').evaluate(el=>el.contains(document.activeElement)));
+}
+
+test('작성 안내는 접힌 버전 목록을 잠시 열고 작은 화면에서도 스냅샷과 비교를 보여 준 뒤 원래 글로 돌아간다',async t=>{
+  const page=await open(t,'/write/1/2',{'/questions/2/writing':tourHistory});
+  const launch=button(page,'사용법 보기');
+  await button(page,'왼쪽 패널 접기').click();
+  const before=page.url(), writes=[];
+  page.on('request',r=>{if(r.method()!=='GET'&&r.url().includes('/api/'))writes.push(r.url())});
+  await launch.click();
+  const dialog=page.getByRole('dialog',{name:'자소서 작성 안내'});
+  const next=button(dialog,'다음');
+  await checkTourTarget(page,'.option-choice[aria-current=true]');
+  await next.click();
+  await checkTourTarget(page,'.option-add');
+  await page.setViewportSize({width:360,height:720});
+  await checkTourTarget(page,'.option-add');
+  await next.click();
+  await checkTourTarget(page,'.snapshot-action');
+  await next.click();
+  await checkTourTarget(page,'.option-record[aria-label="처음 쓴 글"]');
+  assert.match(await dialog.textContent(),/새 버전으로 이어 쓰기/);
+  await next.click();
+  await checkTourTarget(page,'.compare-action');
+  await next.click();
+  await checkTourTarget(page,'.writing-chat-actions button:first-child');
+  await page.setViewportSize({width:740,height:360});
+  await button(dialog,'버전·스냅샷').click();
+  await checkTourTarget(page,'.option-choice[aria-current=true]');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await frames(page);
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),draft.body);
+  assert.ok(await launch.evaluate(el=>el===document.activeElement));
+  await page.setViewportSize({width:1440,height:800});
+  await button(page,'왼쪽 패널 펼치기').click();
+  await button(page,'전체 버전 그래프').click();
+  await button(page,'기록형 보기').click();
+  await launch.click();
+  await checkTourTarget(page,'.option-choice[aria-current=true]');
+  await button(dialog,'건너뛰기').click();
+  assert.ok(await button(page,'지도형 보기').isVisible());
+  assert.equal(page.url(),before);
+  assert.deepEqual(writes,[]);
+});
+
+test('작성 안내는 스냅샷을 읽거나 나란히 비교할 때도 이어 쓰기와 일괄 반영을 설명하고 글을 고치지 않는다',async t=>{
+  const page=await open(t,'/write/1/2',{'/questions/2/writing':tourHistory});
+  const launch=button(page,'사용법 보기'),dialog=page.getByRole('dialog',{name:'자소서 작성 안내'});
+  const next=button(dialog,'다음');
+  await button(page,'처음 쓴 글').click();
+  await page.setViewportSize({width:740,height:360});
+  await launch.click();
+  await checkTourTarget(page,'.option-choice[aria-current=true]');
+  await next.click();await next.click();await next.click();
+  await checkTourTarget(page,'.option-record[aria-current=true]');
+  assert.match(await dialog.textContent(),/새 버전으로 이어 쓰기/);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1440,height:800});
+  await button(page,'비교하기').click();
+  await button(page,'나란히 보기').click();
+  await launch.click();
+  assert.match(await dialog.textContent(),/열어 둔 스냅샷/);
+  await next.click();await next.click();
+  await checkTourTarget(page,'.comparison-actions button');
+  assert.doesNotMatch(await dialog.textContent(),/일괄 반영/);
+  await button(dialog,'완료').click();
+  await button(page,'비교 닫기').click();
+  await button(page,'작성으로').click();
+  await button(page,'비교하기').click();
+  const before=page.url();
+  await launch.click();
+  await checkTourTarget(page,'.comparison-basis');
+  await next.click();await checkTourTarget(page,'.comparison-toolbar .dropdown-trigger');
+  await next.click();await checkTourTarget(page,'.comparison-actions button:last-child');
+  await button(dialog,'완료').click();
+  await button(page,'나란히 보기').click();
+  await launch.click();
+  await next.click();await next.click();
+  await checkTourTarget(page,'.compare-tabs [role=tablist]');
+  await next.click();
+  await checkTourTarget(page,'.compare-tabs > button');
+  assert.match(await dialog.textContent(),/일괄 반영/);
+  await button(dialog,'완료').click();
+  assert.equal(page.url(),before);
+  await button(page,'비교 닫기').click();
+  assert.equal(await page.getByLabel('자소서 본문',{exact:true}).inputValue(),draft.body);
+});
+
 test('작성 안내는 보이는 도구만 짚고 너비 변경과 Esc 종료 후에도 글과 초점을 지킨다',async t=>{
   const page=await open(t,'/write/1/2',{'/questions/2/chat':[feedbackMessage]});
   const launch=button(page,'사용법 보기');
@@ -1436,18 +1542,8 @@ test('작성 안내는 보이는 도구만 짚고 너비 변경과 Esc 종료 �
   await input.fill('다음에 물어볼 내용');
   page.on('request',r=>{if(/\/api\/(questions|versions)\//.test(r.url())&&r.method()!=='GET')writes.push(r.url())});
   await launch.click();
-  async function checkFocus(selector){
-    await frames(page);
-    const target=await page.locator(selector).boundingBox();
-    const halo=await dialog.locator('.tour-spotlight').boundingBox();
-    const box=await dialog.locator('.tour-bubble').boundingBox();
-    const {width,height}=page.viewportSize();
-    assert.ok(target && halo.x<=target.x && halo.y<=target.y);
-    assert.ok(halo.x+halo.width>=target.x+target.width && halo.y+halo.height>=target.y+target.height);
-    assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height);
-    assert.ok(box.y>=halo.y+halo.height||box.y+box.height<=halo.y||box.x>=halo.x+halo.width||box.x+box.width<=halo.x);
-    assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
-  }
+  await button(dialog,'AI 작성').click();
+  const checkFocus=selector=>checkTourTarget(page,selector);
   await checkFocus('.writing-chat-actions button:first-child');
   for(let i=0;i<5;i++){
     await page.keyboard.press('Tab');
@@ -1456,6 +1552,8 @@ test('작성 안내는 보이는 도구만 짚고 너비 변경과 Esc 종료 �
   await page.setViewportSize({width:1024,height:700});
   await checkFocus('.writing-chat-actions button:first-child');
   await button(dialog,'다음').click();
+  await checkFocus('.feedback-point h4 button');
+  await page.setViewportSize({width:740,height:360});
   await checkFocus('.feedback-point h4 button');
   await page.setViewportSize({width:360,height:640});
   await checkFocus('.feedback-point h4 button');
@@ -1472,6 +1570,39 @@ test('작성 안내는 보이는 도구만 짚고 너비 변경과 Esc 종료 �
   assert.deepEqual(writes,[]);
 });
 
+test('작성 안내 첫 단계로 돌아와도 초점이 남고 실행 취소로 본문이 바뀌거나 저장되지 않는다',async t=>{
+  const writes=[];
+  const page=await open(t,'/write/1/2',{
+    '/versions/3/draft':route=>{
+      const {body,revision}=route.request().postDataJSON();
+      writes.push(body);
+      return route.fulfill({json:{...draft,body,revision:revision+1}});
+    },
+  });
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  const savedRequest=page.waitForResponse('**/versions/3/draft');
+  await editor.fill('첫 글에 글자 추가');
+  await savedRequest;
+  await button(page,'사용법 보기').click();
+  const dialog=page.getByRole('dialog',{name:'자소서 작성 안내'});
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  const focused=await button(dialog,'다음').evaluate(el=>el===document.activeElement);
+  await page.keyboard.press('Meta+z');
+  await page.evaluate(()=>document.activeElement.blur());
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(1400);
+  assert.deepEqual(writes,['첫 글에 글자 추가']);
+  assert.equal(await editor.inputValue(),'첫 글에 글자 추가');
+  assert.equal(focused,true);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await editor.focus();
+  await page.keyboard.press('Control+z');
+  assert.equal(await editor.inputValue(),'첫 글');
+});
+
 test('작성 안내는 최근 피드백을 짚고 종료하면 읽던 대화 위치로 돌아간다',async t=>{
   const messages=Array.from({length:8},(_,i)=>({...feedbackMessage,id:i+1,clientId:'feedback-'+i}));
   const page=await open(t,'/write/1/2',{'/questions/2/chat':messages});
@@ -1481,11 +1612,20 @@ test('작성 안내는 최근 피드백을 짚고 종료하면 읽던 대화 위
   await scroller.evaluate(node=>{node.scrollTop=100});
   await button(page,'사용법 보기').click();
   const dialog=page.getByRole('dialog',{name:'자소서 작성 안내'});
+  await button(dialog,'AI 작성').click();
   await button(dialog,'다음').click();
   await frames(page);
   const spot=await dialog.locator('.tour-spotlight').boundingBox();
   const title=await recent.boundingBox();
   assert.ok(spot.y<=title.y && spot.y+spot.height>=title.y+title.height);
+  for(const [width,height] of [[1024,720],[360,640],[1440,800]]){
+    await page.setViewportSize({width,height});
+    await frames(page);
+    const area=await scroller.boundingBox(), target=await recent.boundingBox();
+    const highlight=await dialog.locator('.tour-spotlight').boundingBox();
+    assert.ok(target.y>=Math.max(0,area.y)&&target.y+target.height<=Math.min(height,area.y+area.height),width+'px');
+    assert.ok(highlight.y<=target.y&&highlight.y+highlight.height>=target.y+target.height);
+  }
   await button(dialog,'건너뛰기').click();
   await frames(page);
   assert.equal(await scroller.evaluate(node=>node.scrollTop),100);
@@ -1499,6 +1639,11 @@ test('작성 안내를 빈 문항에서 열면 초안과 채팅을 짚고 접혀
   await button(page,'AI 채팅 접기').click();
   await button(page,'사용법 보기').click();
   const dialog=page.getByRole('dialog',{name:'자소서 작성 안내'});
+  await button(dialog,'다음').click();
+  await button(dialog,'다음').click();
+  await checkTourTarget(page,'.option-history-heading');
+  assert.match(await dialog.textContent(),/글을 쓰/);
+  await button(dialog,'다음').click();
   assert.match(await dialog.textContent(),/경험/);
   await button(dialog,'다음').click();
   assert.ok(await page.locator('.chat-compose').isVisible());
@@ -1509,6 +1654,112 @@ test('작성 안내를 빈 문항에서 열면 초안과 채팅을 짚고 접혀
   await page.getByRole('link',{name:'지원 현황'}).click();
   await page.waitForURL('**/applications');
   assert.equal(await button(page,'사용법 보기').count(),0);
+});
+
+test('작성 안내는 첫 글을 쓴 뒤 스냅샷을 짚고 비교할 기록이 없으면 비교를 건너뛴다',async t=>{
+  const page=await open(t,'/write/1/2');
+  await button(page,'사용법 보기').click();
+  const dialog=page.locator('dialog.writing-tour'),next=button(dialog,'다음');
+  await next.click();await next.click();
+  await checkTourTarget(page,'.snapshot-action');
+  await next.click();await next.click();
+  await checkTourTarget(page,'.writing-chat-actions button:first-child');
+});
+
+test('작성 안내는 긴 문항을 휴대폰에서 비교할 때 하단 회사 정보 위에 반영 버튼을 보여 준다',async t=>{
+  const prompt='지원 직무에 필요한 역량을 키운 경험을 설명하세요. '.repeat(12);
+  const page=await open(t,'/write/1/2',{'/questions/2/writing':tourHistory,
+    '/applications/1':{...writing,questions:[{...writing.questions[0],prompt}]}});
+  await page.setViewportSize({width:360,height:640});
+  await button(page,'비교하기').click();
+  await button(page,'나란히 보기').click();
+  await button(page,'사용법 보기').click();
+  for(const selector of ['.comparison-basis','.comparison-toolbar .dropdown-trigger','.compare-tabs [role=tablist]','.compare-tabs > button']){
+    if(selector!=='.comparison-basis')await page.locator('.tour-next').click();
+    await checkTourTarget(page,selector);
+    const spot=await page.locator('.tour-spotlight').boundingBox();
+    assert.ok(spot.y+spot.height<=(await page.locator('.writing-foot').boundingBox()).y,selector);
+  }
+});
+
+test('작성 안내 중 경험 목록이 늦게 열려도 초안 만들기 단계로 이어진다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+    '/experiences':async route=>{await gate.promise;return route.fulfill({json:[saved]});},
+  });
+  await page.locator('.draft-starter .context-actions').waitFor();
+  await button(page,'사용법 보기').click();
+  await button(page.locator('dialog.writing-tour'),'AI 작성').click();
+  gate.resolve();
+  await page.locator('.draft-starter-actions').waitFor();
+  await frames(page);
+  assert.equal(await page.locator('.tour-bubble h2').textContent(),'경험으로 초안 만들기');
+  await checkTourTarget(page,'.draft-starter-actions');
+});
+
+test('작성 안내 중 빈 문항에 AI 초안이 도착해도 새 도구로 이어서 안내한다',async t=>{
+  const gate=Promise.withResolvers(),messages=[];
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+    '/experiences':[saved],
+    '/questions/2/chat':async route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:messages});
+      const input=route.request().postDataJSON();
+      await gate.promise;
+      const user={...input,id:1,role:'user'};
+      const assistant={...input,id:2,clientId:'reply',role:'assistant',text:'초안입니다.',candidate:'새로 도착한 글'};
+      messages.push(user,assistant);
+      return route.fulfill({json:{user,assistant}});
+    },
+  });
+  await button(page,'전체 경험에서 고르기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await button(picker,saved.title).click();
+  await button(picker,'초안 만들기').click();
+  await page.locator('.draft-starter .chat-pending').waitFor({state:'attached'});
+  await button(page,'사용법 보기').click();
+  const dialog=page.locator('dialog.writing-tour');
+  await button(dialog,'AI 작성').click();
+  gate.resolve();
+  await page.locator('.writing-chat-actions').waitFor();
+  await checkTourTarget(page,'.writing-chat-actions button:first-child');
+  await button(dialog,'다음').click();
+  await checkTourTarget(page,'.chat-compose');
+  await button(dialog,'완료').click();
+  assert.equal(await page.getByLabel('자소서 본문').inputValue(),'새로 도착한 글');
+});
+
+test('작성 안내 중 도착한 피드백을 강조하고 닫을 때 새 답변을 화면 밖으로 밀지 않는다',async t=>{
+  const messages=Array.from({length:7},(_,i)=>({...feedbackMessage,id:i+1,clientId:'feedback-'+i}));
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/write/1/2',{'/questions/2/chat':async route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:messages});
+    const input=route.request().postDataJSON();
+    await gate.promise;
+    const user={...input,id:8,role:'user'};
+    const assistant={...feedbackMessage,id:9,clientId:'latest',text:'새 피드백',
+      feedback:{checks:[],points:[{...feedbackMessage.feedback.points[0],title:'새 구절'}]}};
+    messages.push(user,assistant);
+    return route.fulfill({json:{user,assistant}});
+  }});
+  await button(page,'다시 피드백 받기').click();
+  await page.locator('.chat-pending').waitFor();
+  await button(page,'사용법 보기').click();
+  const dialog=page.locator('dialog.writing-tour');
+  await button(dialog,'AI 작성').click();
+  await button(dialog,'다음').click();
+  gate.resolve();
+  await page.getByText('새 구절',{exact:true}).waitFor();
+  const latest='.feedback-point h4 button:has-text("새 구절")';
+  await checkTourTarget(page,latest);
+  await page.keyboard.press('Escape');
+  await frames(page);
+  const area=await page.locator('.chat-messages').boundingBox(),title=await page.locator(latest).boundingBox();
+  assert.ok(title.y>=area.y && title.y+title.height<=area.y+area.height);
 });
 
 test('작성 안내는 AI 검토 중 선택과 적용을 설명하고 실제 선택은 바꾸지 않는다',async t=>{
