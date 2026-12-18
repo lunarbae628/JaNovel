@@ -226,6 +226,30 @@ test('모바일 30일 추이의 점을 누르면 양 끝과 0회인 날도 해�
   }
 });
 
+test('권한 회수 뒤 인증 갱신에서 같은 계정의 운영자 권한이 다시 확인되면 새 통계를 요청한다',async t=>{
+  let allowed=true,attempts=0,refreshes=0;
+  const page=await open(t,'/admin',{
+    '/auth/refresh':route=>{refreshes++;return route.fulfill({json:adminSession});},
+    '/admin/dashboard':route=>allowed?route.fulfill({json:{...dashboardData,members:refreshes===1?1234:1250}}):route.fulfill({status:403}),
+    '/improvement-requests':route=>route.fulfill({status:++attempts===1?401:204}),
+  });
+  await page.getByText('1,234',{exact:true}).waitFor();
+  allowed=false;
+  await button(page,'새로고침').click();
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  const menu=page.getByRole('link',{name:'운영자 페이지'});
+  assert.equal(await menu.count(),0);
+  allowed=true;
+  await button(page,'의견 보내기').click();
+  const dialog=page.getByRole('dialog',{name:'의견 보내기'});
+  await dialog.getByRole('textbox').fill('권한 재부여 후 의견');
+  await button(dialog,'보내기').click();
+  await button(dialog,'확인').click();
+  assert.equal(refreshes,2);
+  await menu.waitFor();
+  await page.getByText('1,250',{exact:true}).waitFor();
+});
+
 test('운영자 화면에서 안 읽음 바로가기로 들어온 뒤 전체를 선택하면 새로고침해도 전체가 열린다',async t=>{
   const page=await open(t,improvements+'?unread=true',{
     '/auth/refresh':adminSession,[improvements]:{items:[opinion(1)],total:1,unread:1},

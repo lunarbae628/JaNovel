@@ -177,7 +177,13 @@ function App({user, route, navigate}) {
   const admin = ['/admin', '/admin/ai-usage', improvementPath].includes(path);
   // 운영자 화면을 나간 뒤 도착한 읽음 응답도 같은 계정의 메뉴와 화면에 반영한다.
   const [adminDenied, setAdminDenied] = useState(false);
-  useEffect(() => setAdminDenied(false), [user.role]);
+  useEffect(() => {
+    if (!adminDenied) return;
+    // 403 이후 재부여된 권한은 갱신 전후의 역할이 모두 ADMIN일 수 있다.
+    return auth.subscribe(account => {
+      if (account?.accountId === user.accountId && account.role === 'ADMIN') setAdminDenied(false);
+    }, {includeRefresh:true});
+  }, [adminDenied, user.accountId]);
   const canAdmin = user.role === 'ADMIN' && !adminDenied;
   const careerPage = admin || postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
   const careerSection = postingEntry ? '/applications' : '/' + (kind || 'applications');

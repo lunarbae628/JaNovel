@@ -23,6 +23,21 @@ test('같은 계정이라도 운영자 역할이 바뀌면 갱신을 알린다',
   assert.deepEqual(roles, ['USER', 'ADMIN', 'USER']);
 });
 
+test('인증 갱신을 구독하면 같은 역할을 다시 확인한 경우에도 성공한 갱신만 알린다', async () => {
+  let failed = false;
+  const auth = createAuth({fetch: async () => failed ? new Response(null, {status: 503}) : session('token', {...user, role: 'ADMIN'})});
+  await auth.refresh();
+  const events = [];
+  const unsubscribe = auth.subscribe((account, reason) => events.push([account.role, reason]), {includeRefresh: true});
+  failed = true;
+  await assert.rejects(auth.refresh());
+  failed = false;
+  await auth.refresh();
+  unsubscribe();
+  await auth.refresh();
+  assert.deepEqual(events, [['ADMIN', 'refresh']]);
+});
+
 test('갱신에 성공하면 사용자와 JWT를 얻고 만료 1분 전에 먼저 갱신한다', async () => {
   let now = 1000;
   let refreshes = 0;
