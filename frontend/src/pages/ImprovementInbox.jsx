@@ -1,31 +1,34 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {ChevronRight, Mail, MailOpen} from 'lucide-react';
 import {useInfiniteQuery, useMutation, useQueryClient} from '@tanstack/react-query';
-import {improvementApi, improvementKey, inboxItems, markRead} from '../improvement-requests.js';
+import {improvementApi, improvementKey, inboxItems, markRead, refreshImprovements} from '../improvement-requests.js';
 import {serverRequest} from '../server-api.js';
 import {serverErrorMessage} from '../server-errors.js';
-import {Empty, Notice} from '../components/UI.jsx';
+import {Notice} from '../components/UI.jsx';
 import {ServerState} from '../components/ServerState.jsx';
 import './improvement-inbox.css';
 
 const date = new Intl.DateTimeFormat('ko-KR', {year:'numeric', month:'numeric', day:'numeric',
   hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:'Asia/Seoul'});
 
-export default function ImprovementInbox() {
-  const [unread, setUnread] = useState(false);
-  const [denied, setDenied] = useState(false);
-  if (denied) return <Empty title="접근 권한이 없어요." action={<a className="button" href="/applications">지원 현황</a>}/>;
-  return <InboxList key={String(unread)} unread={unread} setUnread={setUnread} setDenied={setDenied}/>;
-}
-
-function InboxList({unread, setUnread, setDenied}) {
+export default function ImprovementInbox({unread, setUnread, setDenied}) {
   const client = useQueryClient();
   const api = improvementApi(serverRequest());
   const queryKey = [...improvementKey, unread];
   const [open, setOpen] = useState(null);
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {mounted.current = false;};
+  }, []);
   const read = useMutation({
     mutationFn:api.read,
     onSuccess:(_, id) => {
+      // 화면을 떠난 사이에 열린 목록이나 대시보드의 첫 조회도 다시 시작한다.
+      if (!mounted.current) {
+        void refreshImprovements(client);
+        return;
+      }
       const readAt = new Date().toISOString();
       setOpen(item => item?.id === id ? {...item, readAt} : item);
       client.setQueryData(queryKey, data => markRead(data, id, readAt));
@@ -60,8 +63,7 @@ function InboxList({unread, setUnread, setDenied}) {
     setOpen(item);
     if (!item.readAt) read.mutate(item.id);
   }
-  return <div className="career-content improvement-inbox">
-    <header><h1>개선 요청</h1><span>운영자 전용</span></header>
+  return <div className="improvement-inbox">
     <div className="improvement-filters" role="group" aria-label="읽음 상태">
       <button aria-pressed={!unread} disabled={read.isPending} onClick={() => setUnread(false)}>전체 {latest && <b>{latest.total}</b>}</button>
       <button aria-pressed={unread} disabled={read.isPending} onClick={() => setUnread(true)}>안 읽음 {latest && <b>{latest.unread}</b>}</button>

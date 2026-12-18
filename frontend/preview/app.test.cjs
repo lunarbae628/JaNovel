@@ -137,6 +137,208 @@ const improvements='/admin/improvement-requests';
 const opinion=id=>({id,content:'개선 의견 '+id+'번',createdAt:'2026-12-16T03:00:00Z'});
 const unreadFilter=page=>page.getByRole('button',{name:/^안 읽음 \d+$/});
 
+const dashboardData={
+  members:1234,unread:1,month:{calls:68,costMicrousd:3210000,unpriced:1},
+  daily:Array.from({length:7},(_,i)=>({date:'2026-12-'+(10+i),calls:i*2,users:i,signups:i,
+    costMicrousd:i*10000,unpriced:0,failed:0,timeouts:0})),
+  features:[{name:'chat',calls:42}],recent:[opinion(8)],
+};
+const usageStats={calls:4,costMicrousd:90000,unpriced:1,inputTokens:400,outputTokens:230,
+  cachedTokens:60,cacheWriteTokens:0,failed:0,incomplete:0,timeouts:1,averageMs:750,p95Ms:1100};
+const usageData={
+  start:'2026-12-10',end:'2026-12-16',total:usageStats,
+  features:[{...usageStats,name:'chat'}],models:[{...usageStats,name:'model-test'}],
+  ranking:[{userId:82,calls:3,costMicrousd:40000,callRank:1,costRank:2,unpriced:1},
+    {userId:51,calls:1,costMicrousd:50000,callRank:2,costRank:1,unpriced:0}],
+};
+
+test('일반 계정은 운영 통계 주소를 열어도 메뉴를 보거나 통계를 요청하지 않는다',async t=>{
+  let calls=0;
+  const block=route=>{calls++;return route.fulfill({status:403});};
+  for (const path of ['/admin','/admin/ai-usage']) {
+    const page=await open(t,path,{'/admin/dashboard':block,'/admin/ai-usage':block});
+    await page.getByText('접근 권한이 없어요.').waitFor();
+    assert.equal(await page.getByRole('link',{name:'운영자 페이지'}).count(),0);
+  }
+  assert.equal(calls,0);
+});
+
+test('운영자 화면에서 기간을 바꾸고 AI 사용량과 기존 안 읽음 목록으로 이동한다',async t=>{
+  const periods=[];
+  const page=await open(t,'/applications',{
+    '/auth/refresh':adminSession,'/experiences':[saved],
+    '/admin/dashboard':route=>{
+      const days=new URL(route.request().url()).searchParams.get('days');
+      periods.push(days);
+      return route.fulfill({json:{...dashboardData,members:days==='30'?1250:1234}});
+    },
+    '/admin/ai-usage':usageData,
+    [improvements]:{items:[opinion(8)],total:1,unread:1},
+  });
+  await page.getByRole('link',{name:'운영자 페이지'}).click();
+  await page.getByText('1,234',{exact:true}).waitFor();
+  await button(page,'신규 가입').click();
+  await button(page,'30일').click();
+  await page.getByText('1,250',{exact:true}).waitFor();
+  assert.deepEqual(periods,['7','30']);
+  assert.equal(await button(page,'신규 가입').getAttribute('aria-pressed'),'true');
+  await page.getByRole('link',{name:'AI 사용량',exact:true}).click();
+  await page.getByText('model-test').waitFor();
+  assert.equal(await button(page,'30일').getAttribute('aria-pressed'),'true');
+  await page.getByRole('link',{name:'대시보드'}).click();
+  await page.getByRole('link',{name:/안 읽은 의견/}).click();
+  await page.getByText(opinion(8).content).waitFor();
+  assert.equal(await unreadFilter(page).getAttribute('aria-pressed'),'true');
+});
+
+test('일별 추이에서 손을 떼도 선택한 날짜가 남고 마우스와 키보드로 날짜를 바꿀 수 있다',async t=>{
+  const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:840},reducedMotion:'reduce'});
+  t.after(()=>context.close());
+  const page=await open(t,'/admin',{'/auth/refresh':adminSession,'/admin/dashboard':dashboardData},url,context);
+  const chart=page.getByRole('slider',{name:'AI 호출 날짜'});
+  await chart.tap();
+  await frames(page);
+  assert.equal(await chart.getAttribute('aria-valuetext'),'2026-12-13 6회');
+  await chart.press('Home');
+  assert.equal(await chart.getAttribute('aria-valuetext'),'2026-12-10 0회');
+  await chart.hover();
+  assert.equal(await chart.getAttribute('aria-valuetext'),'2026-12-13 6회');
+  await page.mouse.move(0,0);
+  assert.equal(await chart.getAttribute('aria-valuetext'),'2026-12-16 12회');
+});
+
+test('운영자 화면에서 안 읽음 바로가기로 들어온 뒤 전체를 선택하면 새로고침해도 전체가 열린다',async t=>{
+  const page=await open(t,improvements+'?unread=true',{
+    '/auth/refresh':adminSession,[improvements]:{items:[opinion(1)],total:1,unread:1},
+  });
+  await button(page,'전체 1').click();
+  await page.reload();
+  await button(page,'전체 1').waitFor();
+  assert.equal(await button(page,'전체 1').getAttribute('aria-pressed'),'true');
+});
+
+test('AI 사용량에서 미산정 비용을 평균에서 제외하고 순위를 바꾸며 권한 회수 시 통계를 지운다',async t=>{
+  let denied=false;
+  const page=await open(t,'/admin/ai-usage',{
+    '/auth/refresh':adminSession,
+    '/admin/ai-usage':route=>denied?route.fulfill({status:403}):route.fulfill({json:usageData}),
+  });
+  await page.getByText('model-test').waitFor();
+  const features=page.getByRole('table',{name:'기능별 사용량'});
+  assert.match(await features.innerText(),/\$0\.03\b/);
+  const top=page.getByRole('table',{name:'회원별 사용량'}).locator('tbody tr').first();
+  assert.match(await top.innerText(),/#82/);
+  await button(page,'비용순').click();
+  assert.match(await top.innerText(),/#51/);
+  await page.setViewportSize({width:360,height:780});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  denied=true;
+  await button(page,'새로고침').click();
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  assert.equal(await page.getByText('model-test').count(),0);
+});
+
+test('운영자 화면의 빈 통계에 의견을 접수하면 최근 의견과 안 읽은 건수가 갱신된다',async t=>{
+  const recent=[];
+  const page=await open(t,'/admin',{
+    '/auth/refresh':adminSession,
+    '/admin/dashboard':route=>route.fulfill({json:{...dashboardData,recent,unread:recent.length,
+      month:{calls:0,unpriced:0},features:[],daily:dashboardData.daily.map(day=>({...day,calls:0,costMicrousd:null,users:0}))}}),
+    '/improvement-requests':route=>{
+      recent.push({...opinion(1),content:route.request().postDataJSON().content});
+      return route.fulfill({status:204});
+    },
+  });
+  await page.getByText('받은 의견이 없어요.').waitFor();
+  await button(page,'의견 보내기').click();
+  const dialog=page.getByRole('dialog',{name:'의견 보내기'});
+  await dialog.getByRole('textbox').fill('운영자 화면에서 보낸 의견');
+  await button(dialog,'보내기').click();
+  await button(dialog,'확인').click();
+  await page.getByText('운영자 화면에서 보낸 의견').waitFor();
+  await page.getByRole('link',{name:/안 읽은 의견.*1/}).waitFor();
+  assert.doesNotMatch(await page.locator('main').innerText(),/NaN|Infinity/);
+});
+
+test('읽음 요청 중 대시보드로 돌아와도 완료된 읽음 건수가 반영된다',async t=>{
+  const gate=Promise.withResolvers();
+  let read=false;
+  const page=await open(t,improvements,{
+    '/auth/refresh':adminSession,
+    [improvements]:{items:[opinion(8)],total:1,unread:1},
+    [improvements+'/8/read']:async route=>{
+      await gate.promise;
+      read=true;
+      return route.fulfill({status:204});
+    },
+    '/admin/dashboard':route=>route.fulfill({json:{...dashboardData,unread:read?0:1}}),
+  });
+  try {
+    await page.getByText(opinion(8).content).click();
+    await page.getByRole('link',{name:'대시보드'}).click();
+    await page.getByRole('link',{name:/안 읽은 의견.*1/}).waitFor();
+  } finally {gate.resolve();}
+  await page.getByRole('link',{name:/안 읽은 의견.*0/}).waitFor();
+});
+
+for (const [tab,detail] of [['대시보드','1,234'],['AI 사용량','model-test'],['지원 현황','1,234']]) {
+  test('읽음 요청 중 '+tab+' 화면을 거쳐도 권한 회수 응답을 받으면 운영자 정보를 지운다',async t=>{
+    const gate=Promise.withResolvers();
+    const page=await open(t,improvements,{
+      '/auth/refresh':adminSession,'/admin/dashboard':dashboardData,'/admin/ai-usage':usageData,'/experiences':[saved],
+      [improvements]:{items:[opinion(8)],total:1,unread:1},
+      [improvements+'/8/read']:async route=>{await gate.promise;return route.fulfill({status:403});},
+    });
+    try {
+      await page.getByText(opinion(8).content).click();
+      await page.getByRole('link',{name:tab,exact:true}).click();
+      if (tab==='지원 현황') await page.getByRole('link',{name:'운영자 페이지'}).click();
+      await page.getByText(detail,{exact:true}).waitFor();
+    } finally {gate.resolve();}
+    await page.getByText('접근 권한이 없어요.').waitFor();
+    assert.equal(await page.getByText(detail).count(),0);
+    assert.equal(await page.getByRole('link',{name:'운영자 페이지'}).count(),0);
+    assert.equal(await page.getByText(opinion(8).content).count(),0);
+    assert.equal(await page.getByRole('table',{name:'회원별 사용량'}).count(),0);
+  });
+}
+
+for (const [filter,description] of [['?unread=true','다른 필터로 돌아온 경우'],['','같은 필터의 첫 조회가 늦게 도착한 경우']]) {
+  test('읽음 요청 중 '+description+'에도 목록과 안 읽음 건수가 갱신된다',async t=>{
+    const read=Promise.withResolvers(),list=Promise.withResolvers();
+    let seen=false,loads=0;
+    const page=await open(t,improvements+filter,{
+      '/auth/refresh':adminSession,'/admin/dashboard':dashboardData,
+      [improvements]:async route=>{
+        const item={...opinion(8),readAt:seen?'2026-12-16T03:05:00Z':null};
+        if (++loads===2 && !filter) await list.promise;
+        return route.fulfill({json:{items:[item],total:1,unread:item.readAt?0:1}});
+      },
+      [improvements+'/8/read']:async route=>{
+        await read.promise;
+        seen=true;
+        return route.fulfill({status:204});
+      },
+    });
+    try {
+      await page.getByText(opinion(8).content).click();
+      await page.getByRole('link',{name:'대시보드'}).click();
+      await page.getByRole('link',{name:/안 읽은 의견/}).waitFor();
+      const loading=page.waitForRequest(request=>request.url().includes(improvements+'?unread=false'));
+      await page.getByRole('link',{name:'개선 요청',exact:true}).click();
+      await loading;
+      if (filter) await button(page,'안 읽음 1').waitFor();
+      const response=page.waitForResponse(result=>result.url().endsWith(improvements+'/8/read'));
+      read.resolve();
+      await (await response).finished();
+      await frames(page);
+    } finally {read.resolve();list.resolve();}
+    await button(page,'안 읽음 0').waitFor();
+    await page.getByText(opinion(8).content).waitFor();
+    assert.equal(await page.locator('.improvement-list .unread').count(),0);
+  });
+}
+
 for (const seenId of [1,31]) {
   test('더 보기 전에 다른 운영자가 '+(seenId===1?'마지막':'첫 페이지의')+' 의견을 읽으면 미열람 목록과 건수를 함께 갱신한다',async t=>{
     const rows=Array.from({length:31},(_,index)=>opinion(31-index));

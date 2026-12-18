@@ -51,13 +51,13 @@ const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
 const InterviewPractice = lazy(() => import('./pages/InterviewPractice.jsx').then(module => ({default: module.InterviewPractice})));
 const Community = import.meta.env.DEV ? lazy(() => import('./pages/Community.jsx')) : null;
 const Inbox = lazy(() => import('./pages/Inbox.jsx'));
-const ImprovementInbox = lazy(() => import('./pages/ImprovementInbox.jsx'));
+const Admin = lazy(() => import('./pages/Admin.jsx'));
 const Social = import.meta.env.DEV ? lazy(() => import('./pages/Social.jsx')) : null;
 
 const pageTitles = {
   experiences: '내 경험', applications: '지원 현황', schedule: '일정', interviews: '면접 준비', community: '커뮤니티', friends: '친구',
   posting: '공고 등록', write: '작성', merge: '병합', 'essay-template': '내 공통 자소서',
-  application: '공고 정보', admin: '개선 요청',
+  application: '공고 정보', admin: '운영자 페이지',
 };
 const authPaths = ['/login', '/signup', '/signup-details', '/reset'];
 
@@ -174,9 +174,13 @@ function App({user, route, navigate}) {
     : application?.questions.find(item => item.id === application.lastQuestionId) ?? application?.questions[0];
   const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
-  const improvements = path === improvementPath;
-  const careerPage = improvements || postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
-  const careerSection = improvements ? improvementPath : postingEntry ? '/applications' : '/' + (kind || 'applications');
+  const admin = ['/admin', '/admin/ai-usage', improvementPath].includes(path);
+  // 운영자 화면을 나간 뒤 도착한 읽음 응답도 같은 계정의 메뉴와 화면에 반영한다.
+  const [adminDenied, setAdminDenied] = useState(false);
+  useEffect(() => setAdminDenied(false), [user.role]);
+  const canAdmin = user.role === 'ADMIN' && !adminDenied;
+  const careerPage = admin || postingEntry || !kind || ['applications', 'schedule', 'interviews', 'experiences', 'community', 'friends'].includes(kind);
+  const careerSection = postingEntry ? '/applications' : '/' + (kind || 'applications');
   useEffect(() => {
     document.title = 'JaNovel · ' + (templateRoute ? '내 공통 자소서'
       : kind === 'community' && aid === 'write' ? '글쓰기' : pageTitles[kind] || '지원 기록');
@@ -244,8 +248,8 @@ function App({user, route, navigate}) {
     content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
       session={matchingSession} navigate={navigate} onChange={action => updateInterview(baseApplication.id, action)}
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
-  } else if (improvements) {
-    content = user.role === 'ADMIN' ? <ImprovementInbox/> : <Empty title="접근 권한이 없어요."
+  } else if (admin) {
+    content = canAdmin ? <Admin path={path} query={query} navigate={navigate} setDenied={setAdminDenied}/> : <Empty title="접근 권한이 없어요."
       action={<a className="button" href="/applications">지원 현황</a>}/>;
   } else if (careerPage) {
     content = <>
@@ -330,7 +334,7 @@ function App({user, route, navigate}) {
     (['write', 'merge'].includes(kind) && application && !question);
   if (workspacePage) {
     const section = careerPage ? careerSection : kind === 'essay-template' ? '/essay-template' : '/applications';
-    content = <CareerLayout section={section} view={scheduleView} user={user}
+    content = <CareerLayout section={section} view={scheduleView} user={user} canAdmin={canAdmin}
       route={pageRoute} pageHasMain={!careerPage} onToggleSidebar={() => setPreferences(previous => ({
         ...previous, sidebarCollapsed: !previous.sidebarCollapsed,
       }))}

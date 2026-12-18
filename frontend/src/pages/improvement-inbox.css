@@ -1,6 +1,5 @@
-.career-main > .improvement-inbox {max-width:1150px}
-.improvement-inbox header,.improvement-filters,.improvement-filters button {display:flex;align-items:center;gap:12px}
-.improvement-inbox header span,.improvement-filters b {font-size:12px;color:var(--primary);background:#e6edfc;border-radius:7px;padding:5px 8px;font-weight:600}
+.improvement-filters,.improvement-filters button {display:flex;align-items:center;gap:12px}
+.improvement-filters b {font-size:12px;color:var(--primary);background:#e6edfc;border-radius:7px;padding:5px 8px;font-weight:600}
 .improvement-filters {margin:20px 0 16px;gap:20px;border-bottom:1px solid var(--line)}
 .improvement-filters button {gap:6px;min-height:44px;padding:0 2px;color:var(--hint);font-weight:580;border-bottom:2px solid transparent}
 .improvement-filters b {min-width:20px;padding:3px}
