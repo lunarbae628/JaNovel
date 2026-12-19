@@ -10,11 +10,12 @@ public final class McpScopes {
     public static final String INTERVIEW_QUESTIONS = "interview.questions";
     public static final String WRITING_MANAGE = "writing.manage";
     public static final String SUBMISSIONS_CHANGE = "submissions.change";
+    public static final String INSIGHTS_WRITE = "insights.write";
     public static final String OFFLINE_ACCESS = "offline_access";
     public static final Set<String> WORK = Set.of(EXPERIENCES_IMPORT, POSTINGS_ADD, SCHEDULE_ADD,
-            SUBMISSIONS_READ, INTERVIEW_QUESTIONS, WRITING_MANAGE, SUBMISSIONS_CHANGE);
+            SUBMISSIONS_READ, INTERVIEW_QUESTIONS, WRITING_MANAGE, SUBMISSIONS_CHANGE, INSIGHTS_WRITE);
     static final Set<String> ALL = Set.of(EXPERIENCES_IMPORT, POSTINGS_ADD, SCHEDULE_ADD,
-            SUBMISSIONS_READ, INTERVIEW_QUESTIONS, WRITING_MANAGE, SUBMISSIONS_CHANGE, OFFLINE_ACCESS);
+            SUBMISSIONS_READ, INTERVIEW_QUESTIONS, WRITING_MANAGE, SUBMISSIONS_CHANGE, INSIGHTS_WRITE, OFFLINE_ACCESS);
 
     private McpScopes() {}
 }

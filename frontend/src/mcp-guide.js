@@ -34,6 +34,11 @@ export const tasks = [
     prompt:'JaNovel의 소담식품 1번 문항 제출본과 내가 붙여 넣은 글을 비교해 줘. 내가 확인하면 제출본을 붙여 넣은 글로 바꿔 줘.',
     title:'소담식품 · 제출본 수정', detail:'1번 문항', description:'제출본을 고쳐도 작성 중인 글과 스냅샷은 그대로예요.',
   },
+  {
+    scope:'insights.write', label:'공고 인사이트 저장', destination:'공고 인사이트', example:'소담식품 공고를 웹에서 조사해 인사이트로 저장해 줘.',
+    prompt:'JaNovel에서 소담식품 지원 건의 공고를 읽고, 회사·직무·현직자 인터뷰·뉴스를 웹에서 찾아 인사이트를 정리해 줘. 내가 확인하면 JaNovel에 저장해 줘.',
+    title:'소담식품 · 마케팅', detail:'공고 인사이트 저장', description:'공고를 읽고 AI가 조사한 인사이트를 내 지원 건에 저장해요. 나만 볼 수 있어요.',
+  },
 ];
 
 export function canPrepareInterview(scopes) {

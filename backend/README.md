@@ -33,6 +33,7 @@ Google 로그인 대기는 전체 기본 1,000개 브라우저, 브라우저마�
 | `interview.questions` | `add_interview_questions`, `update_interview_question` | `list_applications`, `list_interview_questions` |
 | `writing.manage` | `create_writing_version`, `update_writing_draft`, `create_snapshot`, `update_writing_version`, `update_snapshot` | `list_applications`, `list_essay_questions`, `list_writing_history` |
 | `submissions.change` | `update_submission` | `list_applications`, `list_submissions` |
+| `insights.write` | `save_posting_insight` | `list_applications`, `get_application_posting` |
 
 - `list_applications`는 마감 날짜와 시각을 함께 반환한다. `list_schedules`는 조회 기간 안에 날짜가 정해진 내 지원 마감을 일반 일정과 함께 반환한다. 마감은 공고에서 읽으며 별도 일정 행을 만들지 않는다.
 - 기존 연결을 갱신해도 새 권한이 생기지 않는다. 추가 작업을 쓰려면 외부 AI에서 JaNovel을 다시 연결하고 작업을 선택한다. 이 도구들은 JaNovel의 모델을 호출하지 않는다.

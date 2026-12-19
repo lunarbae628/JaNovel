@@ -145,3 +145,10 @@ test('새 제출본·면접·작성 권한은 요청에 있어도 직접 고르�
   assert.deepEqual(defaultScopes(request.scopes), ['experiences.import','schedule.add']);
   assert.deepEqual(defaultScopes(added), []);
 });
+
+test('공고 인사이트 저장 권한은 선택 권한이고 이름과 설명이 정해진 대로 보인다', async () => {
+  const {optionalScopes, workScopes} = await import('../src/mcp-api.js');
+  assert.ok(optionalScopes.includes('insights.write'));
+  assert.equal(workScopes['insights.write'][0], '공고 인사이트 저장');
+  assert.equal(workScopes['insights.write'][1], '지원 건 공고를 읽고, 내 AI가 만든 인사이트를 저장합니다. 저장한 인사이트는 나만 봅니다.');
+});
