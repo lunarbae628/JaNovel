@@ -62,7 +62,7 @@ public class InsightWorker {
      * 빈 자리만큼 작업을 잡은 뒤 실행을 맡긴다. 모두 잡고 나서 실행하므로 한 번 도는 동안 같은 행을 두 번 잡지 않는다.
      * 중간에 잡기가 실패해도 이미 잡은 작업은 실행하고, 실행하지 못한 작업의 자리는 돌려준다.
      */
-    List<Future<?>> dispatch(Instant now) {
+    public List<Future<?>> dispatch(Instant now) {
         jobs.expireStale(now);
         var claims = new ArrayList<InsightJobs.Claim>();
         while (slots.tryAcquire()) {

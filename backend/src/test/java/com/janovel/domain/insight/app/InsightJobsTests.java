@@ -300,4 +300,32 @@ class InsightJobsTests {
         assertThat(InsightJobs.due("idle", "{}", hash("a"), T0, hash("a"), now)).isFalse();
         assertThat(InsightJobs.due("idle", "{}", hash("a"), T0, hash("a"), T0.plus(Duration.ofDays(7)))).isTrue();
     }
+
+    @Test
+    @Transactional
+    @DisplayName("새 분석은 한국 시간 하루 20건까지 시작하고 합류는 세지 않으며 다음 날에는 다시 시작할 수 있다")
+    void dailyStartLimitCountsSeoulDay() {
+        long user = users.create();
+        // T0는 한국 시간 2020-01-01 09:00이다. 10시간 전은 전날이라 세지 않는다.
+        jdbc.sql("INSERT INTO insight_starts (user_id, started_at) VALUES (:id, :at)").param("id", user)
+                .param("at", java.sql.Timestamp.from(T0.minus(Duration.ofHours(10)))).update();
+        for (int i = 0; i < 18; i++) {
+            jdbc.sql("INSERT INTO insight_starts (user_id, started_at) VALUES (:id, :at)").param("id", user)
+                    .param("at", java.sql.Timestamp.from(T0.minusSeconds(60))).update();
+        }
+        String first = postingKey();
+        String second = postingKey();
+
+        assertThat(jobs.request(user, shared(first, hash("a")), T0)).isEqualTo(InsightJobs.Requested.STARTED);
+        assertThat(jobs.request(user, shared(second, hash("a")), T0)).isEqualTo(InsightJobs.Requested.STARTED);
+        assertThat(jobs.request(user, shared(first, hash("a")), T0)).isEqualTo(InsightJobs.Requested.JOINED);
+
+        var overLimit = org.junit.jupiter.api.Assertions.assertThrows(com.janovel.global.exception.CustomException.class,
+                () -> jobs.request(user, shared(postingKey(), hash("a")), T0));
+        assertThat(overLimit.getErrorCode())
+                .isEqualTo(com.janovel.domain.insight.exception.InsightErrorCode.INSIGHT_DAILY_LIMIT);
+
+        Instant nextDay = Instant.parse("2020-01-01T15:00:00Z");
+        assertThat(jobs.request(user, shared(postingKey(), hash("a")), nextDay)).isEqualTo(InsightJobs.Requested.STARTED);
+    }
 }

@@ -1,9 +1,12 @@
 package com.janovel.domain.insight.app;
 
 import com.janovel.domain.insight.dto.PostingInsight;
+import com.janovel.domain.insight.exception.InsightErrorCode;
+import com.janovel.global.exception.CustomException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -21,6 +24,8 @@ public class InsightJobs {
     static final Duration LEASE = Duration.ofMinutes(4);
     static final int MAX_ATTEMPTS = 2;
     static final Duration REFRESH_AFTER = Duration.ofDays(7);
+    static final int DAILY_STARTS = 20;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -54,7 +59,7 @@ public class InsightJobs {
         if (!due(row.jobState(), row.payload(), row.inputHash(), row.generatedAt(), target.inputHash(), now)) {
             return Requested.NOT_DUE;
         }
-        // 새 분석 시작 전 확인(하루 시작 건수 등)은 행을 잠근 이 자리에서 같은 트랜잭션으로 한다.
+        checkDailyLimit(userId, now);
         jdbc.sql("""
                 UPDATE posting_insights SET job_state = 'queued', job_input_hash = :inputHash,
                     job_requested_by = :userId, job_attempts = 0, lease_until = NULL, job_error = NULL,
@@ -75,6 +80,23 @@ public class InsightJobs {
                 .param("now", Timestamp.from(now))
                 .update();
         return Requested.STARTED;
+    }
+
+    /**
+     * 새 분석을 시작하기 전에 사용자별 하루(한국 시간) 시작 건수를 확인한다. 같은 사용자의 요청이 겹쳐도 넘지 않게
+     * 사용자 행을 잠근 채 세고, 시작 기록은 같은 트랜잭션에서 남긴다. 합류와 다시 분석할 수 없는 요청은 여기에 오지 않는다.
+     */
+    private void checkDailyLimit(long userId, Instant now) {
+        jdbc.sql("SELECT id FROM users WHERE id = :userId FOR NO KEY UPDATE").param("userId", userId)
+                .query(Long.class).optional();
+        Instant dayStart = now.atZone(SEOUL).toLocalDate().atStartOfDay(SEOUL).toInstant();
+        int started = jdbc.sql("SELECT count(*) FROM insight_starts WHERE user_id = :userId AND started_at >= :dayStart")
+                .param("userId", userId)
+                .param("dayStart", Timestamp.from(dayStart))
+                .query(Integer.class).single();
+        if (started >= DAILY_STARTS) {
+            throw new CustomException(InsightErrorCode.INSIGHT_DAILY_LIMIT);
+        }
     }
 
     /** 행이 없으면 만들고 잠근다. 동시에 처음 요청해도 키 유일 제약에서 한쪽이 기다렸다가 같은 행을 잠근다. */
