@@ -13,7 +13,7 @@ export function insightApi(send) {
 export function insightPanel(view) {
   const {state, result, refreshable, inputChanged} = view?.janovel ?? {state:'none'};
   const polling = state === 'queued' || state === 'running';
-  const mode = state === 'locked' ? 'locked' : result ? 'done' : polling ? 'working' : state === 'failed' ? 'failed' : state === 'done' ? 'done' : 'empty';
+  const mode = state === 'locked' ? 'locked' : result ? 'done' : polling ? 'working' : state === 'failed' ? 'failed' : 'empty';
   return {
     mode, polling,
     canRequest: state === 'none' || (state === 'failed' && !result),

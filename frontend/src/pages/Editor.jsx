@@ -270,9 +270,10 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[target,setTarget]=useState(view.target),[aiReference,setAiReference]=useState(null);
  const[historyOpen,setLeftOpen]=useState(true),[chatOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
  const[rightTab,setRightTab]=useState('chat'),[activePanel,setCompactView]=useState('writing'),[tourPanel,setTourPanel]=useState(null);
- const compactView=tourPanel||activePanel,rightOpen=chatOpen||tourPanel==='chat',insightTab=!essayTemplate&&!adding&&rightTab==='insight'&&tourPanel!=='chat',leftOpen=historyOpen||tourPanel==='history';
+ const compactView=tourPanel||activePanel,rightOpen=chatOpen||tourPanel==='chat',leftOpen=historyOpen||tourPanel==='history';
  const[editing,setEditing]=useState(null);
  const[adding,setAdding]=useState(false);
+ const insightTab=!essayTemplate&&!adding&&rightTab==='insight'&&tourPanel!=='chat';
  const questionForm=adding?newQuestion:editing;
  const[questionSaving,setQuestionSaving]=useState(false);
  const editTitle=useRef(null),addTab=useRef(null),promptField=useRef(null);
@@ -882,9 +883,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
      </div>)}
      {rightOpen&&!insightTab&&<><small>Q{adding?a.questions.length+1:qi+1}</small>{!adding&&<ClearChatButton clear={chat.clear} disabled={chatBusy||!chat.query.data?.length}/>}</>}
     </div>
-    <div className="editor-chat-content" id="chat-tab-panel" hidden={!rightOpen||adding||insightTab}>{chatPanel}</div>
-    {!essayTemplate&&!adding&&<div id="insight-tab-panel" className="editor-insight-content" hidden={!rightOpen||!insightTab}>
-     <PostingInsight applicationId={a.id} active={rightOpen&&insightTab} onOpenSettings={onOpenSettings}/>
+    <div className="editor-chat-content" id="chat-tab-panel" role="tabpanel" aria-labelledby="panel-tab-chat" hidden={!rightOpen||adding||insightTab}>{chatPanel}</div>
+    {!essayTemplate&&!adding&&<div id="insight-tab-panel" role="tabpanel" aria-labelledby="panel-tab-insight" className="editor-insight-content" hidden={!rightOpen||!insightTab}>
+     <PostingInsight applicationId={a.id} active={rightOpen&&insightTab} onOpenSettings={()=>onOpenSettings('guide')}/>
     </div>}
     {rightOpen&&adding&&<p className="chat-empty muted">문항을 추가하면 대화를 시작할 수 있어요.</p>}
    </aside>

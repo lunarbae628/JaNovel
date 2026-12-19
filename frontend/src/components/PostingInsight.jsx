@@ -49,7 +49,7 @@ function JaNovelResult({view, panel, onRefresh, refreshing}) {
 function MineResult({mine, onRemove, removing}) {
   return <>
     <p className="insight-meta">{day(mine.updatedAt)}</p>
-    <div className="insight-markdown"><Markdown urlTransform={url=>safeHref(url)??''} components={{a:markdownLink}}>{mine.markdown}</Markdown></div>
+    <div className="insight-markdown"><Markdown disallowedElements={['img']} urlTransform={url=>safeHref(url)??''} components={{a:markdownLink}}>{mine.markdown}</Markdown></div>
     <div className="insight-actions">
       <button type="button" className="text-button danger" disabled={removing} onClick={onRemove}><Trash2 size={13}/>삭제</button>
     </div>
@@ -68,7 +68,8 @@ export default function PostingInsight({applicationId, active, onOpenSettings}) 
     refetchInterval: q => insightPanel(q.state.data).polling ? 2500 : false,
   });
   const store = view => client.setQueryData(insightKey(applicationId), view);
-  const request = useMutation({mutationFn: () => api.request(applicationId), onSuccess: store});
+  const request = useMutation({mutationFn: () => api.request(applicationId), onSuccess: store,
+    onError: error => { if ([403, 409].includes(error.status)) client.invalidateQueries({queryKey: insightKey(applicationId)}); }});
   const removeMine = useMutation({
     mutationFn: () => api.removeMine(applicationId),
     onSuccess: () => { setSource('janovel'); client.setQueryData(insightKey(applicationId), view => view && {...view, mine:null}); },

@@ -42,6 +42,7 @@ test('분석 중에는 2~3초 간격 확인을 켜고 이전 결과를 유지한
   assert.equal(insightPanel(view({state:'failed'})).mode, 'failed');
   assert.equal(insightPanel(view({state:'failed', result})).mode, 'done');
   assert.equal(insightPanel(view({state:'done', result})).polling, false);
+  assert.equal(insightPanel(view({state:'done'})).mode, 'empty');
 });
 
 test('공고가 바뀌면 안내를 띄우고 다시 분석을 허용한다', () => {
