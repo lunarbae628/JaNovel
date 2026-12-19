@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {insightApi, insightKey, insightPanel, insightSections, safeHref} from '../src/insight-api.js';
@@ -69,4 +70,17 @@ test('안전하지 않은 링크는 렌더링하지 않는다', () => {
   assert.equal(safeHref('https://example.com/a'), 'https://example.com/a');
   assert.equal(safeHref('http://example.com'), 'http://example.com/');
   assert.equal(safeHref('mailto:a@b.co'), 'mailto:a@b.co');
+});
+
+test('실제 저장된 인사이트도 모든 표시 값이 문자열이다', () => {
+  const real = JSON.parse(readFileSync(new URL('./fixtures/posting-insight.json', import.meta.url), 'utf8'));
+  const sections = insightSections(real);
+  assert.ok(sections.length >= 4);
+  assert.equal(sections.find(s => s.key === 'company').items[0].text.startsWith('‘모노랩’'), true);
+  assert.equal(sections.find(s => s.key === 'caveats').items.length, 3);
+  for (const section of sections) for (const item of section.items) {
+    assert.equal(typeof item.text, 'string');
+    for (const key of ['detail', 'quote']) if (key in item) assert.equal(typeof item[key], 'string');
+    assert.ok(item.sourceIds.every(id => typeof id === 'string'));
+  }
 });

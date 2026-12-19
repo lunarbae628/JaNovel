@@ -95,7 +95,7 @@ export default function PostingInsight({applicationId, active, onOpenSettings}) 
           {panel.mode==='working'&&<p className="insight-state"><Loader2 size={14} className="insight-spin"/>분석 중이에요. 1~2분 걸려요.</p>}
           {panel.mode==='failed'&&<p className="insight-state">분석하지 못했어요. 다시 시도해 주세요. <button type="button" className="text-button" disabled={request.isPending} onClick={start}>다시 시도</button></p>}
           {panel.mode==='done'&&<JaNovelResult view={view} panel={panel} refreshing={request.isPending} onRefresh={start}/>}
-          {!view.mine&&<p className="insight-mcp"><button type="button" className="text-button" onClick={onOpenSettings}>내 AI 인사이트는 MCP 연결 안내</button></p>}
+          {!view.mine&&<p className="insight-mcp"><button type="button" className="text-button" onClick={onOpenSettings}>내 AI로 인사이트 만들기</button></p>}
         </>)}
       {error&&<p className="insight-notice" role="alert">{failure(error)}</p>}
     </div>
