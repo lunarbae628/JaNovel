@@ -21,9 +21,12 @@ import com.janovel.domain.chat.client.ChatPrompt;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.dto.WritingFeedback;
+import com.janovel.domain.insight.app.MyInsights;
+import com.janovel.domain.settings.app.UserSettings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,9 +41,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
@@ -53,7 +58,8 @@ class ChatMaterialsTests {
     @Autowired JsonMapper json;
     @Autowired TestUsers users;
     @Autowired ChatMaterials chatMaterials;
-    @Autowired com.janovel.domain.insight.app.MyInsights myInsights;
+    @Autowired MyInsights myInsights;
+    @MockitoSpyBean UserSettings settings;
     @MockitoBean ChatModel model;
 
     private final List<ChatPrompt> prompts = new ArrayList<>();
@@ -572,5 +578,21 @@ class ChatMaterialsTests {
         assertThat(both.path("myInsight").asString()).isEqualTo("# 내 분석");
         var none = json.readTree(chatMaterials.prepare(user, question, send, InsightChoice.NONE).prompt().materials());
         assertThat(none.has("insight") || none.has("myInsight")).isFalse();
+    }
+
+    @Test
+    @DisplayName("세 인자 prepare로 들어온 실제 초안 경로도 자료를 읽는 동안 읽기 전용 트랜잭션을 유지한다")
+    void threeArgPrepareRunsInReadOnlyTransaction() {
+        var active = new AtomicBoolean();
+        var readOnly = new AtomicBoolean();
+        doAnswer(call -> {
+            active.set(TransactionSynchronizationManager.isActualTransactionActive());
+            readOnly.set(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+            return call.callRealMethod();
+        }).when(settings).find(user);
+        var send = new ChatSend("t1", "draft", "도와줘", "현재 본문", null, List.of(), null, null);
+        chatMaterials.prepare(user, question, send);
+        assertThat(active).isTrue();
+        assertThat(readOnly).isTrue();
     }
 }
