@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +20,12 @@ class AiSubscriptionsTests {
     @Autowired AiSubscriptions subscriptions;
     @Autowired TestUsers users;
     @Autowired JdbcClient jdbc;
+    private final String event = "subscriptions-test-" + UUID.randomUUID();
+
+    @AfterEach
+    void deleteEvent() {
+        jdbc.sql("DELETE FROM ai_events WHERE name = ?").param(event).update();
+    }
 
     private void plan(long user, String plan, String startsAt, String endsAt) {
         jdbc.sql("""
@@ -67,8 +75,8 @@ class AiSubscriptionsTests {
         plan(user, "free", "-1 day", null);
         jdbc.sql("""
                 INSERT INTO ai_events (name, starts_at, ends_at, monthly_limit)
-                VALUES ('test-event', now() - interval '1 day', now() + interval '1 day', NULL)
-                """).update();
+                VALUES (?, now() - interval '1 day', now() + interval '1 day', NULL)
+                """).param(event).update();
         assertThat(subscriptions.isSubscriber(user)).isFalse();
     }
 }
