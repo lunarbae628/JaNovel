@@ -463,13 +463,14 @@
     overflow: visible;
   }
   .editor-view-switch {
-    display: grid; grid-template-columns: 42px repeat(3, minmax(0, 1fr)); gap: 4px;
+    display: grid; grid-template-columns: 42px; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 4px;
     padding: 5px 12px; border-bottom: 1px solid var(--border); background: #f6f8fb;
   }
   .editor-view-switch :is(a, button) {
     display: flex; align-items: center; justify-content: center; gap: 7px;
-    min-height: 37px; border-radius: 6px; color: #586274; font-size: 13px;
+    min-height: 37px; border-radius: 6px; color: #586274; font-size: 13px; white-space: nowrap;
   }
+  .editor-view-switch button { min-width: 0; padding-inline: 4px; }
   .editor-applications-link { display: none; }
   .editor-view-switch button[aria-pressed=true] { color: var(--primary); background: #eaf0fa; font-weight: 700; }
   .editor-layout .panel-resizer, .editor-layout .history-panel, .editor-layout .chat-panel,
@@ -564,3 +565,9 @@
 .posting-optional > summary::-webkit-details-marker {display:none}
 .posting-optional[open] > summary svg {transform:rotate(180deg)}
 .posting-optional .posting-group-heading:empty {display:none}
+
+@media (max-width: 480px) {
+  .editor-view-switch { padding-inline: 8px; }
+  .editor-view-switch button { gap: 0; font-size: 12px; }
+  .editor-view-switch button > svg { display: none; }
+}
