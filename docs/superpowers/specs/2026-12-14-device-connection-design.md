@@ -1,6 +1,8 @@
 # 기기 연결 설계
 
-2026-12-14 작성 · 2026-12-18 수정 · 사용자 PC의 Codex가 JaNovel 웹 채팅의 모든 AI 작업에 무료로 답한다. Claude Code는 다음 단계 · 원문 기획: [AI 방향과 연결 검토](../../planning/05-local-agent-chat-review.md#기기-연결)
+2026-12-14 작성 · 2026-12-20 수정 · 사용자 PC의 Codex가 JaNovel 웹 채팅의 모든 AI 작업에 무료로 답한다. Claude Code는 다음 단계 · 원문 기획: [AI 방향과 연결 검토](../../planning/05-local-agent-chat-review.md#기기-연결)
+
+> **공개 조건 (2026-12-20).** Codex app-server 문서는 app-server 로그인을 "commercial or hosted services"에 허용한 적이 없다고 밝힌다. JaNovel은 호스팅 서비스라 기기 답을 무료로 해도 여기에 해당할 수 있다. 구현은 진행하되 운영에서는 기능을 꺼 둔다(`janovel.device.enabled`). 정식 도메인을 산 뒤 OpenAI의 Sign in with ChatGPT 대기 명단에 신청하고, 승인되거나 서면으로 허용을 확인한 뒤 공개한다. [의사결정 로그](../../DECISION_LOG.md) · [제공 조건 확인](../../planning/05-local-agent-chat-review.md#제공-조건-확인)
 
 ## 왜 만드나
 

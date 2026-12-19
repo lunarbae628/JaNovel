@@ -1,5 +1,12 @@
 # JaNovel 의사결정 로그
 ---
+### [2026-12-20] Codex 기기 연결은 구현하고 공개는 OpenAI 승인 뒤로
+
+- **문제** 구현 전 확인에서 Codex app-server 문서가 "App-server authentication has never been permitted for commercial or hosted services."라고 밝힌 것을 찾았다. JaNovel은 호스팅 서버가 요청을 만들고 답을 저장하며 구독 결제를 계획하므로, 기기 답을 무료로 해도 이 제한에 해당할 수 있다.
+- **결정과 이유** 사용자는 처음에 구현을 멈추고 조건부터 확인하기로 했다가, 구현은 진행하고 정식 도메인을 산 뒤 Sign in with ChatGPT 대기 명단에 신청하기로 바꿨다. 본인 계정에서만 쓰는 안은 서버가 호스팅되어 있어 "로컬에서 도는 개인 프로젝트"에 해당하는지 불분명해 택하지 않았다.
+- **결과와 한계** `main` 푸시가 운영에 자동 배포되므로 기능 스위치 `janovel.device.enabled`를 두어 승인 전까지 운영에서는 끈다. [기기 연결 설계](superpowers/specs/2026-12-14-device-connection-design.md)와 [개발 순서](planning/01-product-plan.md#개발-순서와-완료-확인)에 공개 조건을 적었다. 승인되지 않으면 구현한 기능을 공개하지 못한다.
+
+---
 ### [2026-12-18] AI 제안 조정 · 자소서 사용법에 버전과 스냅샷 안내 추가
 
 - **문제** AI가 처음 만든 자소서 사용법은 AI 채팅과 수정안 검토만 안내했다. 사용자는 사용법을 눌러도 AI 채팅에만 안내가 뜬다고 지적했다.

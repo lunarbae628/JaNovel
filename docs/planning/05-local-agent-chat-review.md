@@ -1,6 +1,6 @@
 # AI 방향과 연결 검토
 
-2026-11-23 정리 · 2026-12-18 수정 · 자소서 첨삭·경험 추출과 기기 연결, MCP 자소서·제출본·면접 권한, 플러그인 출시 절차와 문항당 원가 측정
+2026-11-23 정리 · 2026-12-20 수정 · 자소서 첨삭·경험 추출과 기기 연결, MCP 자소서·제출본·면접 권한, 플러그인 출시 절차와 문항당 원가 측정, Codex 기기 연결 공개 조건
 
 ## 현재 구현
 
@@ -19,7 +19,7 @@ JaNovel 웹 채팅에서 초안과 첨삭을 요청할 때는 JaNovel AI 또는 
 | 대상 | 일반 사용자 | Codex·Claude Code를 쓰는 개발자 |
 | 요금 | 구독. 무료 요금제에도 하루 사용 횟수를 둔다. | 무료. JaNovel 모델 비용이 들지 않아 요금제 횟수에서 차감하지 않는다. [요금 구조](01-product-plan.md#먼저-검증할-후보와-보류-항목) |
 
-Sign in with ChatGPT는 JaNovel 웹 채팅에서 사용자의 ChatGPT 요금제를 쓰므로 기기 연결 갈래에 둔다. 서비스를 배포한 뒤 관심 양식을 내고 승인을 기다린다.
+Sign in with ChatGPT는 JaNovel 웹 채팅에서 사용자의 ChatGPT 요금제를 쓰므로 기기 연결 갈래에 둔다. 대기 명단에 신청하고 승인을 기다린다.
 
 외부에서 쓰던 ChatGPT·Claude 대화는 [JaNovel MCP](#내-ai에서-janovel-쓰기-mcp)로 연결한다. 사용자가 직접 허용한 범위에서 자소서를 작성하고 제출본과 면접 질문도 관리한다.
 
@@ -106,6 +106,8 @@ JaNovel 웹 채팅에서 자소서 초안 작성과 첨삭·피드백을 한다.
 
 macOS에서 Codex를 먼저 지원하고 Windows와 Claude Code는 후속 단계에서 다룬다. 기기 등록과 웹 채팅 중계 방식은 [기기 연결 설계](../superpowers/specs/2026-12-14-device-connection-design.md)에 정리했다.
 
+**공개 조건(2026-12-20).** Codex app-server 로그인은 상업·호스팅 서비스에 허용되지 않는다([제공 조건 확인](#제공-조건-확인)). JaNovel은 호스팅 서비스이므로 기기 답을 무료로 해도 해당할 수 있다. 그래서 Codex 기기 연결은 구현해 두되 운영에서는 꺼 두고, 정식 도메인을 산 뒤 Sign in with ChatGPT 대기 명단에 신청해 승인되거나 서면으로 허용을 확인하면 공개한다.
+
 사용자 PC의 Codex·Claude Code가 JaNovel 웹 채팅 요청을 받아 응답한다. 보안을 위해 사용자 PC에 등록된 MCP·플러그인·스킬·지침과 웹 검색은 끈 전용 설정으로 실행하고, Claude·ChatGPT 웹의 기억과 프로젝트도 따라오지 않는다. PC나 세션이 꺼져 있으면 쓸 수 없다. 사용자가 고른 JaNovel 자료는 중계 서버가 메시지에 붙여 보낸다. 응답을 수정 후보로 저장하는 로직은 JaNovel AI와 같은 서버 로직을 쓰고, JaNovel AI의 모든 작업을 기기로도 보내며 기기로 받은 답은 무료다. 기기에는 답 형식과 사실·보안 기본 규칙만 보내고 JaNovel AI의 문체·첨삭 원칙은 보내지 않는다.
 
 **로컬 권한.** 기기 연결은 설치할 때 만드는 JaNovel 전용 작업 폴더에서만 실행하고, 그 폴더 밖의 파일 읽기와 파일 쓰기, 셸 실행을 설정으로 막는다. 승인 요청을 자동으로 거부하는 것만으로는 승인 없이 되는 읽기와 사용자가 미리 허용해 둔 도구를 막지 못한다. 웹 메시지나 공고 본문에 숨은 지시가 PC의 파일을 읽어 웹 응답에 싣거나 PC를 바꾸지 않게 하기 위해서다. 제한을 강제할 수 없는 환경이면 연결을 거부한다.
@@ -120,7 +122,7 @@ macOS에서 Codex를 먼저 지원하고 Windows와 Claude Code는 후속 단계
 
 - **Claude 사용자 지정 커넥터(JaNovel MCP).** Free·Pro·Max·Ultra·Team·Enterprise 플랜의 Claude 웹·데스크톱·Cowork·모바일 앱에서 쓴다. Free는 1개로 제한된다. Team·Enterprise는 소유자 등 관리 권한이 있는 사람이 추가한다. Anthropic 클라우드에서 서버로 연결하므로 서버는 공용 인터넷의 443 포트 HTTPS로 열려 있어야 한다. OAuth 클라이언트는 Claude의 공개 신원·자동 등록·직접 등록 중 고르며, 콜백 주소는 `https://claude.ai/api/mcp/auth_callback`이다. [Claude 커넥터 안내](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 - **ChatGPT 사용자 지정 MCP(JaNovel MCP).** 개인 요금제는 Free·Go·Plus·Pro다. 요금제 표에는 개발자 모드(베타)가 Plus·Pro에 있고 Free·Go에는 없다. 도움말은 직접 추가한 서버의 전체 MCP(쓰기 포함)를 Business·Enterprise/Edu의 ChatGPT 웹으로 안내하고, Pro는 읽기·조회 권한으로 연결한다고 적는다. Plus는 언급하지 않는다. 두 문서가 어긋났지만, 실험에서 Plus 개인 계정의 웹 개발자 모드로 쓰기 도구 호출이 성공했다. 직접 추가한 서버는 웹에서만 쓰고 모바일은 지원하지 않는다. 게시된 플러그인 목록은 모든 요금제에서 쓸 수 있으며 사용자 승인을 거쳐 쓰기 작업을 한다. 개별 플러그인의 사용 범위는 요금제·지역·작업공간에 따라 다르다. OAuth 서버는 리프레시 토큰을 발급하고 `offline_access` 범위를 메타데이터에 노출해야 재인증 없이 유지된다. 도구에는 읽기 전용·파괴적 동작 여부를 표시한다. [요금제](https://chatgpt.com/pricing) · [사용자 지정 MCP](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta) · [플러그인](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt) · [연결과 시험](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt) · [게시 지침](https://developers.openai.com/apps-sdk/app-submission-guidelines)
-- **Codex app-server.** 다른 제품에 Codex를 내장하는 공식 프로토콜이다. 기본 전송은 stdio(JSONL)이고 WebSocket은 실험 단계라 쓰지 않는다. 응답은 `item/agentMessage/delta`로 스트리밍되고 `turn/completed`의 상태로 성공을 판단한다. 샌드박스는 읽기 전용을 지정할 수 있다. Codex 로그인은 ChatGPT 구독 또는 API 키이며 `~/.codex`에 저장된다. 연결 프로그램이 실행한 app-server는 기존 CLI 로그인을 그대로 썼다(실험 B2). 오픈소스 앱이 사용자의 ChatGPT 플랜 토큰을 app-server에 넘기는 공식 경로도 있다. [app-server](https://developers.openai.com/codex/app-server) · [플랜 토큰 공유](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+- **Codex app-server.** 다른 제품에 Codex를 내장하는 공식 프로토콜이다. 기본 전송은 stdio(JSONL)이고 WebSocket은 실험 단계라 쓰지 않는다. 응답은 `item/agentMessage/delta`로 스트리밍되고 `turn/completed`의 상태로 성공을 판단한다. 샌드박스는 읽기 전용을 지정할 수 있다. Codex 로그인은 ChatGPT 구독 또는 API 키이며 `~/.codex`에 저장된다. 연결 프로그램이 실행한 app-server는 기존 CLI 로그인을 그대로 썼다(실험 B2). 오픈소스 앱이 사용자의 ChatGPT 플랜 토큰을 app-server에 넘기는 공식 경로도 있다. 2026-12-19 확인: 기존 로컬·오픈소스 앱은 app-server 로그인을 계속 쓸 수 있지만 "App-server authentication has never been permitted for commercial or hosted services."이고, 그 용도에는 Sign in with ChatGPT를 쓰라고 안내한다. Sign in with ChatGPT 안내서도 플랜 사용을 로컬에서 도는 오픈소스·개인 프로젝트로 한정하고 유료나 원격 호스팅 앱은 대기 명단을 거치게 한다. [app-server](https://developers.openai.com/codex/app-server) · [플랜 토큰 공유](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
 - **Claude Code.** Anthropic은 제3자 개발자가 자기 앱에 Claude.ai 로그인을 제공하는 것을 허용하지 않는다. 사용자 대신 Free·Pro·Max·Ultra 플랜 자격으로 요청을 중계하는 것도 허용하지 않으며, 사전 승인은 예외다. 사용자가 수정하지 않은 Claude Code에 본인 구독으로 로그인하는 것은 막지 않는다. 그래서 연결 프로그램이 `claude -p`나 Agent SDK로 Claude Code를 대신 실행하는 방식은 쓰지 않는다. 그 방식이 허용되는지는 문서가 안내하는 영업팀 문의로 확인한다. [법적 고지와 준수](https://code.claude.com/docs/en/legal-and-compliance) · [Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview)
 - **Claude Code Channels.** 채널은 실행 중인 Claude Code 세션에 외부 이벤트를 넣는 MCP 서버다. 같은 채널로 답장을 보내 채팅 중계처럼 쓸 수 있다. 연구 미리보기 단계이며 `--channels` 문법과 프로토콜이 바뀔 수 있다. 직접 만든 채널은 Anthropic 허용 목록에 오르기 전에는 대화형 세션에서 `--dangerously-load-development-channels`로만 시험할 수 있고, `-p`나 Agent SDK에서는 이 플래그가 무시된다. claude.ai 로그인이나 Console API 키가 필요하다. Pro·Max·Ultra 개인은 세션마다 켜고, Team·Enterprise는 소유자가 허용해야 한다. Free는 문서에 언급이 없다. 세션이 열려 있을 때만 메시지를 받는다. 보낸 사람을 검증하지 않은 채널은 프롬프트 인젝션 통로가 된다. [Channels](https://code.claude.com/docs/en/channels) · [Channels 참조](https://code.claude.com/docs/en/channels-reference)
 - **Sign in with ChatGPT(승인 대기).** 웹사이트 로그인은 표준 OIDC(인증 코드와 PKCE)이며, 선정된 상업 파트너 대상의 제한 시범이라 client ID를 신청해야 한다. 플랜 사용(`offline_access resource.invoke chatgpt.tokens.use.direct`, `resource=https://api.openai.com/v1`)은 오픈소스·로컬 앱 대상이다. 유료나 원격 호스팅 앱은 관심 양식이 필요하다. Plus는 5시간 사용 한도를 모든 앱이 공유한다. `max_output_tokens`, `temperature`, 파일 업로드와 호스팅 MCP는 지원하지 않는다. 토큰은 서버의 보호된 저장소에만 두며 액세스 토큰은 3,600초, 리프레시 토큰은 30일이다. 외부에서 ChatGPT·Claude 웹의 기억과 대화 이력을 쓰는 공개 통로는 없고, Claude는 제3자 서비스의 Claude.ai 로그인을 허용하지 않는다. 그래서 ChatGPT 웹 구독을 JaNovel 웹 채팅에서 쓰는 경로는 이 방식뿐이다. [Sign in with ChatGPT](https://developers.openai.com/siwc) · [client ID 요청](https://developers.openai.com/siwc/request-client-id)
