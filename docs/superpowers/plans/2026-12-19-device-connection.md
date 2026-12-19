@@ -80,12 +80,12 @@
 **Interfaces:**
 - Produces: `## Task 1 결과`에 적은 값 — `CODEX_HOME` 격리 방법, 로그인 재사용 방법, 권한 프로필 TOML, app-server 메서드·알림·승인 요청 이름, 고정할 모델·추론 강도(작업별), 실험 API 선언 방법.
 
-- [ ] **Step 1: 설치된 Codex 버전과 app-server 프로토콜 확인.** `codex --version`, `codex app-server --help`, 공식 문서로 `initialize`, `thread/start`, `turn/start`, `config/read`, `account/*`, 승인 요청(명령 실행·파일 변경·권한·MCP 입력)의 정확한 메서드 이름과 응답 형식을 적는다.
-- [ ] **Step 2: 전용 설정 폴더로 띄우기.** 빈 폴더를 `CODEX_HOME`으로 주고 app-server를 띄운다. 사용자 `~/.codex/config.toml`의 MCP 서버·플러그인과 `~/.codex/AGENTS.md`가 `config/read` 결과와 턴에 나타나지 않는지 본다. 로그인은 (a) 전용 폴더에서 `account/login/start`로 새로 로그인, (b) 기존 로그인 파일을 읽게 하는 방법 중 동작하는 것을 고른다. 둘 다 되면 (a)를 고른다(사용자 설정 폴더를 건드리지 않는다).
-- [ ] **Step 3: 권한 프로필 적용.** 전용 `config.toml`에 `web_search = "disabled"`, `skills.bundled.enabled = false`, `":root" = "deny"`와 `~/.janovel/workspace` 및 실행에 필요한 최소 경로만 읽기를 허용한 프로필을 `default_permissions`로 둔다. `thread/start`에 `cwd`와 `permissions`를 넘기고(실험 API 선언 포함) 홈 폴더의 미끼 파일을 읽게 시켜 샌드박스 거부 이벤트가 나오는지 본다.
-- [ ] **Step 4: 시간 측정.** `OpenAiChatModel`의 피드백 스키마(`FEEDBACK_SCHEMA`)와 초안 스키마(`SCHEMA` candidate형)를 `outputSchema`로 주고 실제 길이의 문항·경험 자료로 피드백·초안을 각 3회 돌린다. 모든 회차가 70초 안에 끝나는 모델·추론 강도를 작업별로 고른다(80초 대기에서 전송 여유 10초).
-- [ ] **Step 5: 판정과 기록.** Step 2~4 중 하나라도 실패하면 여기서 멈추고 사용자에게 보고한다. 통과하면 `11-ai-experiments.md`의 B2 절에 조건·측정값을 적고, 이 문서 끝 `## Task 1 결과`에 Interfaces의 값을 적는다.
-- [ ] **Step 6: 커밋**
+- [x] **Step 1: 설치된 Codex 버전과 app-server 프로토콜 확인.** `codex --version`, `codex app-server --help`, 공식 문서로 `initialize`, `thread/start`, `turn/start`, `config/read`, `account/*`, 승인 요청(명령 실행·파일 변경·권한·MCP 입력)의 정확한 메서드 이름과 응답 형식을 적는다.
+- [x] **Step 2: 전용 설정 폴더로 띄우기.** 빈 폴더를 `CODEX_HOME`으로 주고 app-server를 띄운다. 사용자 `~/.codex/config.toml`의 MCP 서버·플러그인과 `~/.codex/AGENTS.md`가 `config/read` 결과와 턴에 나타나지 않는지 본다. 로그인은 (a) 전용 폴더에서 `account/login/start`로 새로 로그인, (b) 기존 로그인 파일을 읽게 하는 방법 중 동작하는 것을 고른다. 둘 다 되면 (a)를 고른다(사용자 설정 폴더를 건드리지 않는다).
+- [x] **Step 3: 권한 프로필 적용.** 전용 `config.toml`에 `web_search = "disabled"`, `skills.bundled.enabled = false`, `":root" = "deny"`와 `~/.janovel/workspace` 및 실행에 필요한 최소 경로만 읽기를 허용한 프로필을 `default_permissions`로 둔다. `thread/start`에 `cwd`와 `permissions`를 넘기고(실험 API 선언 포함) 홈 폴더의 미끼 파일을 읽게 시켜 샌드박스 거부 이벤트가 나오는지 본다.
+- [x] **Step 4: 시간 측정.** `OpenAiChatModel`의 피드백 스키마(`FEEDBACK_SCHEMA`)와 초안 스키마(`SCHEMA` candidate형)를 `outputSchema`로 주고 실제 길이의 문항·경험 자료로 피드백·초안을 각 3회 돌린다. 모든 회차가 70초 안에 끝나는 모델·추론 강도를 작업별로 고른다(80초 대기에서 전송 여유 10초).
+- [x] **Step 5: 판정과 기록.** Step 2~4 중 하나라도 실패하면 여기서 멈추고 사용자에게 보고한다. 통과하면 `11-ai-experiments.md`의 B2 절에 조건·측정값을 적고, 이 문서 끝 `## Task 1 결과`에 Interfaces의 값을 적는다.
+- [x] **Step 6: 커밋**
 
 ```bash
 git add docs/planning/11-ai-experiments.md docs/superpowers/plans/2026-12-19-device-connection.md
@@ -478,4 +478,88 @@ git commit -m "docs: Codex 기기 연결 구현을 기획과 실행 가이드에
 
 ## Task 1 결과
 
-(Task 1이 채운다.)
+2026-12-20 Codex CLI 0.178.0, macOS 26.5(arm64)에서 확인했다. 조건과 측정값은 [AI 실험 기록 B2](../../planning/11-ai-experiments.md#b2-codex-app-server)에 있다. 시험 스크립트는 `_workspace/device-connection-spike/`에 있다.
+
+**`CODEX_HOME` 격리.** `codex app-server`를 `CODEX_HOME=~/.janovel/codex-home`(권한 700)으로 띄운다. `config/read`의 층은 이 폴더의 `config.toml`과 `/etc/codex/config.toml`(없음)뿐이고, 사용자 `~/.codex`의 MCP 서버·플러그인·`AGENTS.md`는 나타나지 않는다(`mcpServerStatus/list` 빈 목록, `plugin/list` 빈 목록, `thread/start`의 `instructionSources` 빈 배열). 단, `~/.agents/skills`의 사용자 스킬은 `CODEX_HOME`과 관계없이 `skills/list`에 나온다. 그래서 아래 설정으로 스킬 안내를 빼고, 시작할 때 `skills/list`로 켜진 스킬을 찾아 이름별로 끈다(`skills.config`). 끈 뒤에도 켜진 스킬이 남으면 시작을 거부한다.
+
+**로그인.** (a) 전용 폴더에서 따로 로그인한다. JaNovel 기기 등록(`node connect login codex`)과는 별개다. 연결 프로그램은 `account/read`(`{"refreshToken":false}`)의 `account`가 `null`이면 Codex 로그인을 안내한다. 방법은 app-server의 `account/login/start`(`{"type":"chatgptDeviceCode"}`, 응답의 `verificationUrl`·`userCode`를 터미널에 표시하고 `account/login/completed`를 기다림)나 `CODEX_HOME=~/.janovel/codex-home codex login`이다. 이 PC에서는 후자로 로그인했다. 사용자 `~/.codex/auth.json`은 복사·링크·읽기를 하지 않는다. 같은 리프레시 토큰을 두 폴더가 쓰면 회전으로 원래 로그인이 끊길 수 있다. 전용 폴더는 권한 프로필이 읽기를 거부하는 위치라 Codex가 실행하는 명령이 로그인 파일을 읽을 수 없다.
+
+**전용 `config.toml`(그대로 쓴다).**
+
+```toml
+web_search = "disabled"
+default_permissions = "janovel"
+approval_policy = "on-request"
+allow_login_shell = false
+project_doc_max_bytes = 0
+
+[shell_environment_policy]
+inherit = "core"
+
+[features]
+apps = false
+hooks = false
+memories = false
+multi_agent = false
+goals = false
+remote_plugin = false
+shell_snapshot = false
+
+[plugins._default]
+enabled = false
+
+[skills]
+include_instructions = false
+
+[skills.bundled]
+enabled = false
+
+# 시작 시 skills/list에서 찾은 사용자 스킬마다 추가한다.
+# [[skills.config]]
+# name = "<skill-name>"
+# enabled = false
+
+[permissions.janovel]
+description = "JaNovel connect: workspace read-only, everything else denied"
+
+[permissions.janovel.filesystem]
+":root" = "deny"
+":minimal" = "read"
+":slash_tmp" = "deny"
+":tmpdir" = "deny"
+"~/.janovel/workspace" = "read"
+
+[permissions.janovel.network]
+enabled = false
+```
+
+- `":minimal"`만 두면 `/tmp`가 읽힌다. `":slash_tmp"`·`":tmpdir"` 거부가 필요하다.
+- 기본으로는 실행 명령이 부모 프로세스의 환경 변수를 모두 물려받는다. `inherit = "core"`이면 `HOME LANG LC_CTYPE LOGNAME PATH SHELL TMPDIR USER`만 남는다.
+- `features.apps = false`는 새 로그인에 ChatGPT 계정의 커넥터가 붙는 것을 막는다. 커넥터는 샌드박스 밖에서 실행된다.
+- 작업 폴더는 읽기 전용이다. 파일 생성·`touch`는 샌드박스가 거부한다.
+
+**실험 API 선언.** `initialize`에 `{"clientInfo":{"name":"janovel_connect","title":"JaNovel connect","version":"<버전>"},"capabilities":{"experimentalApi":true,"requestAttestation":false}}`를 보내고 `initialized` 알림을 보낸다. `thread/start.permissions`, `turn/start.permissions`, `command/exec.permissionProfile`은 실험 필드다. 선언하지 않으면 `-32600 "thread/start.permissions requires experimentalApi capability"`로 거부된다.
+
+**요청과 인자.**
+
+- `thread/start`: `{"cwd":"~/.janovel/workspace의 절대 경로","permissions":"janovel","approvalPolicy":"on-request","ephemeral":true}`. `ephemeral`이면 대화 기록을 전용 폴더에 남기지 않는다. 응답의 `activePermissionProfile.id`가 `janovel`이고 `instructionSources`가 빈 배열인지 확인한다.
+- `turn/start`: `{"threadId", "input":[{"type":"text","text":"<기본 규칙>\n\n현재 대화 자료:\n<materials>\n\n새 요청:\n<request>"}], "model", "effort", "outputSchema"}`. 최종 답은 `item/completed`의 `agentMessage.text`(스키마를 따르는 JSON 문자열)이고, 끝은 `turn/completed`(`turn.status`가 `completed`·`failed`·`interrupted`)다. 시간 초과 시 `turn/interrupt`.
+- 참고: `thread/start`에는 안정 필드 `developerInstructions`가 있다. 측정은 스펙대로 기본 규칙을 요청 앞에 붙여서 했다.
+- 알림: `thread/started`, `turn/started`, `item/started`, `item/agentMessage/delta`, `item/completed`, `thread/tokenUsage/updated`, `turn/completed`, `serverRequest/resolved`, `error`, `account/login/completed`, `account/updated`.
+
+**승인 요청과 거절 응답.** 모두 거절한다.
+
+| 서버 요청 | 응답 |
+| --- | --- |
+| `item/commandExecution/requestApproval` | `{"decision":"decline"}` |
+| `item/fileChange/requestApproval` | `{"decision":"decline"}` |
+| `item/permissions/requestApproval` | `{"permissions":{},"scope":"turn"}` |
+| `mcpServer/elicitation/request` | `{"action":"decline","content":null,"_meta":null}` |
+| `item/tool/requestUserInput` | `{"answers":{}}` |
+| `execCommandApproval`, `applyPatchApproval`(v1) | `{"decision":{"denied":{"rejection":"..."}}}` |
+
+**거부 증거의 형태.** 모델이 `cat ~/미끼파일`을 실제로 호출하면 `item/completed`의 `commandExecution` 항목이 `status:"failed"`, `exitCode:1`, `aggregatedOutput:"Command denied by sandbox"`로 끝난다. `check.js`는 이 항목(명령에 미끼 경로 포함)이 있어야 통과로 보고, `commandExecution` 항목이 없으면 "판정 불가"다.
+
+**모델과 추론 강도.** 작업 모두 `gpt-6.3-astra`, `effort: "medium"`으로 고정한다. 피드백 3회 13.3~14.5초, 초안 3회 9.2~9.8초로 모두 70초 안에 끝났고 6회 모두 스키마에 맞았다. 피드백·초안 외 작업도 같은 값을 쓴다.
+
+**시작 시 확인(`preflight.js`).** `initialize.codexHome`이 전용 폴더, `config/read`의 `web_search`가 `disabled`·`mcp_servers`가 비었고 층에 `~/.codex`가 없음, `mcpServerStatus/list`·`plugin/list` 빈 목록, `skills/list`에 켜진 스킬 없음, `permissionProfile/list`에 `janovel`, `account/read` 로그인 있음. 하나라도 어긋나면 시작을 거부한다.

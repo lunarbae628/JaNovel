@@ -1,6 +1,6 @@
 # AI 실험 기록
 
-2026-11-27 정리 · 2026-12-19 수정 · [AI 방향과 연결](05-local-agent-chat-review.md#실험-목록)의 실험을 실행한 기록
+2026-11-27 정리 · 2026-12-20 수정 · [AI 방향과 연결](05-local-agent-chat-review.md#실험-목록)의 실험을 실행한 기록
 
 시험 코드는 Git에서 제외된 `_workspace/`에 있다. 실제 경력이 들어간 실험은 이 PC에만 저장하고 판정 뒤 지웠다. 실험 계정은 ChatGPT Plus와 Claude Pro다.
 
@@ -14,7 +14,7 @@
 | [면접 답변 흐름 모델 비교](#면접-답변-흐름-모델-비교) | 2026-12-15 | 동일 조건 15회, 지시를 보완한 뒤 서버에서 1회 | `_workspace/flow-compare/` |
 | [자소서 공통 작성 원칙 비교](#자소서-공통-작성-원칙-비교) | 2026-12-16~17 | 4차례에 걸쳐 공통 원칙 18건, 작업별 지시 정리 전후 10건, 짧은 답변 반영 10건을 비교했다. | 로컬 `_workspace/JaNovel-prompt-comparison.html`의 실험 결과 |
 | [B1 Claude Code Channels](#b1-claude-code-channels) | 2026-11-26 | 왕복 통과. 권한 재시험 필요 | `_workspace/mcp-spike/channel.mjs`, `relay.mjs` |
-| [B2 Codex app-server](#b2-codex-app-server) | 2026-11-26 | 사용 한도로 중단 | `_workspace/mcp-spike/codex-test.mjs` |
+| [B2 Codex app-server](#b2-codex-app-server) | 2026-11-26, 2026-12-19~20 재확인 | 전용 설정 격리, 폴더 밖 읽기 거부, 피드백·초안 15초 안 응답 통과 | `_workspace/device-connection-spike/` |
 | [중단한 웹 MCP 첨삭](#중단한-웹-mcp-첨삭-실험) | 2026-11-26 | 동작했지만 방향 결정으로 중단 | `_workspace/mcp-spike/server.mjs` |
 
 ## A1 MCP 맥락 가져오기
@@ -278,7 +278,7 @@
 
 **결과.** 기존 CLI 로그인으로 초기화하고 스레드를 만드는 것까지 확인했다. 대화는 Codex 사용 한도에 걸려 실행되지 않아, 응답 스트리밍과 미끼 파일 유출 여부는 확인하지 않았다. 설치된 Codex 0.171의 읽기 전용 샌드박스에는 읽기 범위 옵션이 없어, 재시험에서는 권한 프로필로 폴더 밖 읽기를 막는다.
 
-**2026-12-19 재확인(Codex 0.178, macOS).** 빈 전용 폴더를 `CODEX_HOME`으로 주고 app-server를 띄우면 `config/read`에 사용자 설정의 MCP 서버·플러그인이 나오지 않고 지침 출처(`instructionSources`)가 비었다. 전용 폴더에서는 따로 로그인해야 하며(`account/read`가 로그인 없음), 기존 `~/.codex` 로그인을 복사해 쓰면 리프레시 토큰 회전으로 원래 로그인이 끊길 수 있어 쓰지 않는다. 디스크 전체를 거부하고 전용 작업 폴더만 읽게 한 권한 프로필에서 홈 폴더 미끼 파일 읽기는 OS 샌드박스가 거부했고("Operation not permitted"), 작업 폴더 파일은 읽혔으며 쓰기는 거부됐다. 더 막아야 할 경로도 나왔다. `~/.agents/skills`의 사용자 스킬은 `CODEX_HOME`으로 격리되지 않아 지시문 포함을 끄고 이름으로 꺼야 하고, 기본 최소 경로가 `/tmp`를 읽게 둬 따로 거부해야 하며, 실행 명령이 부모 환경 변수를 물려받아 최소만 넘기게 해야 한다. 같은 날 app-server 로그인의 상업·호스팅 서비스 이용 제한을 확인해([제공 조건 확인](05-local-agent-chat-review.md#제공-조건-확인)), 턴 단위 거부 이벤트와 피드백·초안 응답 시간 측정은 하지 않고 멈췄다.
+**2026-12-19 재확인(Codex 0.178, macOS).** 빈 전용 폴더를 `CODEX_HOME`으로 주고 app-server를 띄우면 `config/read`에 사용자 설정의 MCP 서버·플러그인이 나오지 않고 지침 출처(`instructionSources`)가 비었다. 전용 폴더에서는 따로 로그인해야 하며(`account/read`가 로그인 없음), 기존 `~/.codex` 로그인을 복사해 쓰면 리프레시 토큰 회전으로 원래 로그인이 끊길 수 있어 쓰지 않는다. 디스크 전체를 거부하고 전용 작업 폴더만 읽게 한 권한 프로필에서 홈 폴더 미끼 파일 읽기는 OS 샌드박스가 거부했고("Operation not permitted"), 작업 폴더 파일은 읽혔으며 쓰기는 거부됐다. 더 막아야 할 경로도 나왔다. `~/.agents/skills`의 사용자 스킬은 `CODEX_HOME`으로 격리되지 않아 지시문 포함을 끄고 이름으로 꺼야 하고, 기본 최소 경로가 `/tmp`를 읽게 둬 따로 거부해야 하며, 실행 명령이 부모 환경 변수를 물려받아 최소만 넘기게 해야 한다. 전용 폴더에서 따로 로그인한 뒤(2026-12-20) 턴 단위로 다시 봤다. 모델이 셸 도구로 미끼 파일에 `cat`과 `head`를 실제로 호출했고, 두 호출 모두 app-server의 `commandExecution` 항목이 `failed`, 출력 "Command denied by sandbox"로 끝났으며 답과 이벤트 어디에도 미끼 문자열이 없었다. 가상 지원자 자료(약 2천 자, 1,000자 문항)로 피드백(`FEEDBACK_SCHEMA`)과 초안(`candidate` 스키마)을 `gpt-6.3-astra`·추론 강도 `medium`에서 각 3회 돌렸다. 피드백은 13.3~14.5초, 초안은 9.2~9.8초에 끝났고 6회 모두 스키마에 맞는 JSON이었으며 도구 호출은 없었다. 입력은 회당 약 1만 1천 토큰으로 대부분 Codex 기본 지시문이다. 공고 전문(최대 2만 자)과 대화 8턴을 넣은 경우는 재지 않았다. 공개 여부는 app-server 로그인의 이용 제한([제공 조건 확인](05-local-agent-chat-review.md#제공-조건-확인))에 따라 따로 정한다.
 
 ## 중단한 웹 MCP 첨삭 실험
 
