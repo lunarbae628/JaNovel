@@ -149,7 +149,7 @@ public class OpenAiInsightModel implements InsightModel {
                 case "message" -> {
                     for (JsonNode part : item.path("content")) {
                         if (!part.path("type").asString("").equals("output_text")) continue;
-                        if (text == null) text = part.path("text").asString("");
+                        text = part.path("text").asString(""); // 마지막 메시지의 출력이 최종 답이다
                         for (JsonNode annotation : part.path("annotations")) {
                             addUrl(searched, annotation.path("url"));
                             addUrl(searched, annotation.path("url_citation").path("url"));

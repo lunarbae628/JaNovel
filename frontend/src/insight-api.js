@@ -18,7 +18,7 @@ export function insightPanel(view) {
     mode, polling,
     canRequest: state === 'none' || (state === 'failed' && !result),
     canRefresh: !!refreshable && !polling && !!result,
-    notice: inputChanged ? '공고 내용이 바뀌었어요' : null,
+    notice: state === 'failed' && result ? '다시 분석하지 못했어요. 이전 결과를 보여 줘요.' : inputChanged ? '공고 내용이 바뀌었어요' : null,
   };
 }
 

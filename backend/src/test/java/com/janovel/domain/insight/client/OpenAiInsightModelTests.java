@@ -105,6 +105,18 @@ class OpenAiInsightModelTests {
     }
 
     @Test
+    @DisplayName("메시지가 여럿이면 마지막 메시지의 출력 텍스트를 결과로 읽는다")
+    void readsLastMessageText() throws IOException {
+        String body = json.writeValueAsString(Map.of("status", "completed", "output", List.of(
+                Map.of("type", "message", "content", List.of(
+                        Map.of("type", "output_text", "text", "검색해 볼게요.", "annotations", List.of()))),
+                Map.of("type", "message", "content", List.of(
+                        Map.of("type", "output_text", "text", INSIGHT, "annotations", List.of()))))));
+        var reply = startModel(200, body, "m").analyze(7L, INPUT);
+        assertThat(reply.insight().summary()).isEqualTo("요약");
+    }
+
+    @Test
     @DisplayName("스키마에 맞지 않거나 완료되지 않은 응답과 오류 코드는 InsightModelException이다")
     void invalidOutputThrows() throws IOException {
         assertFails(completed("{\"summary\":\"요약\"}", List.of(), List.of()));

@@ -30,3 +30,5 @@
 .panel-tabs button { padding: 4px 8px; border-radius: 4px; font-size: 13px; color: #7f7f83; }
 .panel-tabs button[aria-selected=true] { color: var(--primary); font-weight: 650; }
 .panel-tabs button:disabled { cursor: not-allowed; }
+/* 좁은 화면은 위쪽 보기 전환이 같은 역할을 한다. */
+@media (max-width: 900px) { .chat-panel .panel-toolbar > .panel-tabs { display: none; } }

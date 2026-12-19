@@ -269,7 +269,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[mode,setMode]=useState(view.comparing?'compare':initialRecord.kind==='snapshot'?'read':'write');
  const[target,setTarget]=useState(view.target),[aiReference,setAiReference]=useState(null);
  const[historyOpen,setLeftOpen]=useState(true),[chatOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
- const[rightTab,setRightTab]=useState('chat'),[activePanel,setCompactView]=useState('writing'),[tourPanel,setTourPanel]=useState(null);
+ const openInsight=!essayTemplate&&query?.get('panel')==='insight';
+ const[rightTab,setRightTab]=useState(openInsight?'insight':'chat'),[activePanel,setCompactView]=useState(openInsight?'insight':'writing'),[tourPanel,setTourPanel]=useState(null);
  const compactView=tourPanel||activePanel,rightOpen=chatOpen||tourPanel==='chat',leftOpen=historyOpen||tourPanel==='history';
  const[editing,setEditing]=useState(null);
  const[adding,setAdding]=useState(false);

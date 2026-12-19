@@ -40,7 +40,7 @@ class McpInsightToolsTests extends McpRpcSupport {
 
         var first = success(token, "save_posting_insight", Map.of("applicationId", id, "markdown", "# 인사이트\n본문"));
         assertEquals(id, first.get("applicationId").asLong());
-        assertEquals("https://ja.example/application/" + id, first.get("url").asString());
+        assertEquals("https://ja.example/write/" + id + "?panel=insight", first.get("url").asString());
         assertEquals("# 인사이트\n본문", mine(user, id).get("markdown").asString());
 
         var second = success(token, "save_posting_insight", Map.of("applicationId", id, "markdown", "# 인사이트\n본문"));

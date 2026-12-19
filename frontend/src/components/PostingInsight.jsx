@@ -1,4 +1,4 @@
-import React,{useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import {Loader2,Trash2} from 'lucide-react';
@@ -74,6 +74,8 @@ export default function PostingInsight({applicationId, active, onOpenSettings}) 
     mutationFn: () => api.removeMine(applicationId),
     onSuccess: () => { setSource('janovel'); client.setQueryData(insightKey(applicationId), view => view && {...view, mine:null}); },
   });
+  // 서버에서 새로 받은 결과로 화면이 바뀌면 이전 요청의 오류 문구는 거둔다.
+  useEffect(() => { if (query.dataUpdatedAt) { request.reset(); removeMine.reset(); } }, [query.dataUpdatedAt]);
   const view = query.data, panel = insightPanel(view);
   const showMine = view?.mine && source === 'mine';
   const error = request.error ?? removeMine.error;

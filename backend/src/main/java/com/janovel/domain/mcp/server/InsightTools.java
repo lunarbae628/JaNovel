@@ -53,7 +53,7 @@ public class InsightTools {
             """, annotations = @McpTool.McpAnnotations(destructiveHint = false, idempotentHint = true))
     public CallToolResult savePostingInsight(long applicationId, String markdown) {
         return guard.run("save_posting_insight", user -> new Saved(applicationId,
-                insights.save(user, applicationId, markdown), frontendUrl + "application/" + applicationId),
+                insights.save(user, applicationId, markdown), frontendUrl + "write/" + applicationId + "?panel=insight"),
                 McpScopes.INSIGHTS_WRITE);
     }
 }

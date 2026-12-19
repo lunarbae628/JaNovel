@@ -42,6 +42,7 @@ test('분석 중에는 2~3초 간격 확인을 켜고 이전 결과를 유지한
   assert.equal(insightPanel(view({state:'none'})).mode, 'empty');
   assert.equal(insightPanel(view({state:'failed'})).mode, 'failed');
   assert.equal(insightPanel(view({state:'failed', result})).mode, 'done');
+  assert.equal(insightPanel(view({state:'failed', result})).notice, '다시 분석하지 못했어요. 이전 결과를 보여 줘요.');
   assert.equal(insightPanel(view({state:'done', result})).polling, false);
   assert.equal(insightPanel(view({state:'done'})).mode, 'empty');
 });
