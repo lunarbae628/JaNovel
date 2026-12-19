@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 지원 건 상세에서 웹 검색 기반 JaNovel 인사이트(직무 분석)를 백그라운드로 만들어 구독자에게 공유한다. 사용자 AI가 MCP로 저장한 마크다운 인사이트를 본인에게 보여 준다. 구독자의 JaNovel AI 초안에는 JaNovel 인사이트를 넣는다.
+**Goal:** 자소서 작성 화면에서 웹 검색 기반 JaNovel 인사이트(직무 분석)를 백그라운드로 만들어 구독자에게 공유한다. 사용자 AI가 MCP로 저장한 마크다운 인사이트를 본인에게 보여 준다. 구독자의 JaNovel AI 초안에는 JaNovel 인사이트를 넣는다.
 
 **Architecture:** 새 도메인 `com.janovel.domain.insight`를 둔다. 공유 키 계산(`InsightTargets`), 결과 정리(`InsightSanitizer`), OpenAI 웹 검색 호출(`OpenAiInsightModel`), DB 작업 상태(`InsightJobs`)와 작업기(`InsightWorker`), API·MCP 도구로 나눈다. 초안은 `ChatMaterials`가 `InsightChoice`로 인사이트를 넣는다. 기기 연결은 나중에 이 선택 값만 연다.
 
@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-1. **잘못된 원문 주소.** 링크가 공고 상세 주소가 아니면 `PostingKeys.key`가 `INVALID_POSTING_URL`을 던진다. 지원 건 상세가 500이 되지 않고 링크가 없는 공고처럼 다뤄야 한다. 테스트는 Task 2 `invalidSourceUrlFallsBackToPrivate`.
+1. **잘못된 원문 주소.** 링크가 공고 상세 주소가 아니면 `PostingKeys.key`가 `INVALID_POSTING_URL`을 던진다. 인사이트 조회가 500이 되지 않고 링크가 없는 공고처럼 다뤄야 한다. 테스트는 Task 2 `invalidSourceUrlFallsBackToPrivate`.
 2. **분석 중 지원 건 삭제.** 전용 행은 지원 건과 함께 지워진다. 작업기가 끝날 때 0행 갱신이어도 예외나 재시도 없이 끝나야 한다. 테스트는 Task 5 `completeAfterApplicationDeletedIsNoop`.
 3. **분석 중 공고 재추출.** 결과에는 요청 때의 `job_input_hash`가 저장되고, 조회하면 "공고 내용이 바뀌었어요"(`inputChanged=true`)가 보여야 한다. 테스트는 Task 7 `postingChangedWhileRunningShowsInputChanged`.
 4. **모든 출처가 검색 결과에 없는 응답.** 출처와 `sourceIds`는 비워지지만 문장은 남아 저장된다. 테스트는 Task 3 `dropsAllUnverifiedSourcesButKeepsText`.
@@ -302,42 +302,49 @@
 - [ ] **Step 5: 수동 비교.** `OPENAI_API_KEY`를 켠 local 서버에서 실제 공고 하나로 인사이트를 넣기 전후의 초안을 비교한다. 결과는 완료 보고에 적는다.
 - [ ] **Step 6: 커밋.** `feat: 구독자 초안에 공고 인사이트 반영`
 
-### Task 10: 지원 건 상세의 인사이트 화면
+### Task 10: 자소서 작성 화면의 인사이트 탭
 
 **Files:**
 - Create: `frontend/src/insight-api.js`
 - Create: `frontend/src/components/PostingInsight.jsx`, `frontend/src/components/posting-insight.css`
-- Modify: `frontend/src/pages/Applications.jsx` (`Detail`에 영역 추가)
+- Modify: `frontend/src/pages/Editor.jsx` (오른쪽 패널의 `AI 채팅 | 인사이트` 탭, 작은 화면 보기 전환 `compactViews`에 인사이트 추가)
 - Modify: `frontend/package.json` (`react-markdown` 정확한 버전 고정)
 - Test: `frontend/test/insight-api.test.js`
 
 **Interfaces:**
-- Consumes: `InsightView` JSON(Task 7)
+- Consumes: `InsightView` JSON(Task 7): `{janovel:{state, shared, inputChanged, refreshable, generatedAt, model, result}, mine:{markdown, updatedAt}|null}`. `state`는 `locked`·`none`·`queued`·`running`·`done`·`failed`.
 - Produces:
   - `insightKey = id => ['insight', id]`
-  - `insightApi(send) -> { get(id, signal), request(id), removeMine(id) }`. 경로는 Task 7과 같다.
+  - `insightApi(send) -> { get(id, signal), request(id), removeMine(id) }`. 경로는 `GET`·`POST /api/applications/{id}/insight`, `DELETE /api/applications/{id}/insight/mine`.
   - `insightPanel(view) -> { mode, canRequest, canRefresh, polling, notice }`
     - `mode`: `'locked'|'empty'|'working'|'failed'|'done'`
     - `polling`: `queued`·`running`이면 `true`다.
     - `notice`: `inputChanged`면 `'공고 내용이 바뀌었어요'`다.
+  - `insightSections(result) -> [{key, title, items}]`: 표시 순서는 `essayAngles`(자소서에서 증명할 것) → `summary`(요약) → `hiringSignals`(회사가 보는 기준) → `roleReality`(실제로 하는 일) → `company`·`voices`(회사·현직자 이야기) → `caveats`(확인이 필요한 것)다. 빈 항목은 빼고, 출처는 따로 그린다.
   - `safeHref(url) -> string|null`: `http`·`https`·`mailto`만 통과시킨다.
-- [ ] **Step 1: 화면안 확인.** 레퍼런스 화면(티오 인사이트 등)을 조사해 설계 11절 배치를 다듬은 화면안을 사용자에게 보여 준다. **확인을 받기 전에는 Step 2로 가지 않는다.**
+
+- [x] **Step 1: 화면안 확인.** 사용자가 오른쪽 패널 탭안을 골랐다(2026-12-20, 설계 11절).
 - [ ] **Step 2: 실패하는 테스트 작성** (`insight-api.test.js`).
   - `'인사이트 API는 조회·분석 요청·내 인사이트 삭제 경로를 부른다'`
   - `'구독하지 않으면 잠금 상태이고 분석 버튼이 없다'`
   - `'분석 중에는 2~3초 간격 확인을 켜고 이전 결과를 유지한다'`: `state=running`이면서 `result`가 있으면 `mode='done'`, `polling=true`다.
   - `'공고가 바뀌면 안내를 띄우고 다시 분석을 허용한다'`
+  - `'자소서에서 증명할 것을 맨 위에 두고 빈 항목은 뺀다'`
   - `'안전하지 않은 링크는 렌더링하지 않는다'`: `javascript:alert(1)`과 `data:`는 `null`이다.
 - [ ] **Step 3: 실패 확인.** `npm --prefix frontend test` → FAIL.
 - [ ] **Step 4: 구현.**
-  - TanStack Query로 조회하고, `polling`이면 `refetchInterval: 2500`을 둔다.
-  - JaNovel 결과는 일반 텍스트와 출처 번호 링크(`target="_blank" rel="noopener noreferrer"`)로 그린다.
-  - 내 AI 인사이트는 `react-markdown`으로 그린다. 기본 설정을 쓰고 `rehype-raw`는 쓰지 않는다. `urlTransform`에서 `safeHref`를 쓴다.
+  - 오른쪽 패널 툴바의 `AI 채팅` 제목 자리를 `AI 채팅 | 인사이트` 탭(`role="tablist"`)으로 바꾼다. 채팅 내용(`chatPanel`)은 탭을 바꿔도 언마운트하지 않고 숨겨서 대화 상태와 진행 중 요청을 유지한다. 내 공통 자소서(`essayTemplate`)에서는 탭을 숨긴다. 작은 화면 `compactViews`에 `인사이트`를 더하고, 고르면 오른쪽 패널을 펼치고 인사이트 탭을 연다.
+  - TanStack Query로 조회하고, `polling`이면 `refetchInterval: 2500`을 둔다. 인사이트 탭이 처음 열릴 때 조회한다.
+  - JaNovel 결과는 `insightSections` 순서대로 일반 텍스트와 출처 번호 링크(`target="_blank" rel="noopener noreferrer"`)로 그린다.
+  - 내 AI 인사이트는 `react-markdown`으로 그린다. 기본 설정을 쓰고 `rehype-raw`는 쓰지 않는다. `urlTransform`에서 `safeHref`를 쓴다. 내 AI 인사이트가 없으면 `JaNovel · 내 AI` 전환을 숨기고, JaNovel 아래에 MCP 연결 안내로 가는 링크 한 줄을 둔다.
   - 문구는 설계 11절 상태 표를 따르고, 꼭 필요한 정보와 동작만 둔다. 실패 문구는 "분석하지 못했어요. 다시 시도해 주세요."다.
-  - 내 AI 인사이트가 없으면 MCP 연결 안내로 가는 링크 한 줄을 둔다.
 - [ ] **Step 5: 통과 확인.** `npm --prefix frontend test`와 `npm --prefix frontend run build`가 모두 PASS.
-- [ ] **Step 6: 실제 화면 확인.** local 서버(`PreviewInsightModel`)와 프론트를 띄운다. 구독자·비구독자 계정에서 분석하기 → 분석 중 → 결과, 잠금, 실패, 내 AI 인사이트 표시와 삭제를 브라우저로 확인한다. `<script>`와 `javascript:` 링크가 든 마크다운이 실행되지 않는지도 본다.
-- [ ] **Step 7: 커밋.** `feat: 지원 건 상세에 공고 인사이트 표시`
+- [ ] **Step 6: 실제 화면 확인.** local 서버(`PreviewInsightModel`)와 프론트를 띄운다. 구독자·비구독자 계정의 작성 화면에서 다음을 브라우저로 확인한다.
+  - 분석하기 → 분석 중 → 결과, 잠금, 실패
+  - 탭 전환 뒤에도 채팅 대화가 유지되는지
+  - 작은 화면의 인사이트 보기
+  - 내 AI 인사이트 표시와 삭제. `<script>`와 `javascript:` 링크가 든 마크다운이 실행되지 않는지도 본다.
+- [ ] **Step 7: 커밋.** `feat: 자소서 작성 화면에 공고 인사이트 탭 추가`
 
 ### Task 11: 문서 갱신과 전체 검증
 
