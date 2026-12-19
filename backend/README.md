@@ -209,6 +209,24 @@ RETURNING account_id, role;
 
 서버는 이미 발급한 JWT로도 다음 요청부터 역할 변경을 적용한다. 메뉴는 로그인·갱신 응답의 `user.role`을 사용하므로 화면을 새로고침하면 바로 반영된다. `GET /api/admin/improvement-requests`는 한 응답의 목록(최신순 최대 30건)과 전체·안 읽은 건수를 같은 시점의 데이터로 조회한다. `unread=true`로 미열람 건만 조회하고 `nextBefore`를 다음 요청의 `before`로 쓴다. `PUT /api/admin/improvement-requests/{id}/read`는 모든 운영자가 공유하는 최초 열람 시각을 기록한다.
 
+## 공고 인사이트
+
+자소서 작성 화면의 인사이트 탭이 쓰는 API다. 모든 프로필에서 열려 있다. 인증한 사용자의 지원 건만 다루며 없거나 다른 계정의 지원 건은 `404 APPLICATION_NOT_FOUND`다. [설계](../docs/superpowers/specs/2026-12-19-posting-insights-design.md) · [요청 제한](../docs/planning/13-request-limits.md)
+
+| 경로 | 동작 |
+| --- | --- |
+| `GET /api/applications/{id}/insight` | `janovel`(상태·결과·생성 시각·모델·공유 여부·입력 변경 여부·다시 분석 가능 여부, 구독하지 않으면 `locked`)과 `mine`(내 AI 마크다운)을 준다. 요청 제한에서 뺀다. |
+| `POST /api/applications/{id}/insight` | JaNovel 인사이트 분석을 요청한다. `202` 대기·분석 중, `403 INSIGHT_SUBSCRIPTION_REQUIRED` 구독 아님, `409 INSIGHT_NOT_DUE` 다시 분석할 조건 아님, `429` 분당 한도 또는 `INSIGHT_DAILY_LIMIT`. |
+| `DELETE /api/applications/{id}/insight/mine` | 내 AI 인사이트를 지운다. `204`. |
+
+- **구독자.** `user_ai_plans`에 시작·종료 시각 안에서 유효하며 `free`가 아닌 지정이 있는 계정이다. `ai_events`는 구독이 아니다. 구독하지 않은 계정은 요청이 403이고 조회하면 결과 없이 `locked`만 받는다.
+- **공유와 입력.** 같은 공개 공고·직무의 JaNovel 인사이트는 한 행을 공유한다. 입력은 `postings`의 추출 결과만 쓰고 지원 건에서 고친 내용은 쓰지 않는다. 링크가 없는 공고는 회사·직무·마감일이 같은 공유 행을 찾고, 없으면 지원 건 전용 행을 만든다.
+- **분석 작업.** 요청은 DB 작업(`job_state`)으로 쌓는다. 서버마다 작업기가 2초 간격으로 대기 행을 잡아 실행하고, 임차는 4분, 최대 2회 시도하며, 동시 실행은 서버마다 `janovel.insight.concurrency.slots`(기본 4)로 제한한다. 채팅의 `janovel.ai.concurrency`와 자리가 따로다. `janovel.insight.worker.enabled=false`로 작업기를 끌 수 있다. 다시 분석은 결과 없음·실패·입력 해시 변경·생성 7일 경과일 때만 받는다.
+- **모델.** OpenAI Responses API의 `web_search`를 쓴다. 기본 모델은 `gpt-6.2-sol`이며 `OPENAI_INSIGHT_MODEL`로 바꾼다. 추론 강도 `medium`, 호출 제한 시간 180초, `store: false`다. 지시문은 [`prompts/posting-insight.md`](src/main/resources/prompts/posting-insight.md)에 있다. 결과는 문장 필드 1,000자·배열 8개·`sources` 15개로 정리하고, 본문 속 링크·표식은 지우고, 검색 결과에 없는 출처는 버린다. 모델이 없으면 `local` 프로필에서만 예시 응답(`PreviewInsightModel`)을 돌려주고, 다른 프로필에서는 키 없이 분석하면 실패로 끝난다. 호출은 `ai_usage`에 `insight`로 남는다.
+- **제한.** 분석 요청은 사용자별 분당 5회다. 실제로 새 분석을 시작한 요청은 사용자별 한국 시간 하루 20건(`insight_starts`)까지이며 `AiQuota`는 차감하지 않는다.
+- **초안.** 구독자의 JaNovel AI 초안 요청 자료에 완료된 JaNovel 인사이트가 `insight`로 들어간다. 구독하지 않았거나 인사이트가 없으면 넣지 않는다. 내 AI 인사이트는 JaNovel AI 초안에 넣지 않는다(`InsightChoice`는 기기 연결에서 쓸 자리다).
+- **내 AI 인사이트.** MCP `insights.write` 권한의 `get_application_posting`과 `save_posting_insight`로 저장한다. 마크다운은 공백을 뺀 길이 1자 이상, 원문 30,000자 이하이고 NUL 문자는 거절한다. 같은 지원 건에 다시 저장하면 덮어쓴다. 기존 MCP 연결은 외부 AI에서 JaNovel을 다시 연결해 이 작업을 골라야 쓸 수 있다. [MCP 권한](#janovel-mcp)
+
 ## AI 채팅
 
 인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 요청 도중 같은 대화를 지우면 서버는 늦은 응답을 저장하지 않고 `409 CHAT_CLEARED`를 반환한다. 이미 모델에 보낸 요청은 취소되지 않는다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영과 경험 추출은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
@@ -291,7 +309,7 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 운영에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`를 넣고 [새 컨테이너로 전환](../infra/README.md#이후-전환과-복귀)한다. 파일 수정만으로 실행 중인 컨테이너의 환경 변수는 바뀌지 않는다. 서비스 전체의 일일 비용 한도는 없으며 요금제별 횟수와 분당 요청 제한은 적용한다.
 
-문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 공고 추출(`posting`), 면접 답변 흐름 추출(`answerflow`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
+문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 공고 추출(`posting`), 면접 답변 흐름 추출(`answerflow`), 공고 인사이트(`insight`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
 
 - 요청한 모델·추론 강도, 사용자 번호, 기능, 호출 시작 시각(`called_at`), 소요 시간(`duration_ms`)과 API 상태를 기록한다. `completed`와 `incomplete` 모두 출력 검증 전에 기록을 요청한다. 연결 실패와 외부 인터럽트는 `failed`, 호출 제한 시간 초과와 HTTP 408·504는 `timeout`으로 남긴다. 응답에서 받지 못한 토큰 수는 `NULL`이다.
 - [단가 설정](src/main/resources/application.yaml)의 `janovel.ai.prices`에 모델 ID별로 100만 토큰당 달러를 적는다. [표준 단가](https://developers.openai.com/api/docs/pricing)와 [공고 모델 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 쓴다. 모델을 바꿀 때 단가도 등록한다. 입력이나 출력 토큰 수가 없거나 등록한 단가 중 일부라도 빠졌으면 원가만 `NULL`로 두고 받은 토큰 수는 기록한다.
@@ -303,15 +321,17 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql)을 차례로 적용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql), [V5 공고 인사이트](src/main/resources/db/migration/V5__posting_insights.sql)를 차례로 적용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 `ai_usage`에 `answerflow`로 기록한다. 이미 적용한 V2의 체크섬을 유지하기 위해 `ai_cost_reservations` 테이블은 남겨 두며 앱에서는 사용하지 않는다.
 
+V5는 공고 인사이트의 테이블 세 개(`posting_insights`, `user_posting_insights`, `insight_starts`)를 더하고 `ai_usage.feature`가 `insight`를 허용하게 넓힌다. 기존 열은 바꾸지 않는다.
+
 V3는 `users.experience_chat_generation`과 `essay_questions.chat_generation`을 0으로 초기화한다. 대화를 지울 때 해당 값을 1 올리고 답변 저장 직전 같은 행을 잠가 요청 당시 값과 비교한다.
 
-운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2부터 V4까지 유지한다.
+운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2부터 V5까지 유지한다.
 
-개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1부터 V4까지 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
+개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1부터 V5까지 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
 
 엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 계정별 지원 상태, 일정(`domain/schedule`), 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 

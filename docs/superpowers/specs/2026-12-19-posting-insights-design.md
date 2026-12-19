@@ -1,6 +1,6 @@
 # 공고 인사이트 설계 (직무 분석부터)
 
-2026-12-19 작성 · 2026-12-20 수정(화면 위치를 자소서 작성 화면으로) · 웹 검색으로 회사·직무 자료를 모아 지원자에게 도움이 되는 직무 분석을 만들고, 초안 작성 자료로 쓴다. 지금은 JaNovel AI로만 만들고, 사용자 AI는 MCP로 자기 인사이트를 저장한다 · 원문 기획: [공고 재사용과 사용자 AI 분석 계획](../../planning/09-posting-reuse-and-ai-insights.md#연결한-사용자-ai로-인사이트-만들기)
+2026-12-19 작성 · 2026-12-20 수정(화면 위치를 자소서 작성 화면으로) · 웹 검색으로 회사·직무 자료를 모아 지원자에게 도움이 되는 직무 분석을 만들고, 초안 작성 자료로 쓴다. 지금은 JaNovel AI로만 만들고, 사용자 AI는 MCP로 자기 인사이트를 저장한다 · 원문 기획: [공고 재사용과 공고 인사이트 계획](../../planning/09-posting-reuse-and-ai-insights.md#공고-인사이트)
 
 ## 왜 만드나
 
@@ -195,8 +195,16 @@ user_posting_insights
   updated_at        timestamptz NOT NULL
   FOREIGN KEY (application_id, user_id) → applications (id, user_id)
 
+insight_starts
+  id                bigint PK (identity)
+  user_id           bigint NOT NULL → users ON DELETE CASCADE
+  started_at        timestamptz NOT NULL DEFAULT clock_timestamp()
+  INDEX (user_id, started_at)   -- 하루 20건 제한을 세는 데 쓴다
+
 ai_usage.feature CHECK에 'insight'를 더한다.
 ```
+
+`insight_starts`는 새 분석을 실제로 시작한 요청을 사용자별로 한 행씩 남겨 한국 시간 하루 20건 제한(10절)을 센다. 이미 있는 결과를 보거나 진행 중인 작업에 합류하는 요청은 행을 만들지 않는다. 사용자를 지우면 함께 지운다.
 
 - 공유 인사이트는 계정에 딸리지 않으므로 회원 탈퇴 때 지우지 않는다. 요청자만 `SET NULL`로 끊는다. 내용은 공개 자료의 요약이고 개인 정보를 넣지 않는다.
 - 지원 건 전용 인사이트에는 그 사람이 고친 공고 항목에서 나온 내용이 들어갈 수 있으므로 지원 건과 함께 지운다.
