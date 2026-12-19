@@ -221,10 +221,8 @@ class InsightJobsTests {
         assertThat(claimOwn(id, start.plus(Duration.ofMinutes(3)))).isEmpty();
 
         Instant expired = start.plus(Duration.ofMinutes(5));
-        assertThat(claimOwn(id, expired)).isPresent();
-        assertThat(jdbc.sql("SELECT job_attempts FROM posting_insights WHERE id = :id").param("id", id)
-                .query(Integer.class).single()).isEqualTo(2);
-        jobs.fail(id, "모델 오류", expired.plusSeconds(10));
+        assertThat(claimOwn(id, expired)).map(InsightJobs.Claim::attempt).contains(2);
+        jobs.fail(id, 2, "모델 오류", expired.plusSeconds(10));
 
         assertThat(state(id)).isEqualTo("failed");
         assertThat(summary(id)).isEqualTo("이전 결과");
@@ -241,8 +239,8 @@ class InsightJobsTests {
         String key = postingKey();
         jobs.request(user, shared(key, hash("a")), T0);
         long id = rowId(key);
-        claimOwn(id, T0);
-        jobs.fail(id, "모델 오류", T0.plusSeconds(1));
+        assertThat(claimOwn(id, T0)).map(InsightJobs.Claim::attempt).contains(1);
+        jobs.fail(id, 1, "모델 오류", T0.plusSeconds(1));
         assertThat(state(id)).isEqualTo("queued");
         assertThat(summary(id)).isNull();
 
@@ -268,7 +266,28 @@ class InsightJobsTests {
         jdbc.sql("DELETE FROM applications WHERE id = :id").param("id", application).update();
 
         assertThat(jobs.complete(id, hash("a"), insight("늦은 결과"), "gpt-6.2-sol", T0.plusSeconds(60))).isFalse();
-        jobs.fail(id, "늦은 실패", T0.plusSeconds(60));
+        jobs.fail(id, 1, "늦은 실패", T0.plusSeconds(60));
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("임차가 지나 다른 서버가 다시 잡은 뒤 도착한 첫 시도의 실패는 분석 중 상태를 바꾸지 않는다")
+    void lateFailureFromExpiredLeaseIsIgnored() {
+        long user = users.create();
+        String key = postingKey();
+        jobs.request(user, shared(key, hash("a")), T0);
+        long id = rowId(key);
+        assertThat(claimOwn(id, T0)).map(InsightJobs.Claim::attempt).contains(1);
+        Instant expired = T0.plus(Duration.ofMinutes(5));
+        assertThat(claimOwn(id, expired)).map(InsightJobs.Claim::attempt).contains(2);
+
+        jobs.fail(id, 1, "늦은 실패", expired.plusSeconds(1));
+
+        assertThat(state(id)).isEqualTo("running");
+        assertThat(jdbc.sql("SELECT job_error FROM posting_insights WHERE id = :id").param("id", id)
+                .query((rs, index) -> rs.getString(1)).list().getFirst()).isNull();
+        jobs.fail(id, 2, "모델 오류", expired.plusSeconds(2));
+        assertThat(state(id)).isEqualTo("failed");
     }
 
     @Test

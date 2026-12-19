@@ -3,6 +3,7 @@ package com.janovel.domain.insight.app;
 import com.janovel.domain.insight.client.InsightModel;
 import com.janovel.domain.insight.client.InsightReply;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,7 +11,9 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +26,7 @@ public class InsightWorker {
 
     private static final Logger log = LoggerFactory.getLogger(InsightWorker.class);
     private static final int MAX_ERROR_LENGTH = 1_000;
+    private static final Duration SHUTDOWN_WAIT = Duration.ofSeconds(10);
 
     private final InsightJobs jobs;
     private final InsightTargets targets;
@@ -56,6 +60,7 @@ public class InsightWorker {
 
     /**
      * 빈 자리만큼 작업을 잡은 뒤 실행을 맡긴다. 모두 잡고 나서 실행하므로 한 번 도는 동안 같은 행을 두 번 잡지 않는다.
+     * 중간에 잡기가 실패해도 이미 잡은 작업은 실행하고, 실행하지 못한 작업의 자리는 돌려준다.
      */
     List<Future<?>> dispatch(Instant now) {
         jobs.expireStale(now);
@@ -66,7 +71,8 @@ public class InsightWorker {
                 claim = jobs.claim(now);
             } catch (RuntimeException exception) {
                 slots.release();
-                throw exception;
+                log.warn("인사이트 작업을 잡지 못했습니다.", exception);
+                break;
             }
             if (claim.isEmpty()) {
                 slots.release();
@@ -76,22 +82,31 @@ public class InsightWorker {
         }
         var tasks = new ArrayList<Future<?>>();
         for (var claim : claims) {
-            tasks.add(executor.submit(() -> {
-                try {
-                    run(claim);
-                } finally {
-                    slots.release();
-                }
-            }));
+            try {
+                tasks.add(executor.submit(() -> {
+                    try {
+                        run(claim);
+                    } finally {
+                        slots.release();
+                    }
+                }));
+            } catch (RejectedExecutionException rejected) {
+                // 꺼지는 중이다. 잡은 행은 임차가 지나면 다른 서버가 다시 잡는다.
+                slots.release();
+            }
         }
         return tasks;
+    }
+
+    int availableSlots() {
+        return slots.availablePermits();
     }
 
     private void run(InsightJobs.Claim claim) {
         try {
             Optional<InsightTarget> target = targets.forRow(claim.id());
             if (target.isEmpty()) {
-                jobs.fail(claim.id(), "분석할 원본 공고나 지원 건이 없습니다.", Instant.now());
+                jobs.fail(claim.id(), claim.attempt(), "분석할 원본 공고나 지원 건이 없습니다.", Instant.now());
                 return;
             }
             InsightReply reply = model.analyze(claim.requestedBy(), target.get().input());
@@ -101,7 +116,7 @@ public class InsightWorker {
         } catch (RuntimeException exception) {
             log.warn("인사이트 {} 분석에 실패했습니다.", claim.id(), exception);
             try {
-                jobs.fail(claim.id(), error(exception), Instant.now());
+                jobs.fail(claim.id(), claim.attempt(), error(exception), Instant.now());
             } catch (RuntimeException recordFailure) {
                 log.warn("인사이트 {} 실패를 기록하지 못했습니다.", claim.id(), recordFailure);
             }
@@ -114,9 +129,15 @@ public class InsightWorker {
         return message.length() <= MAX_ERROR_LENGTH ? message : message.substring(0, MAX_ERROR_LENGTH);
     }
 
-    /** 꺼질 때 진행 중 분석을 끊는다. 끊긴 작업은 실패로 기록되어 다른 서버가 남은 시도를 이어 간다. */
+    /**
+     * 꺼질 때 진행 중 분석을 끊는다. 끊긴 작업이 DB 연결이 닫히기 전에 실패를 기록하도록 잠시 기다린다.
+     * 기록된 작업은 다른 서버가 남은 시도를 이어 간다.
+     */
     @PreDestroy
-    void close() {
+    void close() throws InterruptedException {
         executor.shutdownNow();
+        if (!executor.awaitTermination(SHUTDOWN_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+            log.warn("인사이트 분석이 {} 안에 멈추지 않았습니다. 임차가 지나면 다른 서버가 다시 잡습니다.", SHUTDOWN_WAIT);
+        }
     }
 }

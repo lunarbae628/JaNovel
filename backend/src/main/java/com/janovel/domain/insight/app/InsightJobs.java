@@ -32,8 +32,11 @@ public class InsightJobs {
 
     public enum Requested { STARTED, JOINED, NOT_DUE }
 
-    /** 작업기가 잡은 행. 입력은 저장하지 않으므로 작업기가 {@link InsightTargets#forRow}로 다시 계산한다. */
-    public record Claim(long id, Long requestedBy) {
+    /**
+     * 작업기가 잡은 행. 입력은 저장하지 않으므로 작업기가 {@link InsightTargets#forRow}로 다시 계산한다.
+     * `attempt`는 이번에 잡으며 늘린 `job_attempts`이고, 늦은 실패가 다시 잡힌 작업을 건드리지 않게 막는다.
+     */
+    public record Claim(long id, Long requestedBy, int attempt) {
     }
 
     private record Row(long id, String jobState, String payload, String inputHash, Instant generatedAt) {
@@ -140,12 +143,13 @@ public class InsightJobs {
                     ORDER BY updated_at, id
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED)
-                RETURNING id, job_requested_by
+                RETURNING id, job_requested_by, job_attempts
                 """)
                 .param("now", Timestamp.from(now))
                 .param("leaseUntil", Timestamp.from(now.plus(LEASE)))
                 .param("maxAttempts", MAX_ATTEMPTS)
-                .query((rs, index) -> new Claim(rs.getLong("id"), (Long) rs.getObject("job_requested_by")))
+                .query((rs, index) -> new Claim(rs.getLong("id"), (Long) rs.getObject("job_requested_by"),
+                        rs.getInt("job_attempts")))
                 .optional();
     }
 
@@ -165,15 +169,19 @@ public class InsightJobs {
                 .update() > 0;
     }
 
-    /** 실패를 기록한다. 시도가 남았으면 다시 대기로, 아니면 실패로 둔다. 이전 결과는 그대로 둔다. */
-    public void fail(long id, String error, Instant now) {
+    /**
+     * 실패를 기록한다. 시도가 남았으면 다시 대기로, 아니면 실패로 둔다. 이전 결과는 그대로 둔다.
+     * 임차가 지나 다른 서버가 다시 잡은 뒤 도착한 늦은 실패는 `attempt`가 달라 아무것도 바꾸지 않는다.
+     */
+    public void fail(long id, int attempt, String error, Instant now) {
         jdbc.sql("""
                 UPDATE posting_insights
                 SET job_state = CASE WHEN job_attempts >= :maxAttempts THEN 'failed' ELSE 'queued' END,
                     job_error = :error, lease_until = NULL, updated_at = :now
-                WHERE id = :id AND job_state = 'running'
+                WHERE id = :id AND job_state = 'running' AND job_attempts = :attempt
                 """)
                 .param("id", id)
+                .param("attempt", attempt)
                 .param("error", error)
                 .param("maxAttempts", MAX_ATTEMPTS)
                 .param("now", Timestamp.from(now))

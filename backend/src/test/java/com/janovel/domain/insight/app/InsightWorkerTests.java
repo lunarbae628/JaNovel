@@ -3,6 +3,7 @@ package com.janovel.domain.insight.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import com.janovel.domain.insight.client.InsightReply;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -136,6 +138,28 @@ class InsightWorkerTests {
             verify(model, never()).analyze(any(), any());
         } finally {
             jdbc.sql("DELETE FROM posting_insights WHERE id = :id").param("id", id).update();
+        }
+    }
+
+    @Test
+    @DisplayName("한 번 도는 중에 작업 잡기가 실패해도 먼저 잡은 작업은 실행하고 모든 자리를 돌려받는다")
+    void claimFailureStillRunsClaimedJobsAndReturnsSlots() throws Exception {
+        InsightJobs failingJobs = mock(InsightJobs.class);
+        InsightTargets noTargets = mock(InsightTargets.class);
+        when(failingJobs.claim(any())).thenReturn(Optional.of(new InsightJobs.Claim(1L, null, 1)))
+                .thenThrow(new IllegalStateException("DB 연결 끊김"));
+        when(noTargets.forRow(1L)).thenReturn(Optional.empty());
+        var isolated = new InsightWorker(failingJobs, noTargets, model, true, 4);
+        try {
+            List<Future<?>> tasks = isolated.dispatch(T0);
+            assertThat(tasks).hasSize(1);
+            for (Future<?> task : tasks) {
+                task.get(10, TimeUnit.SECONDS);
+            }
+            verify(failingJobs).fail(eq(1L), eq(1), any(), any());
+            assertThat(isolated.availableSlots()).isEqualTo(4);
+        } finally {
+            isolated.close();
         }
     }
 }
