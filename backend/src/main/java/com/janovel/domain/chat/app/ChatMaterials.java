@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -71,6 +72,7 @@ public class ChatMaterials {
                     "situation", e.situation(), "task", e.task(), "action", e.action(), "result", e.result(),
                     "content", e.content())).toList());
         }
+        var olderProposal = new AtomicBoolean();
         List<Turn> history = proofread ? List.of() : jdbc.sql("""
                 SELECT role, kind, writing_action, base_text, candidate, concat_ws(E'\\n', nullif(text, ''), feedback::text,
                     CASE WHEN role = 'assistant' AND experience_candidates <> '[]'::jsonb
@@ -90,8 +92,10 @@ public class ChatMaterials {
                     }
                     String candidate = rs.getString("candidate");
                     if (!candidate.isEmpty()) {
-                        String proposal = "chat".equals(rs.getString("kind"))
-                                ? previousEdit(rs.getString("base_text"), candidate) : candidate;
+                        boolean revision = "chat".equals(rs.getString("kind"));
+                        // 최신순으로 읽으므로 처음 만난 수정안이 직전 수정안이다.
+                        String proposal = revision ? ProposalHistory.describe(rs.getString("base_text"), candidate,
+                                send.baseText(), !olderProposal.getAndSet(true)) : candidate;
                         text = text.isEmpty() ? proposal : text + "\n" + proposal;
                     }
                     return new Turn(role, text);
@@ -100,28 +104,6 @@ public class ChatMaterials {
         if (extract) history = history.stream().filter(turn -> "user".equals(turn.role())).toList();
         return new Prepared(new ChatPrompt(userId, send.kind(), json.writeValueAsString(materials), send.text(), history, send.model(), send.action()),
                 selected.stream().map(e -> new UsedExperience(e.clientId(), e.title())).toList(), previousTitles);
-    }
-
-    // 저장한 비교용 본문은 그대로 두고, 후속 대화에서만 수정 전후에 공통인 앞뒤를 생략한다.
-    private static String previousEdit(String before, String after) {
-        if (before == null || before.isEmpty()) return after;
-        int start = 0, left = before.length(), right = after.length();
-        while (start < left && start < right && before.charAt(start) == after.charAt(start)) start++;
-        while (left > start && right > start && before.charAt(left - 1) == after.charAt(right - 1)) {
-            left--;
-            right--;
-        }
-        // 어미나 단어 일부만 잘려서 다음 요청에 전달되지 않게 양쪽을 공백까지 넓힌다.
-        while (start > 0 && !Character.isWhitespace(before.charAt(start - 1))) start--;
-        while (left < before.length() && !Character.isWhitespace(before.charAt(left))) {
-            left++;
-            right++;
-        }
-        String original = before.substring(start, left);
-        // 반복된 표현이나 삽입 위치를 구분할 수 없으면 수정안 전체를 보낸다.
-        if (original.isEmpty() || before.indexOf(original) != before.lastIndexOf(original)) return after;
-        String edit = "수정 제안: “" + original + "” → “" + after.substring(start, right) + "”";
-        return edit.length() < after.length() ? edit : after;
     }
 
     private record Question(String prompt, Integer charLimit, Long applicationId) {}

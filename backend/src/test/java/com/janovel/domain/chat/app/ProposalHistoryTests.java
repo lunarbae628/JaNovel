@@ -82,6 +82,15 @@ class ProposalHistoryTests {
     }
 
     @Test
+    @DisplayName("고친 표현이 본문 여러 곳에 있으면 위치를 구분할 수 있게 앞 단어를 함께 보인다")
+    void repeatedOriginalShowsLocation() {
+        String base = "신입 교육을 기획했습니다.\n정기 워크숍을 기획했습니다.";
+        String candidate = "신입 교육을 기획했습니다.\n정기 워크숍을 준비했습니다.";
+        assertThat(ProposalHistory.describe(base, candidate, base, true))
+                .contains("“워크숍을 기획했습니다.” → “워크숍을 준비했습니다.”");
+    }
+
+    @Test
     @DisplayName("제안 당시 본문이 비어 있으면 수정안 전체를 그대로 보낸다")
     void emptyBaseReturnsCandidate() {
         assertThat(ProposalHistory.describe("", "새 글입니다.", "새 글입니다.", true)).isEqualTo("새 글입니다.");

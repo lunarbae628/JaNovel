@@ -371,6 +371,26 @@ class ChatMaterialsTests {
     }
 
     @Test
+    @DisplayName("후속 요청은 이전 수정안을 현재 본문과 비교해 반영 여부를 함께 보낸다")
+    void marksWhetherPreviousEditIsInCurrentBody() throws Exception {
+        var source = version(12);
+        String body = "교육을 직접 기획했습니다.\n\n결과를 공유했습니다.";
+        String candidate = "교육을 함께 준비했습니다.\n\n결과를 공유했습니다.";
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            return new ModelReply("역할을 고쳤어요.", candidate, List.of());
+        }).when(model).reply(any());
+
+        action("first", source, body, "answer").andExpect(status().isOk());
+        action("kept", source, body, "answer").andExpect(status().isOk());
+        assertThat(prompts.getLast().history().getLast().text())
+                .contains("수정 제안(현재 본문에 미반영):", "“직접 기획했습니다.” → “함께 준비했습니다.”");
+
+        action("applied", source, candidate, "answer").andExpect(status().isOk());
+        assertThat(prompts.getLast().history().getLast().text()).contains("수정 제안(현재 본문에 반영됨):");
+    }
+
+    @Test
     @DisplayName("같은 표현을 서로 다른 문장에서 고친 두 수정안은 후속 요청에서도 위치를 구분할 수 있다")
     void distinguishesEditsToRepeatedPhrases() throws Exception {
         var source = version(12);

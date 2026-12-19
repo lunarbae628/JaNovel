@@ -66,6 +66,12 @@ final class ProposalHistory {
         return Status.UNDECIDED;
     }
 
+    // 보여 줄 문구 기준으로 판단하도록 단어 뒤의 공백·줄바꿈은 빼고 센다.
+    private static boolean unique(String text, String part) {
+        String shown = part.strip();
+        return !shown.isEmpty() && text.indexOf(shown) == text.lastIndexOf(shown);
+    }
+
     private static boolean occursOnce(String text, String part) {
         int first = text.indexOf(part);
         return !part.isBlank() && first >= 0 && first == text.lastIndexOf(part);
@@ -81,6 +87,7 @@ final class ProposalHistory {
     // 앞뒤 공통 단어를 걷어 낸 가운데를 단어 단위 최장 공통 부분열로 나누고, 앞뒤 단어를 붙여 현재 본문에서 찾을 문구를 만든다.
     // 가운데가 너무 길면 비교하지 않는다(null).
     private static List<Edit> edits(List<String> a, List<String> b) {
+        String base = String.join("", a);
         int head = 0;
         while (head < a.size() && head < b.size() && a.get(head).equals(b.get(head))) head++;
         int endA = a.size(), endB = b.size();
@@ -115,7 +122,13 @@ final class ProposalHistory {
             String suffix = String.join("", a.subList(to, Math.min(a.size(), to + CONTEXT)));
             String original = String.join("", a.subList(from, to));
             String replacement = String.join("", b.subList(head + startB, head + j));
-            result.add(new Edit(original.strip(), replacement.strip(), prefix + original + suffix, prefix + replacement + suffix));
+            // 같은 표현이 본문 여러 곳에 있으면 어느 자리인지 알 수 있을 때까지 이웃 단어를 함께 보인다.
+            int left = from, right = to;
+            while (left > Math.max(0, from - CONTEXT) && !unique(base, String.join("", a.subList(left, right)))) left--;
+            while (right < Math.min(a.size(), to + CONTEXT) && !unique(base, String.join("", a.subList(left, right)))) right++;
+            String shownBefore = String.join("", a.subList(left, from)), shownAfter = String.join("", a.subList(to, right));
+            result.add(new Edit((shownBefore + original + shownAfter).strip(), (shownBefore + replacement + shownAfter).strip(),
+                    prefix + original + suffix, prefix + replacement + suffix));
         }
         return result;
     }
