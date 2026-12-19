@@ -1,0 +1,32 @@
+.posting-insight { flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: 13px; }
+.posting-insight[hidden] { display: none; }
+.insight-switch { display: flex; gap: 4px; padding: 10px 18px 0; }
+.insight-switch button { padding: 4px 10px; border-radius: 12px; font-size: 12px; color: #586274; }
+.insight-switch button[aria-pressed=true] { background: #eaf0fa; color: var(--primary); font-weight: 600; }
+.insight-body { flex: 1; overflow: auto; padding: 14px 20px 24px; line-height: 1.8; overflow-wrap: anywhere; }
+.insight-body h3 { font-size: 12px; font-weight: 650; color: #586274; margin: 20px 0 6px; }
+.insight-body ul, .insight-body ol { margin: 0; padding-left: 18px; }
+.insight-body li { margin-bottom: 6px; }
+.insight-meta { font-size: 11px; color: #8a8f99; }
+.insight-detail { color: #586274; }
+.insight-quote { display: block; font-size: 12px; color: #777; }
+.insight-cite { display: inline-block; min-width: 16px; margin-left: 3px; padding: 0 4px; border-radius: 8px; background: #eaf0fa; color: var(--primary); font-size: 10px; line-height: 16px; text-align: center; vertical-align: super; }
+.insight-sources { font-size: 12px; }
+.insight-notice { margin: 10px 0; padding: 8px 10px; border-radius: 4px; background: #fdf3e7; color: #8a5a22; font-size: 12px; line-height: 1.6; }
+.insight-state { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 20px 0; color: #586274; }
+.insight-actions { margin-top: 18px; display: flex; }
+.insight-working { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #586274; }
+.insight-mcp { margin-top: 20px; }
+.insight-markdown { line-height: 1.8; }
+.insight-markdown h1, .insight-markdown h2, .insight-markdown h3 { font-size: 13px; font-weight: 650; color: #302b27; margin: 18px 0 6px; }
+.insight-markdown p { margin: 0 0 8px; }
+.insight-markdown pre { overflow: auto; padding: 10px; background: #f0f1f4; border-radius: 4px; font-size: 12px; }
+.insight-markdown code { font-size: 12px; }
+.insight-spin { animation: insight-spin 1s linear infinite; }
+@keyframes insight-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .insight-spin { animation: none; } }
+.editor-insight-content:not([hidden]) { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.chat-panel .panel-toolbar > .panel-tabs { margin-left: 0; gap: 2px; }
+.panel-tabs button { padding: 4px 8px; border-radius: 4px; font-size: 13px; color: #7f7f83; }
+.panel-tabs button[aria-selected=true] { color: var(--primary); font-weight: 650; }
+.panel-tabs button:disabled { cursor: not-allowed; }

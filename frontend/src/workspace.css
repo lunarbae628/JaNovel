@@ -475,7 +475,8 @@
   .editor-layout .panel-resizer, .editor-layout .history-panel, .editor-layout .chat-panel,
   .editor-layout:not([data-compact-view=writing]) .writing-panel { display: none; }
   .editor-layout[data-compact-view=history] .history-panel,
-  .editor-layout[data-compact-view=chat] .chat-panel {
+  .editor-layout[data-compact-view=chat] .chat-panel,
+  .editor-layout[data-compact-view=insight] .chat-panel {
     display: flex; min-height: max(460px, calc(100dvh - 48px));
   }
   .editor-layout .history-panel .option-panel-toolbar .icon-button:last-child,
