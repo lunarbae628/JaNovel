@@ -1,0 +1,194 @@
+package com.janovel.domain.insight.app;
+
+import com.janovel.domain.insight.dto.PostingInsight;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 인사이트 분석 작업 상태를 DB에 둔다. Blue/Green 두 슬롯이 함께 떠도 같은 키의 분석이 한 번만 돌게,
+ * 요청은 키별 행 잠금으로, 작업 선점은 `FOR UPDATE SKIP LOCKED`와 임차 기한으로 직렬화한다.
+ */
+@Service
+public class InsightJobs {
+
+    static final Duration LEASE = Duration.ofMinutes(4);
+    static final int MAX_ATTEMPTS = 2;
+    static final Duration REFRESH_AFTER = Duration.ofDays(7);
+
+    private final JdbcClient jdbc;
+    private final JsonMapper json;
+
+    public InsightJobs(JdbcClient jdbc, JsonMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+    }
+
+    public enum Requested { STARTED, JOINED, NOT_DUE }
+
+    /** 작업기가 잡은 행. 입력은 저장하지 않으므로 작업기가 {@link InsightTargets#forRow}로 다시 계산한다. */
+    public record Claim(long id, Long requestedBy) {
+    }
+
+    private record Row(long id, String jobState, String payload, String inputHash, Instant generatedAt) {
+    }
+
+    /**
+     * 대상의 행을 만들거나 잠그고, 다시 분석할 조건이면 대기로 바꾼다. 새로 시작할 때만 `insight_starts`에 한 행을 남긴다.
+     */
+    @Transactional
+    public Requested request(long userId, InsightTarget target, Instant now) {
+        Row row = lock(target);
+        if ("queued".equals(row.jobState()) || "running".equals(row.jobState())) {
+            return Requested.JOINED;
+        }
+        if (!due(row.jobState(), row.payload(), row.inputHash(), row.generatedAt(), target.inputHash(), now)) {
+            return Requested.NOT_DUE;
+        }
+        // 새 분석 시작 전 확인(하루 시작 건수 등)은 행을 잠근 이 자리에서 같은 트랜잭션으로 한다.
+        jdbc.sql("""
+                UPDATE posting_insights SET job_state = 'queued', job_input_hash = :inputHash,
+                    job_requested_by = :userId, job_attempts = 0, lease_until = NULL, job_error = NULL,
+                    company_key = CASE WHEN posting_key IS NULL THEN company_key ELSE :companyKey END,
+                    deadline = CASE WHEN posting_key IS NULL THEN deadline ELSE :deadline END,
+                    updated_at = :now
+                WHERE id = :id
+                """)
+                .param("id", row.id())
+                .param("inputHash", target.inputHash())
+                .param("userId", userId)
+                .param("companyKey", target.companyKey())
+                .param("deadline", target.deadline())
+                .param("now", Timestamp.from(now))
+                .update();
+        jdbc.sql("INSERT INTO insight_starts (user_id, started_at) VALUES (:userId, :now)")
+                .param("userId", userId)
+                .param("now", Timestamp.from(now))
+                .update();
+        return Requested.STARTED;
+    }
+
+    /** 행이 없으면 만들고 잠근다. 동시에 처음 요청해도 키 유일 제약에서 한쪽이 기다렸다가 같은 행을 잠근다. */
+    private Row lock(InsightTarget target) {
+        if (target.shared()) {
+            jdbc.sql("""
+                    INSERT INTO posting_insights (posting_key, role_key, company_key, deadline)
+                    VALUES (:postingKey, :roleKey, :companyKey, :deadline)
+                    ON CONFLICT (posting_key, role_key) DO NOTHING
+                    """)
+                    .param("postingKey", target.postingKey())
+                    .param("roleKey", target.roleKey())
+                    .param("companyKey", target.companyKey())
+                    .param("deadline", target.deadline())
+                    .update();
+            return select("posting_key = :postingKey AND role_key = :roleKey")
+                    .param("postingKey", target.postingKey())
+                    .param("roleKey", target.roleKey())
+                    .query((rs, index) -> row(rs))
+                    .single();
+        }
+        jdbc.sql("""
+                INSERT INTO posting_insights (application_id) VALUES (:applicationId)
+                ON CONFLICT (application_id) DO NOTHING
+                """)
+                .param("applicationId", target.applicationId())
+                .update();
+        return select("application_id = :applicationId")
+                .param("applicationId", target.applicationId())
+                .query((rs, index) -> row(rs))
+                .single();
+    }
+
+    private JdbcClient.StatementSpec select(String where) {
+        return jdbc.sql("SELECT id, job_state, payload, input_hash, generated_at FROM posting_insights WHERE "
+                + where + " FOR UPDATE");
+    }
+
+    private static Row row(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Timestamp generatedAt = rs.getTimestamp("generated_at");
+        return new Row(rs.getLong("id"), rs.getString("job_state"), rs.getString("payload"),
+                rs.getString("input_hash"), generatedAt == null ? null : generatedAt.toInstant());
+    }
+
+    /** 다시 분석할 조건. 결과가 없거나 실패했거나, 입력 해시가 바뀌었거나, 생성 후 7일이 지났을 때다. */
+    public static boolean due(String jobState, String payload, String inputHash, Instant generatedAt,
+                              String currentHash, Instant now) {
+        if (payload == null || "failed".equals(jobState)) {
+            return true;
+        }
+        if (!Objects.equals(inputHash, currentHash)) {
+            return true;
+        }
+        return generatedAt == null || !now.isBefore(generatedAt.plus(REFRESH_AFTER));
+    }
+
+    /** 대기 행이나 임차가 지나 다시 시도할 수 있는 분석 중 행 하나를 잡는다. 다른 서버가 잠근 행은 건너뛴다. */
+    public Optional<Claim> claim(Instant now) {
+        return jdbc.sql("""
+                UPDATE posting_insights SET job_state = 'running', lease_until = :leaseUntil,
+                    job_attempts = job_attempts + 1, updated_at = :now
+                WHERE id = (
+                    SELECT id FROM posting_insights
+                    WHERE job_state = 'queued'
+                       OR (job_state = 'running' AND lease_until < :now AND job_attempts < :maxAttempts)
+                    ORDER BY updated_at, id
+                    LIMIT 1
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING id, job_requested_by
+                """)
+                .param("now", Timestamp.from(now))
+                .param("leaseUntil", Timestamp.from(now.plus(LEASE)))
+                .param("maxAttempts", MAX_ATTEMPTS)
+                .query((rs, index) -> new Claim(rs.getLong("id"), (Long) rs.getObject("job_requested_by")))
+                .optional();
+    }
+
+    /** 결과를 바꾸고 작업을 끝낸다. 분석 중 지원 건이 지워져 행이 없으면 `false`다. */
+    public boolean complete(long id, String inputHash, PostingInsight insight, String model, Instant now) {
+        return jdbc.sql("""
+                UPDATE posting_insights SET payload = CAST(:payload AS jsonb), input_hash = :inputHash,
+                    model = :model, generated_at = :now, job_state = 'idle', lease_until = NULL, job_error = NULL,
+                    updated_at = :now
+                WHERE id = :id
+                """)
+                .param("id", id)
+                .param("payload", json.writeValueAsString(insight))
+                .param("inputHash", inputHash)
+                .param("model", model)
+                .param("now", Timestamp.from(now))
+                .update() > 0;
+    }
+
+    /** 실패를 기록한다. 시도가 남았으면 다시 대기로, 아니면 실패로 둔다. 이전 결과는 그대로 둔다. */
+    public void fail(long id, String error, Instant now) {
+        jdbc.sql("""
+                UPDATE posting_insights
+                SET job_state = CASE WHEN job_attempts >= :maxAttempts THEN 'failed' ELSE 'queued' END,
+                    job_error = :error, lease_until = NULL, updated_at = :now
+                WHERE id = :id AND job_state = 'running'
+                """)
+                .param("id", id)
+                .param("error", error)
+                .param("maxAttempts", MAX_ATTEMPTS)
+                .param("now", Timestamp.from(now))
+                .update();
+    }
+
+    /** 시도를 다 쓴 채 임차가 지난 분석 중 행을 실패로 바꾼다. 서버가 분석 중에 꺼진 경우다. */
+    public int expireStale(Instant now) {
+        return jdbc.sql("""
+                UPDATE posting_insights
+                SET job_state = 'failed', job_error = '분석 임차 기한이 지났습니다.', lease_until = NULL, updated_at = :now
+                WHERE job_state = 'running' AND lease_until < :now AND job_attempts >= :maxAttempts
+                """)
+                .param("now", Timestamp.from(now))
+                .param("maxAttempts", MAX_ATTEMPTS)
+                .update();
+    }
+}

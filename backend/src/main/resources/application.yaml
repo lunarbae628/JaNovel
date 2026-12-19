@@ -49,6 +49,11 @@ spring:
 janovel:
   insight:
     model-endpoint: https://api.openai.com/v1/responses
+    # 서버마다 2초 간격으로 대기 중인 분석을 잡는 작업기. 채팅의 ai.concurrency와 자리를 따로 둔다.
+    worker:
+      enabled: true
+    concurrency:
+      slots: 4
   auth:
     signing-key: ${JANOVEL_AUTH_SIGNING_KEY:}
   storage:
