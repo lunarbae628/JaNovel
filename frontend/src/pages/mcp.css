@@ -26,3 +26,21 @@
 @media (max-width: 480px) {
   .mcp-connect .button { flex: 1; }
 }
+
+.device-approve .device-code {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 24px 0;
+  padding: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f4f7ff;
+  color: var(--primary);
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  font: 650 24px/1.3 ui-monospace, monospace;
+}
+.device-approve p { line-height: 1.7; word-break: keep-all; }
+.device-approve .form-actions { margin-top: 28px; }

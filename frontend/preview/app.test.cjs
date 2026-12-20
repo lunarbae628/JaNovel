@@ -5103,3 +5103,88 @@ test('면접에서 구독 전에도 공고 원문을 읽고 내 AI 연결 안내
   await button(materials,'내 AI로 인사이트 만들기').click();
   await page.getByRole('dialog',{name:'내 AI 연결'}).waitFor();
 });
+
+for(const direct of [true,false]){
+  test('기기 승인 전에는 코드를 확인만 하고 승인 버튼을 눌러야 연결한다 '+(direct?'(링크)':'(직접 입력)'),async t=>{
+    const approvals=[];
+    const page=await open(t,direct?'/device?user_code=BCDF-GHJK':'/device',{
+      '/device/approvals/BCDF-GHJK':{agent:'codex',name:'Codex'},
+      '/device/approvals':route=>{
+        approvals.push(route.request().postDataJSON());
+        return route.fulfill({status:204});
+      },
+    });
+    if(!direct){
+      await page.getByLabel('기기 코드').fill('bcdf ghjk');
+      await button(page,'코드 확인').click();
+    }
+    await page.getByText('BCDF-GHJK',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('textbox').count(),0);
+    assert.deepEqual(approvals,[]);
+    await button(page,'승인').click();
+    await page.getByText('기기를 연결했어요',{exact:true}).waitFor();
+    assert.deepEqual(approvals,[{userCode:'BCDF-GHJK'}]);
+  });
+}
+
+const onlinePc={agent:'codex',name:'Codex',connectedAt:'2026-12-19T12:00:00Z',online:true};
+test('온라인 기기를 선택하면 내 PC의 Codex로 맞춤법 검사를 보내고 저장한 답에도 표시한다',async t=>{
+  const sent=[],messages=[];
+  const page=await open(t,'/write/1/2',{
+    '/device/connections':[onlinePc],
+    '/questions/2/chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:messages});
+      const request=route.request().postDataJSON();
+      sent.push(request);
+      const user={...request,id:1,role:'user'};
+      const assistant={id:2,clientId:request.clientId+'-reply',role:'assistant',responder:request.responder,text:'수정 완료'};
+      messages.push(user,assistant);
+      return route.fulfill({json:{user,assistant}});
+    },
+  });
+  const ai=button(page,'JaNovel AI'),pc=button(page,'내 PC의 Codex');
+  assert.equal(await ai.getAttribute('aria-pressed'),'true');
+  await pc.click();
+  assert.equal((await pc.boundingBox()).y,(await ai.boundingBox()).y);
+  await button(page,'맞춤법 검사').click();
+  await page.getByText('수정 완료',{exact:true}).waitFor();
+  assert.equal(sent[0].responder,'codex');
+  assert.equal(sent[0].action,'proofread');
+  await page.reload();
+  await page.getByText('Codex',{exact:true}).waitFor();
+});
+
+test('기기 연결을 끊으면 설정에서 Codex만 사라지고 MCP 연결은 유지된다',async t=>{
+  let deleted=false;
+  const page=await open(t,'/applications',{
+    '/device/connections':route=>route.fulfill({json:deleted?[]:[onlinePc]}),
+    '/device/connections/codex':route=>{
+      deleted=route.request().method()==='DELETE';
+      return route.fulfill({status:204});
+    },
+    '/mcp/connections':[{clientId:'chat',name:'ChatGPT',connectedAt:onlinePc.connectedAt,scopes:['experiences.import']}],
+    '/experiences':[saved],
+  });
+  await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+  const dialog=page.getByRole('dialog',{name:'개인 설정'});
+  await button(dialog,'연결된 AI').click();
+  const pc=dialog.locator('article').filter({hasText:'Codex (내 PC)'});
+  await button(pc,'연결 끊기').click();
+  await pc.waitFor({state:'hidden'});
+  assert.equal(deleted,true);
+  await dialog.getByText('ChatGPT',{exact:true}).first().waitFor();
+});
+
+test('채팅을 접어도 본문에서 초안을 요청할 수 있어 선택한 기기의 연결 만료를 확인한다',async t=>{
+  let reads=0;
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+    '/device/connections':route=>route.fulfill({json:[{...onlinePc,online:++reads===1,onlineForMs:1200}]}),
+  });
+  await button(page,'내 PC의 Codex').click();
+  await button(page,'AI 채팅 접기').click();
+  await button(page,'AI 채팅 펼치기').waitFor();
+  await page.waitForResponse(r=>r.url().endsWith('/api/device/connections'));
+  await button(page,'AI 채팅 펼치기').click();
+  assert.equal(await button(page,'내 PC의 Codex').count(),0);
+});

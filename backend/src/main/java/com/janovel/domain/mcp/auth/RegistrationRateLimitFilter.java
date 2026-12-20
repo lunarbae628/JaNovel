@@ -6,9 +6,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import com.janovel.global.security.RequestRateLimiter;
+import com.janovel.domain.device.auth.DeviceGrant;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 final class RegistrationRateLimitFilter extends OncePerRequestFilter {
+    private static final PathPatternRequestMatcher REGISTER = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/oauth2/register");
     private final RequestRateLimiter limits;
 
     RegistrationRateLimitFilter(RequestRateLimiter limits) {
@@ -17,8 +22,7 @@ final class RegistrationRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equals(request.getMethod())
-                || !(request.getContextPath()+"/oauth2/register").equals(request.getRequestURI());
+        return !REGISTER.matches(request) && !DeviceGrant.AUTHORIZE.matches(request);
     }
 
     @Override

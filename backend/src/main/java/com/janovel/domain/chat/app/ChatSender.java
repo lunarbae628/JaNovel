@@ -2,6 +2,7 @@ package com.janovel.domain.chat.app;
 
 import com.janovel.global.jobs.OperationLeases;
 import com.janovel.domain.chat.client.ChatModel;
+import com.janovel.domain.chat.client.DeviceChatModels;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ChatExchange;
 import com.janovel.domain.chat.dto.ChatMessageView;
@@ -40,10 +41,13 @@ public class ChatSender {
     private final OperationLeases leases;
     private final AiQuota quota;
     private final AiSlots aiSlots;
+    private final Optional<DeviceChatModels> devices;
 
     public ChatSender(JdbcClient jdbc, PlatformTransactionManager transactionManager, JsonMapper json,
                       ChatMessages messages, ChatMaterials materials, ChatModel model,
-                      OperationLeases leases, AiQuota quota, AiSlots aiSlots) {
+                      OperationLeases leases, AiQuota quota, AiSlots aiSlots,
+                      Optional<DeviceChatModels> devices) {
+        this.devices = devices;
         this.quota = quota;
         this.aiSlots = aiSlots;
         this.leases = leases;
@@ -64,20 +68,29 @@ public class ChatSender {
         }
 
         // AI 자리 대기 15초 + 모델 55초 + 저장을 넘겨 기다려야 같은 요청의 첫 응답을 돌려줄 수 있다.
-        try (var requestLease = leases.acquire("chat:" + userId + ":" + send.clientId(), 1,
-                java.time.Duration.ofSeconds(75), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
-            return storedExchange(userId, questionId, send.clientId())
-                    .orElseGet(() -> complete(userId, questionId, send, generation));
+        String key = "chat:" + userId + ":" + send.clientId();
+        boolean codex = "codex".equals(send.responder());
+        try (var requestLease = codex ? devices.orElseThrow().acquireRequest(leases, key)
+                : leases.acquire(key, 1, java.time.Duration.ofSeconds(75), ChatErrorCode.WRITING_CHAT_TIMEOUT)) {
+            var stored = storedExchange(userId, questionId, send.clientId());
+            if (stored.isPresent()) return stored.get();
+            // 같은 요청을 기다렸다면 첫 실패 뒤에 지운 본문을 다시 보내거나 80초를 더 기다리지 않는다.
+            if (codex && requestLease.waited()) {
+                throw new CustomException(messages.generation(userId, questionId) != generation
+                        ? ChatErrorCode.CHAT_CLEARED : ChatErrorCode.WRITING_CHAT_FAILED);
+            }
+            return complete(userId, questionId, send, generation);
         }
     }
 
     private ChatExchange complete(long userId, Long questionId, ChatSend send, long generation) {
         var prepared = materials.prepare(userId, questionId, send);
-        Long reservation = "preview".equals(model.responder()) ? null : quota.reserve(userId, send);
+        ChatModel selected = "codex".equals(send.responder()) ? devices.orElseThrow().forAgent(send.responder()) : model;
+        Long reservation = "janovel".equals(selected.responder()) ? quota.reserve(userId, send) : null;
         try {
-            var reply = generate(questionId, send, prepared);
+            var reply = generate(questionId, send, prepared, selected);
             return transactions.execute(status -> {
-                var exchange = saveExchange(userId, questionId, send, prepared, reply, generation);
+                var exchange = saveExchange(userId, questionId, send, prepared, reply, generation, selected.responder());
                 if (reservation != null) {
                     if (reply.partial()) quota.release(reservation);
                     else quota.confirm(reservation);
@@ -90,11 +103,16 @@ public class ChatSender {
         }
     }
 
-    private ModelReply generate(Long questionId, ChatSend send, ChatMaterials.Prepared prepared) {
+    private ModelReply generate(Long questionId, ChatSend send, ChatMaterials.Prepared prepared, ChatModel selected) {
         ModelReply response;
-        try (var slot = aiSlots.acquire()) {
-            response = model.reply(prepared.prompt());
+        if ("codex".equals(selected.responder())) {
+            response = selected.reply(prepared.prompt());
+        } else {
+            try (var slot = aiSlots.acquire()) {
+                response = selected.reply(prepared.prompt());
+            }
         }
+        if (response.refused()) return new ModelReply(withoutNul(response.reply()), "", List.of());
         if ("feedback".equals(send.action())) {
             var feedback = response.feedback();
             if (feedback == null || !feedback.hasValidContent(prepared.previousTitles())) {
@@ -123,18 +141,20 @@ public class ChatSender {
     }
 
     private ChatSend validateThreadFields(Long questionId, ChatSend send) {
+        boolean codex = "codex".equals(send.responder());
+        if (codex && devices.isEmpty()) throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         if (send.action() != null && (questionId == null || !"chat".equals(send.kind())
                 || !List.of("feedback", "answer", "proofread", "extract").contains(send.action())
                 || send.baseText() == null || send.baseText().isBlank()
                 || send.source() == null || !send.source().matches("draft:server-version-[1-9][0-9]{0,18}"))) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         }
-        if (send.model() != null && !CHAT_MODELS.contains(send.model())) {
+        if (!codex && send.model() != null && !CHAT_MODELS.contains(send.model())) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         }
-        String selectedModel = messages.localModel(send.model());
+        String selectedModel = codex ? null : messages.localModel(send.model());
         if (questionId == null) {
-            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of(), selectedModel);
+            return new ChatSend(send.clientId(), "experience", send.text(), null, null, List.of(), selectedModel, null, send.responder());
         }
 
         List<String> experienceIds = Objects.requireNonNullElse(send.experienceIds(), List.of());
@@ -148,7 +168,7 @@ public class ChatSender {
         if (!validSelection || invalidText(send.baseText(), 100_000) || invalidText(send.source(), 100)) {
             throw new CustomException(ChatErrorCode.INVALID_REQUEST);
         }
-        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds, selectedModel, send.action());
+        return new ChatSend(send.clientId(), send.kind(), send.text(), send.baseText(), send.source(), experienceIds, selectedModel, send.action(), send.responder());
     }
 
     private boolean invalidText(String value, int maxLength) {
@@ -179,7 +199,7 @@ public class ChatSender {
     }
 
     private ChatExchange saveExchange(long userId, Long questionId, ChatSend send, ChatMaterials.Prepared prepared,
-                                      ModelReply reply, long generation) {
+                                      ModelReply reply, long generation, String responder) {
         // 모델 호출 뒤 같은 대화의 메시지 쌍을 저장하는 동안만 직렬화한다.
         String userLock = questionId == null ? "FOR NO KEY UPDATE" : "FOR KEY SHARE";
         long current = jdbc.sql("SELECT experience_chat_generation FROM users WHERE id = :userId " + userLock)
@@ -224,7 +244,7 @@ public class ChatSender {
                 """).param("userId", userId).param("questionId", questionId, Types.BIGINT)
                 .param("clientId", send.clientId()).param("kind", send.kind()).param("text", send.text())
                 .param("baseText", send.baseText()).param("source", send.source()).param("replyId", send.clientId() + ":reply")
-                .param("responder", model.responder()).param("model", reply.model(), Types.VARCHAR)
+                .param("responder", responder).param("model", reply.model(), Types.VARCHAR)
                 .param("action", send.action(), Types.VARCHAR)
                 .param("feedback", reply.feedback() == null ? null : json.writeValueAsString(reply.feedback()), Types.VARCHAR)
                 .param("reply", reply.reply()).param("candidate", reply.candidate())

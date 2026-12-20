@@ -48,7 +48,7 @@ export default function ExperienceChat({experienceQuery, onClose}) {
         <button type="button" className="text-button" onClick={() => send(true)}>다시 시도</button></div>}
     </div>
     <ChatComposer value={input} onChange={setInput} onSend={() => send()} disabled={!!chat.pending || !chat.query.data}
-      model={chat.model} onModelChange={chat.setModel}
+      model={chat.model} onModelChange={chat.setModel} responder={chat.responder} onResponderChange={chat.setResponder}
       placeholder="어떤 경험을 정리할까요?" label="AI에게 보낼 메시지"/>
   </section>;
 }

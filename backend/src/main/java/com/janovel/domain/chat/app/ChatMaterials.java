@@ -44,10 +44,11 @@ public class ChatMaterials {
 
     public record Prepared(ChatPrompt prompt, List<UsedExperience> usedExperiences, List<String> previousTitles) {}
 
-    /** 구독자의 JaNovel AI 초안 요청이다. 기기 연결 작업에서 `ChatSend.insight`를 더하면 선택 값을 직접 넘긴다. */
+    /** 기기로 보낼 인사이트를 직접 고르기 전에는 공고 분석을 자동으로 첨부하지 않는다. */
     @Transactional(readOnly = true)
     public Prepared prepare(long userId, Long questionId, ChatSend send) {
-        return prepare(userId, questionId, send, InsightChoice.JANOVEL);
+        return prepare(userId, questionId, send,
+                "codex".equals(send.responder()) ? InsightChoice.NONE : InsightChoice.JANOVEL);
     }
 
     @Transactional(readOnly = true)

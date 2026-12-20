@@ -23,18 +23,26 @@ export function ChatPending({kind, action}) {
 }
 
 export function ReplyModel({message, showModelId = true}) {
+  if (message.responder === 'codex') return <small className="chat-reply-model">Codex</small>;
   if (message.responder === 'preview') return <small className="chat-candidate-preview">예시</small>;
   if (!models || !message.model) return null;
   return <small className="chat-reply-model" title={showModelId ? message.model : undefined}>{models.get(message.model) ?? message.model}</small>;
 }
 
-export default function ChatComposer({value, onChange, onSend, disabled, placeholder, label, action, model, onModelChange, writing = false}) {
+export default function ChatComposer({value, onChange, onSend, disabled, placeholder, label, action, model, onModelChange,
+  responder, onResponderChange, writing = false}) {
   return <form className="chat-compose" onSubmit={event => {
     event.preventDefault();
     if (disabled || !value.trim()) return;
     if (writing) event.currentTarget.querySelector('textarea').focus({preventScroll:true});
     onSend();
   }}>
+    {onResponderChange && <div className="chat-responder" role="group" aria-label="응답자">
+      <button type="button" aria-pressed={responder === 'janovel'} disabled={disabled}
+        onClick={()=>onResponderChange('janovel')}>JaNovel AI</button>
+      <button type="button" aria-pressed={responder === 'codex'} disabled={disabled}
+        onClick={()=>onResponderChange('codex')}>내 PC의 Codex</button>
+    </div>}
     <textarea aria-label={label} rows={3} value={value} maxLength={4_000} placeholder={placeholder}
       onChange={event => onChange(event.target.value)} onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
@@ -44,7 +52,7 @@ export default function ChatComposer({value, onChange, onSend, disabled, placeho
       }}/>
     <div className="chat-submit">
       {action}
-      {models && <select className="chat-model" aria-label="AI 모델" value={model} disabled={disabled}
+      {models && responder !== 'codex' && <select className="chat-model" aria-label="AI 모델" value={model} disabled={disabled}
         onChange={event => onModelChange(event.target.value)}>
         <option value="">기본 모델</option>
         {Array.from(models, ([id, name]) => <option value={id} key={id}>{name}</option>)}

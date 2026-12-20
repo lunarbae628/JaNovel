@@ -64,3 +64,17 @@ tasks.register('installPostingBrowser', JavaExec) {
 	mainClass = 'com.microsoft.playwright.CLI'
 	args 'install', 'chromium'
 }
+
+tasks.named('test') {
+	useJUnitPlatform { excludeTags 'device-load' }
+}
+
+tasks.register('deviceLoadTest', Test) {
+	description = '가짜 연결 기기 수에 따라 자동 저장과 일반 대화의 응답 시간을 측정한다.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform { includeTags 'device-load' }
+	testLogging.showStandardStreams = true
+	outputs.upToDateWhen { false }
+}

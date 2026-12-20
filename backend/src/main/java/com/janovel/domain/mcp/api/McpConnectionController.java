@@ -44,6 +44,7 @@ class McpConnectionController {
                        min(a.authorization_code_issued_at) AS connected_at
                 FROM oauth2_authorization a JOIN oauth2_registered_client c ON c.id = a.registered_client_id
                 WHERE a.principal_name = ?
+                  AND a.authorization_grant_type <> 'urn:ietf:params:oauth:grant-type:device_code'
                   AND ((a.access_token_expires_at > now()
                         AND a.access_token_metadata::jsonb ->> 'metadata.token.invalidated' = 'false')
                     OR (a.refresh_token_expires_at > now()

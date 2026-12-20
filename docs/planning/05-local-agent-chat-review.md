@@ -1,6 +1,6 @@
 # AI 방향과 연결 검토
 
-2026-11-23 정리 · 2026-12-20 수정 · AI 수정안 반영 여부 표시, 자소서 첨삭·경험 추출과 기기 연결, MCP 자소서·제출본·면접·공고 인사이트 권한, 플러그인 출시 절차와 문항당 원가 측정
+2026-11-23 정리 · 2026-12-20 수정 · AI 수정안 반영 여부 표시, 자소서 첨삭·경험 추출과 기기 연결, MCP 자소서·제출본·면접·공고 인사이트 권한, 플러그인 출시 절차와 문항당 원가 측정, Codex 기기 연결 절차와 공개 조건
 
 ## 현재 구현
 
@@ -19,7 +19,7 @@ JaNovel 웹 채팅에서 초안과 첨삭을 요청할 때는 JaNovel AI 또는 
 | 대상 | 일반 사용자 | Codex·Claude Code를 쓰는 개발자 |
 | 요금 | 구독. 무료 요금제에도 하루 사용 횟수를 둔다. | 무료. JaNovel 모델 비용이 들지 않아 요금제 횟수에서 차감하지 않는다. [요금 구조](01-product-plan.md#먼저-검증할-후보와-보류-항목) |
 
-Sign in with ChatGPT는 JaNovel 웹 채팅에서 사용자의 ChatGPT 요금제를 쓰므로 기기 연결 갈래에 둔다. 서비스를 배포한 뒤 관심 양식을 내고 승인을 기다린다.
+Sign in with ChatGPT는 JaNovel 웹 채팅에서 사용자의 ChatGPT 요금제를 쓰므로 기기 연결 갈래에 둔다. 대기 명단에 신청하고 승인을 기다린다.
 
 외부에서 쓰던 ChatGPT·Claude 대화는 [JaNovel MCP](#내-ai에서-janovel-쓰기-mcp)로 연결한다. 사용자가 직접 허용한 범위에서 자소서를 작성하고 제출본과 면접 질문도 관리한다.
 
@@ -104,13 +104,15 @@ JaNovel 웹 채팅에서 자소서 초안 작성과 첨삭·피드백을 한다.
 
 ## 기기 연결
 
-macOS에서 Codex를 먼저 지원하고 Windows와 Claude Code는 후속 단계에서 다룬다. 기기 등록과 웹 채팅 중계 방식은 [기기 연결 설계](../superpowers/specs/2026-12-14-device-connection-design.md)에 정리했다.
+macOS에서 Codex를 먼저 지원하고 Windows와 Claude Code는 후속 단계에서 다룬다. [현재 구현](01-product-plan.md#현재-구현)과 [실행 안내](../../connect/README.md)를 참고한다. 기기 등록과 웹 채팅 중계 방식은 [기기 연결 설계](../superpowers/specs/2026-12-14-device-connection-design.md)에 정리했다.
+
+**공개 조건(2026-12-20).** Codex app-server 로그인은 상업·호스팅 서비스에 허용되지 않는다([제공 조건 확인](#제공-조건-확인)). JaNovel은 호스팅 서비스이므로 기기 답을 무료로 해도 해당할 수 있다. 그래서 Codex 기기 연결은 구현해 두되 운영에서는 꺼 두고, 정식 도메인을 산 뒤 Sign in with ChatGPT 대기 명단에 신청해 승인되거나 서면으로 허용을 확인하면 공개한다.
 
 사용자 PC의 Codex·Claude Code가 JaNovel 웹 채팅 요청을 받아 응답한다. 보안을 위해 사용자 PC에 등록된 MCP·플러그인·스킬·지침과 웹 검색은 끈 전용 설정으로 실행하고, Claude·ChatGPT 웹의 기억과 프로젝트도 따라오지 않는다. PC나 세션이 꺼져 있으면 쓸 수 없다. 사용자가 고른 JaNovel 자료는 중계 서버가 메시지에 붙여 보낸다. 응답을 수정 후보로 저장하는 로직은 JaNovel AI와 같은 서버 로직을 쓰고, JaNovel AI의 모든 작업을 기기로도 보내며 기기로 받은 답은 무료다. 기기에는 답 형식과 사실·보안 기본 규칙만 보내고 JaNovel AI의 문체·첨삭 원칙은 보내지 않는다.
 
 **로컬 권한.** 기기 연결은 설치할 때 만드는 JaNovel 전용 작업 폴더에서만 실행하고, 그 폴더 밖의 파일 읽기와 파일 쓰기, 셸 실행을 설정으로 막는다. 승인 요청을 자동으로 거부하는 것만으로는 승인 없이 되는 읽기와 사용자가 미리 허용해 둔 도구를 막지 못한다. 웹 메시지나 공고 본문에 숨은 지시가 PC의 파일을 읽어 웹 응답에 싣거나 PC를 바꾸지 않게 하기 위해서다. 제한을 강제할 수 없는 환경이면 연결을 거부한다.
 
-- **Codex.** 기기 연결 프로그램이 사용자 PC에서 중계 서버로 먼저 연결해 기기를 등록한다. 웹 채팅 요청을 받으면 `codex app-server`를 stdio로 실행해 전달하고 완성된 답을 중계 서버로 돌려준다. 브라우저가 로컬 주소로 직접 연결하는 방식은 브라우저 제한이 있어 대안으로만 검토한다. Codex의 읽기 전용 샌드박스는 쓰기만 막고 읽기 범위를 정하지 않는다(app-server 0.171 기준). 그래서 권한 프로필(`[permissions.<id>]`)의 거부 항목으로 전용 폴더 밖의 읽기를 막고, 셸 실행·파일 쓰기 승인 요청은 자동으로 거부한다. 설치는 한 줄 실행과 기기 등록 한 번으로 줄이는 것을 목표로 한다.
+- **Codex.** 기기 연결 프로그램이 사용자 PC에서 중계 서버로 먼저 연결해 기기를 등록한다. 웹의 `/device`에서 코드를 확인해 승인한다. ‘내 PC의 Codex’를 선택하면 실행 중인 `codex app-server`에 매번 새 임시 스레드를 열어 요청을 전달하고 완성한 답을 서버로 보낸다. 브라우저가 로컬 주소로 직접 연결하는 방식은 브라우저 제한이 있어 대안으로만 검토한다. Codex의 읽기 전용 샌드박스는 쓰기만 막고 읽기 범위를 정하지 않는다(app-server 0.171 기준). 그래서 권한 프로필(`[permissions.<id>]`)의 거부 항목으로 전용 폴더 밖의 읽기를 막고, 셸 실행·파일 쓰기 승인 요청은 자동으로 거부한다. 설치는 한 줄 실행과 기기 등록 한 번으로 줄이는 것을 목표로 한다.
 - **Claude Code.** 공식 Channels 기능으로 연결한다. JaNovel 채널은 Claude Code가 stdio로 실행하는 MCP 서버다. 채널이 중계 서버에 먼저 연결해 웹 채팅 메시지를 세션에 넣고, Claude는 채널의 `reply` 도구로 답한다. 사용자가 본인 로그인으로 직접 띄운 세션을 쓰므로 JaNovel은 Claude 자격 증명을 다루지 않는다. 채널은 등록된 JaNovel 계정의 메시지만 넣고, 도구 승인 요청은 웹으로 넘기지 않는다. Claude Code는 사용자가 미리 허용해 둔 도구를 승인 없이 실행하므로, 전용 폴더의 설정에서 파일 읽기·쓰기와 셸 도구를 거부 규칙으로 막는다. 거부 규칙은 허용 규칙보다 우선한다. 웹에서 셸 실행을 승인할 수 있게 되면 웹 계정 탈취가 PC 명령 실행으로 이어지기 때문이다. Channels는 연구 미리보기라 Anthropic 허용 목록에 오르기 전에는 개발용 플래그와 경고 화면을 거쳐야 하므로 일반 공개 여부는 그때 정한다.
 - **Sign in with ChatGPT(승인 시).** 사용자가 ChatGPT 계정을 한 번 연결하면 JaNovel 서버가 그 요금제로 모델을 호출해 웹 채팅에 응답을 스트리밍한다. ChatGPT의 기억과 대화 이력은 넘어오지 않으므로 맥락은 JaNovel 자료로 채운다.
 
@@ -120,7 +122,7 @@ macOS에서 Codex를 먼저 지원하고 Windows와 Claude Code는 후속 단계
 
 - **Claude 사용자 지정 커넥터(JaNovel MCP).** Free·Pro·Max·Ultra·Team·Enterprise 플랜의 Claude 웹·데스크톱·Cowork·모바일 앱에서 쓴다. Free는 1개로 제한된다. Team·Enterprise는 소유자 등 관리 권한이 있는 사람이 추가한다. Anthropic 클라우드에서 서버로 연결하므로 서버는 공용 인터넷의 443 포트 HTTPS로 열려 있어야 한다. OAuth 클라이언트는 Claude의 공개 신원·자동 등록·직접 등록 중 고르며, 콜백 주소는 `https://claude.ai/api/mcp/auth_callback`이다. [Claude 커넥터 안내](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 - **ChatGPT 사용자 지정 MCP(JaNovel MCP).** 개인 요금제는 Free·Go·Plus·Pro다. 요금제 표에는 개발자 모드(베타)가 Plus·Pro에 있고 Free·Go에는 없다. 도움말은 직접 추가한 서버의 전체 MCP(쓰기 포함)를 Business·Enterprise/Edu의 ChatGPT 웹으로 안내하고, Pro는 읽기·조회 권한으로 연결한다고 적는다. Plus는 언급하지 않는다. 두 문서가 어긋났지만, 실험에서 Plus 개인 계정의 웹 개발자 모드로 쓰기 도구 호출이 성공했다. 직접 추가한 서버는 웹에서만 쓰고 모바일은 지원하지 않는다. 게시된 플러그인 목록은 모든 요금제에서 쓸 수 있으며 사용자 승인을 거쳐 쓰기 작업을 한다. 개별 플러그인의 사용 범위는 요금제·지역·작업공간에 따라 다르다. OAuth 서버는 리프레시 토큰을 발급하고 `offline_access` 범위를 메타데이터에 노출해야 재인증 없이 유지된다. 도구에는 읽기 전용·파괴적 동작 여부를 표시한다. [요금제](https://chatgpt.com/pricing) · [사용자 지정 MCP](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta) · [플러그인](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt) · [연결과 시험](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt) · [게시 지침](https://developers.openai.com/apps-sdk/app-submission-guidelines)
-- **Codex app-server.** 다른 제품에 Codex를 내장하는 공식 프로토콜이다. 기본 전송은 stdio(JSONL)이고 WebSocket은 실험 단계라 쓰지 않는다. 응답은 `item/agentMessage/delta`로 스트리밍되고 `turn/completed`의 상태로 성공을 판단한다. 샌드박스는 읽기 전용을 지정할 수 있다. Codex 로그인은 ChatGPT 구독 또는 API 키이며 `~/.codex`에 저장된다. 연결 프로그램이 실행한 app-server는 기존 CLI 로그인을 그대로 썼다(실험 B2). 오픈소스 앱이 사용자의 ChatGPT 플랜 토큰을 app-server에 넘기는 공식 경로도 있다. [app-server](https://developers.openai.com/codex/app-server) · [플랜 토큰 공유](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+- **Codex app-server.** 다른 제품에 Codex를 내장하는 공식 프로토콜이다. 기본 전송은 stdio(JSONL)이고 WebSocket은 실험 단계라 쓰지 않는다. 응답은 `item/agentMessage/delta`로 스트리밍되고 `turn/completed`의 상태로 성공을 판단한다. 샌드박스는 읽기 전용을 지정할 수 있다. Codex 로그인은 ChatGPT 구독 또는 API 키이며 `~/.codex`에 저장된다. 연결 프로그램이 실행한 app-server는 기존 CLI 로그인을 그대로 썼다(실험 B2). 오픈소스 앱이 사용자의 ChatGPT 플랜 토큰을 app-server에 넘기는 공식 경로도 있다. 2026-12-19 확인: 기존 로컬·오픈소스 앱은 app-server 로그인을 계속 쓸 수 있지만 "App-server authentication has never been permitted for commercial or hosted services."이고, 그 용도에는 Sign in with ChatGPT를 쓰라고 안내한다. Sign in with ChatGPT 안내서도 플랜 사용을 로컬에서 도는 오픈소스·개인 프로젝트로 한정하고 유료나 원격 호스팅 앱은 대기 명단을 거치게 한다. [app-server](https://developers.openai.com/codex/app-server) · [플랜 토큰 공유](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
 - **Claude Code.** Anthropic은 제3자 개발자가 자기 앱에 Claude.ai 로그인을 제공하는 것을 허용하지 않는다. 사용자 대신 Free·Pro·Max·Ultra 플랜 자격으로 요청을 중계하는 것도 허용하지 않으며, 사전 승인은 예외다. 사용자가 수정하지 않은 Claude Code에 본인 구독으로 로그인하는 것은 막지 않는다. 그래서 연결 프로그램이 `claude -p`나 Agent SDK로 Claude Code를 대신 실행하는 방식은 쓰지 않는다. 그 방식이 허용되는지는 문서가 안내하는 영업팀 문의로 확인한다. [법적 고지와 준수](https://code.claude.com/docs/en/legal-and-compliance) · [Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview)
 - **Claude Code Channels.** 채널은 실행 중인 Claude Code 세션에 외부 이벤트를 넣는 MCP 서버다. 같은 채널로 답장을 보내 채팅 중계처럼 쓸 수 있다. 연구 미리보기 단계이며 `--channels` 문법과 프로토콜이 바뀔 수 있다. 직접 만든 채널은 Anthropic 허용 목록에 오르기 전에는 대화형 세션에서 `--dangerously-load-development-channels`로만 시험할 수 있고, `-p`나 Agent SDK에서는 이 플래그가 무시된다. claude.ai 로그인이나 Console API 키가 필요하다. Pro·Max·Ultra 개인은 세션마다 켜고, Team·Enterprise는 소유자가 허용해야 한다. Free는 문서에 언급이 없다. 세션이 열려 있을 때만 메시지를 받는다. 보낸 사람을 검증하지 않은 채널은 프롬프트 인젝션 통로가 된다. [Channels](https://code.claude.com/docs/en/channels) · [Channels 참조](https://code.claude.com/docs/en/channels-reference)
 - **Sign in with ChatGPT(승인 대기).** 웹사이트 로그인은 표준 OIDC(인증 코드와 PKCE)이며, 선정된 상업 파트너 대상의 제한 시범이라 client ID를 신청해야 한다. 플랜 사용(`offline_access resource.invoke chatgpt.tokens.use.direct`, `resource=https://api.openai.com/v1`)은 오픈소스·로컬 앱 대상이다. 유료나 원격 호스팅 앱은 관심 양식이 필요하다. Plus는 5시간 사용 한도를 모든 앱이 공유한다. `max_output_tokens`, `temperature`, 파일 업로드와 호스팅 MCP는 지원하지 않는다. 토큰은 서버의 보호된 저장소에만 두며 액세스 토큰은 3,600초, 리프레시 토큰은 30일이다. 외부에서 ChatGPT·Claude 웹의 기억과 대화 이력을 쓰는 공개 통로는 없고, Claude는 제3자 서비스의 Claude.ai 로그인을 허용하지 않는다. 그래서 ChatGPT 웹 구독을 JaNovel 웹 채팅에서 쓰는 경로는 이 방식뿐이다. [Sign in with ChatGPT](https://developers.openai.com/siwc) · [client ID 요청](https://developers.openai.com/siwc/request-client-id)
@@ -162,7 +164,7 @@ macOS에서 Codex를 먼저 지원하고 Windows와 Claude Code는 후속 단계
 - **A3 개인 맥락 효과(1차).** 맥락이 있을 때 8문항 모두 평가자가 골랐고 지어낸 숫자는 없었다. 표현 과장, 믿을 수 없는 근거 표시, 같은 경험 반복, 질문하지 않음이 남았다.
 - **A6 직무 적합성 초안의 경험 검색 비교.** 평균 입력 토큰은 58% 줄었고 검색을 포함한 응답 지연 중앙값은 비슷했다. 결제 공고에서는 두 목록 모두에서 동시 요청의 중복 배정을 해결한 경험이 검색에서 빠져, 자동으로 소재를 정하는 두 조건 중 전체 경험을 전달한 쪽이 앞섰다. 제품 후보는 [사용자가 문항에 쓸 경험을 고르는 흐름](#문항에-쓸-경험-선택)으로 이어간다.
 - **B1 Claude Code Channels.** 웹 왕복과 보낸 사람 검증이 동작했다. 거부는 Claude의 판단이었고 권한 설정은 다시 시험한다.
-- **B2 Codex app-server.** 로그인 재사용과 스레드 생성까지 확인했고 대화는 사용 한도로 중단했다.
+- **B2 Codex app-server.** 초기 실험은 사용 한도로 중단했다. 이후 [전용 로그인과 권한 검사](11-ai-experiments.md#b2-codex-app-server)로 다시 확인했다.
 - **웹 MCP 첨삭 실험.** 2026-11-27에는 대화가 외부에 남는 점 때문에 후보 검토 실험을 중단했다. 이후 정한 작업별 승인 범위는 [JaNovel MCP](#내-ai에서-janovel-쓰기-mcp)에 있다.
 
 ### 실사용 전 확인

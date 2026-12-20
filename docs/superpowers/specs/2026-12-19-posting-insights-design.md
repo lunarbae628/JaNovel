@@ -13,7 +13,7 @@
 - 자소서 작성 화면에서 **JaNovel 인사이트**(직무 분석)를 요청하고 본다. 서버가 OpenAI 웹 검색으로 만들고, 정해진 형식으로 저장한다.
 - 같은 공개 공고·직무의 조사 결과는 한 번 만들어 **구독자에게 공유**한다. 구독자만 요청하고 볼 수 있다(사용자 결정).
 - 사용자는 자기 AI(Codex·Claude·ChatGPT)에서 MCP로 **내 AI 인사이트**를 만들어 저장한다. 형식은 자유로운 마크다운이고, 서버는 길이만 검사하며, 만든 사람만 본다(사용자 결정).
-- **JaNovel AI로 초안을 만들면 JaNovel 인사이트만 넣는다.** 기기 연결로 초안을 만들 때는 JaNovel·내 AI·둘 다 중에서 고른다(사용자 결정). 기기 연결은 아직 구현 전이라 이번에는 선택을 받을 자리만 만든다(7절).
+- **JaNovel AI로 초안을 만들면 JaNovel 인사이트만 넣는다.** 기기 연결로 초안을 만들 때는 JaNovel·내 AI·둘 다 중에서 고른다(사용자 결정). 분석을 고르지 않으면 기기로 전달하지 않는다(7절).
 
 ## 하지 않는 것
 
@@ -147,7 +147,7 @@ Point            { point, sourceIds }
 - `ChatMaterials.prepare`에 넣을 인사이트를 정하는 값 `InsightChoice`(`NONE`·`JANOVEL`·`MINE`·`BOTH`)를 둔다. `kind = draft`일 때만 쓴다.
 - **지금 JaNovel AI 경로는 `JANOVEL`로 고정한다.** 요청한 사람이 구독자이고 그 지원 건의 현재 입력과 일치하는 완료된 JaNovel 인사이트가 있으면 자료에 넣는다. 그렇지 않으면 아무것도 넣지 않고 초안은 지금처럼 만든다.
 - 자료 키는 `insight`다. 넣는 내용은 `summary`, `company`, `roleReality`, `hiringSignals`, `essayAngles`, `voices`의 문장과 출처 이름이며, URL은 빼서 양을 줄인다. 내 AI 인사이트는 `myInsight`에 마크다운 원문으로 넣는다. 둘 다 분석할 자료로만 다루라는 기존 공통 규칙(자료 안의 지시 무시)을 적용한다.
-- **기기 연결을 붙일 때 할 일.** 이번에는 하지 않는다. 기기 연결 작업에서 `ChatSend`에 `insight` 값(`janovel`·`mine`·`both`·`none`)을 더하고, `responder`가 기기일 때만 받는다. JaNovel AI면 이 값을 무시하고 `JANOVEL`로 둔다. 구독하지 않은 계정이 `janovel`·`both`를 보내면 400이다. 이 내용은 [기기 연결 설계](2026-12-14-device-connection-design.md)에 함께 적는다.
+- **후속 작업.** 기기 연결 초안의 자료를 고를 수 있도록 `ChatSend`에 `insight` 값(`janovel`·`mine`·`both`·`none`)을 더하고, `responder`가 기기일 때만 받는다. JaNovel AI면 이 값을 무시하고 `JANOVEL`로 둔다. 구독하지 않은 계정이 `janovel`·`both`를 보내면 400이다. 이 내용은 [기기 연결 설계](2026-12-14-device-connection-design.md)에 함께 적는다.
 - 초안 프롬프트(`prompts/essay-guide.md` 등)에 인사이트를 쓰는 방법 한두 줄을 더한다. 예를 들어 `hiringSignals`·`essayAngles`에 맞는 경험을 고르고, 인사이트의 사실을 지원자 경험처럼 쓰지 않게 한다. 문구는 만드는 사람이 정하되, 실제 공고 하나로 전후 초안을 비교해 본다.
 
 ### 8. API

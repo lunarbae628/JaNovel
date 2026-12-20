@@ -11,7 +11,7 @@ public record ChatMessageView(
         String clientId,
         @Schema(allowableValues = {"user", "assistant"}) String role,
         @Schema(allowableValues = {"chat", "draft", "experience"}) String kind,
-        @Schema(description = "AI 답변을 만든 구현", allowableValues = {"janovel", "preview"}) String responder,
+        @Schema(description = "AI 답변을 만든 구현", allowableValues = {"janovel", "preview", "codex"}) String responder,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Schema(description = "local 프로필에서만 제공하는 답변의 모델 ID. 사용자 메시지, 예시, 모델 기록이 없는 답변에는 포함하지 않는다.") String model,
         String text,

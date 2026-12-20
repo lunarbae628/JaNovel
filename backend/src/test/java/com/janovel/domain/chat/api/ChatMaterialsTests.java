@@ -582,6 +582,19 @@ class ChatMaterialsTests {
     }
 
     @Test
+    @DisplayName("구독자도 Codex 초안에서 직접 고르지 않은 인사이트는 기기로 보내지 않는다")
+    void codexDraftDoesNotAutomaticallyIncludeInsights() {
+        subscribe();
+        completeInsight();
+        long application = jdbc.sql("SELECT application_id FROM question_sets WHERE id = (SELECT set_id FROM essay_questions WHERE id = ?)")
+                .param(question).query(Long.class).single();
+        myInsights.save(user, application, "# 내 분석");
+        var send = new ChatSend("d1", "draft", "도와줘", "현재 본문", null, List.of(), null, null, "codex");
+        assertThat(chatMaterials.prepare(user, question, send).prompt().materials())
+                .doesNotContain("\"insight\"", "\"myInsight\"");
+    }
+
+    @Test
     @DisplayName("구독자가 아니면 완료된 인사이트가 있어도 초안 자료에 넣지 않는다")
     void nonSubscriberDraftHasNoInsight() throws Exception {
         completeInsight();
