@@ -1,6 +1,6 @@
 # 인증과 계정 기획
 
-2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-20 수정 · Sign in with ChatGPT 신청 시점
+2026-11-26 정리 · 2026-12-02 Google 로그인 설계 · 2026-12-20 수정 · 기기 인가와 Sign in with ChatGPT 신청 시점
 
 현재 화면과 실행 방법은 [제품 기획](01-product-plan.md#현재-구현)과 [프론트 가이드](../../frontend/README.md#실행)를 본다.
 
@@ -107,6 +107,13 @@ Google Cloud Console에서 OAuth 클라이언트(웹 애플리케이션)를 만�
 2. **승인.** `/oauth2/authorize`에서 프론트의 `/connect`로 이동한다. 로그인 전이면 탭에 복귀 경로만 보관한다. 웹 JWT로 앱과 콜백을 확인한 뒤 사용자가 선택한 작업을 `POST /api/mcp/approvals`에 보낸다. 대기 승인은 PostgreSQL에 저장하고 5분간 전용 브라우저 쿠키와 연결한다. 계정과 앱별로 승인 소비와 코드 발급, 연결 해제의 순서를 보장한다. 앱에서는 승인 쿠키를 받는 동안 로그아웃이 기다린다. 사용자·앱·콜백·state·PKCE(S256)·범위가 일치할 때 한 번만 소비한다.
 3. **발급과 갱신.** `/oauth2/token`은 인가 코드와 PKCE 검증값을 확인한다. MCP 액세스 토큰은 1시간 유효하다. 최초 승인에 `offline_access`가 있으면 공개 클라이언트에도 30일짜리 리프레시 토큰을 발급한다. 갱신마다 인가 행을 잠그고 토큰을 교체한다. 이번 액세스 토큰의 범위를 줄여도 최초 승인 범위를 넘을 수 없다.
 4. **사용과 해제.** 웹 JWT와 MCP 토큰은 서로의 API에서 401이다. MCP 요청마다 JDBC 인가 저장소에서 유효성을 확인한다. 연결된 AI에는 유효한 토큰이 있는 앱별로 허용한 작업과 최초 연결일을 보여 준다. 연결을 끊으면 같은 계정과 앱에 대해 다른 브라우저에서 코드 발급을 기다리는 승인도 취소하고 인가를 모두 삭제한다. 코드 발급이 진행 중이면 저장을 마친 뒤 삭제한다. 다음 호출은 401, 갱신은 `invalid_grant`다. [도구와 범위](05-local-agent-chat-review.md#내-ai에서-janovel-쓰기-mcp)
+
+## 내 PC의 Codex 기기 인가
+
+1. 고정 공개 클라이언트 `janovel-connect`가 `POST /oauth2/device_authorization`으로 `device.chat offline_access`를 요청한다. 브라우저에 열 주소는 `/device?user_code=XXXX-XXXX`이며 교환용 기기 코드는 PC에만 둔다.
+2. 웹에서 로그인한 사용자는 `GET /api/device/approvals/{userCode}`로 기기를 확인한 뒤 `POST /api/device/approvals`로 직접 승인한다. 코드는 10분 안에 한 번만 쓴다. 같은 계정에서 Codex를 다시 승인하면 이전 인가와 대기 요청을 지운다.
+3. 연결 프로그램은 `/oauth2/token`에서 기기 인가 방식으로 액세스 토큰(1시간)과 갱신 토큰(30일)을 받아 갱신할 때마다 교체한다. 기기 토큰은 요청 수신·답 전송에만 쓰고 승인·목록·해제에는 웹 JWT를 쓴다. MCP 토큰과는 호환되지 않는다.
+4. 사용자는 `GET /api/device/connections`로 기기를 보고 `DELETE /api/device/connections/codex`로 등록을 끊는다. Codex 자체의 로그인 정보는 PC에만 둔다. [현재 구현](01-product-plan.md#현재-구현) · [실행 안내](../../connect/README.md)
 
 ## 나중에 할 일
 

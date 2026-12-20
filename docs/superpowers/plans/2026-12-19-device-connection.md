@@ -24,7 +24,7 @@
 - 기기 대기 한도(서버별, JaNovel AI 자리와 별도): 25초 롱폴링 `janovel.device.max-polls` 기본 60, 답 대기 `janovel.device.max-waiting` 기본 40. 합은 100을 넘지 못한다(Tomcat 200 − JaNovel AI 최대 48 − 일반 요청 몫 약 50). 롱폴링 자리가 없으면 기다리지 않고 한 번 확인한 뒤 `204` + `Retry-After: 5`. 답 대기 자리가 없으면 기존 503 `AI_BUSY`("지금 사용자가 많아요. 잠시 후 다시 시도해 주세요.")이고 요청을 만들지 않는다. Codex 요청은 `AiSlots`를 쓰지 않는다.
 - Codex 답은 `AiQuota`를 예약하지 않고 `ai_usage`에 기록하지 않는다. 채팅의 CHAT 분당 제한(10회)은 그대로 적용하고 기기 폴링은 제한하지 않는다.
 - 기기에는 `prompts/essay-guide.md`, `prompts/writing-revision.md`, `prompts/writing-feedback.md`의 내용을 보내지 않는다. 저장 형식과 사실·보안 규칙만 보낸다. `settings.writingStyle`은 자료로 그대로 보낸다.
-- 마이그레이션은 새 파일 `V5__device_connection.sql` 하나다. 허용 값을 늘리고 테이블을 더하는 변경만 하고 기존 열을 지우거나 바꾸지 않는다(Blue/Green 공존). DBML(`docs/planning/posting-reference-proposal.dbml`)도 맞춘다.
+- 마이그레이션은 새 파일 `V7__device_connection.sql` 하나다. 허용 값을 늘리고 테이블을 더하는 변경만 하고 기존 열을 지우거나 바꾸지 않는다(Blue/Green 공존). DBML(`docs/planning/posting-reference-proposal.dbml`)도 맞춘다.
 - 연결 프로그램은 macOS(`process.platform === 'darwin'`)가 아니면 시작을 거부한다. 요청·답 본문은 로그에 남기지 않는다. 자격 증명은 `~/.janovel/credentials/codex.json`(권한 600)에 두고 JaNovel 서버로 Codex 자격 증명을 보내지 않는다.
 - 웹에서 PC 쪽 실행을 승인하는 화면은 만들지 않는다. 연결 프로그램은 실행·파일 변경·권한 확대·MCP 입력 요청을 모두 거절(`decline`)한다.
 - 화면·문서·보고에서 지금 고칠 수 있는 글은 '작성 중인 글'로 쓴다. 코드·API 이름(`draft` 등)은 바꾸지 않는다.
@@ -58,7 +58,7 @@
 - `chat/client/ChatTaskRules.java` — 작업별 기본 규칙 문장과 기기용 지시문
 - `chat/client/DeviceChatModel.java`, `chat/client/DeviceChatModels.java`
 - 수정: `mcp/auth/AuthorizationServerConfig.java`, `mcp/auth/LockedTokenExchange.java`, `mcp/auth/RegistrationRateLimitFilter.java`, `mcp/server/McpTokenIntrospector.java`, `mcp/api/McpConnectionController.java`, `chat/client/OpenAiChatModel.java`, `chat/client/ModelReply.java`, `chat/app/ChatSender.java`, `chat/dto/ChatSend.java`, `chat/dto/ChatMessageView.java`
-- `resources/db/migration/V5__device_connection.sql`
+- `resources/db/migration/V7__device_connection.sql`
 - `test/.../load/DeviceLoadTests.java` — 기기 수별 부하 측정(`./gradlew deviceLoadTest`로만 실행)
 
 **연결 프로그램 `connect/`**
@@ -142,10 +142,10 @@ git commit -m "refactor: 채팅 응답 형식과 기본 규칙을 모델 구현�
 
 ---
 
-### Task 3: 기기 인가 그랜트와 승인 API, V5 마이그레이션
+### Task 3: 기기 인가 그랜트와 승인 API, V7 마이그레이션
 
 **Files:**
-- Create: `backend/src/main/resources/db/migration/V5__device_connection.sql`
+- Create: `backend/src/main/resources/db/migration/V7__device_connection.sql`
 - Create: `backend/src/main/java/com/janovel/domain/device/auth/{DeviceClient,DeviceGrant,DeviceApprovals,DeviceApprovalController}.java`
 - Modify: `mcp/auth/AuthorizationServerConfig.java`, `mcp/auth/LockedTokenExchange.java`, `mcp/auth/RegistrationRateLimitFilter.java`, `mcp/api/McpConnectionController.java`, `global/security/RequestRateLimitFilter.java`, `global/security/RequestRateLimiter.java`, `docs/planning/posting-reference-proposal.dbml`
 - Test: Create `backend/src/test/java/com/janovel/domain/device/DeviceFlowSupport.java`, `DeviceAuthorizationFlowTests.java`
@@ -159,7 +159,7 @@ git commit -m "refactor: 채팅 응답 형식과 기본 규칙을 모델 구현�
   - 테이블: `device_connections(authorization_id, user_id, agent, connected_at, last_polled_at)`, `device_requests`(Task 5가 사용).
   - 테스트 지원: `public abstract class DeviceFlowSupport extends McpFlowSupport`(Task 4의 MCP 토큰 교차 시험이 `connectClient`를 같이 쓰도록). `DeviceFlowSupport.Connection connect(long userId)` → `record Connection(String access, String refresh)`; `String startCode()`; `void approve(String userCode, String bearer)`.
 
-- [ ] **Step 1: V5 마이그레이션 작성.**
+- [ ] **Step 1: V7 마이그레이션 작성.**
 
 ```sql
 ALTER TABLE chat_messages DROP CONSTRAINT chat_messages_responder_check,
@@ -266,7 +266,8 @@ git commit -m "feat: 기기 토큰 경로를 분리하고 연결 목록과 끊�
 - Consumes: `DeviceCaller.current()`, `device_requests`, `device_connections.last_polled_at`.
 - Produces:
   - `DeviceRelay`(설정 `janovel.device.poll-wait` 기본 `PT25S`, `janovel.device.reply-wait` 기본 `PT80S`, `janovel.device.max-polls` 기본 60, `janovel.device.max-waiting` 기본 40). 생성자에서 두 한도가 0 이상이고 합이 100 이하가 아니면 `IllegalArgumentException`(`AiSlots`와 같은 방식). 한도는 서버별 `Semaphore` 두 개다.
-    - `DeviceAnswer ask(long userId, String agent, String payload)` — 답 대기 자리를 `tryAcquire()`로 잡고(실패하면 `AI_BUSY`, 행을 만들지 않음) `enqueue` → `await`를 한 뒤 `finally`에서 자리를 돌려준다. Task 6은 이 메서드만 쓴다.
+    - `OperationLeases.Lease acquireRequest(OperationLeases leases, String key)` — Task 6에서 자료를 모으기 전에 답 대기 자리를 잡는다. 실패하면 행을 만들지 않고 `AI_BUSY`를 반환한다. 요청이 끝나거나 요청별 잠금을 얻지 못하면 자리를 돌려준다.
+    - `DeviceAnswer ask(long userId, String agent, String payload)` — 자리를 확보한 요청에서 `enqueue` 뒤 `await`로 답을 받는다.
     - `UUID enqueue(long userId, String agent, String payload)` — 같은 사용자·AI의 만료 행을 지운 뒤, 행이 남아 있으면 `DEVICE_BUSY`, 연결이 없거나 온라인이 아니면 `DEVICE_NOT_CONNECTED`. `expires_at = now() + reply-wait + 5초`.
     - `DeviceAnswer await(UUID id)` — 트랜잭션 없이 250ms마다 상태를 읽는다. `answered`/`failed`면 행을 지우고 돌려준다. 행이 사라지면 `DEVICE_NOT_CONNECTED`. `reply-wait`를 넘기면 행을 지우고 `DEVICE_TIMEOUT`.
     - `Poll claim(DeviceCaller caller)` → `record Poll(Optional<DeviceTask> task, boolean holdUnavailable)` — `last_polled_at = now()` 갱신 후 롱폴링 자리를 `tryAcquire()`한다. 잡으면 `poll-wait` 동안 500ms마다, 못 잡으면 한 번만 `pending` 행 하나를 `FOR UPDATE SKIP LOCKED`로 잠가 `claimed`·`claimed_by`로 바꿔 가져간다. 자리를 못 잡고 가져갈 것도 없으면 `holdUnavailable=true`.
@@ -436,7 +437,7 @@ git commit -m "test: 기기 연결 수에 따른 자동 저장과 채팅 응답 
   - `device-api.js`: `deviceConnectionsKey = ['device-connections']`; `normalizeUserCode(input) -> string | null`(영문 8자면 `XXXX-XXXX`, 아니면 null); `deviceRequest(route) -> {userCode} | null`(`/device?user_code=`); `deviceApi(send)` → `fetchApproval(userCode, signal)`, `approve(userCode)`, `fetchConnections(signal)`, `disconnect(agent)`; `effectiveResponder(selected, connections) -> 'janovel' | 'codex'`(codex 연결이 `online`일 때만 codex).
   - `chatApi.send`가 `responder`를 본문에 넣고, `responder === 'codex'`면 `timeoutMs: 88_000`, 아니면 80초.
 
-- [ ] **Step 1: 레퍼런스 조사와 사용자 확인.** 기기 코드 승인 화면(GitHub·Google TV·VS Code 기기 로그인)과 채팅 응답자 선택(ChatGPT·Claude 모델 선택)을 조사해 승인 화면과 입력창 선택 UI 안을 사용자에게 보여 준다. 사용자가 확인하기 전에는 Step 2로 가지 않는다. 확인한 안을 이 Task의 Step 5에 반영한다.
+- [x] **Step 1: 레퍼런스 조사와 사용자 확인.** 기기 코드 승인 화면(GitHub·Google TV·VS Code 기기 로그인)과 채팅 응답자 선택(ChatGPT·Claude 모델 선택)을 조사해 승인 화면과 입력창 선택 UI 안을 사용자에게 보여 준다. 사용자가 확인하기 전에는 Step 2로 가지 않는다. 확인한 안을 이 Task의 Step 5에 반영한다.
 - [ ] **Step 2: 테스트 작성.**
   - `normalizeUserCode는 소문자·공백·하이픈 없는 입력을 XXXX-XXXX로 바꾼다` — `'bcdf ghjk'`, `'bcdfghjk'`, `'BCDF-GHJK'` → `'BCDF-GHJK'`; `'abc'` → null.
   - `deviceRequest는 /device?user_code=를 읽는다`
@@ -444,8 +445,8 @@ git commit -m "test: 기기 연결 수에 따른 자동 저장과 채팅 응답 
   - `Codex로 보내면 responder를 담고 88초까지 기다린다` / `JaNovel AI는 80초를 유지한다`
   - `로그인 뒤 /device 승인 화면으로 돌아온다` — `auth.connectionReturnPath()`가 `/device?user_code=...`를 돌려준다.
 - [ ] **Step 3: 실행해 실패 확인.** Run: `npm --prefix frontend test` → FAIL.
-- [ ] **Step 4: 구현(동작).** `auth.connectionReturnPath()`가 `/device`로 시작하는 경로도 받는다. `main.jsx`에서 `/device`를 `/connect`와 같은 방식(비로그인이면 `loginForConnection`)으로 열어 `DeviceApprove`를 보여 준다. `useChat`은 응답자 선택을 계정별 쿼리 키 `['chat', 'responder']`에 두고 `send`마다 `effectiveResponder`를 담는다. 피드백·답변 반영·맞춤법·경험 추출도 같은 `send`를 거치므로 고른 응답자로 간다. 연결 상태는 채팅이 열려 있는 동안 `deviceConnectionsKey`를 30초마다 다시 읽는다.
-- [ ] **Step 5: 구현(화면).** 확인한 안대로: 승인 화면은 AI 이름과 코드를 보여 주고 "승인" 한 번으로 끝낸다(코드 입력란은 `user_code`가 없을 때만). 입력창의 "JaNovel AI / Codex" 선택은 Codex가 연결돼 있을 때만 보인다. `ReplyModel`은 `responder === 'codex'`면 `<small>Codex</small>`. 설정 "연결된 AI"에 기기 연결을 "Codex (내 PC)"로 MCP 연결과 같은 목록에 보이고 연결 끊기는 `deviceApi.disconnect`를 부른다. 앱 화면에는 남은 횟수 표시가 없으므로 숨길 것이 없다(확인만 한다).
+- [ ] **Step 4: 구현(동작).** `auth.connectionReturnPath()`가 `/device`로 시작하는 경로도 받는다. `main.jsx`에서 `/device`를 `/connect`와 같은 방식(비로그인이면 `loginForConnection`)으로 열어 `DeviceApprove`를 보여 준다. `useChat`은 응답자 선택을 계정별 쿼리 키 `['chat', 'responder']`에 두고 `send`마다 `effectiveResponder`를 담는다. 피드백·답변 반영·맞춤법·경험 추출도 같은 `send`를 거치므로 고른 응답자로 간다. 채팅을 열었거나 Codex를 선택한 동안에는 30초와 `onlineForMs` 중 짧은 간격으로 연결 상태를 확인한다. 오프라인이면 30초 뒤 다시 확인한다.
+- [ ] **Step 5: 구현(화면).** 확인한 안대로: 승인 화면은 AI 이름과 코드를 보여 주고 "승인" 한 번으로 끝낸다(코드 입력란은 `user_code`가 없을 때만). 입력창에는 "JaNovel AI"와 "내 PC의 Codex" 버튼을 나란히 둔다. 사용자의 PC에서 실행된다는 점을 이름으로 알리고, Codex가 연결돼 있을 때만 두 버튼을 보인다. `ReplyModel`은 `responder === 'codex'`면 `<small>Codex</small>`. 설정 "연결된 AI"에 기기 연결을 "Codex (내 PC)"로 MCP 연결과 같은 목록에 보이고 연결 끊기는 `deviceApi.disconnect`를 부른다. 앱 화면에는 남은 횟수 표시가 없으므로 숨길 것이 없다(확인만 한다).
 - [ ] **Step 6: 실행해 통과 확인.** Run: `npm --prefix frontend test && npm --prefix frontend run build` → PASS.
 - [ ] **Step 7: 실제 화면 확인.** 로컬에서 `node connect login codex` → 출력 주소로 승인 → 문항에서 Codex로 대화·피드백을 보내 "Codex" 표시와 저장을 확인한다. 연결 프로그램을 끄면 35초 안에 선택이 사라지는지 본다.
 - [ ] **Step 8: 커밋**

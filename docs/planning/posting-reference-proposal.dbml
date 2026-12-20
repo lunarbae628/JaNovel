@@ -185,7 +185,7 @@ Table "oauth2_authorization" {
   "refresh_token_issued_at" timestamptz
   "refresh_token_expires_at" timestamptz
   "refresh_token_metadata" text
-  "user_code_value" text
+  "user_code_value" text [unique]
   "user_code_issued_at" timestamptz
   "user_code_expires_at" timestamptz
   "user_code_metadata" text
@@ -194,6 +194,39 @@ Table "oauth2_authorization" {
   "device_code_expires_at" timestamptz
   "device_code_metadata" text
 }
+
+Table "device_connections" {
+  "authorization_id" varchar(100) [pk, not null]
+  "user_id" bigint [not null]
+  "agent" varchar(20) [not null, check: `agent IN ('codex')`]
+  "connected_at" timestamptz [not null, default: `now()`]
+  "last_polled_at" timestamptz
+
+  indexes {
+    (user_id, agent) [unique]
+  }
+}
+
+Table "device_requests" {
+  "id" uuid [pk, not null]
+  "user_id" bigint [not null]
+  "agent" varchar(20) [not null, check: `agent IN ('codex')`]
+  "payload" text [not null]
+  "status" varchar(10) [not null, default: 'pending', check: `status IN ('pending','claimed','answered','failed')`]
+  "claimed_by" varchar(100)
+  "answer" text
+  "expires_at" timestamptz [not null]
+
+  indexes {
+    (user_id, agent) [unique]
+    expires_at [name: 'device_requests_expiry_idx']
+  }
+}
+
+Ref: "oauth2_authorization"."id" - "device_connections"."authorization_id" [delete: cascade]
+Ref: "users"."id" < "device_connections"."user_id" [delete: cascade]
+Ref: "oauth2_authorization"."id" < "device_requests"."claimed_by" [delete: cascade]
+Ref: "users"."id" < "device_requests"."user_id" [delete: cascade]
 
 Table "applications" {
   "id" BIGINT [pk, increment]
@@ -445,7 +478,7 @@ Table "chat_messages" {
   "client_id" varchar(110) [not null]
   "role" varchar(10) [not null, check: `role IN ('user','assistant')`]
   "kind" varchar(10) [not null, check: `kind IN ('chat','draft','experience')`]
-  "responder" varchar(20) [check: `responder IN ('janovel','preview')`]
+  "responder" varchar(20) [check: `responder IN ('janovel','preview','codex')`]
   "model" varchar [note: 'AI 답변에 사용한 모델 ID. 이전 기록과 예시는 비워 둔다.']
   "text" text [not null]
   "candidate" text [not null, default: '']
