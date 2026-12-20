@@ -17,10 +17,10 @@ test('인사이트 API는 조회·분석 요청·내 인사이트 삭제 경로�
   const signal = new AbortController().signal;
   assert.deepEqual(await api.get(7, signal), {ok:true});
   assert.deepEqual(await api.request(7), {ok:true});
-  await api.removeMine(7);
+  await api.removeMine(7, 1234);
   assert.deepEqual(calls[0], ['GET', '/api/applications/7/insight', undefined, undefined, {signal}]);
   assert.deepEqual(calls[1], ['POST', '/api/applications/7/insight']);
-  assert.deepEqual(calls[2], ['DELETE', '/api/applications/7/insight/mine']);
+  assert.deepEqual(calls[2], ['DELETE', '/api/applications/7/insight/mine', undefined, 1234]);
   assert.deepEqual(insightKey(7), ['insight', 7]);
 });
 

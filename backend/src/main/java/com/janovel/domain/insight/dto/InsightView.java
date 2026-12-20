@@ -23,6 +23,7 @@ public record InsightView(
     @Schema(description = "사용자 AI가 MCP로 저장한 마크다운 인사이트")
     public record Mine(
             @Schema(description = "마크다운 원문") String markdown,
-            @Schema(description = "마지막 저장 시각") OffsetDateTime updatedAt) {
+            @Schema(description = "마지막 저장 시각") OffsetDateTime updatedAt,
+            @Schema(description = "내 AI 인사이트 삭제 시 If-Match로 보낼 버전") long version) {
     }
 }

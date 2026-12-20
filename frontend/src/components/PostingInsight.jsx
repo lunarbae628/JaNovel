@@ -62,20 +62,35 @@ export default function PostingInsight({applicationId, active, onOpenSettings}) 
   const [source, setSource] = useState('janovel');
   const [opened, setOpened] = useState(false);
   if (active && !opened) setOpened(true);
+  const queryKey = insightKey(applicationId);
   const query = useQuery({
-    queryKey: insightKey(applicationId), enabled: opened,
+    queryKey, enabled: opened,
     queryFn: ({signal}) => api.get(applicationId, signal),
     refetchInterval: q => insightPanel(q.state.data).polling ? 2500 : false,
   });
-  const store = view => client.setQueryData(insightKey(applicationId), view);
-  const request = useMutation({mutationFn: () => api.request(applicationId), onSuccess: store,
-    onError: error => { if ([403, 409].includes(error.status)) client.invalidateQueries({queryKey: insightKey(applicationId)}); }});
-  const removeMine = useMutation({
-    mutationFn: () => api.removeMine(applicationId),
-    onSuccess: () => { setSource('janovel'); client.setQueryData(insightKey(applicationId), view => view && {...view, mine:null}); },
+  // 요청 전에 시작한 조회가 늦게 도착해 진행 상태나 삭제한 분석을 되돌리지 않게 한다.
+  const store = async update => {
+    await client.cancelQueries({queryKey});
+    client.setQueryData(queryKey, update);
+  };
+  const request = useMutation({
+    mutationFn: () => api.request(applicationId),
+    onSuccess: result => store(view => view ? {...view, janovel:result.janovel} : result),
+    onError: error => { if ([403, 409].includes(error.status)) client.invalidateQueries({queryKey}); },
   });
-  // 서버에서 새로 받은 결과로 화면이 바뀌면 이전 요청의 오류 문구는 거둔다.
-  useEffect(() => { if (query.dataUpdatedAt) { request.reset(); removeMine.reset(); } }, [query.dataUpdatedAt]);
+  const removeMine = useMutation({
+    mutationFn: version => api.removeMine(applicationId, version),
+    onSuccess: async (_, version) => {
+      await store(view => view?.mine?.version === version ? {...view, mine:null} : view);
+      setSource('janovel');
+    },
+    onError: error => { if (error.status === 409) return client.invalidateQueries({queryKey}); },
+  });
+  // 삭제 충돌 안내는 다시 불러온 분석과 함께 보여 준다.
+  useEffect(() => {
+    if (request.error) request.reset();
+    if (removeMine.error && removeMine.error.status !== 409) removeMine.reset();
+  }, [query.dataUpdatedAt]);
   const view = query.data, panel = insightPanel(view);
   const showMine = view?.mine && source === 'mine';
   const error = request.error ?? removeMine.error;
@@ -90,7 +105,7 @@ export default function PostingInsight({applicationId, active, onOpenSettings}) 
       {query.isPending&&opened&&<p className="insight-state"><Loader2 size={14} className="insight-spin"/></p>}
       {query.isError&&<p className="insight-state">인사이트를 불러오지 못했어요. <button type="button" className="text-button" onClick={()=>query.refetch()}>다시 시도</button></p>}
       {view&&(showMine
-        ?<MineResult mine={view.mine} removing={removeMine.isPending} onRemove={()=>removeMine.mutate()}/>
+        ?<MineResult mine={view.mine} removing={removeMine.isPending} onRemove={()=>removeMine.mutate(view.mine.version)}/>
         :<>
           {panel.mode==='locked'&&<p className="insight-state">구독하면 볼 수 있어요</p>}
           {panel.mode==='empty'&&<div className="insight-state"><button type="button" className="button primary small" disabled={request.isPending} onClick={start}>분석하기</button></div>}

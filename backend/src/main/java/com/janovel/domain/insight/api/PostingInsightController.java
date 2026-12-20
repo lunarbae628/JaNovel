@@ -3,19 +3,26 @@ package com.janovel.domain.insight.api;
 import com.janovel.domain.insight.app.MyInsights;
 import com.janovel.domain.insight.app.PostingInsights;
 import com.janovel.domain.insight.dto.InsightView;
+import com.janovel.domain.insight.exception.InsightErrorCode;
+import com.janovel.global.exception.CustomException;
 import com.janovel.global.openapi.OpenApiConfig;
 import com.janovel.global.security.LoginUser;
+import com.janovel.global.web.EntityVersion;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -57,13 +64,20 @@ public class PostingInsightController {
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(insights.request(userId, id));
     }
 
-    @Operation(summary = "내 AI 인사이트 삭제", description = "사용자 AI가 MCP로 저장한 인사이트를 지운다. 없어도 204다. JaNovel 인사이트는 지울 수 없다.")
-    @ApiResponse(responseCode = "204", description = "삭제했다.")
+    @Operation(summary = "내 AI 인사이트 삭제", description = "조회한 mine.version을 If-Match에 보내면 그 버전의 내 AI 인사이트만 지운다. 이미 없어도 204다. JaNovel 인사이트는 지울 수 없다.")
+    @ApiResponse(responseCode = "204", description = "삭제했거나 이미 없다.")
+    @ApiResponse(responseCode = "400", description = "INVALID_VERSION: If-Match가 없거나 버전 번호 형식이 잘못됐다.")
+    @ApiResponse(responseCode = "409", description = "INSIGHT_CONFLICT: 조회 이후 새 분석이 저장됐다. 다시 조회한다.")
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND: 없거나 다른 계정의 지원 건")
     @DeleteMapping("/mine")
-    public ResponseEntity<Void> deleteMine(@LoginUser long userId, @PathVariable long id) {
-        mine.delete(userId, id);
+    public ResponseEntity<Void> deleteMine(
+            @LoginUser long userId, @PathVariable long id,
+            @Parameter(in = ParameterIn.HEADER, name = "If-Match", required = true, description = "조회한 mine.version")
+            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
+        Long version = EntityVersion.parse(ifMatch, InsightErrorCode.INVALID_VERSION);
+        if (version == null) throw new CustomException(InsightErrorCode.INVALID_VERSION);
+        mine.delete(userId, id, version);
         return ResponseEntity.noContent().build();
     }
 }

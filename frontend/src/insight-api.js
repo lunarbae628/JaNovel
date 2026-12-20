@@ -5,7 +5,7 @@ export function insightApi(send) {
   return {
     async get(id, signal) { return (await send('GET', path(id), undefined, undefined, {signal})).body; },
     async request(id) { return (await send('POST', path(id))).body; },
-    removeMine: id => send('DELETE', path(id) + '/mine'),
+    removeMine: (id, version) => send('DELETE', path(id) + '/mine', undefined, version),
   };
 }
 

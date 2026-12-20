@@ -50,6 +50,72 @@ async function open(t,path,responses={},origin=url,context=browser) {
   return page;
 }
 
+test('분석 요청 전에 시작한 조회가 늦어도 완료 결과까지 다시 조회한다',async t=>{
+  let reads=0, started=false;
+  const previous={janovel:{state:'none'}};
+  let delayed;
+  const page=await open(t,'/write/1/2?panel=insight',{
+    '/applications/1/insight':route=>{
+      if(route.request().method()==='POST'){
+        started=true;
+        return route.fulfill({status:202,json:{janovel:{state:'queued'}}});
+      }
+      if(started)return route.fulfill({json:{janovel:{state:'done',result:{summary:'분석 완료'}}}});
+      if(++reads===2){delayed=route;return;}
+      return route.fulfill({json:previous});
+    },
+  });
+  const start=button(page,'분석하기');
+  await start.waitFor();
+  const pending=page.waitForRequest('**/api/applications/1/insight');
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await pending;
+  await start.click();
+  await page.getByText(/분석 중이에요|분석 완료/).waitFor();
+  await delayed.fulfill({json:previous});
+  await page.getByText('분석 완료',{exact:true}).waitFor({timeout:5000});
+});
+
+test('내 분석 삭제 전에 시작한 조회가 늦어도 삭제한 분석이 다시 나타나지 않는다',async t=>{
+  const previous={janovel:{state:'none'},mine:{version:11,updatedAt:'2026-12-19T10:00:00Z',markdown:'삭제할 분석'}};
+  let reads=0,delayed;
+  const page=await open(t,'/write/1/2?panel=insight',{
+    '/applications/1/insight':route=>{
+      if(++reads===2){delayed=route;return;}
+      return route.fulfill({json:previous});
+    },
+    '/applications/1/insight/mine':route=>route.fulfill({status:204}),
+  });
+  await button(page,'내 AI').click();
+  const pending=page.waitForRequest('**/api/applications/1/insight');
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await pending;
+  await button(page,'삭제').click();
+  await button(page,'내 AI로 인사이트 만들기').waitFor();
+  await delayed.fulfill({json:previous});
+  await frames(page);
+  assert.equal(await button(page,'내 AI').count(),0);
+});
+
+test('새 분석과 삭제가 겹치면 열어 본 버전만 보내고 최신 분석을 다시 보여 준다',async t=>{
+  let version=10, match;
+  const page=await open(t,'/write/1/2?panel=insight',{
+    '/applications/1/insight':route=>route.fulfill({json:{janovel:{state:'none'},
+      mine:{version,updatedAt:'2026-12-19T10:00:00Z',markdown:version===10?'이전 분석':'새 분석'}}}),
+    '/applications/1/insight/mine':route=>{
+      match=route.request().headers()['if-match'];
+      version=11;
+      return route.fulfill({status:409,json:{error:'INSIGHT_CONFLICT',message:'새로 저장된 분석이 있어요.'}});
+    },
+  });
+  await button(page,'내 AI').click();
+  await page.getByText('이전 분석').waitFor();
+  await button(page,'삭제').click();
+  await page.getByText('새 분석',{exact:true}).waitFor();
+  assert.equal(match,'"10"');
+  await page.getByRole('alert').filter({hasText:'새로 저장된 분석'}).waitFor();
+});
+
 test('작성 중에 닫은 의견은 이력에서 다시 열리고 전송 실패 뒤 같은 번호로 재시도한다', async t=>{
   const requests=[];
   const page=await open(t,'/write/1/2',{

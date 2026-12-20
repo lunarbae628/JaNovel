@@ -91,7 +91,7 @@ class MyInsightsTests {
 
         assertThat(assertThrows(CustomException.class, () -> insights.save(other, app, "덮어쓰기")).getErrorCode())
                 .isEqualTo(ApplicationErrorCode.APPLICATION_NOT_FOUND);
-        assertThat(assertThrows(CustomException.class, () -> insights.delete(other, app)).getErrorCode())
+        assertThat(assertThrows(CustomException.class, () -> insights.delete(other, app, 1)).getErrorCode())
                 .isEqualTo(ApplicationErrorCode.APPLICATION_NOT_FOUND);
         assertThat(insights.find(other, app)).isEmpty();
         assertThat(insights.find(owner, app).orElseThrow().markdown()).isEqualTo("내 분석");

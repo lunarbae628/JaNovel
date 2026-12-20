@@ -20,6 +20,7 @@ import com.janovel.domain.application.app.PostingCache;
 import com.janovel.domain.application.app.PostingKeys;
 import com.janovel.domain.application.dto.ImportedPosting;
 import com.janovel.domain.insight.app.InsightWorker;
+import com.janovel.domain.insight.app.MyInsights;
 import com.janovel.domain.insight.app.PostingInsights;
 import com.janovel.domain.insight.client.InsightModel;
 import com.janovel.domain.insight.client.InsightReply;
@@ -41,6 +42,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.json.JsonMapper;
 
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest
@@ -63,6 +65,10 @@ class PostingInsightControllerTests {
     private InsightWorker worker;
     @Autowired
     private PostingInsights insights;
+    @Autowired
+    private MyInsights mine;
+    @Autowired
+    private JsonMapper json;
     @MockitoBean
     private InsightModel model;
 
@@ -254,7 +260,8 @@ class PostingInsightControllerTests {
 
         show(other, app).andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("APPLICATION_NOT_FOUND"));
         request(other, app).andExpect(status().isNotFound());
-        mvc.perform(delete("/api/applications/" + app + "/insight/mine").header(AUTHORIZATION, bearer(other)))
+        mvc.perform(delete("/api/applications/" + app + "/insight/mine").header(AUTHORIZATION, bearer(other))
+                .header("If-Match", "1"))
                 .andExpect(status().isNotFound());
         assertThat(jdbc.sql("SELECT count(*) FROM posting_insights WHERE application_id = :id").param("id", app)
                 .query(Integer.class).single()).isZero();
@@ -304,8 +311,12 @@ class PostingInsightControllerTests {
         show(a, app).andExpect(jsonPath("$.mine.markdown").value("# 내 분석"))
                 .andExpect(jsonPath("$.mine.updatedAt").exists());
 
-        mvc.perform(delete("/api/applications/" + app + "/insight/mine").header(AUTHORIZATION, bearer(a)))
-                .andExpect(status().isNoContent());
+        long version = mineVersion(a, app);
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(delete("/api/applications/" + app + "/insight/mine").header(AUTHORIZATION, bearer(a))
+                            .header("If-Match", version))
+                    .andExpect(status().isNoContent());
+        }
 
         show(a, app).andExpect(status().isOk()).andExpect(jsonPath("$.mine").value((Object) null));
     }
@@ -358,5 +369,40 @@ class PostingInsightControllerTests {
         show(user, app).andExpect(jsonPath("$.janovel.inputChanged").value(true))
                 .andExpect(jsonPath("$.janovel.result.summary").value("백엔드 직무 분석"));
         assertThat(insights.draftMaterial(user, app)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("화면에서 조회한 뒤 MCP가 새로 저장한 내 분석은 이전 버전으로 지울 수 없다")
+    void staleDeleteKeepsNewAnalysis() throws Exception {
+        long user = user(false);
+        long app = application(user, "백엔드 개발", null);
+        mine.save(user, app, "이전 분석");
+        String path = "/api/applications/" + app + "/insight/mine";
+        long version = mineVersion(user, app);
+        mine.save(user, app, "새 분석");
+
+        mvc.perform(delete(path).header(AUTHORIZATION, bearer(user)).header("If-Match", "\"" + version + "\""))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("INSIGHT_CONFLICT"));
+        show(user, app).andExpect(jsonPath("$.mine.markdown").value("새 분석"));
+    }
+
+    @Test
+    @DisplayName("삭제할 내 분석의 버전이 없거나 잘못되면 400이고 원문이 유지된다")
+    void deleteNeedsVersion() throws Exception {
+        long user = user(false);
+        long app = application(user, "백엔드 개발", null);
+        mine.save(user, app, "기존 분석");
+        String path = "/api/applications/" + app + "/insight/mine";
+        mvc.perform(delete(path).header(AUTHORIZATION, bearer(user)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        mvc.perform(delete(path).header(AUTHORIZATION, bearer(user)).header("If-Match", "*"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERSION"));
+        show(user, app).andExpect(jsonPath("$.mine.markdown").value("기존 분석"));
+    }
+
+    private long mineVersion(long user, long app) throws Exception {
+        String body = show(user, app).andExpect(jsonPath("$.mine.version").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(body).path("mine").path("version").asLong();
     }
 }
