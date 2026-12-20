@@ -254,3 +254,16 @@ test('다른 탭의 로그아웃은 MCP 승인 쿠키가 도착한 뒤 요청한
   await Promise.all([approve, logout]);
   assert.deepEqual(order, ['승인 쿠키', '로그아웃']);
 });
+
+test('로그인 뒤 기기 승인 화면으로 돌아오고 직접 연 승인 화면은 이전 로그인 경로로 덮지 않는다',()=>{
+  const store=new Map();
+  const auth=createAuth({storage:{setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k),removeItem:k=>store.delete(k)}});
+  for(const path of ['/device?user_code=BCDF-GHJK','/device']){
+    assert.equal(auth.loginForConnection(path),'/login');
+    assert.equal(auth.connectionReturnPath(),path);
+    assert.equal(auth.takeReturnPath('/login'),path);
+  }
+  auth.loginForConnection('/devices');
+  assert.equal(auth.connectionReturnPath(),null);
+  assert.equal(auth.takeReturnPath('/device?user_code=BCDF-GHJK'),null);
+});

@@ -1,6 +1,7 @@
 import {useMemo} from 'react';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 import {chatApi, chatKey} from './chat-api.js';
+import {deviceApi, deviceConnectionsKey, effectiveResponder, refreshAfter, responderKey} from './device-api.js';
 import {experienceKey} from './experiences.js';
 import {serverRequest} from './server-api.js';
 
@@ -10,9 +11,18 @@ function sendFailure(request, error) {
   return {request, message, code:error.code};
 }
 
-export function useChat(thread) {
+export function useChat(thread, active = true) {
   const client = useQueryClient();
   const api = useMemo(() => chatApi(serverRequest()), [client]);
+  const devices = useMemo(() => deviceApi(serverRequest()), [client]);
+  const {data:selected} = useQuery({queryKey:responderKey, queryFn:skipToken});
+  // 채팅 패널을 접어도 본문에서 선택한 기기로 초안을 요청할 수 있다.
+  const connections = useQuery({
+    queryKey:deviceConnectionsKey, enabled:active || selected === 'codex', queryFn:({signal}) => devices.fetchConnections(signal),
+    refetchInterval:q => refreshAfter(q.state.data),
+  });
+  const online = !connections.isError && effectiveResponder('codex', connections.data) === 'codex';
+  const responder = online && selected === 'codex' ? 'codex' : 'janovel';
   const key = chatKey(thread);
   const stateKey = [...key, 'request'];
   const modelKey = [...key, 'model'];
@@ -34,7 +44,8 @@ export function useChat(thread) {
     const previous = currentState();
     if (previous?.pending || previous?.clearing) return null;
     const failed = previous?.failure?.request;
-    const retryExperience = thread === 'experience' && failed?.text === input.text && failed?.model === input.model;
+    const retryExperience = thread === 'experience' && failed?.text === input.text && failed?.model === input.model &&
+      failed?.responder === input.responder;
     const request = {...input, clientId:input.clientId ?? (retryExperience ? failed.clientId : crypto.randomUUID())};
     // 직접 입력한 질문은 전송 직후 입력창에서 지워진다. 다른 요청을 보내도 실패한 질문을 남긴다.
     const retained = (previous?.retained ?? []).filter(item => item.request.clientId !== request.clientId);
@@ -87,8 +98,9 @@ export function useChat(thread) {
 
   return {
     query, clear, resolveCandidates, clearing:!!state?.clearing, pending:state?.pending ?? null, failure:state?.failure ?? null,
-    model, setModel:value => client.setQueryData(modelKey, value),
-    send:input => send(model ? {...input, model} : input),
+    responder, setResponder:online ? value => client.setQueryData(responderKey, value) : null,
+    model:responder === 'codex' ? '' : model, setModel:value => client.setQueryData(modelKey, value),
+    send:input => send(model && responder === 'janovel' ? {...input, model, responder} : {...input, responder}),
     retry:() => currentState()?.failure ? send(currentState().failure.request) : null,
     failedMessages:state?.retained ?? [],
     retryMessage:clientId => {

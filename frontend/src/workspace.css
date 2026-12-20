@@ -78,6 +78,9 @@
 .editor-page .chat-candidate-heading span { margin-left: auto; color: #777; font-variant-numeric: tabular-nums; }
 .editor-page .chat-candidate-button { justify-self: start; }
 .editor-page .chat-candidate-reviewing { justify-self: start; padding: 3px 9px; border-radius: 999px; background: #e3ecfd; color: var(--primary); font-size: 11px; font-weight: 500; }
+.chat-responder { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 6px; background: #f0f3f9; border-radius: 9px; }
+.chat-responder button { padding: 6px 9px; font-size: 12px; font-weight: 600; color: #586274; border-radius: 6px; }
+.chat-responder button[aria-pressed=true] { background: white; color: var(--primary); box-shadow: 0 1px 3px #20356022; }
 .chat-submit { flex-wrap: wrap; align-items: center; gap: 8px; }
 .chat-submit .chat-model { width: auto; padding: 7px 6px; min-height: 36px; font-size: 12px; cursor: pointer; }
 .chat-submit .chat-model:first-child { margin-right: auto; }

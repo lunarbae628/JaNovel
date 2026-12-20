@@ -113,9 +113,9 @@ test('문항과 내 경험 대화의 경로를 나누고 선택한 경험의 ID�
   await api.resolveCandidates(12, ['2']);
   assert.deepEqual(requests, [
     ['GET','/api/questions/17/chat',null],
-    ['POST','/api/questions/17/chat',{clientId:'turn', kind:'draft', text:'요청', baseText:'글', source:'draft:2', experienceIds:['exp-1']}],
+    ['POST','/api/questions/17/chat',{clientId:'turn', responder:'janovel', kind:'draft', text:'요청', baseText:'글', source:'draft:2', experienceIds:['exp-1']}],
     ['DELETE','/api/questions/17/chat',null],
-    ['GET','/api/experience-chat',null], ['POST','/api/experience-chat',{clientId:'turn', text:'요청'}],
+    ['GET','/api/experience-chat',null], ['POST','/api/experience-chat',{clientId:'turn', text:'요청', responder:'janovel'}],
     ['DELETE','/api/experience-chat',null], ['POST','/api/chat-messages/12/experience-candidates',{keys:['2']}],
   ]);
   assert.ok(timeouts[1] > 55_000 && timeouts[4] > 55_000);
@@ -141,7 +141,7 @@ test('응답을 잃은 뒤 같은 요청 키로 재시도하고 이미 조회한
   const request = {kind:'draft', text:'경험으로 쓰기', experienceIds:['exp-3']};
   assert.equal(await chat(client, question).send(request), null);
   const failed = chat(client, question);
-  assert.deepEqual(failed.failure.request, {...request, clientId:requests[0].clientId});
+  assert.deepEqual(failed.failure.request, {...request, responder:'janovel', clientId:requests[0].clientId});
   assert.ok(requests[0].clientId);
   client.setQueryData(chatKey(question), [stored.user, stored.assistant]);
   assert.deepEqual(await failed.retry(), stored);
@@ -311,4 +311,38 @@ test('브라우저 대기 시간이 지나면 무엇을 해야 하는지 알려 
   });
   await chat(client, question).send({kind:'chat', text:'요청'});
   assert.equal(chat(client, question).failure.message, '답변이 너무 오래 걸려 멈췄어요. 다시 보내 주세요.');
+});
+
+test('문항과 경험 대화는 응답자를 담아 내 PC의 Codex는 88초, JaNovel AI는 80초 기다린다',async()=>{
+  const sent=[];
+  const api=chatApi(async(method,path,body,version,options)=>{
+    sent.push([body.responder,options.timeoutMs,body.model]);return {body:exchange};
+  });
+  for(const thread of [question,'experience']){
+    await api.send(thread,{clientId:'pc',text:'질문',responder:'codex',model:'gpt-6-luna'});
+    await api.send(thread,{clientId:'ai',text:'질문'});
+  }
+  assert.deepEqual(sent,Array(2).fill([['codex',88000,undefined],['janovel',80000,undefined]]).flat());
+});
+
+test('응답자는 계정 안에서 공유하며 연결이 끊겨도 다시 시도는 원래 응답자와 요청 키를 유지한다',async t=>{
+  const client=new QueryClient(), other=new QueryClient();
+  t.after(()=>{client.clear();other.clear();});
+  const sent=[];
+  t.mock.method(auth,'bindFetch',()=>async(path,init)=>{
+    sent.push(JSON.parse(init.body));throw new TypeError('연결 끊김');
+  });
+  client.setQueryData(['device-connections'],[{agent:'codex',online:true}]);
+  chat(client,question).setResponder('codex');
+  assert.equal(chat(other,question).responder,'janovel');
+  assert.equal(chat(client,'experience').responder,'codex');
+  const writing=()=>chat(client,question,{kind:'draft',id:1,text:'본문'});
+  await writing().requestFeedback();
+  client.setQueryData(['device-connections'],[]);
+  await writing().retry();
+  assert.equal(sent[0].responder,'codex');
+  assert.deepEqual(sent[1],sent[0]);
+  await writing().requestFeedback();
+  assert.equal(sent[2].responder,'janovel');
+  assert.notEqual(sent[2].clientId,sent[0].clientId);
 });

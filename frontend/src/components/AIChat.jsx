@@ -164,7 +164,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
       </button>
     </div>}
     <ChatComposer writing label="AI에게 보낼 메시지" placeholder="이 문항에 대해 물어보세요"
-      model={chat.model} onModelChange={chat.setModel}
+      model={chat.model} onModelChange={chat.setModel} responder={chat.responder} onResponderChange={chat.setResponder}
       value={input} onChange={setInput} disabled={blocked} action={draftAction} onSend={send}/>
   </>;
 }

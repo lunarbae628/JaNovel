@@ -1,13 +1,13 @@
 import {useChat} from '../use-chat.js';
 import {recordKey} from '../model.js';
 
-export default function useWritingChat(questionId, record) {
-  const chat = useChat({questionId});
+export default function useWritingChat(questionId, record, active) {
+  const chat = useChat({questionId}, active);
   function request(kind, text, experienceIds = [], action) {
     const source = recordKey(record);
     const failed = chat.failure?.request;
     // 연결이 끊긴 뒤 같은 입력으로 보내기를 다시 눌러도 서버에 한 쌍만 남긴다.
-    if (failed?.kind === kind && failed.action === action && (failed.model ?? '') === chat.model && failed.text === text &&
+    if (failed?.kind === kind && failed.action === action && failed.responder === chat.responder && (failed.model ?? '') === chat.model && failed.text === text &&
         failed.source === source && failed.baseText === record.text &&
         experienceIds.length === failed.experienceIds.length && experienceIds.every((id, i) => id === failed.experienceIds[i])) {
       return chat.retry();

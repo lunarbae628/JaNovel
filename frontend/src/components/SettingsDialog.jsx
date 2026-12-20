@@ -2,6 +2,8 @@ import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {ChevronRight, Link2, LogOut, Plus, UserRound} from 'lucide-react';
 import {auth} from '../auth.js';
+import {deviceApi, deviceConnectionsKey, refreshAfter, responderKey} from '../device-api.js';
+import {serverRequest} from '../server-api.js';
 import {connectionsKey, mcpApi, workScopes} from '../mcp-api.js';
 import {useSettings} from '../use-settings.js';
 import {serverErrorKind, serverErrorMessage} from '../server-errors.js';
@@ -114,31 +116,46 @@ function Connections({onAdd}) {
   const client = useQueryClient();
   const [api] = useState(() => mcpApi());
   const query = useQuery({queryKey:connectionsKey, queryFn:({signal}) => api.fetchConnections(signal)});
-  const disconnect = useMutation({mutationFn:id => api.disconnect(id, client)});
+  const [device] = useState(() => deviceApi(serverRequest()));
+  const devices = useQuery({queryKey:deviceConnectionsKey, queryFn:({signal}) => device.fetchConnections(signal),
+    refetchInterval:q => refreshAfter(q.state.data)});
+  const disconnect = useMutation({mutationFn:async row => {
+    if (!row.agent) return api.disconnect(row.clientId, client);
+    await device.disconnect(row.agent);
+    await client.cancelQueries({queryKey:deviceConnectionsKey});
+    client.setQueryData(deviceConnectionsKey, rows => rows?.filter(item => item.agent !== row.agent));
+    client.setQueryData(responderKey, 'janovel');
+    await client.invalidateQueries({queryKey:deviceConnectionsKey});
+  }});
   return <section className="mcp-connections">
     <header><h3>연결된 AI</h3>
       <button type="button" className="button primary small" disabled={disconnect.isPending} onClick={onAdd}><Plus size={16}/>내 AI 연결</button>
     </header>
-    <ServerState query={query} onRetry={() => query.refetch()}>
-      {query.data?.length === 0 && <div className="settings-empty"><Link2 size={26}/>아직 연결된 AI가 없어요.</div>}
-      {query.data?.map(row => <article key={row.clientId}>
-        <div className="connection-heading">
-          <div>
-            <strong><bdi>{row.name}</bdi></strong>
-            <time dateTime={row.connectedAt}>{new Date(row.connectedAt).toLocaleDateString('ko-KR')} 연결</time>
+    {query.data?.length === 0 && devices.isSuccess && !devices.data?.length &&
+      <div className="settings-empty"><Link2 size={26}/>아직 연결된 AI가 없어요.</div>}
+    {[devices, query].map((list, index) => <ServerState key={index} query={list} onRetry={() => list.refetch()}>
+      {list.data?.map(row => {
+        const current = row.agent ? disconnect.variables?.agent === row.agent : disconnect.variables?.clientId === row.clientId;
+        return <article key={row.agent ?? row.clientId}>
+          <div className="connection-heading">
+            <div>
+              <strong><bdi>{row.agent ? row.name + ' (내 PC)' : row.name}</bdi></strong>
+              <time dateTime={row.connectedAt}>{new Date(row.connectedAt).toLocaleDateString('ko-KR')} 연결</time>
+            </div>
+            <button type="button" className="button small" disabled={disconnect.isPending}
+              onClick={() => disconnect.mutate(row)}>
+              {disconnect.isPending && current ? '끊는 중…' : '연결 끊기'}
+            </button>
           </div>
-          <button type="button" className="button small" disabled={disconnect.isPending}
-            onClick={() => disconnect.mutate(row.clientId)}>
-            {disconnect.isPending && disconnect.variables === row.clientId ? '끊는 중…' : '연결 끊기'}
-          </button>
-        </div>
-        <p className="connection-permissions"><span>허용한 작업</span>
-          {row.scopes.map(scope => workScopes[scope]?.[0]).join(' · ')}
-        </p>
-        <ScopeGuide name={row.name} scopes={row.scopes} scopeSets={row.scopeSets}/>
-        {disconnect.isError && disconnect.variables === row.clientId &&
-          <Notice type="error">연결을 끊지 못했어요. 다시 시도해 주세요.</Notice>}
-      </article>)}
-    </ServerState>
+          {row.agent ? <p className="connection-permissions">{row.online ? '온라인' : '오프라인'}</p> : <>
+            <p className="connection-permissions"><span>허용한 작업</span>
+              {row.scopes.map(scope => workScopes[scope]?.[0]).join(' · ')}
+            </p>
+            <ScopeGuide name={row.name} scopes={row.scopes} scopeSets={row.scopeSets}/>
+          </>}
+          {disconnect.isError && current && <Notice type="error">연결을 끊지 못했어요. 다시 시도해 주세요.</Notice>}
+        </article>;
+      })}
+    </ServerState>)}
   </section>;
 }

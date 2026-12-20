@@ -29,6 +29,7 @@ const browserLogoutEvents = {
   },
 };
 
+const isConnectionPath = path => /^\/(connect|device)(\?|$)/.test(path);
 const isReturnPath = path => typeof path === 'string' && /^\/(?![/\\])/.test(path);
 
 export function createAuth({
@@ -175,7 +176,7 @@ export function createAuth({
     connectionReturnPath() {
       try {
         const path = getStorage()?.getItem(RETURN_PATH);
-        return path?.startsWith('/connect?') ? path : null;
+        return isConnectionPath(path) ? path : null;
       } catch {
         return null;
       }
@@ -193,7 +194,7 @@ export function createAuth({
       try {
         const result = getStorage()?.getItem(RETURN_PATH);
         getStorage()?.removeItem(RETURN_PATH);
-        if (currentRoute?.startsWith('/connect?')) return null;
+        if (isConnectionPath(currentRoute)) return null;
         return isReturnPath(result) ? result : null;
       } catch {
         return null;

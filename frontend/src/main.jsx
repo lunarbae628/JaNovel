@@ -46,6 +46,7 @@ import './workspace.css';
 import './product.css';
 import './essay.css';
 
+const DeviceApprove = lazy(() => import('./pages/DeviceApprove.jsx'));
 const McpConnect = lazy(() => import('./pages/McpConnect.jsx'));
 const ContextImport = lazy(() => import('./components/ContextImport.jsx'));
 const InterviewPractice = lazy(() => import('./pages/InterviewPractice.jsx').then(module => ({default: module.InterviewPractice})));
@@ -388,6 +389,7 @@ function Root() {
   const [route, navigate] = useRoute();
   const [path, search] = route.split('?');
   const authPage = authPaths.includes(path);
+  const connecting = path === '/connect' || path === '/device';
   const query = new URLSearchParams(authPage ? search : '');
 
   useEffect(() => {
@@ -442,11 +444,11 @@ function Root() {
     }
   }, [view, path]);
   useEffect(() => {
-    if (view === 'login' && path === '/connect') {
+    if (view === 'login' && connecting) {
       navigate(auth.loginForConnection(route), {replace:true});
     }
-  }, [view, path, route, navigate]);
-  if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && path === '/connect')) {
+  }, [view, connecting, route, navigate]);
+  if (view === 'loading' || (view === 'app' && authPage) || (view === 'login' && connecting)) {
     return <LoadingScreen initial={loading && !attempt} folded={path==='/'}/>;
   }
   if (view === 'landing') return <Landing/>;
@@ -464,9 +466,10 @@ function Root() {
     const target = authPage ? query.get('return') ?? auth.connectionReturnPath() : route;
     return <Auth key={route} signup={path === '/signup'} query={query} offline={Boolean(error)} returnPath={target} navigate={navigate}/>;
   }
-  if (path === '/connect') {
+  if (connecting) {
+    const Approval = path === '/device' ? DeviceApprove : McpConnect;
     return <Suspense fallback={<LoadingScreen/>}>
-      <McpConnect key={user.accountId + route} route={route} user={user}/>
+      <Approval key={user.accountId + route} route={route} user={user}/>
     </Suspense>;
   }
   return <AppWorkspace key={user.accountId} user={user} route={route} navigate={navigate}/>;
