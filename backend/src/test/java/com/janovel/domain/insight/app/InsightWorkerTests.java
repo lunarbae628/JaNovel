@@ -146,7 +146,8 @@ class InsightWorkerTests {
     void claimFailureStillRunsClaimedJobsAndReturnsSlots() throws Exception {
         InsightJobs failingJobs = mock(InsightJobs.class);
         InsightTargets noTargets = mock(InsightTargets.class);
-        when(failingJobs.claim(any())).thenReturn(Optional.of(new InsightJobs.Claim(1L, null, 1)))
+        var claim = new InsightJobs.Claim(1L, null, 1, T0.plus(InsightJobs.LEASE));
+        when(failingJobs.claim(any())).thenReturn(Optional.of(claim))
                 .thenThrow(new IllegalStateException("DB 연결 끊김"));
         when(noTargets.forRow(1L)).thenReturn(Optional.empty());
         var isolated = new InsightWorker(failingJobs, noTargets, model, true, 4);
@@ -156,7 +157,7 @@ class InsightWorkerTests {
             for (Future<?> task : tasks) {
                 task.get(10, TimeUnit.SECONDS);
             }
-            verify(failingJobs).fail(eq(1L), eq(1), any(), any());
+            verify(failingJobs).fail(eq(claim), any(), any());
             assertThat(isolated.availableSlots()).isEqualTo(4);
         } finally {
             isolated.close();

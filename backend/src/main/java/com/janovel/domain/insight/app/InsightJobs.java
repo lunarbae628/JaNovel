@@ -39,9 +39,9 @@ public class InsightJobs {
 
     /**
      * 작업기가 잡은 행. 입력은 저장하지 않으므로 작업기가 {@link InsightTargets#forRow}로 다시 계산한다.
-     * `attempt`는 이번에 잡으며 늘린 `job_attempts`이고, 늦은 실패가 다시 잡힌 작업을 건드리지 않게 막는다.
+     * 새 요청마다 시도 번호가 1부터 시작하므로 DB가 돌려준 임차 기한까지 대조한다.
      */
-    public record Claim(long id, Long requestedBy, int attempt) {
+    public record Claim(long id, Long requestedBy, int attempt, Instant leaseUntil) {
     }
 
     private record Row(long id, String jobState, String payload, String inputHash, Instant generatedAt) {
@@ -165,25 +165,27 @@ public class InsightJobs {
                     ORDER BY updated_at, id
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED)
-                RETURNING id, job_requested_by, job_attempts
+                RETURNING id, job_requested_by, job_attempts, lease_until
                 """)
                 .param("now", Timestamp.from(now))
                 .param("leaseUntil", Timestamp.from(now.plus(LEASE)))
                 .param("maxAttempts", MAX_ATTEMPTS)
                 .query((rs, index) -> new Claim(rs.getLong("id"), (Long) rs.getObject("job_requested_by"),
-                        rs.getInt("job_attempts")))
+                        rs.getInt("job_attempts"), rs.getTimestamp("lease_until").toInstant()))
                 .optional();
     }
 
-    /** 결과를 바꾸고 작업을 끝낸다. 분석 중 지원 건이 지워져 행이 없으면 `false`다. */
-    public boolean complete(long id, String inputHash, PostingInsight insight, String model, Instant now) {
+    /** 결과를 바꾸고 작업을 끝낸다. 지원 건이 지워졌거나 다른 작업기가 다시 잡았으면 `false`다. */
+    public boolean complete(Claim claim, String inputHash, PostingInsight insight, String model, Instant now) {
         return jdbc.sql("""
                 UPDATE posting_insights SET payload = CAST(:payload AS jsonb), input_hash = :inputHash,
                     model = :model, generated_at = :now, job_state = 'idle', lease_until = NULL, job_error = NULL,
                     updated_at = :now
-                WHERE id = :id
+                WHERE id = :id AND job_state = 'running' AND job_attempts = :attempt AND lease_until = :leaseUntil
                 """)
-                .param("id", id)
+                .param("id", claim.id())
+                .param("attempt", claim.attempt())
+                .param("leaseUntil", Timestamp.from(claim.leaseUntil()))
                 .param("payload", json.writeValueAsString(insight))
                 .param("inputHash", inputHash)
                 .param("model", model)
@@ -193,17 +195,18 @@ public class InsightJobs {
 
     /**
      * 실패를 기록한다. 시도가 남았으면 다시 대기로, 아니면 실패로 둔다. 이전 결과는 그대로 둔다.
-     * 임차가 지나 다른 서버가 다시 잡은 뒤 도착한 늦은 실패는 `attempt`가 달라 아무것도 바꾸지 않는다.
+     * 다른 서버가 다시 잡은 뒤 도착한 늦은 실패는 무시한다.
      */
-    public void fail(long id, int attempt, String error, Instant now) {
+    public void fail(Claim claim, String error, Instant now) {
         jdbc.sql("""
                 UPDATE posting_insights
                 SET job_state = CASE WHEN job_attempts >= :maxAttempts THEN 'failed' ELSE 'queued' END,
                     job_error = :error, lease_until = NULL, updated_at = :now
-                WHERE id = :id AND job_state = 'running' AND job_attempts = :attempt
+                WHERE id = :id AND job_state = 'running' AND job_attempts = :attempt AND lease_until = :leaseUntil
                 """)
-                .param("id", id)
-                .param("attempt", attempt)
+                .param("id", claim.id())
+                .param("attempt", claim.attempt())
+                .param("leaseUntil", Timestamp.from(claim.leaseUntil()))
                 .param("error", error)
                 .param("maxAttempts", MAX_ATTEMPTS)
                 .param("now", Timestamp.from(now))

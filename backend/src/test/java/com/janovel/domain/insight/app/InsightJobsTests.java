@@ -142,8 +142,8 @@ class InsightJobsTests {
         String key = postingKey();
         assertThat(jobs.request(user, shared(key, hash("a")), T0)).isEqualTo(InsightJobs.Requested.STARTED);
         long id = rowId(key);
-        assertThat(claimOwn(id, T0)).isPresent();
-        assertThat(jobs.complete(id, hash("a"), insight("처음"), "gpt-6.2-sol", T0)).isTrue();
+        var claim = claimOwn(id, T0).orElseThrow();
+        assertThat(jobs.complete(claim, hash("a"), insight("처음"), "gpt-6.2-sol", T0)).isTrue();
         assertThat(state(id)).isEqualTo("idle");
 
         Instant almost = T0.plus(Duration.ofDays(7)).minus(Duration.ofHours(1));
@@ -151,7 +151,7 @@ class InsightJobsTests {
         assertThat(starts(user)).isEqualTo(1);
         assertThat(jobs.request(user, shared(key, hash("b")), almost)).isEqualTo(InsightJobs.Requested.STARTED);
         assertThat(jobs.request(user, shared(key, hash("b")), almost)).isEqualTo(InsightJobs.Requested.JOINED);
-        assertThat(jobs.complete(id, hash("b"), insight("바뀐 입력"), "gpt-6.2-sol", almost)).isTrue();
+        assertThat(jobs.complete(claimOwn(id, almost).orElseThrow(), hash("b"), insight("바뀐 입력"), "gpt-6.2-sol", almost)).isTrue();
 
         Instant week = almost.plus(Duration.ofDays(7));
         assertThat(jobs.request(user, shared(key, hash("b")), week.minusSeconds(1)))
@@ -212,8 +212,8 @@ class InsightJobsTests {
         String key = postingKey();
         jobs.request(user, shared(key, hash("a")), T0);
         long id = rowId(key);
-        claimOwn(id, T0);
-        jobs.complete(id, hash("a"), insight("이전 결과"), "gpt-6.2-sol", T0);
+        var previous = claimOwn(id, T0).orElseThrow();
+        jobs.complete(previous, hash("a"), insight("이전 결과"), "gpt-6.2-sol", T0);
 
         Instant start = T0.plus(Duration.ofHours(1));
         assertThat(jobs.request(user, shared(key, hash("b")), start)).isEqualTo(InsightJobs.Requested.STARTED);
@@ -221,8 +221,9 @@ class InsightJobsTests {
         assertThat(claimOwn(id, start.plus(Duration.ofMinutes(3)))).isEmpty();
 
         Instant expired = start.plus(Duration.ofMinutes(5));
-        assertThat(claimOwn(id, expired)).map(InsightJobs.Claim::attempt).contains(2);
-        jobs.fail(id, 2, "모델 오류", expired.plusSeconds(10));
+        var second = claimOwn(id, expired).orElseThrow();
+        assertThat(second.attempt()).isEqualTo(2);
+        jobs.fail(second, "모델 오류", expired.plusSeconds(10));
 
         assertThat(state(id)).isEqualTo("failed");
         assertThat(summary(id)).isEqualTo("이전 결과");
@@ -239,8 +240,9 @@ class InsightJobsTests {
         String key = postingKey();
         jobs.request(user, shared(key, hash("a")), T0);
         long id = rowId(key);
-        assertThat(claimOwn(id, T0)).map(InsightJobs.Claim::attempt).contains(1);
-        jobs.fail(id, 1, "모델 오류", T0.plusSeconds(1));
+        var first = claimOwn(id, T0).orElseThrow();
+        assertThat(first.attempt()).isEqualTo(1);
+        jobs.fail(first, "모델 오류", T0.plusSeconds(1));
         assertThat(state(id)).isEqualTo("queued");
         assertThat(summary(id)).isNull();
 
@@ -261,12 +263,12 @@ class InsightJobsTests {
         assertThat(jobs.request(user, target, T0)).isEqualTo(InsightJobs.Requested.STARTED);
         long id = jdbc.sql("SELECT id FROM posting_insights WHERE application_id = :id").param("id", application)
                 .query(Long.class).single();
-        assertThat(claimOwn(id, T0)).isPresent();
+        var claim = claimOwn(id, T0).orElseThrow();
 
         jdbc.sql("DELETE FROM applications WHERE id = :id").param("id", application).update();
 
-        assertThat(jobs.complete(id, hash("a"), insight("늦은 결과"), "gpt-6.2-sol", T0.plusSeconds(60))).isFalse();
-        jobs.fail(id, 1, "늦은 실패", T0.plusSeconds(60));
+        assertThat(jobs.complete(claim, hash("a"), insight("늦은 결과"), "gpt-6.2-sol", T0.plusSeconds(60))).isFalse();
+        jobs.fail(claim, "늦은 실패", T0.plusSeconds(60));
     }
 
     @Test
@@ -277,16 +279,18 @@ class InsightJobsTests {
         String key = postingKey();
         jobs.request(user, shared(key, hash("a")), T0);
         long id = rowId(key);
-        assertThat(claimOwn(id, T0)).map(InsightJobs.Claim::attempt).contains(1);
+        var first = claimOwn(id, T0).orElseThrow();
+        assertThat(first.attempt()).isEqualTo(1);
         Instant expired = T0.plus(Duration.ofMinutes(5));
-        assertThat(claimOwn(id, expired)).map(InsightJobs.Claim::attempt).contains(2);
+        var second = claimOwn(id, expired).orElseThrow();
+        assertThat(second.attempt()).isEqualTo(2);
 
-        jobs.fail(id, 1, "늦은 실패", expired.plusSeconds(1));
+        jobs.fail(first, "늦은 실패", expired.plusSeconds(1));
 
         assertThat(state(id)).isEqualTo("running");
         assertThat(jdbc.sql("SELECT job_error FROM posting_insights WHERE id = :id").param("id", id)
                 .query((rs, index) -> rs.getString(1)).list().getFirst()).isNull();
-        jobs.fail(id, 2, "모델 오류", expired.plusSeconds(2));
+        jobs.fail(second, "모델 오류", expired.plusSeconds(2));
         assertThat(state(id)).isEqualTo("failed");
     }
 
@@ -327,5 +331,39 @@ class InsightJobsTests {
 
         Instant nextDay = Instant.parse("2020-01-01T15:00:00Z");
         assertThat(jobs.request(user, shared(postingKey(), hash("a")), nextDay)).isEqualTo(InsightJobs.Requested.STARTED);
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("임차가 지난 작업의 늦은 성공은 재시도의 결과를 덮어쓰지 않는다")
+    void expiredSuccessCannotReplaceRetry() {
+        long user = users.create();
+        String key = postingKey();
+        jobs.request(user, shared(key, hash("a")), T0);
+        long id = rowId(key);
+        var first = claimOwn(id, T0).orElseThrow();
+        Instant later = T0.plus(Duration.ofMinutes(5));
+        var second = claimOwn(id, later).orElseThrow();
+        assertThat(jobs.complete(second, hash("b"), insight("새 결과"), "m", later.plusSeconds(1))).isTrue();
+        assertThat(jobs.complete(first, hash("a"), insight("옛 결과"), "m", later.plusSeconds(2))).isFalse();
+        assertThat(summary(id)).isEqualTo("새 결과");
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("새 요청에서 시도 번호가 다시 1이 되어도 이전 요청의 실패는 무시한다")
+    void lateFailureCannotRequeueNewRequest() {
+        long user = users.create();
+        String key = postingKey();
+        jobs.request(user, shared(key, hash("a")), T0);
+        long id = rowId(key);
+        var first = claimOwn(id, T0).orElseThrow();
+        Instant later = T0.plus(Duration.ofMinutes(5));
+        var retry = claimOwn(id, later).orElseThrow();
+        jobs.complete(retry, hash("a"), insight("재시도"), "m", later.plusSeconds(1));
+        jobs.request(user, shared(key, hash("b")), later.plusSeconds(2));
+        assertThat(claimOwn(id, later.plusSeconds(3))).map(InsightJobs.Claim::attempt).contains(1);
+        jobs.fail(first, "늦은 실패", later.plusSeconds(4));
+        assertThat(state(id)).isEqualTo("running");
     }
 }

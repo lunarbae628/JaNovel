@@ -106,17 +106,17 @@ public class InsightWorker {
         try {
             Optional<InsightTarget> target = targets.forRow(claim.id());
             if (target.isEmpty()) {
-                jobs.fail(claim.id(), claim.attempt(), "분석할 원본 공고나 지원 건이 없습니다.", Instant.now());
+                jobs.fail(claim, "분석할 원본 공고나 지원 건이 없습니다.", Instant.now());
                 return;
             }
             InsightReply reply = model.analyze(claim.requestedBy(), target.get().input());
-            if (!jobs.complete(claim.id(), target.get().inputHash(), reply.insight(), reply.model(), Instant.now())) {
-                log.info("인사이트 {}가 분석 중 지워져 결과를 버립니다.", claim.id());
+            if (!jobs.complete(claim, target.get().inputHash(), reply.insight(), reply.model(), Instant.now())) {
+                log.info("인사이트 {}의 작업이 교체되거나 삭제되어 결과를 버립니다.", claim.id());
             }
         } catch (RuntimeException exception) {
             log.warn("인사이트 {} 분석에 실패했습니다.", claim.id(), exception);
             try {
-                jobs.fail(claim.id(), claim.attempt(), error(exception), Instant.now());
+                jobs.fail(claim, error(exception), Instant.now());
             } catch (RuntimeException recordFailure) {
                 log.warn("인사이트 {} 실패를 기록하지 못했습니다.", claim.id(), recordFailure);
             }
