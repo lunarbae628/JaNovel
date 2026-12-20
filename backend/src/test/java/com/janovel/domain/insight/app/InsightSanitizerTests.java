@@ -57,7 +57,7 @@ class InsightSanitizerTests {
     @Test
     @DisplayName("괄호로 감싼 출처 표기를 지우고, 비거나 공백뿐인 주의 사항은 버린다")
     void stripsParenthesizedMarkersAndBlankCaveats() {
-        PostingInsight raw = new PostingInsight("보입니다(S2·S3). 맞습니다 (S1, S2)", 
+        PostingInsight raw = new PostingInsight("보입니다(S2·S3). 맞습니다 (S1, S2)",
                 new Company(new Point("개요 (S1)", List.of()), List.of()),
                 List.of(), List.of(), List.of(), List.of(), List.of("[S1]", "  ", "남는 주의"), List.of());
 

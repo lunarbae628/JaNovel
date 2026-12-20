@@ -69,7 +69,7 @@ public class OpenAiInsightModel implements InsightModel {
             String guide = GUIDE.replace("{오늘}", LocalDate.now(KST).toString());
             var body = Map.of("model", model, "store", false, "reasoning", Map.of("effort", EFFORT),
                     "max_output_tokens", MAX_OUTPUT_TOKENS,
-                    "tools", List.of(Map.of("type", "web_search")),
+                    "tools", List.of(Map.of("type", "web_search")), "tool_choice", "required",
                     "include", List.of("web_search_call.action.sources"),
                     "input", List.of(Map.of("role", "developer", "content", guide),
                             Map.of("role", "user", "content", userMessage(input))),
@@ -137,11 +137,14 @@ public class OpenAiInsightModel implements InsightModel {
         }
         Set<String> searched = new LinkedHashSet<>();
         int searches = 0;
+        boolean searchedSuccessfully = false;
         String text = null;
         for (JsonNode item : response.path("output")) {
             switch (item.path("type").asString("")) {
                 case "web_search_call" -> {
                     searches++;
+                    if (!"completed".equals(item.path("status").asString(""))) continue;
+                    searchedSuccessfully = true;
                     for (JsonNode source : item.path("action").path("sources")) {
                         addUrl(searched, source.path("url"));
                     }
@@ -160,6 +163,9 @@ public class OpenAiInsightModel implements InsightModel {
             }
         }
         LOG.info("insight searches={}", searches);
+        if (!searchedSuccessfully) {
+            throw new InsightModelException("완료된 웹 검색이 없습니다.");
+        }
         if (text == null) {
             throw new InsightModelException("응답에 출력 텍스트가 없습니다.");
         }

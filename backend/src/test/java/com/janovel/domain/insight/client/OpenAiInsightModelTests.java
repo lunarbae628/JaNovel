@@ -59,6 +59,7 @@ class OpenAiInsightModelTests {
         assertThat(sent.path("store").asBoolean(true)).isFalse();
         assertThat(sent.path("max_output_tokens").asInt()).isEqualTo(30_000);
         assertThat(sent.at("/tools/0/type").asString()).isEqualTo("web_search");
+        assertThat(sent.path("tool_choice").asString()).isEqualTo("required");
         assertThat(sent.path("include").valueStream().map(JsonNode::asString))
                 .contains("web_search_call.action.sources");
         assertThat(sent.at("/text/format/type").asString()).isEqualTo("json_schema");
@@ -110,6 +111,7 @@ class OpenAiInsightModelTests {
         String body = json.writeValueAsString(Map.of("status", "completed", "output", List.of(
                 Map.of("type", "message", "content", List.of(
                         Map.of("type", "output_text", "text", "검색해 볼게요.", "annotations", List.of()))),
+                Map.of("type", "web_search_call", "status", "completed", "action", Map.of("type", "search")),
                 Map.of("type", "message", "content", List.of(
                         Map.of("type", "output_text", "text", INSIGHT, "annotations", List.of()))))));
         var reply = startModel(200, body, "m").analyze(7L, INPUT);
@@ -141,7 +143,8 @@ class OpenAiInsightModelTests {
         var sources = searchedUrls.stream().map(url -> Map.of("type", "url", "url", url)).toList();
         var annotations = citedUrls.stream().map(url -> Map.of("type", "url_citation", "url", url, "title", "t")).toList();
         return json.writeValueAsString(Map.of("status", "completed", "output", List.of(
-                Map.of("type", "web_search_call", "action", Map.of("type", "search", "sources", sources)),
+                Map.of("type", "web_search_call", "status", "completed",
+                        "action", Map.of("type", "search", "sources", sources)),
                 Map.of("type", "message", "content", List.of(
                         Map.of("type", "output_text", "text", answer, "annotations", annotations))))));
     }
@@ -163,5 +166,15 @@ class OpenAiInsightModelTests {
         server.start();
         return new OpenAiInsightModel(json, URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"),
                 "test-key", modelName, new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
+    }
+
+    @Test
+    @DisplayName("정상 형식인 답변도 검색을 실행하지 않았거나 검색이 실패했으면 거절한다")
+    void requiresCompletedSearch() throws IOException {
+        var message = Map.of("type", "message", "content", List.of(
+                Map.of("type", "output_text", "text", INSIGHT, "annotations", List.of())));
+        assertFails(json.writeValueAsString(Map.of("status", "completed", "output", List.of(message))));
+        assertFails(json.writeValueAsString(Map.of("status", "completed", "output", List.of(
+                Map.of("type", "web_search_call", "status", "failed"), message))));
     }
 }
