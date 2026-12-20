@@ -141,8 +141,8 @@ function SourceChoices({source, onSelect}) {
       onClick={() => onSelect(value)}>{value === 'essay' ? <FileText size={14} aria-hidden="true"/> : <Building2 size={14} aria-hidden="true"/>}{label}</button>);
 }
 
-function InterviewMaterials({application, submissions, designated, source, onSelect, onOpenSettings}) {
-  const [open, setOpen] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
+function InterviewMaterials({application, submissions, designated, source, onSelect, onOpenSettings, openInsight}) {
+  const [open, setOpen] = useState(() => openInsight || !window.matchMedia('(max-width: 760px)').matches);
   const label = open ? '참고 자료 접기' : '참고 자료 펼치기';
   const sections = postingSections(application).filter(section => section.body.trim());
   const url = safeUrl(application.url);
@@ -163,7 +163,7 @@ function InterviewMaterials({application, submissions, designated, source, onSel
           </section>
           {open && <section className="interview-insight">
             <h3>공고 인사이트</h3>
-            <PostingInsight applicationId={application.id} active onOpenSettings={onOpenSettings}/>
+            <PostingInsight applicationId={application.id} active preferMine={openInsight} onOpenSettings={onOpenSettings}/>
           </section>}
           {sections.map(section => <section key={section.id}><h3>{section.title}</h3><p>{section.body}</p></section>)}
           {application.sourceText && <section><h3>공고 원문</h3><p>{application.sourceText}</p></section>}
@@ -195,7 +195,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const [dialog, setDialog] = useState('');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
-  const [source, setSource] = useState('essay');
+  const openInsight = query.get('panel') === 'insight';
+  const [source, setSource] = useState(openInsight ? 'company' : 'essay');
   const editButton = useRef(null);
   const promptInput = useRef(null);
   const settledEdit = useRef(null);
@@ -405,7 +406,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
             </button>}
           </div>
           <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}
-            onOpenSettings={onOpenSettings}/>
+            openInsight={openInsight} onOpenSettings={onOpenSettings}/>
           <ol className="interview-question-sheet" aria-label="예상 질문 목록">
             {interview.questions.map((item, index) => <li key={item.id}>
               {!summary && !addingQuestion && item.id === question.id ? renderAnswer(index + 1) :

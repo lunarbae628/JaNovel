@@ -173,6 +173,12 @@ function App({user, route, navigate}) {
   const explicitQuestion = Boolean(qid) && ['write', 'merge', 'essay-template'].includes(kind);
   const question = explicitQuestion ? application?.questions.find(item => item.id === questionId)
     : application?.questions.find(item => item.id === application.lastQuestionId) ?? application?.questions[0];
+  // MCP 저장 링크는 문항이 없어도 같은 지원 건의 회사 정보에서 열 수 있다.
+  const openInterviewInsight = kind === 'write' && !templateRoute && !explicitQuestion &&
+    query.get('panel') === 'insight' && application?.questions.length === 0;
+  useEffect(() => {
+    if (openInterviewInsight) navigate('/interviews/' + id + '?panel=insight', {replace:true});
+  }, [openInterviewInsight, id, navigate]);
   const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
   const admin = ['/admin', '/admin/ai-usage', '/admin/members', improvementPath].includes(path);
@@ -300,7 +306,7 @@ function App({user, route, navigate}) {
         {templateView && <EssayTemplateQuestions view={templateView} api={templateApi} reload={reloadTemplate}/>}
       </ServerState>
     </main>;
-  } else if (application) {
+  } else if (application && !openInterviewInsight) {
     if (kind === 'application' || (!question && (kind === 'write' || kind === 'merge'))) {
       content = <Detail schedules={schedules} key={id} application={application} query={query} navigate={navigate}
         save={detail.save} reloadApplication={detail.reload} imageLink={detail.imageLink}

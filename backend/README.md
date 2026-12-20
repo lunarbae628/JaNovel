@@ -229,12 +229,12 @@ RETURNING account_id, role;
 | `DELETE /api/applications/{id}/insight/mine` | 조회한 `mine.version`을 `If-Match`로 보낸다. 삭제했거나 이미 없으면 204, 버전 누락·오류는 400, 새 분석이 저장됐으면 409다. |
 
 - **구독자.** `user_ai_plans`에 시작·종료 시각 안에서 유효하며 `free`가 아닌 지정이 있는 계정이다. `ai_events`는 구독이 아니다. 구독하지 않은 계정은 요청이 403이고 조회하면 결과 없이 `locked`만 받는다.
-- **공유와 입력.** 같은 공개 공고·직무의 JaNovel 인사이트는 한 행을 공유한다. 입력은 `postings`의 추출 결과만 쓰고 지원 건에서 고친 내용은 쓰지 않는다. 링크가 없는 공고는 회사·직무·마감일이 같은 공유 행을 찾고, 없으면 지원 건 전용 행을 만든다.
-- **분석 작업.** 요청은 DB 작업(`job_state`)으로 쌓는다. 서버마다 작업기가 2초 간격으로 대기 행을 잡아 실행하고, 임차는 4분, 최대 2회 시도하며, 동시 실행은 서버마다 `janovel.insight.concurrency.slots`(기본 4)로 제한한다. 시도 번호와 임차 기한이 모두 일치하는 작업만 결과나 실패를 기록한다. 채팅의 `janovel.ai.concurrency`와 자리가 따로다. `janovel.insight.worker.enabled=false`로 작업기를 끌 수 있다. 다시 분석은 결과 없음·실패·입력 해시 변경·생성 7일 경과일 때만 받는다.
+- **공유와 입력.** 같은 공개 공고·직무의 JaNovel 인사이트는 한 행을 공유한다. 입력은 `postings`의 추출 결과만 쓰고 지원 건에서 고친 내용은 쓰지 않는다. 링크가 없는 공고는 회사·직무·마감일이 같은 공유 행을 찾고, 없으면 지원 건 전용 행을 만든다. 전용 분석은 회사·직무·마감일·공고 항목·전형·원문을 포함한 모델 입력 전체로 변경을 판단한다.
+- **분석 작업.** 요청은 DB 작업(`job_state`)으로 쌓는다. 서버마다 작업기가 2초 간격으로 대기 행을 잡아 실행하고, 임차는 4분, 최대 2회 시도하며, 동시 실행은 서버마다 `janovel.insight.concurrency.slots`(기본 4)로 제한한다. 매 시도 직전에 요청 당시와 입력 해시가 다르면 모델을 호출하지 않고 실패로 종료한다. 시도 번호와 임차 기한이 모두 일치하는 작업만 결과나 실패를 기록한다. 이미지 공고를 찾는 회사 키와 마감일은 공유 결과와 함께 성공 시에만 갱신한다. 채팅의 `janovel.ai.concurrency`와 자리가 따로다. `janovel.insight.worker.enabled=false`로 작업기를 끌 수 있다. 다시 분석은 결과 없음·실패·입력 해시 변경·생성 7일 경과일 때만 받는다.
 - **모델.** OpenAI Responses API의 `web_search`를 필수로 요청한다. 완료된 검색 호출이 없으면 분석 실패로 처리한다. 기본 모델은 `gpt-6.2-sol`이며 `OPENAI_INSIGHT_MODEL`로 바꾼다. 추론 강도 `medium`, 호출 제한 시간 180초, `store: false`다. 지시문은 [`prompts/posting-insight.md`](src/main/resources/prompts/posting-insight.md)에 있다. 결과는 문장 필드 1,000자·배열 8개·`sources` 15개로 정리하고, 본문 속 링크·표식은 지우고, 검색 결과에 없는 출처는 버린다. 모델이 없으면 `local` 프로필에서만 예시 응답(`PreviewInsightModel`)을 돌려주고, 다른 프로필에서는 키 없이 분석하면 실패로 끝난다. 호출은 `ai_usage`에 `insight`로 남는다.
 - **제한.** 분석 요청은 사용자별 분당 5회다. 실제로 새 분석을 시작한 요청은 사용자별 한국 시간 하루 20건(`insight_starts`)까지이며 `AiQuota`는 차감하지 않는다.
 - **초안.** 구독자의 JaNovel AI 초안 요청 자료에 현재 공고·직무와 일치하는 완료된 JaNovel 인사이트만 `insight`로 들어간다. 구독하지 않았거나 인사이트가 없으면 넣지 않는다. 내 AI 인사이트는 JaNovel AI 초안에 넣지 않는다. Codex 초안에는 두 종류의 인사이트 모두 자동으로 넣지 않는다(`InsightChoice.NONE`).
-- **내 AI 인사이트.** MCP `insights.write` 권한의 `get_application_posting`과 `save_posting_insight`로 저장한다. 마크다운은 공백을 뺀 길이 1자 이상, 원문 30,000자 이하이고 NUL 문자는 거절한다. 같은 지원 건에 다시 저장하면 덮어쓴다. 기존 MCP 연결은 외부 AI에서 JaNovel을 다시 연결해 이 작업을 골라야 쓸 수 있다. [MCP 권한](#janovel-mcp)
+- **내 AI 인사이트.** MCP `insights.write` 권한의 `get_application_posting`과 `save_posting_insight`로 저장한다. 공고 조회의 `deadline`에는 종류·날짜·시각만 담는다. 마크다운은 공백을 뺀 길이 1자 이상, 원문 30,000자 이하이고 NUL 문자는 거절한다. 같은 지원 건에 다시 저장하면 덮어쓴다. 기존 MCP 연결은 외부 AI에서 JaNovel을 다시 연결해 이 작업을 골라야 쓸 수 있다. [MCP 권한](#janovel-mcp)
 
 ## Codex 기기 연결
 

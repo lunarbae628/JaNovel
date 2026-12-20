@@ -50,6 +50,27 @@ async function open(t,path,responses={},origin=url,context=browser) {
   return page;
 }
 
+for(const hasQuestion of [true,false]){
+  test('MCP 저장 링크에서 무료 회원의 내 AI 인사이트를 바로 연다 '+(hasQuestion?'(작성 화면)':'(문항 없음)'),async t=>{
+    const item={...writing,questions:hasQuestion?writing.questions:[]};
+    const page=await open(t,'/write/1?panel=insight',{
+      '/applications':[item], '/applications/1':item,
+      [interviewPath]:{version:1,source:'',questions:[],records:[]},
+      '/applications/1/insight':{janovel:{state:'locked'},mine:{version:11,updatedAt:'2026-12-19T10:00:00Z',markdown:'저장한 회사 조사'}},
+    });
+    const saved=page.getByText('저장한 회사 조사',{exact:true});
+    await saved.waitFor();
+    assert.equal(await button(page,'내 AI').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.getByText('구독하면 볼 수 있어요').count(),0);
+    assert.equal(new URL(page.url()).pathname,hasQuestion?'/write/1':'/interviews/1');
+    await page.setViewportSize({width:390,height:800});
+    await page.reload();
+    await saved.waitFor();
+    await button(page,'JaNovel').click();
+    await page.getByText('구독하면 볼 수 있어요').waitFor();
+  });
+}
+
 test('분석 요청 전에 시작한 조회가 늦어도 완료 결과까지 다시 조회한다',async t=>{
   let reads=0, started=false;
   const previous={janovel:{state:'none'}};

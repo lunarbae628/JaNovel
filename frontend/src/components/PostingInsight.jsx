@@ -56,10 +56,10 @@ function MineResult({mine, onRemove, removing}) {
   </>;
 }
 
-export default function PostingInsight({applicationId, active, onOpenSettings}) {
+export default function PostingInsight({applicationId, active, onOpenSettings, preferMine = false}) {
   const client = useQueryClient();
   const api = useMemo(() => insightApi(serverRequest()), []);
-  const [source, setSource] = useState('janovel');
+  const [source, setSource] = useState(preferMine ? 'mine' : 'janovel');
   const [opened, setOpened] = useState(false);
   if (active && !opened) setOpened(true);
   const queryKey = insightKey(applicationId);

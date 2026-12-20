@@ -1,13 +1,17 @@
 package com.janovel.domain.mcp.server;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.janovel.domain.application.app.ApplicationService;
 import com.janovel.domain.application.dto.ApplicationDetail;
 import com.janovel.domain.application.dto.Deadline;
+import com.janovel.domain.application.model.DeadlineKind;
 import com.janovel.domain.auth.app.AuthProperties;
 import com.janovel.domain.insight.app.MyInsights;
 import com.janovel.domain.mcp.auth.McpProperties;
 import com.janovel.domain.mcp.auth.McpScopes;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -28,7 +32,13 @@ public class InsightTools {
         this.frontendUrl = properties.frontendUrl(auth);
     }
 
-    record Posting(long applicationId, String company, String role, Deadline deadline, String sourceUrl,
+    record PostingDeadline(DeadlineKind kind, LocalDate date, @JsonFormat(pattern = "HH:mm") LocalTime time) {
+        static PostingDeadline from(Deadline deadline) {
+            return deadline == null ? null : new PostingDeadline(deadline.kind(), deadline.date(), deadline.time());
+        }
+    }
+
+    record Posting(long applicationId, String company, String role, PostingDeadline deadline, String sourceUrl,
                    List<ApplicationDetail.Section> sections, List<ApplicationDetail.Stage> stages) {}
 
     record Saved(long applicationId, OffsetDateTime updatedAt, String url) {}
@@ -41,8 +51,8 @@ public class InsightTools {
     public CallToolResult getApplicationPosting(long applicationId) {
         return guard.run("get_application_posting", user -> {
             var detail = applications.find(user, applicationId);
-            return new Posting(detail.id(), detail.company(), detail.role(), detail.deadline(), detail.sourceUrl(),
-                    detail.sections(), detail.stages());
+            return new Posting(detail.id(), detail.company(), detail.role(), PostingDeadline.from(detail.deadline()),
+                    detail.sourceUrl(), detail.sections(), detail.stages());
         }, McpScopes.INSIGHTS_WRITE);
     }
 

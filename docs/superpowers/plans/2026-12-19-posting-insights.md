@@ -1,5 +1,7 @@
 # 공고 인사이트(직무 분석) 구현 계획
 
+> 2026-12-19 최초 구현 계획의 기록이다. 2026-12-21 이후의 분석 입력, 결과 교체와 MCP 권한 범위는 [공고 인사이트 설계](../specs/2026-12-19-posting-insights-design.md)를 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 자소서 작성 화면에서 웹 검색 기반 JaNovel 인사이트(직무 분석)를 백그라운드로 만들어 구독자에게 공유한다. 사용자 AI가 MCP로 저장한 마크다운 인사이트를 본인에게 보여 준다. 구독자의 JaNovel AI 초안에는 JaNovel 인사이트를 넣는다.

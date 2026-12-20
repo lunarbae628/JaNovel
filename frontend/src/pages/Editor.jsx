@@ -886,7 +886,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     </div>
     <div className="editor-chat-content" id="chat-tab-panel" role="tabpanel" aria-labelledby="panel-tab-chat" hidden={!rightOpen||adding||insightTab}>{chatPanel}</div>
     {!essayTemplate&&!adding&&<div id="insight-tab-panel" role="tabpanel" aria-labelledby="panel-tab-insight" className="editor-insight-content" hidden={!rightOpen||!insightTab}>
-     <PostingInsight applicationId={a.id} active={rightOpen&&insightTab} onOpenSettings={()=>onOpenSettings('guide')}/>
+     <PostingInsight applicationId={a.id} active={rightOpen&&insightTab} preferMine={openInsight} onOpenSettings={()=>onOpenSettings('guide')}/>
     </div>}
     {rightOpen&&adding&&<p className="chat-empty muted">문항을 추가하면 대화를 시작할 수 있어요.</p>}
    </aside>

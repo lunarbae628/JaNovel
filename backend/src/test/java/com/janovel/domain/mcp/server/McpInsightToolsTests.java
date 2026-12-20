@@ -51,6 +51,24 @@ class McpInsightToolsTests extends McpRpcSupport {
     }
 
     @Test
+    @DisplayName("인사이트 권한으로 마감 종류와 일시는 읽어도 개인 일정 제목·메모·색은 읽지 못한다")
+    void exposesOnlyPostingDeadline() throws Exception {
+        long user = users.create();
+        long id = application(user, "소담식품", "마케팅");
+        jdbc.sql("""
+                UPDATE applications SET deadline_kind = 'fixed', deadline_date = '2026-12-24',
+                    deadline_time = '15:30', deadline_title = '개인 일정', deadline_note = '비공개 메모',
+                    deadline_color = 'pink' WHERE id = ?
+                """).param(id).update();
+
+        String token = connect(user, "insights.write").access();
+        var posting = success(token, "get_application_posting", Map.of("applicationId", id));
+        assertEquals(json.readTree("""
+                {"kind":"fixed","date":"2026-12-24","time":"15:30"}
+                """), posting.get("deadline"));
+    }
+
+    @Test
     @DisplayName("공고 인사이트 권한이 없는 토큰은 두 도구 모두 다시 연결 안내 오류를 받는다")
     void requiresInsightsScope() throws Exception {
         long user = users.create();
