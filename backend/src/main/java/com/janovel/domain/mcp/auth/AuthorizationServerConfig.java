@@ -1,7 +1,12 @@
 package com.janovel.domain.mcp.auth;
 
 import com.janovel.domain.auth.app.AuthProperties;
+import com.janovel.domain.device.auth.DeviceClient;
+import com.janovel.domain.device.auth.DeviceGrant;
 import com.janovel.global.security.RequestRateLimiter;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2DeviceAuthorizationRequestAuthenticationProvider;
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2DeviceCodeAuthenticationProvider;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.List;
@@ -17,7 +22,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientRegistrationAuthenticationProvider;
@@ -36,6 +43,8 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Acce
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriUtils;
 
 @Configuration(proxyBeanMethods = false)
@@ -47,8 +56,22 @@ class AuthorizationServerConfig {
     }
 
     @Bean
-    OAuth2AuthorizationService authorizations(JdbcTemplate jdbc, RegisteredClientRepository clients) {
-        return new JdbcOAuth2AuthorizationService(jdbc, clients);
+    OAuth2AuthorizationService authorizations(JdbcTemplate jdbc, RegisteredClientRepository clients,
+                                               PlatformTransactionManager manager) {
+        // 인가 행을 읽는 중에 클라이언트도 조회한다. 같은 연결을 재사용해야 동시 폴링이 풀을 고갈시키지 않는다.
+        var read = new TransactionTemplate(manager);
+        read.setReadOnly(true);
+        return new JdbcOAuth2AuthorizationService(jdbc, clients) {
+            @Override
+            public OAuth2Authorization findByToken(String token, OAuth2TokenType type) {
+                return read.execute(status -> super.findByToken(token, type));
+            }
+
+            @Override
+            public OAuth2Authorization findById(String id) {
+                return read.execute(status -> super.findById(id));
+            }
+        };
     }
 
     @Bean
@@ -61,11 +84,13 @@ class AuthorizationServerConfig {
     @Order(0)
     SecurityFilterChain authorizationServer(HttpSecurity http, RegisteredClientRepository clients,
             McpProperties properties, AuthProperties auth, LockedTokenExchange exchange,
-            RequestRateLimiter limits, McpApprovalValidator approvals) {
+            RequestRateLimiter limits, McpApprovalValidator approvals, OAuth2AuthorizationService authorizations,
+            @Value("${janovel.device.enabled:false}") boolean enabled) {
+        var device = new DeviceGrant(clients, authorizations);
         var refresh = new PublicClientRefresh(clients);
         var issuer = new McpAuthorizationResponses(properties);
         return http.securityMatcher("/.well-known/oauth-authorization-server", "/oauth2/register",
-                        "/oauth2/authorize", "/oauth2/token")
+                        "/oauth2/authorize", "/oauth2/token", "/oauth2/device_authorization")
                 .addFilterBefore(new RegistrationRateLimitFilter(limits), SecurityContextHolderFilter.class)
                 .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
                 .addFilterAfter(approvals.newConnection(), SecurityContextHolderFilter.class)
@@ -80,6 +105,12 @@ class AuthorizationServerConfig {
                         .authorizationServerMetadataEndpoint(endpoint -> endpoint.authorizationServerMetadataCustomizer(metadata -> {
                             if (issuer.enabled()) metadata.claim("authorization_response_iss_parameter_supported", true);
                             McpScopes.ALL.forEach(metadata::scope);
+                            if (enabled) {
+                                metadata.scope(DeviceClient.SCOPE);
+                                metadata.claim("device_authorization_endpoint", properties.publicUrl() + "/oauth2/device_authorization");
+                            } else {
+                                metadata.claims(claims -> claims.remove("device_authorization_endpoint"));
+                            }
                             metadata.tokenEndpointAuthenticationMethods(methods -> {
                                 methods.clear();
                                 methods.addAll(List.of("none", "client_secret_basic", "client_secret_post"));
@@ -87,6 +118,7 @@ class AuthorizationServerConfig {
                             metadata.grantTypes(types -> {
                                 types.clear();
                                 types.addAll(List.of("authorization_code", "refresh_token"));
+                                if (enabled) types.add(AuthorizationGrantType.DEVICE_CODE.getValue());
                             });
                             metadata.claims(claims -> claims.keySet().removeAll(List.of("jwks_uri",
                                     "revocation_endpoint", "revocation_endpoint_auth_methods_supported",
@@ -111,11 +143,25 @@ class AuthorizationServerConfig {
                                 };
                             }));
                         })
-                        .clientAuthentication(client -> client.authenticationConverter(PublicClientRefresh::convert)
-                                .authenticationProvider(refresh))
+                        .deviceAuthorizationEndpoint(endpoint -> endpoint
+                                .verificationUri(properties.frontendUrl(auth) + "device")
+                                .authenticationProviders(providers -> providers.replaceAll(provider -> {
+                                    if (!(provider instanceof OAuth2DeviceAuthorizationRequestAuthenticationProvider)) return provider;
+                                    return new AuthenticationProvider() {
+                                        public boolean supports(Class<?> type) { return provider.supports(type); }
+                                        public Authentication authenticate(Authentication request) {
+                                            return device.authorizeDevice(provider, request);
+                                        }
+                                    };
+                                })))
+                        .clientAuthentication(client -> {
+                            if (enabled) client.authenticationConverter(DeviceGrant::convertClient).authenticationProvider(device);
+                            client.authenticationConverter(PublicClientRefresh::convert).authenticationProvider(refresh);
+                        })
                         .tokenGenerator(new DelegatingOAuth2TokenGenerator(new OAuth2AccessTokenGenerator(), refresh::generate))
                         .tokenEndpoint(endpoint -> endpoint.authenticationProviders(providers -> providers.replaceAll(provider -> {
                             if (!(provider instanceof OAuth2AuthorizationCodeAuthenticationProvider)
+                                    && !(provider instanceof OAuth2DeviceCodeAuthenticationProvider)
                                     && !(provider instanceof OAuth2RefreshTokenAuthenticationProvider)) return provider;
                             return new AuthenticationProvider() {
                                 public boolean supports(Class<?> type) { return provider.supports(type); }

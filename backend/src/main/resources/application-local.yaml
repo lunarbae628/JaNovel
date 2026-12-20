@@ -10,6 +10,8 @@ spring:
       lifecycle-management: start-only
 
 janovel:
+  device:
+    enabled: true
   auth:
     secure-cookie: false
   storage:

@@ -77,6 +77,7 @@ public class McpPendingApprovals {
         jdbc.sql("""
                 DELETE FROM oauth2_authorization a USING oauth2_registered_client c
                 WHERE a.registered_client_id = c.id AND c.client_id = ? AND a.principal_name = ?
+                  AND a.authorization_grant_type <> 'urn:ietf:params:oauth:grant-type:device_code'
                 """).params(clientId, Long.toString(userId)).update();
     }
 

@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -59,6 +61,47 @@ class OpenAiChatModelTests {
         assertThat(request.get().at("/text/format/schema/properties/points/type").asString()).isEqualTo("array");
         model.reply(new ChatPrompt(1L, "chat", prompt.materials(), "점검", List.of(), "gpt-6.2-sol", "feedback"));
         assertThat(request.get().path("model").asString()).isEqualTo("gpt-6.2-sol");
+    }
+
+    @Test
+    @DisplayName("OpenAI 지시문에 안내문 원문을 순서대로 넣고 작업별 규칙과 스키마를 유지한다")
+    void keepsInstructionsAndSchemas() throws Exception {
+        var model = startModel(200, modelResponse("""
+                {"reply":"","candidate":"","changes":[],"points":[],"checks":[],"experienceCandidates":[]}
+                """));
+        String materials = "{\"baseText\":\"공고와 경험\"}";
+        String feedbackMaterials = "{\"baseText\":\"공고와 경험\",\"previousFeedback\":[]}";
+        var prompts = new java.util.LinkedHashMap<String, ChatPrompt>();
+        prompts.put("draft", new ChatPrompt(1L, "draft", materials, "초안", List.of()));
+        prompts.put("experience", new ChatPrompt(1L, "experience", "{}", "정리", List.of()));
+        prompts.put("extract", new ChatPrompt(1L, "chat", materials, "추출", List.of(), null, "extract"));
+        prompts.put("proofread", new ChatPrompt(1L, "chat", materials, "검사", List.of(), null, "proofread"));
+        prompts.put("feedback", new ChatPrompt(1L, "chat", feedbackMaterials, "피드백", List.of(), null, "feedback"));
+        prompts.put("answer", new ChatPrompt(1L, "chat", materials, "답변", List.of(), null, "answer"));
+        prompts.put("chat", new ChatPrompt(1L, "chat", materials, "다듬어 줘", List.of()));
+        var expected = Map.of(
+                "draft", "8691a127a1eeae6b6b349971d331e1fa414be16d376452dfc9f1579a4ee7a771",
+                "experience", "ad8709f8a942e1291d34490a94ca371996beae09620f096b5197b98f0ed09ab5",
+                "extract", "447423be54adb528ccd9e66dd16c9241053f1eecbdbbaed0fe77622d148df082",
+                "proofread", "e13d973f78f3ba8d471a5f2c079ddffa082f1fbbc3cfa21d02f67c6b622e5abc",
+                "feedback", "e96b9d663afb98a830cb0e9007844e478fc69596aa56a966bcf0f81c4aadac33",
+                "answer", "e7905e8d7fd1cda3a366c7dbb050d3caed3dc77f924607765796f03f49066a96",
+                "chat", "a4b14ce7b0e9b2f01b4c7cc6c6aacf13391755554b1628eebbccae7b18092ac5");
+        var actual = new java.util.LinkedHashMap<String, String>();
+        for (var entry : prompts.entrySet()) {
+            model.reply(entry.getValue());
+            // 별도로 개정하는 안내문은 현재 원문 전체가 들어간 자리를 파일 이름으로 고정한다.
+            String text = developer(request.get());
+            for (String guide : List.of("essay-guide", "writing-revision", "writing-feedback")) {
+                try (var stream = getClass().getResourceAsStream("/prompts/" + guide + ".md")) {
+                    text = text.replace(new String(stream.readAllBytes(), StandardCharsets.UTF_8), "[" + guide + "]");
+                }
+            }
+            text += json.writeValueAsString(request.get().at("/text/format/schema"));
+            actual.put(entry.getKey(), HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))));
+        }
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test
@@ -345,6 +388,17 @@ class OpenAiChatModelTests {
         var prompt = new ChatPrompt(1L, "experience", "{}", "정리", List.of());
         assertThat(model.reply(prompt).candidates()).singleElement()
                 .satisfies(card -> assertThat(card.title()).isEqualTo("자바"));
+    }
+
+    @Test
+    @DisplayName("앞 메시지의 답 형식이 잘못되면 다음 메시지의 정상 답을 읽는다")
+    void skipsIncompleteMessage() throws IOException {
+        var bad = json.readTree(modelResponse("{}")).path("output").get(0);
+        var good = json.readTree(modelResponse("""
+                {"reply":"확인","changes":[],"experienceCandidates":[]}
+                """)).path("output").get(0);
+        var model = startModel(200, json.writeValueAsString(Map.of("status", "completed", "output", List.of(bad, good))));
+        assertThat(model.reply(PROMPT).reply()).isEqualTo("확인");
     }
 
     private String modelResponse(String answer) {

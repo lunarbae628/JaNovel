@@ -20,8 +20,8 @@ public class OperationLeases {
         this.jdbc = jdbc;
     }
 
-    public interface Lease extends AutoCloseable {
-        @Override void close();
+    public record Lease(boolean waited, Runnable release) implements AutoCloseable {
+        @Override public void close() { release.run(); }
     }
 
     public Lease acquire(String key, int slots, Duration wait, ErrorCode busy) {
@@ -32,7 +32,8 @@ public class OperationLeases {
         var id = UUID.randomUUID();
         long end = System.nanoTime() + wait.toNanos();
         var claimed = claim(key, slots, id);
-        if (claimed.isEmpty()) {
+        boolean waited = claimed.isEmpty();
+        if (waited) {
             if (wait.isZero() || (waiting != null && !waiting.tryAcquire())) throw new CustomException(busy);
             try {
                 while (claimed.isEmpty()) {
@@ -51,8 +52,8 @@ public class OperationLeases {
             }
         }
         String leaseKey = claimed.orElseThrow();
-        return () -> jdbc.sql("DELETE FROM operation_leases WHERE lease_key=? AND holder=?")
-                .params(leaseKey, id).update();
+        return new Lease(waited, () -> jdbc.sql("DELETE FROM operation_leases WHERE lease_key=? AND holder=?")
+                .params(leaseKey, id).update());
     }
 
     private Optional<String> claim(String key, int slots, UUID holder) {
