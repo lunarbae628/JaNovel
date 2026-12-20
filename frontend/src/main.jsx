@@ -174,7 +174,7 @@ function App({user, route, navigate}) {
     : application?.questions.find(item => item.id === application.lastQuestionId) ?? application?.questions[0];
   const serverQuestionId = templateRoute ? question?.serverId : question?.id;
   const postingEntry = kind === 'posting' && !aid;
-  const admin = ['/admin', '/admin/ai-usage', improvementPath].includes(path);
+  const admin = ['/admin', '/admin/ai-usage', '/admin/members', improvementPath].includes(path);
   // 운영자 화면을 나간 뒤 도착한 읽음 응답도 같은 계정의 메뉴와 화면에 반영한다.
   const [adminDenied, setAdminDenied] = useState(false);
   useEffect(() => {

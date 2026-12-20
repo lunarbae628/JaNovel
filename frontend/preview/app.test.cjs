@@ -224,12 +224,131 @@ const usageData={
 test('일반 계정은 운영 통계 주소를 열어도 메뉴를 보거나 통계를 요청하지 않는다',async t=>{
   let calls=0;
   const block=route=>{calls++;return route.fulfill({status:403});};
-  for (const path of ['/admin','/admin/ai-usage']) {
+  for (const path of ['/admin','/admin/ai-usage','/admin/members']) {
     const page=await open(t,path,{'/admin/dashboard':block,'/admin/ai-usage':block});
     await page.getByText('접근 권한이 없어요.').waitFor();
     assert.equal(await page.getByRole('link',{name:'운영자 페이지'}).count(),0);
   }
   assert.equal(calls,0);
+});
+
+const member={id:82,name:'김하늘',email:'sky@example.test'};
+const inherit={daily:null,dailyDrafts:null,dailyChats:null,dailyExperiences:null,monthly:null,monthlyDrafts:null};
+const free={...inherit,dailyDrafts:3,dailyChats:10,dailyExperiences:10};
+const memberQuota={member,version:'none',day:'2026-12-20',plan:'free',overrides:inherit,effective:free,
+  usage:{daily:6,dailyDrafts:1,dailyChats:3,dailyExperiences:2,monthly:12,monthlyDrafts:3},
+  plans:[{name:'free',limits:free},{name:'light',limits:{...inherit,dailyDrafts:7,dailyChats:30,dailyExperiences:30}}]};
+async function selectMember(page) {
+  await page.getByRole('searchbox',{name:'회원 검색'}).fill('하늘');
+  await button(page,'검색').click();
+  await page.getByRole('button',{name:/김하늘/}).click();
+  await page.getByLabel('요금제',{exact:true}).waitFor();
+}
+
+test('회원 관리에서 검색한 회원의 사용량을 보고 요금제와 개인 한도를 한 번에 저장한다',async t=>{
+  let sent;
+  const page=await open(t,'/admin?days=30',{
+    '/auth/refresh':adminSession,'/admin/dashboard':dashboardData,
+    '/admin/members/search':route=>{
+      assert.deepEqual(route.request().postDataJSON(),{query:'하늘'});
+      return route.fulfill({json:[member]});
+    },
+    '/admin/members/82/quota':route=>{
+      if (route.request().method()==='GET') return route.fulfill({json:memberQuota});
+      sent=[route.request().headers()['if-match'],route.request().postDataJSON()];
+      return route.fulfill({json:{...memberQuota,version:'updated',plan:'light',
+        overrides:{...inherit,dailyChats:0,dailyDrafts:-1},effective:{...inherit,dailyChats:0,dailyExperiences:30}}});
+    },
+  });
+  await page.getByRole('link',{name:'회원 관리'}).click();
+  assert.ok(page.url().endsWith('/admin/members'));
+  await selectMember(page);
+  const chat=page.getByRole('row',{name:/오늘 문항 대화/});
+  await chat.getByText('7회',{exact:true}).waitFor();
+  await page.getByLabel('요금제',{exact:true}).selectOption('light');
+  await page.getByLabel('오늘 문항 대화 설정').selectOption('custom');
+  const amount=page.getByLabel('오늘 문항 대화 횟수');
+  for (const value of ['-1','0.5','2147483648','']) {
+    await amount.fill(value);
+    assert.equal(await button(page,'변경 저장').isDisabled(),true);
+    assert.equal(await page.getByLabel('오늘 문항 대화 설정').inputValue(),'custom');
+  }
+  await amount.fill('0');
+  await page.getByLabel('오늘 AI 초안 설정').selectOption('unlimited');
+  await button(page,'변경 저장').click();
+  await page.getByText('저장했어요.').waitFor();
+  assert.deepEqual(sent,['"none"',{plan:'light',overrides:{...inherit,dailyChats:0,dailyDrafts:-1}}]);
+  assert.equal(await page.getByLabel('요금제',{exact:true}).inputValue(),'light');
+  assert.equal(await button(page,'변경 저장').isDisabled(),true);
+  await button(page,'개인 설정 해제').click();
+  assert.equal(await page.getByLabel('오늘 문항 대화 설정').inputValue(),'plan');
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('회원 관리에서 같은 회원을 다시 눌러도 저장 전 입력이 사라지지 않는다',async t=>{
+  let reads=0;
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,'/admin/members/search':[member],
+    '/admin/members/82/quota':route=>{reads++;return route.fulfill({json:memberQuota});},
+  });
+  await selectMember(page);
+  const plan=page.getByLabel('요금제',{exact:true});
+  await plan.selectOption('light');
+  await page.getByRole('button',{name:/김하늘/}).evaluate(el=>el.click());
+  await frames(page);
+  assert.equal(await plan.inputValue(),'light');
+  assert.equal(reads,1);
+});
+
+test('회원 관리에서 저장이 끝날 때까지 검색과 회원 선택을 막고 저장한 결과를 보여 준다',async t=>{
+  let finish;
+  const pending=new Promise(resolve=>{finish=resolve;});
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,'/admin/members/search':[member,{...member,id:83,name:'이하늘'}],
+    '/admin/members/82/quota':async route=>{
+      if (route.request().method()==='GET') return route.fulfill({json:memberQuota});
+      await pending;
+      return route.fulfill({json:{...memberQuota,version:'saved',plan:'light'}});
+    },
+  });
+  await selectMember(page);
+  const plan=page.getByLabel('요금제',{exact:true});
+  const other=page.getByRole('button',{name:/이하늘/});
+  await plan.selectOption('light');
+  const saving=page.waitForRequest(r=>r.method()==='PUT' && r.url().endsWith('/82/quota'));
+  await button(page,'변경 저장').click();
+  await saving;
+  try {
+    assert.ok(await button(page,'검색').isDisabled());
+    assert.ok(await page.getByRole('searchbox',{name:'회원 검색'}).isDisabled());
+    assert.ok(await page.getByRole('button',{name:/김하늘/}).isDisabled());
+    assert.ok(await other.isDisabled());
+  } finally {finish();}
+  await page.getByText('저장했어요.').waitFor();
+  assert.equal(await plan.inputValue(),'light');
+  assert.ok(await button(page,'검색').isEnabled());
+  assert.ok(await other.isEnabled());
+});
+
+test('회원 관리에서 저장 충돌 시 입력을 유지하고 다시 조회한 뒤 권한을 잃으면 회원 정보를 숨긴다',async t=>{
+  let reads=0;
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,'/admin/members/search':[member],
+    '/admin/members/82/quota':route=>{
+      if (route.request().method()==='PUT') return route.fulfill({status:409});
+      if (++reads>1) return route.fulfill({status:403});
+      return route.fulfill({json:memberQuota});
+    },
+  });
+  await selectMember(page);
+  await page.getByLabel('요금제',{exact:true}).selectOption('light');
+  await button(page,'변경 저장').click();
+  await page.getByText(/다른 곳에서 바뀌었어요/).waitFor();
+  assert.equal(await page.getByLabel('요금제',{exact:true}).inputValue(),'light');
+  await button(page,'다시 불러오기').click();
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  assert.equal(await page.getByText(/sky@example.test/).count(),0);
 });
 
 test('운영자 화면에서 기간을 바꾸고 AI 사용량과 기존 안 읽음 목록으로 이동한다',async t=>{

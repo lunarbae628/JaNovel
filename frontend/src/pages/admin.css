@@ -118,3 +118,54 @@ a.admin-metric:hover small,.admin-panel header a:hover {text-decoration:underlin
   .admin-toolbar>span {font-size:11px}
   .admin-metric strong {font-size:20px}
 }
+
+.admin-members {display:grid;grid-template-columns:minmax(290px,28%) minmax(0,1fr);gap:18px;align-items:start}
+.admin-members.searching {grid-template-columns:minmax(0,720px);justify-content:center}
+.admin-members .admin-panel {padding:20px}
+.admin-members :is(select,input) {font:inherit;min-width:0;color:var(--ink);border:1px solid var(--line);border-radius:8px;background:white;padding:8px 10px}
+.admin-members :is(select,input):focus-visible {outline:2px solid var(--primary);outline-offset:1px}
+.member-search form,.member-search label,.member-search li button,.quota-plan,.quota-plan label,.quota-setting,.quota-editor footer {
+  display:flex;align-items:center;gap:8px
+}
+.member-search form {margin-top:12px}
+.member-search label {flex:1;min-width:0;position:relative}
+.member-search label svg {position:absolute;left:11px;color:var(--hint)}
+.member-search input {width:100%;height:41px;padding-left:34px;font-size:14px}
+.member-search .admin-empty {font-size:14px;word-break:keep-all}
+.member-search .admin-empty svg {margin-bottom:12px;color:#6482ba}
+.member-search ul {list-style:none;margin:14px 0 0;padding:0;max-height:480px;overflow:auto}
+.member-search li+li {border-top:1px solid var(--line)}
+.member-search li button {width:100%;text-align:left;padding:13px 10px;justify-content:space-between;border-radius:8px}
+.member-search li button:hover,.member-search li button[aria-pressed=true] {background:var(--career-active)}
+.member-search li strong {color:var(--ink);font-size:15px;margin-right:5px}
+.member-search li svg {flex:none}
+.member-search li small {display:block;font-size:13px;margin-top:4px}
+.member-search li button,.quota-editor header>div,.quota-editor header small,.quota-plan>span {color:var(--hint);font-size:13px;overflow-wrap:anywhere}
+.quota-editor header>div {min-width:0;flex:1}
+.quota-editor header h2 {margin-bottom:4px}
+.quota-plan {margin-top:20px;flex-wrap:wrap;font-size:14px;font-weight:600}
+.quota-plan label {min-width:0;white-space:nowrap}
+.quota-plan>span {margin-left:auto;font-weight:400}
+.quota-setting {justify-content:flex-end;font-size:13px}
+.quota-setting input {width:92px}
+.quota-editor tbody strong,.quota-editor footer span {color:var(--primary)}
+.quota-editor footer {margin-top:20px;flex-wrap:wrap;font-size:14px;justify-content:flex-end}
+.quota-editor footer .text-button {margin-right:auto}
+.quota-editor .admin-note+.admin-note {margin-top:6px;color:var(--primary)}
+@container (max-width:1080px) {
+  .admin-members {grid-template-columns:minmax(0,1fr)}
+  .admin-members:not(.searching) .member-search ul {max-height:150px}
+}
+@container (max-width:740px) {
+  .admin-members .admin-panel {padding:15px}
+  .admin-tabs {gap:clamp(6px,3cqw,18px);white-space:nowrap;overflow-x:auto}
+  .quota-editor .admin-scroll table {white-space:normal;min-width:0}
+  .quota-editor thead,.quota-editor tbody,.quota-editor tr {display:block}
+  .quota-editor .admin-scroll tr {display:grid;grid-template-columns:1.4fr repeat(3,1fr);align-items:center}
+  .quota-editor .admin-scroll tr>* {padding:9px 2px;border:0;font-size:12px;overflow-wrap:anywhere;position:static}
+  .quota-editor .admin-scroll tbody tr+tr {border-top:1px solid var(--line)}
+  .quota-editor thead th:last-child {display:none}
+  .quota-editor td:last-child {grid-column:1/-1;justify-self:stretch}
+  .quota-setting select {flex:1}
+  .quota-editor footer .career-button {padding-inline:9px}
+}

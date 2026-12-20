@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V5 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V6 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -71,6 +71,14 @@ Table user_ai_plans {
   plan varchar [not null]
   starts_at timestamptz [not null, default: `now()`]
   ends_at timestamptz [check: `ends_at > starts_at`]
+  changed_by bigint
+  monthly_limit integer [check: `monthly_limit >= -1`]
+  monthly_draft_limit integer [check: `monthly_draft_limit >= -1`]
+  daily_limit integer [check: `daily_limit >= -1`]
+  daily_draft_limit integer [check: `daily_draft_limit >= -1`]
+  daily_chat_limit integer [check: `daily_chat_limit >= -1`]
+  daily_experience_limit integer [check: `daily_experience_limit >= -1`]
+  Note: '개인 설정은 NULL이면 요금제 기본값, -1이면 무제한, 0이면 사용 불가다.'
   indexes {
     (user_id, starts_at) [pk]
   }
@@ -638,6 +646,7 @@ Ref: "users"."id" < "shared_posting_question_votes"."user_id" [delete: cascade]
 Ref: "users"."id" < "shared_posting_question_objections"."user_id" [delete: cascade]
 
 Ref: users.id < user_ai_plans.user_id [delete: cascade]
+Ref: users.id < user_ai_plans.changed_by [delete: set null]
 Ref: ai_plans.name < user_ai_plans.plan
 Ref: users.id < ai_quota_requests.user_id [delete: cascade]
 Ref: users.id < ai_cost_reservations.user_id [delete: set null]

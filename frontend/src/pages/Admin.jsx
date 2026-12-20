@@ -6,10 +6,12 @@ import {averageCost, cost, errorRate, membersBy} from '../admin-report.js';
 import {serverRequest} from '../server-api.js';
 import {ServerState} from '../components/ServerState.jsx';
 import ImprovementInbox from './ImprovementInbox.jsx';
+import AdminMembers from './AdminMembers.jsx';
 import './admin.css';
 
 const usagePath = '/admin/ai-usage';
-const tabs = [['/admin','대시보드'],[usagePath,'AI 사용량'],[improvementPath,'개선 요청']];
+const membersPath = '/admin/members';
+const tabs = [['/admin','대시보드'],[usagePath,'AI 사용량'],[membersPath,'회원 관리'],[improvementPath,'개선 요청']];
 const features = {chat:'문항 대화',draft:'자소서 초안',experience:'경험 정리',posting:'공고 추출',answerflow:'면접 답변 흐름',insight:'공고 인사이트'};
 const number = value => value == null ? '—' : value.toLocaleString('ko-KR');
 const shortDate = date => date.slice(5).replace('-', '/');
@@ -24,10 +26,11 @@ export default function Admin({path, query, navigate, setDenied}) {
   return <div className="career-content admin-page">
     <h1>운영자 페이지</h1>
     <nav className="admin-tabs" aria-label="운영자 메뉴">
-      {tabs.map(([url,label]) => <a key={url} href={url + (days === 30 && url !== improvementPath ? '?days=30' : '')}
+      {tabs.map(([url,label]) => <a key={url} href={url + (days === 30 && (url === '/admin' || url === usagePath) ? '?days=30' : '')}
         aria-current={path === url ? 'page' : undefined}>{label}</a>)}
     </nav>
-    {path === improvementPath ? <ImprovementInbox key={String(unread)} unread={unread} setDenied={setDenied}
+    {path === membersPath ? <AdminMembers setDenied={setDenied}/> :
+      path === improvementPath ? <ImprovementInbox key={String(unread)} unread={unread} setDenied={setDenied}
       setUnread={unread => navigate(improvementPath + (unread ? '?unread=true' : ''), {replace:true})}/> :
       <Report key={path} usage={path === usagePath} days={days} setDenied={setDenied}
         setDays={value => navigate(path + '?days=' + value, {replace:true})}/>}
