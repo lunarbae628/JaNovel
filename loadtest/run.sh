@@ -22,6 +22,7 @@ else
 fi
 API_CPUS=${API_CPUS:-2}
 PG_CPUS=${PG_CPUS:-1}
+CHAT_SLOTS=16
 API_PORT=${API_PORT:-18081}
 FAKE_PORT=${FAKE_PORT:-18080}
 SUBNET=${SUBNET:-11.200.0}  # 공고 주소 검사가 사설 IP를 막으므로 공개 대역처럼 보이는 내부 네트워크를 쓴다.
@@ -56,7 +57,30 @@ FAKE_PORT=$FAKE_PORT node "$root/loadtest/fake-openai.mjs" > "$out/fake-openai.l
 fake_pid=$!
 node "$root/loadtest/gen-image.mjs" "$out/posting.png"
 
-until docker exec "$pg" pg_isready -q -U postgres 2>/dev/null; do sleep 1; done
+wait_fake() {
+  for _ in $(seq 1 10); do
+    kill -0 "$fake_pid" 2>/dev/null || return 1
+    if curl -fs --max-time 1 "http://127.0.0.1:$FAKE_PORT/stats" |
+      node -e 'const stats = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+               process.exit(stats.pid === Number(process.argv[1]) ? 0 : 1)' "$fake_pid" 2>/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+wait_postgres() {
+  for _ in $(seq 1 60); do
+    docker inspect -f '{{.State.Running}}' "$pg" | grep -qx true || return 1
+    docker exec "$pg" pg_isready -q -t 1 -h 127.0.0.1 -U postgres && return 0
+    sleep 1
+  done
+  return 1
+}
+
+wait_fake || { echo "가짜 모델 시작 실패" >&2; cat "$out/fake-openai.log" >&2; exit 1; }
+wait_postgres || { echo "PostgreSQL 준비 실패" >&2; exit 1; }
 
 model="http://host.docker.internal:$FAKE_PORT/v1/responses"
 docker run -d --name "$api" --network "$net" --cpus "$API_CPUS" --memory 2g --pids-limit 384 \
@@ -71,6 +95,7 @@ docker run -d --name "$api" --network "$net" --cpus "$API_CPUS" --memory 2g --pi
   -e SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE=12 -e SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT=5000 \
   -e JANOVEL_STORAGE_ENDPOINT=http://127.0.0.1:9 -e JANOVEL_STORAGE_PUBLICENDPOINT=http://127.0.0.1:9 \
   -e JANOVEL_STORAGE_ACCESS_KEY=loadtest -e JANOVEL_STORAGE_SECRET_KEY=loadtest \
+  -e JANOVEL_AI_CONCURRENCY_SLOTS="$CHAT_SLOTS" \
   -e OPENAI_API_KEY=loadtest -e JANOVEL_WRITING_MODELENDPOINT="$model" -e JANOVEL_POSTINGS_MODELENDPOINT="$model" \
   -e JANOVEL_POSTINGS_BROWSER_WORKERS="${BROWSER_WORKERS:-1}" ${MODEL_SLOTS:+-e JANOVEL_POSTINGS_MODELSLOTS=$MODEL_SLOTS} \
   -e JANOVEL_AUTH_ACCESSTOKENTTL=PT3H -e GOOGLE_CLIENT_ID=unused -e GOOGLE_CLIENT_SECRET=unused \
@@ -88,13 +113,14 @@ docker exec -i "$pg" psql -q -U postgres -v users="$USERS" < "$root/loadtest/see
 
 # 5초마다 컨테이너 자원, DB 연결 상태, 사용 중인 자리, 가짜 모델 동시 처리 수를 기록한다.
 (
-  echo "time,api_cpu,api_mem,api_pids,pg_cpu,db_active,db_idle,leases,model_chat,model_posting"
+  echo "time,api_cpu,api_mem,api_pids,pg_cpu,db_active,db_idle,leases,ai_slots,model_chat,model_posting"
   while sleep 5; do
     stats=$(docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}} {{.PIDs}}' "$api" "$pg" 2>/dev/null)
     api_stats=$(echo "$stats" | awk -v n="$api" '$1==n{print $2","$3","$6}')
     pg_cpu=$(echo "$stats" | awk -v n="$pg" '$1==n{print $2}')
-    db=$(docker exec "$pg" psql -tA -U postgres -c "SELECT count(*) FILTER (WHERE state <> 'idle'), count(*) FILTER (WHERE state = 'idle') FROM pg_stat_activity WHERE backend_type = 'client backend' AND application_name <> 'psql'; SELECT count(*) FROM operation_leases WHERE expires_at > now();" 2>/dev/null | tr '\n|' ',,')
-    fake=$(curl -s "http://127.0.0.1:$FAKE_PORT/stats" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(`${j.chat.active},${j.postingText.active+j.postingImage.active}`)})' 2>/dev/null)
+    db=$(docker exec -i "$pg" psql -XqAt -U postgres -v ON_ERROR_STOP=1 -v chat_slots="$CHAT_SLOTS" \
+      < "$root/loadtest/resources.sql" | tr '\n|' ',,')
+    fake=$(curl -fs --max-time 2 "http://127.0.0.1:$FAKE_PORT/stats" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(`${j.chat.active},${j.postingText.active+j.postingImage.active}`)})' 2>/dev/null)
     echo "$(date +%H:%M:%S),$api_stats,$pg_cpu,${db%,},$fake"
   done
 ) > "$out/resources.csv" &
@@ -104,5 +130,7 @@ envs=(-e BASE_URL="http://127.0.0.1:$API_PORT" -e USERS="$USERS" -e SUMMARY_FILE
 for name in STEPS RATES MIX RAMP_SEC HOLD_SEC AI_EVERY_SEC; do
   [ -n "${!name:-}" ] && envs+=(-e "$name=${!name}")
 done
-k6 run --quiet "${envs[@]}" "$root/loadtest/$script.js" 2>&1 | tee "$out/k6.txt" || true
-curl -s "http://127.0.0.1:$FAKE_PORT/stats" > "$out/fake-openai-stats.json" || true
+result=0
+k6 run --quiet "${envs[@]}" "$root/loadtest/$script.js" 2>&1 | tee "$out/k6.txt" || result=$?
+curl -fs --max-time 2 "http://127.0.0.1:$FAKE_PORT/stats" > "$out/fake-openai-stats.json" || true
+exit "$result"

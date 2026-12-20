@@ -53,7 +53,7 @@ const postingBody = respond(JSON.stringify({
 http.createServer((request, response) => {
   if (request.method === 'GET' && request.url === '/stats') {
     response.writeHead(200, {'content-type': 'application/json'});
-    response.end(JSON.stringify(stats));
+    response.end(JSON.stringify({pid: process.pid, ...stats}));
     return;
   }
   const chunks = [];

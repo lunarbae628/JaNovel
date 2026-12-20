@@ -5,6 +5,7 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import {check, sleep} from 'k6';
 import {Counter, Rate, Trend} from 'k6/metrics';
+import {stepTag} from './step.mjs';
 
 const BASE = __ENV.BASE_URL ?? 'http://127.0.0.1:18081';
 const ORIGIN = __ENV.ORIGIN ?? 'http://localhost:5173';
@@ -88,21 +89,16 @@ export function setup() {
       users.push({accessToken: access[n], questionId: questions[n], versionId: version.id});
     });
   }
-  return {users, startedAt: Date.now()};
+  return {users};
 }
 
-function currentStep(startedAt) {
-  const elapsed = (Date.now() - startedAt) / 1000;
-  const index = Math.min(Math.floor(elapsed / (RAMP_SEC + HOLD_SEC)), STEPS.length - 1);
-  // 올리는 중인 구간은 별도 표시해 단계별 수치에서 뺀다.
-  return elapsed % (RAMP_SEC + HOLD_SEC) < RAMP_SEC ? `ramp${STEPS[index]}` : String(STEPS[index]);
-}
+const currentStep = () => stepTag((Date.now() - exec.scenario.startTime) / 1000, STEPS, RAMP_SEC, HOLD_SEC);
 
 let state;
 
-function reload(user, step) {
+function reload(user) {
   const response = http.get(`${BASE}/api/questions/${user.questionId}/writing`,
-    {...json(user.accessToken), tags: {name: 'writing', step}});
+    {...json(user.accessToken), tags: {name: 'writing', step: currentStep()}});
   check(response, {'writing 200': r => r.status === 200});
   if (response.status === 200) {
     const version = response.json().versions.find(v => v.id === user.versionId);
@@ -113,34 +109,35 @@ function reload(user, step) {
 
 export default function (data) {
   const user = data.users[(exec.vu.idInTest - 1) % data.users.length];
-  const step = currentStep(data.startedAt);
   if (!state) {
     state = {revision: 0, body: '', sent: 0};
-    reload(user, step);
+    reload(user);
   }
 
   // 1. 작성 중인 글 저장. 프론트는 입력이 1초 멈추면 저장한다.
   state.body = (state.body + ` 문장 ${++state.sent}.`).slice(-3000);
+  const draftStep = currentStep();
   const saved = http.put(`${BASE}/api/versions/${user.versionId}/draft`,
     JSON.stringify({body: state.body, revision: state.revision}),
-    {...json(user.accessToken), tags: {name: 'draft', step}, responseCallback: http.expectedStatuses(200, 409)});
+    {...json(user.accessToken), tags: {name: 'draft', step: draftStep}, responseCallback: http.expectedStatuses(200, 409)});
   if (saved.status === 200) {
     state.revision = saved.json('revision');
   } else if (saved.status === 409) {
-    conflicts.add(1, {step});
-    reload(user, step);
+    conflicts.add(1, {step: draftStep});
+    reload(user);
   }
   check(saved, {'draft 200': r => r.status === 200});
 
   // 2. 가끔 화면을 다시 연다(새로고침, 다른 지원 건으로 이동 후 복귀).
   if (Math.random() < 0.1) {
-    http.get(`${BASE}/api/applications`, {...json(user.accessToken), tags: {name: 'applications', step}});
-    reload(user, step);
+    http.get(`${BASE}/api/applications`, {...json(user.accessToken), tags: {name: 'applications', step: currentStep()}});
+    reload(user);
   }
 
   // 3. 평균 AI_EVERY_SEC초마다 한 번 AI 채팅을 보낸다. 0이면 보내지 않는다.
   const cycle = (TYPE_MIN + TYPE_MAX) / 2;
   if (AI_EVERY_SEC > 0 && Math.random() < cycle / AI_EVERY_SEC) {
+    const step = currentStep();
     const started = Date.now();
     const response = http.post(`${BASE}/api/questions/${user.questionId}/chat`, JSON.stringify({
       clientId: `lt-${exec.vu.idInTest}-${exec.vu.iterationInScenario}-${started}`,
@@ -149,7 +146,7 @@ export default function (data) {
       baseText: state.body,
       source: `draft:server-version-${user.versionId}`,
     }), {...json(user.accessToken), tags: {name: 'chat', step}, timeout: '90s',
-      responseCallback: http.expectedStatuses(200, 503)});
+      responseCallback: http.expectedStatuses(200)});
     const ok = response.status === 200;
     aiOk.add(ok, {step});
     if (ok) aiDuration.add(Date.now() - started, {step});
@@ -170,7 +167,7 @@ export function handleSummary(data) {
 function textSummary(data) {
   const m = data.metrics;
   const ms = v => (v === undefined ? '-' : `${Math.round(v)}ms`);
-  const lines = ['', '단계별 결과 (올리는 구간 제외)', '동시 사용자 | 저장 p95 | 조회 p95 | AI 성공률 | AI p95 | AI_BUSY | 저장 충돌'];
+  const lines = ['', '단계별 결과 (유지 구간만)', '동시 사용자 | 저장 p95 | 조회 p95 | AI 성공률 | AI p95 | AI_BUSY | 저장 충돌'];
   for (const step of STEPS) {
     const draft = m[`http_req_duration{name:draft,step:${step}}`]?.values;
     const writing = m[`http_req_duration{name:writing,step:${step}}`]?.values;

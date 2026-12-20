@@ -5,6 +5,7 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import {sleep} from 'k6';
 import {Counter, Rate, Trend} from 'k6/metrics';
+import {stepTag} from './step.mjs';
 
 const BASE = __ENV.BASE_URL ?? 'http://127.0.0.1:18081';
 const ORIGIN = __ENV.ORIGIN ?? 'http://localhost:5173';
@@ -65,13 +66,7 @@ export function setup() {
       tokens.push(response.json('accessToken'));
     });
   }
-  return {tokens, startedAt: Date.now()};
-}
-
-function currentStep(startedAt) {
-  const elapsed = (Date.now() - startedAt) / 1000;
-  const index = Math.min(Math.floor(elapsed / (RAMP_SEC + HOLD_SEC)), RATES.length - 1);
-  return elapsed % (RAMP_SEC + HOLD_SEC) < RAMP_SEC ? `ramp${RATES[index]}` : String(RATES[index]);
+  return {tokens};
 }
 
 function pickKind() {
@@ -104,9 +99,9 @@ export default function (data) {
   const accessToken = data.tokens[n % data.tokens.length];
   const auth = {Authorization: `Bearer ${accessToken}`};
   const kind = pickKind();
-  const step = currentStep(data.startedAt);
+  const step = stepTag((Date.now() - exec.scenario.startTime) / 1000, RATES, RAMP_SEC, HOLD_SEC);
   const started = Date.now();
-  const expected = {responseCallback: http.expectedStatuses(200, 202, 503, 504)};
+  const expected = {responseCallback: http.expectedStatuses(200, 202)};
 
   if (kind !== 'image') {
     const response = http.post(`${BASE}/api/postings/import`,
@@ -149,7 +144,7 @@ export function handleSummary(data) {
 function textSummary(data) {
   const m = data.metrics;
   const ms = v => (v === undefined ? '-' : `${(v / 1000).toFixed(1)}s`);
-  const lines = ['', '단계별 결과 (올리는 구간 제외)', '분당 요청 | 경로 | 성공 | p95 | BUSY | TIMEOUT | 기타'];
+  const lines = ['', '단계별 결과 (유지 구간만)', '분당 요청 | 경로 | 성공 | p95 | BUSY | TIMEOUT | 기타'];
   for (const rate of RATES) {
     for (const kind of KINDS) {
       const key = `{kind:${kind},step:${rate}}`;
