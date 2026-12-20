@@ -17,6 +17,7 @@ STEPS=5,10 RAMP_SEC=10 HOLD_SEC=20 AI_EVERY_SEC=15 FAKE_MIN_MS=1000 FAKE_MAX_MS=
 # 공고 가져오기 (posting.js)
 bash loadtest/run.sh posting               # 분당 10→20→30→40→60건, 단계마다 3분
 BROWSER_WORKERS=2 bash loadtest/run.sh posting
+MODEL_SLOTS=4 bash loadtest/run.sh posting      # 공고 모델 자리 수 비교
 RATES=6,12 RAMP_SEC=10 HOLD_SEC=40 MIX=34,33,33 POSTING_TEXT_MIN_MS=1000 POSTING_TEXT_MAX_MS=2000 \
   POSTING_IMAGE_MIN_MS=1000 POSTING_IMAGE_MAX_MS=2000 bash loadtest/run.sh posting   # 2분 연습
 ```

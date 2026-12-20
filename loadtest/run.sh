@@ -5,7 +5,7 @@
 # 사용법: (cd backend && ./gradlew bootJar) 후 저장소 루트에서 bash loadtest/run.sh [janovel|posting]
 #   janovel(기본): 글 쓰기와 AI 채팅. STEPS=50,100,200,400 HOLD_SEC=180 RAMP_SEC=60 AI_EVERY_SEC=180(0이면 AI 없음)
 #   posting: 공고 가져오기. RATES=10,20,30,40,60(분당 요청) HOLD_SEC=180 RAMP_SEC=30 MIX=60,25,15(text,spa,image)
-#   공통: API_CPUS=2 PG_CPUS=1 BROWSER_WORKERS=1, 가짜 모델 지연은 fake-openai.mjs 참고
+#   공통: API_CPUS=2 PG_CPUS=1 BROWSER_WORKERS=1 MODEL_SLOTS=(설정하지 않으면 서버 기본값), 가짜 모델 지연은 fake-openai.mjs 참고
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -72,7 +72,7 @@ docker run -d --name "$api" --network "$net" --cpus "$API_CPUS" --memory 2g --pi
   -e JANOVEL_STORAGE_ENDPOINT=http://127.0.0.1:9 -e JANOVEL_STORAGE_PUBLICENDPOINT=http://127.0.0.1:9 \
   -e JANOVEL_STORAGE_ACCESS_KEY=loadtest -e JANOVEL_STORAGE_SECRET_KEY=loadtest \
   -e OPENAI_API_KEY=loadtest -e JANOVEL_WRITING_MODELENDPOINT="$model" -e JANOVEL_POSTINGS_MODELENDPOINT="$model" \
-  -e JANOVEL_POSTINGS_BROWSER_WORKERS="${BROWSER_WORKERS:-1}" \
+  -e JANOVEL_POSTINGS_BROWSER_WORKERS="${BROWSER_WORKERS:-1}" ${MODEL_SLOTS:+-e JANOVEL_POSTINGS_MODELSLOTS=$MODEL_SLOTS} \
   -e JANOVEL_AUTH_ACCESSTOKENTTL=PT3H -e GOOGLE_CLIENT_ID=unused -e GOOGLE_CLIENT_SECRET=unused \
   janovel:loadtest >/dev/null
 

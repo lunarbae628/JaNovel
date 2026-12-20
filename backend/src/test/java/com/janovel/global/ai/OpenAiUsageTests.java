@@ -303,7 +303,7 @@ class OpenAiUsageTests {
     @DisplayName("공고 모델 호출 중 본문 수신 시간 초과와 연결 종료를 구분한다")
     void networkFailure(String path, String state, PostingErrorCode error) {
         var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/" + path);
-        var client = new PostingModelClient(json, endpoint, "fake-key", "", responses);
+        var client = new PostingModelClient(json, endpoint, "fake-key", "", 8, responses);
         try {
             long deadline = System.nanoTime() + Duration.ofMillis(500).toNanos();
             assertThatThrownBy(() -> client.classifyText(owner, "비공개공고", deadline))

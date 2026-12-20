@@ -63,7 +63,7 @@ class PostingSlotWaitTests {
     @Test
     @DisplayName("링크 모델 요청은 슬롯을 최대 3초 기다리고 남은 전체 제한 시간이 짧으면 그 안에서 끝난다")
     void waitsForModelSlotWithinDeadline() throws Exception {
-        var client = modelClient();
+        var client = modelClient(4);
         var slots = (Semaphore) ReflectionTestUtils.getField(client, "activeRequests");
         slots.acquire(4);
 
@@ -82,9 +82,37 @@ class PostingSlotWaitTests {
     }
 
     @Test
+    @DisplayName("설정한 공고 모델 자리 수만큼 동시에 모델을 부르고 넘친 링크는 자리가 날 때까지 기다린다")
+    void callsModelUpToConfiguredSlots() throws Exception {
+        int slots = 8;
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var release = new CompletableFuture<Void>();
+        var client = modelClient(slots, response -> {
+            calls.incrementAndGet();
+            return release.thenApply(ignored -> response);
+        });
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i <= slots; i++) {
+                results.add(executor.submit(() -> client.classifyText(1L, "공고 본문", deadline())));
+            }
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (calls.get() < slots && System.nanoTime() < until) Thread.sleep(20);
+            Thread.sleep(300);
+            assertEquals(slots, calls.get());
+
+            release.complete(null);
+            for (var result : results) {
+                assertEquals("예시 회사", ((com.janovel.domain.application.dto.ImportedPosting) result.get(3, TimeUnit.SECONDS)).company());
+            }
+            assertEquals(slots + 1, calls.get());
+        }
+    }
+
+    @Test
     @DisplayName("이미지 작업은 모델 슬롯이 찼으면 작업 제한 시간 안에서 슬롯이 날 때까지 기다린다")
     void imageJobWaitsForModelSlot() throws Exception {
-        var client = modelClient();
+        var client = modelClient(4);
         var slots = (Semaphore) ReflectionTestUtils.getField(client, "activeRequests");
         slots.acquire(4);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -99,7 +127,7 @@ class PostingSlotWaitTests {
     @Test
     @DisplayName("모델 슬롯을 기다리는 링크 요청은 서버 전체 8건까지이고 넘으면 바로 503이다")
     void capsLinksWaitingForModelSlot() throws Exception {
-        var client = modelClient();
+        var client = modelClient(4);
         var slots = (Semaphore) ReflectionTestUtils.getField(client, "activeRequests");
         slots.acquire(4);
         assertWaitersCapped(() -> client.classifyText(1L, "공고 본문", deadline()));
@@ -151,9 +179,15 @@ class PostingSlotWaitTests {
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
 
-    private static PostingModelClient modelClient() {
+    private static PostingModelClient modelClient(int slots) {
+        return modelClient(slots, CompletableFuture::completedFuture);
+    }
+
+    /** 모델 응답을 {@code reply}로 감싸 돌려주는 가짜 HTTP 클라이언트를 붙인다. */
+    private static PostingModelClient modelClient(int slots,
+            java.util.function.Function<HttpResponse<String>, CompletableFuture<HttpResponse<String>>> reply) {
         var json = JsonMapper.builder().build();
-        var client = new PostingModelClient(json, URI.create(URL), "test-key", "test-model",
+        var client = new PostingModelClient(json, URI.create(URL), "test-key", "test-model", slots,
                 new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
         HttpClient http = mock();
         HttpResponse<String> response = mock();
@@ -162,7 +196,7 @@ class PostingSlotWaitTests {
                 {"status":"completed","output":[{"type":"message","content":[{"type":"output_text",
                 "text":"{\\"company\\":\\"예시 회사\\",\\"sections\\":[],\\"stages\\":[],\\"questions\\":[],\\"positions\\":[]}"}]}]}
                 """);
-        when(http.<String>sendAsync(any(), any())).thenReturn(CompletableFuture.completedFuture(response));
+        when(http.<String>sendAsync(any(), any())).thenAnswer(call -> reply.apply(response));
         ReflectionTestUtils.setField(client, "client", http);
         return client;
     }
