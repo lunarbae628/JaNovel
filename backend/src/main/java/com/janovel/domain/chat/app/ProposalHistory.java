@@ -30,7 +30,8 @@ final class ProposalHistory {
         }
     }
 
-    private record Edit(String original, String replacement, String before, String after) {}
+    /** before·after는 앞뒤 단어를 1개부터 CONTEXT개까지 붙인 수정 전·후 문구다. */
+    private record Edit(String original, String replacement, List<String> before, List<String> after) {}
 
     private ProposalHistory() {}
 
@@ -59,10 +60,24 @@ final class ProposalHistory {
     private static Status status(Edit edit, String base, String candidate, String current) {
         if (current.equals(candidate)) return Status.APPLIED;
         if (current.equals(base)) return Status.UNAPPLIED;
-        // 같은 문맥이 여러 곳에 있거나 직접 다시 고친 구절은 단정하지 않는다.
-        boolean after = occursOnce(current, edit.after()), before = occursOnce(current, edit.before());
-        if (after && !before) return Status.APPLIED;
-        if (before && !after) return Status.UNAPPLIED;
+        // 넓은 문맥을 먼저 본다. 이웃 문장이 바뀌었을 때도 수정 전후의 위치가 유일해야 한다.
+        for (int k = edit.before().size() - 1; k >= 0; k--) {
+            String before = edit.before().get(k), after = edit.after().get(k);
+            if (matches(base, before) != 1 || matches(candidate, after) != 1) continue;
+            Status status = status(before, after, current);
+            if (status != Status.UNDECIDED) return status;
+        }
+        return Status.UNDECIDED;
+    }
+
+    private static Status status(String before, String after, String current) {
+        int applied = matches(current, after), kept = matches(current, before);
+        if (applied == 1 && kept == 0) return Status.APPLIED;
+        if (kept == 1 && applied == 0) return Status.UNAPPLIED;
+        if (applied != 1 || kept != 1) return Status.UNDECIDED;
+        // 덧붙이거나 지우기만 한 구절은 한 문구가 다른 문구 안에 들어 있다. 이때는 긴 쪽이 현재 본문의 상태다.
+        if (after.length() > before.length() && matches(after, before) == 1) return Status.APPLIED;
+        if (before.length() > after.length() && matches(before, after) == 1) return Status.UNAPPLIED;
         return Status.UNDECIDED;
     }
 
@@ -72,9 +87,18 @@ final class ProposalHistory {
         return !shown.isEmpty() && text.indexOf(shown) == text.lastIndexOf(shown);
     }
 
-    private static boolean occursOnce(String text, String part) {
-        int first = text.indexOf(part);
-        return !part.isBlank() && first >= 0 && first == text.lastIndexOf(part);
+    // 단어 경계에서만 세고, 위치가 모호해지는 두 번째 일치에서 멈춘다.
+    private static int matches(String text, String part) {
+        if (part.isBlank()) return 0;
+        int count = 0;
+        for (int start = text.indexOf(part); start >= 0; start = text.indexOf(part, start + 1)) {
+            int end = start + part.length();
+            if (start > 0 && !Character.isWhitespace(text.charAt(start - 1))) continue;
+            if (end < text.length() && !Character.isWhitespace(text.charAt(end - 1))
+                    && !Character.isWhitespace(text.charAt(end))) continue;
+            if (++count == 2) break;
+        }
+        return count;
     }
 
     private static List<String> tokens(String text) {
@@ -104,7 +128,8 @@ final class ProposalHistory {
                         : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
             }
         }
-        var result = new ArrayList<Edit>();
+        // 바뀐 구간을 모은 뒤 공백만 바뀐 구간은 빼고, 공통 단어 하나 이하로 붙어 있는 구간은 합친다.
+        var ranges = new ArrayList<int[]>();
         int i = 0, j = 0;
         while (i < n || j < m) {
             if (i < n && j < m && a.get(head + i).equals(b.get(head + j))) {
@@ -117,18 +142,37 @@ final class ProposalHistory {
                 if (j >= m || (i < n && lcs[i + 1][j] >= lcs[i][j + 1])) i++;
                 else j++;
             }
-            int from = head + startA, to = head + i;
-            String prefix = String.join("", a.subList(Math.max(0, from - CONTEXT), from));
-            String suffix = String.join("", a.subList(to, Math.min(a.size(), to + CONTEXT)));
+            int[] range = {head + startA, head + i, head + startB, head + j};
+            if (String.join("", a.subList(range[0], range[1])).strip()
+                    .equals(String.join("", b.subList(range[2], range[3])).strip())) continue;
+            int[] last = ranges.isEmpty() ? null : ranges.getLast();
+            if (last != null && range[0] - last[1] < CONTEXT) {
+                last[1] = range[1];
+                last[3] = range[3];
+            } else {
+                ranges.add(range);
+            }
+        }
+        var result = new ArrayList<Edit>();
+        for (int[] range : ranges) {
+            int from = range[0], to = range[1];
             String original = String.join("", a.subList(from, to));
-            String replacement = String.join("", b.subList(head + startB, head + j));
+            String replacement = String.join("", b.subList(range[2], range[3]));
+            var before = new ArrayList<String>();
+            var after = new ArrayList<String>();
+            for (int k = 1; k <= CONTEXT; k++) {
+                String prefix = String.join("", a.subList(Math.max(0, from - k), from));
+                String suffix = String.join("", a.subList(to, Math.min(a.size(), to + k)));
+                before.add(prefix + original + suffix);
+                after.add(prefix + replacement + suffix);
+            }
             // 같은 표현이 본문 여러 곳에 있으면 어느 자리인지 알 수 있을 때까지 이웃 단어를 함께 보인다.
             int left = from, right = to;
             while (left > Math.max(0, from - CONTEXT) && !unique(base, String.join("", a.subList(left, right)))) left--;
             while (right < Math.min(a.size(), to + CONTEXT) && !unique(base, String.join("", a.subList(left, right)))) right++;
             String shownBefore = String.join("", a.subList(left, from)), shownAfter = String.join("", a.subList(to, right));
             result.add(new Edit((shownBefore + original + shownAfter).strip(), (shownBefore + replacement + shownAfter).strip(),
-                    prefix + original + suffix, prefix + replacement + suffix));
+                    before, after));
         }
         return result;
     }

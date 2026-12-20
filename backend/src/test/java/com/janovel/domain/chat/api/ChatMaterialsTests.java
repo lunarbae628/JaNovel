@@ -391,6 +391,27 @@ class ChatMaterialsTests {
     }
 
     @Test
+    @DisplayName("오래된 미반영 수정안은 한 줄로 줄이고 직전 수정안은 구절을 모두 보낸다")
+    void collapsesOlderUnappliedButKeepsLatest() throws Exception {
+        var source = version(12);
+        String body = "교육을 직접 기획했습니다.\n\n결과를 공유했습니다.";
+        doAnswer(call -> {
+            prompts.add(call.getArgument(0));
+            String candidate = prompts.size() == 1 ? "교육을 함께 준비했습니다.\n\n결과를 공유했습니다."
+                    : "교육을 직접 기획했습니다.\n\n결과를 팀에 알렸습니다.";
+            return new ModelReply("고쳤어요.", candidate, List.of());
+        }).when(model).reply(any());
+
+        action("first", source, body, "answer").andExpect(status().isOk());
+        action("second", source, body, "answer").andExpect(status().isOk());
+        action("again", source, body, "answer").andExpect(status().isOk());
+
+        var history = prompts.getLast().history();
+        assertThat(history.get(1).text()).contains("이전 수정 제안 1곳(현재 본문에 미반영):");
+        assertThat(history.get(3).text()).contains("수정 제안(현재 본문에 미반영):", "“공유했습니다.” → “팀에 알렸습니다.”");
+    }
+
+    @Test
     @DisplayName("같은 표현을 서로 다른 문장에서 고친 두 수정안은 후속 요청에서도 위치를 구분할 수 있다")
     void distinguishesEditsToRepeatedPhrases() throws Exception {
         var source = version(12);
