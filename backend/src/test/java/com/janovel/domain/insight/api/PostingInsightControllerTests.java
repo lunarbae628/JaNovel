@@ -344,4 +344,19 @@ class PostingInsightControllerTests {
         jdbc.sql("DELETE FROM user_ai_plans WHERE user_id = :id").param("id", a).update();
         assertThat(insights.draftMaterial(a, app)).as("구독이 끝나면 자료에서 빠진다").isEmpty();
     }
+
+    @Test
+    @DisplayName("직무를 바꾸면 예전 분석을 화면에는 남겨 두고 초안 작성 자료에서는 제외한다")
+    void changedRoleExcludesOldAnalysis() throws Exception {
+        long user = user(true);
+        long app = application(user, "백엔드 개발", url);
+        reply("백엔드 직무 분석");
+        request(user, app).andExpect(status().isAccepted());
+        runWorker();
+        jdbc.sql("UPDATE applications SET role = '데이터 엔지니어' WHERE id = :id").param("id", app).update();
+
+        show(user, app).andExpect(jsonPath("$.janovel.inputChanged").value(true))
+                .andExpect(jsonPath("$.janovel.result.summary").value("백엔드 직무 분석"));
+        assertThat(insights.draftMaterial(user, app)).isEmpty();
+    }
 }

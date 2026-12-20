@@ -132,10 +132,10 @@ public class PostingInsights {
         return view(userId, applicationId, now);
     }
 
-    /** 구독자이고 완료 결과가 있을 때만 초안 자료를 준다. 문장과 출처 이름만 넣고 URL은 뺀다. */
+    /** 구독자이고 현재 공고와 일치하는 완료 결과가 있을 때만 초안 자료를 준다. 문장과 출처 이름만 넣고 URL은 뺀다. */
     public Optional<Map<String, Object>> draftMaterial(long userId, long applicationId) {
         InsightView view = view(userId, applicationId);
-        if (view.janovel().result() == null) {
+        if (view.janovel().result() == null || view.janovel().inputChanged()) {
             return Optional.empty();
         }
         PostingInsight insight = view.janovel().result();

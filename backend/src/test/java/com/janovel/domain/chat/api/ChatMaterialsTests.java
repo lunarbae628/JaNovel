@@ -21,6 +21,7 @@ import com.janovel.domain.chat.client.ChatPrompt;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.dto.WritingFeedback;
+import com.janovel.domain.insight.app.InsightTargets;
 import com.janovel.domain.insight.app.MyInsights;
 import com.janovel.domain.settings.app.UserSettings;
 import java.util.ArrayList;
@@ -58,6 +59,7 @@ class ChatMaterialsTests {
     @Autowired JsonMapper json;
     @Autowired TestUsers users;
     @Autowired ChatMaterials chatMaterials;
+    @Autowired InsightTargets insightTargets;
     @Autowired MyInsights myInsights;
     @MockitoSpyBean UserSettings settings;
     @MockitoBean ChatModel model;
@@ -522,8 +524,8 @@ class ChatMaterialsTests {
                 """;
         jdbc.sql("""
                 INSERT INTO posting_insights (application_id, payload, input_hash, job_state, generated_at, model)
-                VALUES (?, CAST(? AS jsonb), repeat('a', 64), 'idle', now(), 'test')
-                """).params(application, payload).update();
+                VALUES (?, CAST(? AS jsonb), ?, 'idle', now(), 'test')
+                """).params(application, payload, insightTargets.resolve(user, application).inputHash()).update();
     }
 
     @Test
