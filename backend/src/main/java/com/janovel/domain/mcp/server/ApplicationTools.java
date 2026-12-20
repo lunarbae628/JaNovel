@@ -46,7 +46,7 @@ public class ApplicationTools {
                 WHERE a.user_id = ? ORDER BY a.id DESC
                 """).param(user).query(Summary.class).list(), McpScopes.POSTINGS_ADD, McpScopes.SCHEDULE_ADD,
                 McpScopes.SUBMISSIONS_READ, McpScopes.INTERVIEW_QUESTIONS,
-                McpScopes.WRITING_MANAGE, McpScopes.SUBMISSIONS_CHANGE);
+                McpScopes.WRITING_MANAGE, McpScopes.SUBMISSIONS_CHANGE, McpScopes.INSIGHTS_WRITE);
     }
 
     public record Question(String prompt, @McpToolParam(required = false) Integer limit) {}

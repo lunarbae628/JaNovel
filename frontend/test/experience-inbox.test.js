@@ -233,13 +233,13 @@ test('연결한 앱에서 아직 허용하지 않은 작업만 안내하고 제�
   assert.match(old, /제출본 조회[^]*면접 질문[^]*자소서 작성[^]*제출본 변경/);
   assert.match(old, /다시 연결/);
   assert.doesNotMatch(old, /일정 추가|경험 가져오기/);
-  const current = ['submissions.change','interview.questions','writing.manage'];
+  const current = ['submissions.change','interview.questions','writing.manage','insights.write'];
   assert.equal(render(current), '');
   const split = render(current, [['interview.questions'],['submissions.change','writing.manage']]);
   assert.match(split, /면접 질문·답변[^]*제출본 조회[^]*함께/);
   assert.doesNotMatch(split, /자소서 작성/);
   assert.match(render(current, [['interview.questions','submissions.change'],['writing.manage']]), /자소서 작성[^]*제출본 변경[^]*함께/);
-  const partial = render(['writing.manage','submissions.read']);
+  const partial = render(['writing.manage','submissions.read','insights.write']);
   assert.match(partial, /제출본 변경/);
   assert.doesNotMatch(partial, /자소서 작성|제출본 조회/);
 });

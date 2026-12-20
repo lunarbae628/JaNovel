@@ -268,6 +268,7 @@ function App({user, route, navigate}) {
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
         application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate}
+          onOpenSettings={() => setSettingsOpen('guide')}
           preparation={preparation} sync={preparation.editor ? {flush:preparation.flush, saved:preparation.editor.saved} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
           record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)}
@@ -308,7 +309,7 @@ function App({user, route, navigate}) {
         serverQuestionId={serverQuestionId}
         navigate={navigate} sessions={writingSessions} onOpenVersion={rememberVersion} onOpenEssayTemplate={openEssayTemplate} preferences={preferences}
         essayTemplate={templateRoute} templateReturnPath={templateReturnPath}
-        user={user} onOpenSettings={() => setSettingsOpen(true)} settingsOpen={settingsOpen}
+        user={user} onOpenSettings={section => setSettingsOpen(section === 'guide' ? 'guide' : true)} settingsOpen={!!settingsOpen}
         questionSetVersion={templateRoute ? templateView.version : application.questionSetVersion}
         onSaveQuestion={saveQuestion} onReloadQuestions={templateRoute ? reloadTemplate : () => detail.reloadPosting(id)}
         onPreferences={change => setPreferences(previous => ({...previous, ...change}))}/>;
@@ -372,7 +373,7 @@ function App({user, route, navigate}) {
       }}>{shouldReload ? '다시 불러오기' : '다시 시도'}</button>
     </div>}
     {content}
-    {settingsOpen && <SettingsDialog user={user} onClose={() => setSettingsOpen(false)}/>}
+    {settingsOpen && <SettingsDialog user={user} initialSection={settingsOpen === 'guide' ? 'guide' : 'account'} onClose={() => setSettingsOpen(false)}/>}
     {!settingsOpen && introOpen && introPage && !importing && !organizing && <Suspense fallback={null}><ContextImport existing={experiences.query.data} importItems={experiences.importItems}
       onClose={closeIntro} onSaved={({created}) => {closeIntro(); setImportedCount(created); navigate('/experiences');}}/></Suspense>}
     {inboxOpen && <Suspense fallback={null}>

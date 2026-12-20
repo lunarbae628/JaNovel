@@ -12,8 +12,8 @@ import './settings.css';
 
 const ConnectionGuide = lazy(() => import('./ImportGuide.jsx').then(module => ({default:module.LiveConnectionGuide})));
 
-export default function SettingsDialog({user, onClose}) {
-  const [section, setSection] = useState('account');
+export default function SettingsDialog({user, onClose, initialSection = 'account'}) {
+  const [section, setSection] = useState(initialSection);
   const logout = useMutation({mutationFn:() => auth.logout()});
   const {query, save} = useSettings();
   const [edited, setEdited] = useState(null);

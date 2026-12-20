@@ -1,6 +1,6 @@
 import React,{lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {Ellipsis,ExternalLink,Files,CloudCheck,BriefcaseBusiness,Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Undo2,Redo2,Loader2,Pencil} from 'lucide-react';
+import {Ellipsis,ExternalLink,Files,CloudCheck,BriefcaseBusiness,Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Undo2,Redo2,Loader2,Pencil,Lightbulb} from 'lucide-react';
 import CompanyInitial from '../components/CompanyInitial.jsx';
 import {AccountButton} from '../components/CareerLayout.jsx';
 import {ImprovementButton} from '../components/ImprovementRequest.jsx';
@@ -18,6 +18,7 @@ import AIChat from '../components/AIChat.jsx';
 import AIReview from '../components/AIReview.jsx';
 import {useExperiences} from '../use-experiences.js';
 import useWritingChat from '../components/use-writing-chat.js';
+import PostingInsight from '../components/PostingInsight.jsx';
 import ClearChatButton from '../components/ClearChatButton.jsx';
 import {draftReplyAction,draftRequestBranch} from '../ai-review.js';
 import {LoadingScreen,ServerState} from '../components/ServerState.jsx';
@@ -42,6 +43,7 @@ const compactViews = [
  ['writing', '본문', FileText, 'writing-panel'],
  ['history', '버전', History, 'history-panel'],
  ['chat', 'AI 채팅', MessagesSquare, 'chat-panel'],
+ ['insight', '인사이트', Lightbulb, 'chat-panel'],
 ];
 
 export function RecordSelect({question, value, onChange, label = '비교할 버전', field = false, exclude, disabled}) {
@@ -267,10 +269,12 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const[mode,setMode]=useState(view.comparing?'compare':initialRecord.kind==='snapshot'?'read':'write');
  const[target,setTarget]=useState(view.target),[aiReference,setAiReference]=useState(null);
  const[historyOpen,setLeftOpen]=useState(true),[chatOpen,setRightOpen]=useState(true),[overviewOpen,setOverviewOpen]=useState(false),[overviewWidth,setOverviewWidth]=useState(()=>Math.max(preferences.leftWidth||240,480));
- const[activePanel,setCompactView]=useState('writing'),[tourPanel,setTourPanel]=useState(null);
+ const openInsight=!essayTemplate&&query?.get('panel')==='insight';
+ const[rightTab,setRightTab]=useState(openInsight?'insight':'chat'),[activePanel,setCompactView]=useState(openInsight?'insight':'writing'),[tourPanel,setTourPanel]=useState(null);
  const compactView=tourPanel||activePanel,rightOpen=chatOpen||tourPanel==='chat',leftOpen=historyOpen||tourPanel==='history';
  const[editing,setEditing]=useState(null);
  const[adding,setAdding]=useState(false);
+ const insightTab=!essayTemplate&&!adding&&rightTab==='insight'&&tourPanel!=='chat';
  const questionForm=adding?newQuestion:editing;
  const[questionSaving,setQuestionSaving]=useState(false);
  const editTitle=useRef(null),addTab=useRef(null),promptField=useRef(null);
@@ -731,10 +735,10 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  return <div className="editor-page">
   <nav className="editor-view-switch" aria-label="작성 화면 보기">
    <a className="editor-mobile-back" href={backPath} onClick={leaveEditor} aria-label={backLabel}><ArrowLeft size={16} aria-hidden="true"/></a>
-   {compactViews.map(([view,label,Icon,panel])=><button type="button" key={view} disabled={adding&&view==='chat'} aria-pressed={compactView===view} aria-controls={panel} onClick={()=>{
+   {compactViews.filter(([view])=>view!=='insight'||!essayTemplate).map(([view,label,Icon,panel])=><button type="button" key={view} disabled={adding&&(view==='chat'||view==='insight')} aria-pressed={compactView===view} aria-controls={panel} onClick={()=>{
     setCompactView(view);
     if(view==='history')setLeftOpen(true);
-    if(view==='chat')setRightOpen(true);
+    if(view==='chat'||view==='insight'){setRightOpen(true);setRightTab(view)}
    }}><Icon size={16} strokeWidth={1.7}/>{label}</button>)}
   </nav>
   <div className={'editor-layout '+(!leftOpen?'left-closed ':'')+(!rightOpen?'right-closed':'')} data-compact-view={compactView} style={{'--left-width':lw+'px','--right-width':rw+'px'}}>
@@ -874,9 +878,16 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
    <aside className="chat-panel" id="chat-panel">
     <div className="panel-toolbar"><IconButton label={rightOpen?'AI 채팅 접기':'AI 채팅 펼치기'}
      onClick={()=>setRightOpen(!rightOpen)}><PanelGlyph kind={rightOpen?'right':'left'}/></IconButton>
-     {rightOpen&&<><strong>AI 채팅</strong><small>Q{adding?a.questions.length+1:qi+1}</small>{!adding&&<ClearChatButton clear={chat.clear} disabled={chatBusy||!chat.query.data?.length}/>}</>}
+     {rightOpen&&(essayTemplate?<strong>AI 채팅</strong>:<div className="panel-tabs" role="tablist" aria-label="오른쪽 패널">
+      {[['chat','AI 채팅'],['insight','인사이트']].map(([tab,label])=><button type="button" role="tab" key={tab} id={'panel-tab-'+tab} aria-selected={(tab==='insight')===insightTab}
+       aria-controls={tab==='chat'?'chat-tab-panel':'insight-tab-panel'} disabled={adding&&tab==='insight'} onClick={()=>{setRightTab(tab);if(activePanel==='chat'||activePanel==='insight')setCompactView(tab)}}>{label}</button>)}
+     </div>)}
+     {rightOpen&&!insightTab&&<><small>Q{adding?a.questions.length+1:qi+1}</small>{!adding&&<ClearChatButton clear={chat.clear} disabled={chatBusy||!chat.query.data?.length}/>}</>}
     </div>
-    <div className="editor-chat-content" hidden={!rightOpen||adding}>{chatPanel}</div>
+    <div className="editor-chat-content" id="chat-tab-panel" role="tabpanel" aria-labelledby="panel-tab-chat" hidden={!rightOpen||adding||insightTab}>{chatPanel}</div>
+    {!essayTemplate&&!adding&&<div id="insight-tab-panel" role="tabpanel" aria-labelledby="panel-tab-insight" className="editor-insight-content" hidden={!rightOpen||!insightTab}>
+     <PostingInsight applicationId={a.id} active={rightOpen&&insightTab} onOpenSettings={()=>onOpenSettings('guide')}/>
+    </div>}
     {rightOpen&&adding&&<p className="chat-empty muted">문항을 추가하면 대화를 시작할 수 있어요.</p>}
    </aside>
   </div>

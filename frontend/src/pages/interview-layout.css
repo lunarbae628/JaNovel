@@ -117,11 +117,15 @@
 .interview-source-types button { display: inline-flex; flex: 1; justify-content: center; align-items: center; gap: 5px; min-height: 34px; padding: 0 4px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--career-muted); font-size: 13px; }
 .interview-source-types button[aria-pressed=true] { background: white; color: var(--primary); font-weight: 700; border-color: var(--career-border); }
 .interview-source-body { max-height: max(260px, calc(100dvh - 205px)); overflow: auto; }
-.interview-source-body section { padding: 19px 0 6px; overflow-wrap: anywhere; }
-.interview-source-body section + section { margin-top: 10px; border-top: 1px solid var(--career-border); }
-.interview-source-body h3 { color: var(--career-brand); font-size: 15px; line-height: 1.6; }
-.interview-source-body p { max-width: 76ch; margin-top: 7px; color: var(--career-ink); font-size: 15px; line-height: 1.85; white-space: pre-wrap; }
-.interview-source-body a { display: block; width: fit-content; margin-top: 7px; color: var(--primary); font-size: 13px; }
+.interview-source-body > section { padding: 19px 0 6px; overflow-wrap: anywhere; }
+.interview-source-body > section + section { margin-top: 10px; border-top: 1px solid var(--career-border); }
+.interview-source-body > section > h3 { color: var(--career-brand); font-size: 15px; line-height: 1.6; }
+.interview-source-body > section > p { max-width: 76ch; margin-top: 7px; color: var(--career-ink); font-size: 15px; line-height: 1.85; white-space: pre-wrap; }
+.interview-source-body > section > a { display: block; width: fit-content; margin-top: 7px; color: var(--primary); font-size: 13px; }
+
+.interview-insight .insight-switch, .interview-insight .insight-body { padding: 10px 0 0; }
+.interview-insight .insight-body { overflow: visible; }
+.interview-insight .insight-body section:first-of-type h3 { margin-top: 10px; }
 
 .interview-records .interview-record-symbol { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--career-surface); color: var(--primary); }
 .interview-records article > button { margin-left: auto; flex: none; }
@@ -146,7 +150,7 @@
   .interview-card-header h3 {font-size:16px}
   .interview-preview-answer {padding-left:29px}
   .interview-active-card #interview-answer {height:162px;font-size:16px}
-  .interview-source-body p {font-size:14px}
+  .interview-source-body > section > p {font-size:14px}
   .interview-dates { grid-column: 2; grid-row: 2; font-size: 12px; }
   .interview-dates small { display: inline; margin-left: 4px; }
   .interview-count { grid-column: 3; grid-row: 1 / 3; }

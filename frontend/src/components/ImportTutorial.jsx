@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {BriefcaseBusiness, CalendarDays, Check, ChevronRight, ExternalLink, FileCheck, FilePenLine, FileText, Inbox, MessagesSquare, Pause, Play, RotateCcw, ShieldCheck} from 'lucide-react';
+import {BriefcaseBusiness, CalendarDays, Check, ChevronRight, ExternalLink, FileCheck, FilePenLine, FileText, Inbox, Lightbulb, MessagesSquare, Pause, Play, RotateCcw, ShieldCheck} from 'lucide-react';
 import {DeviceSwitch} from './ConnectionSetup.jsx';
 import {installUrl, tasks} from '../mcp-guide.js';
 import openai from '../assets/openai.svg';
@@ -11,7 +11,7 @@ export const providers = {
 };
 
 const taskIcons = {'experiences.import':Inbox, 'postings.add':BriefcaseBusiness, 'schedule.add':CalendarDays,
-  'submissions.read':FileText, 'interview.questions':MessagesSquare, 'writing.manage':FilePenLine, 'submissions.change':FileCheck};
+  'submissions.read':FileText, 'interview.questions':MessagesSquare, 'writing.manage':FilePenLine, 'submissions.change':FileCheck, 'insights.write':Lightbulb};
 
 export function ProviderChoices({address, onChoose, preview, loading, desktop, onDevice}) {
   return <>

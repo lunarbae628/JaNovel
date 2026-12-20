@@ -50,6 +50,72 @@ async function open(t,path,responses={},origin=url,context=browser) {
   return page;
 }
 
+test('분석 요청 전에 시작한 조회가 늦어도 완료 결과까지 다시 조회한다',async t=>{
+  let reads=0, started=false;
+  const previous={janovel:{state:'none'}};
+  let delayed;
+  const page=await open(t,'/write/1/2?panel=insight',{
+    '/applications/1/insight':route=>{
+      if(route.request().method()==='POST'){
+        started=true;
+        return route.fulfill({status:202,json:{janovel:{state:'queued'}}});
+      }
+      if(started)return route.fulfill({json:{janovel:{state:'done',result:{summary:'분석 완료'}}}});
+      if(++reads===2){delayed=route;return;}
+      return route.fulfill({json:previous});
+    },
+  });
+  const start=button(page,'분석하기');
+  await start.waitFor();
+  const pending=page.waitForRequest('**/api/applications/1/insight');
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await pending;
+  await start.click();
+  await page.getByText(/분석 중이에요|분석 완료/).waitFor();
+  await delayed.fulfill({json:previous});
+  await page.getByText('분석 완료',{exact:true}).waitFor({timeout:5000});
+});
+
+test('내 분석 삭제 전에 시작한 조회가 늦어도 삭제한 분석이 다시 나타나지 않는다',async t=>{
+  const previous={janovel:{state:'none'},mine:{version:11,updatedAt:'2026-12-19T10:00:00Z',markdown:'삭제할 분석'}};
+  let reads=0,delayed;
+  const page=await open(t,'/write/1/2?panel=insight',{
+    '/applications/1/insight':route=>{
+      if(++reads===2){delayed=route;return;}
+      return route.fulfill({json:previous});
+    },
+    '/applications/1/insight/mine':route=>route.fulfill({status:204}),
+  });
+  await button(page,'내 AI').click();
+  const pending=page.waitForRequest('**/api/applications/1/insight');
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await pending;
+  await button(page,'삭제').click();
+  await button(page,'내 AI로 인사이트 만들기').waitFor();
+  await delayed.fulfill({json:previous});
+  await frames(page);
+  assert.equal(await button(page,'내 AI').count(),0);
+});
+
+test('새 분석과 삭제가 겹치면 열어 본 버전만 보내고 최신 분석을 다시 보여 준다',async t=>{
+  let version=10, match;
+  const page=await open(t,'/write/1/2?panel=insight',{
+    '/applications/1/insight':route=>route.fulfill({json:{janovel:{state:'none'},
+      mine:{version,updatedAt:'2026-12-19T10:00:00Z',markdown:version===10?'이전 분석':'새 분석'}}}),
+    '/applications/1/insight/mine':route=>{
+      match=route.request().headers()['if-match'];
+      version=11;
+      return route.fulfill({status:409,json:{error:'INSIGHT_CONFLICT',message:'새로 저장된 분석이 있어요.'}});
+    },
+  });
+  await button(page,'내 AI').click();
+  await page.getByText('이전 분석').waitFor();
+  await button(page,'삭제').click();
+  await page.getByText('새 분석',{exact:true}).waitFor();
+  assert.equal(match,'"10"');
+  await page.getByRole('alert').filter({hasText:'새로 저장된 분석'}).waitFor();
+});
+
 test('작성 중에 닫은 의견은 이력에서 다시 열리고 전송 실패 뒤 같은 번호로 재시도한다', async t=>{
   const requests=[];
   const page=await open(t,'/write/1/2',{
@@ -4870,4 +4936,51 @@ test('공고 인사이트까지 여섯 기능을 호출해도 비율 차트와 �
   assert.match(await page.locator('.admin-share ul').innerText(),/공고 인사이트/);
   const colors=await page.locator('.admin-share li i').evaluateAll(items=>items.map(el=>el.style.backgroundColor));
   assert.equal(new Set(colors.filter(Boolean)).size,6);
+});
+
+for (const mobile of [false,true]) {
+  test('면접 회사 정보에서 같은 지원 건의 공고 인사이트와 원문을 함께 본다'+(mobile?' (휴대폰)':' (PC)'),async t=>{
+    const calls=[];
+    const page=await open(t,'/interviews/1',{
+      '/applications/1':{...writing,sourceText:'소담식품 채용 공고 원문'},
+      [interviewPath]:flowView(),
+      '/applications/1/insight':route=>{
+        calls.push(route.request().method());
+        return route.fulfill({json:{janovel:{state:'done',result:{summary:'면접 참고용 회사 조사',sources:[]}},
+          mine:{version:23,updatedAt:'2026-12-19T10:00:00Z',markdown:'나의 직무 분석'}}});
+      },
+    });
+    if(mobile){
+      await page.setViewportSize({width:390,height:800});
+      await page.reload();
+      await button(page,'참고 자료 펼치기').click();
+    }
+    const materials=page.getByRole('complementary',{name:'자소서 및 회사정보'});
+    await button(materials,'회사 정보').waitFor();
+    assert.deepEqual(calls,[]);
+    await button(materials,'회사 정보').click();
+    await materials.getByText('면접 참고용 회사 조사').waitFor();
+    await button(materials,'내 AI').click();
+    await materials.getByText('나의 직무 분석').waitFor();
+    await materials.getByText('소담식품 채용 공고 원문').waitFor();
+    assert.equal(await materials.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await button(materials,'제출 자소서').click();
+    assert.equal(await materials.getByText('나의 직무 분석').count(),0);
+    assert.deepEqual(calls,['GET']);
+  });
+}
+
+test('면접에서 구독 전에도 공고 원문을 읽고 내 AI 연결 안내를 열 수 있다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    '/applications/1':{...writing,sourceText:'잠기지 않는 공고 원문'},
+    [interviewPath]:flowView(),
+    '/applications/1/insight':{janovel:{state:'locked'}},
+  });
+  const materials=page.getByRole('complementary',{name:'자소서 및 회사정보'});
+  await button(materials,'회사 정보').click();
+  await materials.getByText('구독하면 볼 수 있어요').waitFor();
+  await materials.getByText('잠기지 않는 공고 원문').waitFor();
+  assert.equal(await button(materials,'분석하기').count(),0);
+  await button(materials,'내 AI로 인사이트 만들기').click();
+  await page.getByRole('dialog',{name:'내 AI 연결'}).waitFor();
 });

@@ -9,9 +9,10 @@ export const workScopes = {
   'interview.questions': ['면접 질문·답변', '지원 건 목록과 면접 질문·답변을 읽고, 질문을 추가하거나 질문과 답변을 수정합니다.'],
   'writing.manage': ['자소서 작성', '지원 건 목록과 공통·회사별 자소서의 문항 및 작성 이력을 읽고 글을 수정합니다. 버전을 만들고 스냅샷을 남길 수 있습니다.'],
   'submissions.change': ['제출본 변경', '지원 건 목록과 제출본 전문을 읽고 바로 수정합니다. 자소서 작성도 허용하면 버전이나 스냅샷을 제출본으로 지정할 수 있습니다.'],
+  'insights.write': ['공고 인사이트 저장', '지원 건 공고를 읽고, 내 AI가 만든 인사이트를 저장합니다. 저장한 인사이트는 나만 봅니다.'],
 };
 
-export const optionalScopes = ['submissions.read','interview.questions','writing.manage','submissions.change'];
+export const optionalScopes = ['submissions.read','interview.questions','writing.manage','submissions.change','insights.write'];
 
 export function defaultScopes(scopes) {
   return scopes.filter(scope => !optionalScopes.includes(scope));

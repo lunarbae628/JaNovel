@@ -13,14 +13,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
+import com.janovel.domain.chat.app.ChatMaterials;
+import com.janovel.domain.chat.app.InsightChoice;
 import com.janovel.domain.chat.client.ChatModel;
+import com.janovel.domain.chat.dto.ChatSend;
 import com.janovel.domain.chat.client.ChatPrompt;
 import com.janovel.domain.chat.client.ModelReply;
 import com.janovel.domain.chat.dto.ExperienceCandidate;
 import com.janovel.domain.chat.dto.WritingFeedback;
+import com.janovel.domain.insight.app.InsightTargets;
+import com.janovel.domain.insight.app.MyInsights;
+import com.janovel.domain.settings.app.UserSettings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,9 +42,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
@@ -49,6 +58,10 @@ class ChatMaterialsTests {
     @Autowired JdbcClient jdbc;
     @Autowired JsonMapper json;
     @Autowired TestUsers users;
+    @Autowired ChatMaterials chatMaterials;
+    @Autowired InsightTargets insightTargets;
+    @Autowired MyInsights myInsights;
+    @MockitoSpyBean UserSettings settings;
     @MockitoBean ChatModel model;
 
     private final List<ChatPrompt> prompts = new ArrayList<>();
@@ -528,5 +541,101 @@ class ChatMaterialsTests {
                 .content("{\"clientId\":\"organize\",\"text\":\"경험 정리\"}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.assistant.candidate").value(""));
         assertThat(prompts.getLast().materials()).contains("저장 제목", "project").doesNotContain("비공개 행동", "샘플 기업");
+    }
+
+    private String experience() {
+        jdbc.sql("INSERT INTO experiences(user_id,client_id,category,title) VALUES(?,'insight-exp','project','경험')")
+                .param(user).update();
+        return "insight-exp";
+    }
+
+    private void subscribe() {
+        jdbc.sql("INSERT INTO user_ai_plans (user_id, plan, starts_at) VALUES (?, 'pro', now() - interval '1 day')")
+                .param(user).update();
+    }
+
+    private void completeInsight() {
+        long application = jdbc.sql("SELECT application_id FROM question_sets WHERE id = (SELECT set_id FROM essay_questions WHERE id = ?)")
+                .param(question).query(Long.class).single();
+        String payload = """
+                {"summary":"요약 문장","company":{"overview":{"point":"개요","sourceIds":["S1"]},"recent":[]},
+                 "roleReality":[],"hiringSignals":[{"signal":"협업","reading":"함께 일하는 사람을 본다","postingQuote":"협업 능력","sourceIds":["S1"]}],
+                 "essayAngles":[],"voices":[],"caveats":[],
+                 "sources":[{"id":"S1","kind":"news","title":"기사","publisher":"신문","date":"2026-01-01","url":"https://news.example.com/a"}]}
+                """;
+        jdbc.sql("""
+                INSERT INTO posting_insights (application_id, payload, input_hash, job_state, generated_at, model)
+                VALUES (?, CAST(? AS jsonb), ?, 'idle', now(), 'test')
+                """).params(application, payload, insightTargets.resolve(user, application).inputHash()).update();
+    }
+
+    @Test
+    @DisplayName("구독자의 초안 요청에는 JaNovel 인사이트를 넣고 원문 주소와 내 AI 인사이트는 넣지 않는다")
+    void subscriberDraftIncludesJanovelInsight() throws Exception {
+        subscribe();
+        completeInsight();
+        send(question, "d1", "draft", List.of(experience())).andExpect(status().isOk());
+        var materials = json.readTree(prompts.getLast().materials());
+        assertThat(materials.at("/insight/summary").asString()).isEqualTo("요약 문장");
+        assertThat(materials.at("/insight/hiringSignals/0/signal").asString()).isEqualTo("협업");
+        assertThat(prompts.getLast().materials()).doesNotContain("http").doesNotContain("myInsight");
+    }
+
+    @Test
+    @DisplayName("구독자가 아니면 완료된 인사이트가 있어도 초안 자료에 넣지 않는다")
+    void nonSubscriberDraftHasNoInsight() throws Exception {
+        completeInsight();
+        send(question, "d1", "draft", List.of(experience())).andExpect(status().isOk());
+        assertThat(prompts.getLast().materials()).doesNotContain("\"insight\"");
+    }
+
+    @Test
+    @DisplayName("대화와 피드백 요청에는 인사이트를 넣지 않는다")
+    void chatAndFeedbackHaveNoInsight() throws Exception {
+        subscribe();
+        completeInsight();
+        send(question, "c1", "chat", List.of()).andExpect(status().isOk());
+        assertThat(prompts.getLast().materials()).doesNotContain("\"insight\"");
+        var source = version(31);
+        int before = prompts.size();
+        // 응답 형식 검사는 이 시험의 대상이 아니므로 모델에 보낸 자료만 확인한다.
+        action("f1", source, "본문", "feedback");
+        assertThat(prompts).hasSizeGreaterThan(before);
+        assertThat(prompts.getLast().materials()).doesNotContain("\"insight\"");
+    }
+
+    @Test
+    @DisplayName("기기 연결용 선택 값은 내 AI 인사이트만 또는 둘 다 자료에 넣는다")
+    void mineAndBothChoicesForFutureDevice() throws Exception {
+        subscribe();
+        completeInsight();
+        long application = jdbc.sql("SELECT application_id FROM question_sets WHERE id = (SELECT set_id FROM essay_questions WHERE id = ?)")
+                .param(question).query(Long.class).single();
+        myInsights.save(user, application, "# 내 분석");
+        var send = new ChatSend("d1", "draft", "도와줘", "현재 본문", null, List.of(), null, null);
+        var mine = json.readTree(chatMaterials.prepare(user, question, send, InsightChoice.MINE).prompt().materials());
+        assertThat(mine.has("insight")).isFalse();
+        assertThat(mine.path("myInsight").asString()).isEqualTo("# 내 분석");
+        var both = json.readTree(chatMaterials.prepare(user, question, send, InsightChoice.BOTH).prompt().materials());
+        assertThat(both.has("insight")).isTrue();
+        assertThat(both.path("myInsight").asString()).isEqualTo("# 내 분석");
+        var none = json.readTree(chatMaterials.prepare(user, question, send, InsightChoice.NONE).prompt().materials());
+        assertThat(none.has("insight") || none.has("myInsight")).isFalse();
+    }
+
+    @Test
+    @DisplayName("세 인자 prepare로 들어온 실제 초안 경로도 자료를 읽는 동안 읽기 전용 트랜잭션을 유지한다")
+    void threeArgPrepareRunsInReadOnlyTransaction() {
+        var active = new AtomicBoolean();
+        var readOnly = new AtomicBoolean();
+        doAnswer(call -> {
+            active.set(TransactionSynchronizationManager.isActualTransactionActive());
+            readOnly.set(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+            return call.callRealMethod();
+        }).when(settings).find(user);
+        var send = new ChatSend("t1", "draft", "도와줘", "현재 본문", null, List.of(), null, null);
+        chatMaterials.prepare(user, question, send);
+        assertThat(active).isTrue();
+        assertThat(readOnly).isTrue();
     }
 }

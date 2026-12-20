@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V4 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V5 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -33,7 +33,7 @@ Table "improvement_requests" {
 Table "ai_usage" {
   "id" bigint [pk, increment]
   "user_id" bigint [note: '계정을 삭제하면 원가 합계는 유지하고 사용자 번호만 비운다.']
-  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow')`]
+  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow','insight')`]
   "model" varchar [not null]
   "effort" varchar [not null]
   "status" varchar(10) [not null, check: `status IN ('completed','incomplete','failed','timeout')`]
@@ -385,6 +385,55 @@ Table "postings" {
   "refresh_after" timestamptz [not null]
 }
 
+Table "posting_insights" {
+  "id" bigint [pk, increment]
+  "posting_key" char(64) [note: '공유 인사이트일 때만 채운다.']
+  "role_key" text [note: '공유 인사이트일 때만 채운다. 공통이면 빈 문자열.']
+  "company_key" text [note: '이미지 공고 맞추기용']
+  "deadline" date [note: '이미지 공고 맞추기용']
+  "application_id" bigint [note: '지원 건 전용 인사이트일 때만 채운다.']
+  "payload" jsonb
+  "input_hash" char(64) [note: '현재 결과를 만든 입력']
+  "model" varchar
+  "generated_at" timestamptz
+  "job_state" varchar(10) [not null, default: 'idle', check: `job_state IN ('idle','queued','running','failed')`]
+  "job_input_hash" char(64) [note: '진행 중인 작업의 입력']
+  "job_requested_by" bigint
+  "job_attempts" int [not null, default: 0]
+  "lease_until" timestamptz
+  "job_error" text
+  "updated_at" timestamptz [not null, default: `now()`]
+
+  Indexes {
+    (posting_key, role_key) [unique]
+    application_id [unique]
+    (company_key, role_key, deadline) [name: "posting_insights_match_idx", note: 'WHERE posting_key IS NOT NULL AND payload IS NOT NULL']
+    (job_state, lease_until) [name: "posting_insights_job_idx"]
+  }
+  checks {
+    `(posting_key IS NOT NULL AND role_key IS NOT NULL AND application_id IS NULL) OR (posting_key IS NULL AND role_key IS NULL AND application_id IS NOT NULL)`
+  }
+  Note: '공유 행은 회원 탈퇴 때 남기고 요청자만 SET NULL로 끊는다. 전용 행은 지원 건과 함께 지운다.'
+}
+
+Table "user_posting_insights" {
+  "application_id" bigint [pk]
+  "user_id" bigint [not null]
+  "markdown" text [not null, check: `btrim(markdown) <> '' AND char_length(markdown) <= 30000`]
+  "updated_at" timestamptz [not null, default: `now()`]
+}
+
+Table "insight_starts" {
+  "id" bigint [pk, increment]
+  "user_id" bigint [not null]
+  "started_at" timestamptz [not null, default: `clock_timestamp()`]
+
+  Indexes {
+    (user_id, started_at) [name: "insight_starts_user_time_idx"]
+  }
+  Note: '새 분석 시작을 세어 사용자별 하루 20건 제한에 쓴다.'
+}
+
 Table "experiences" {
   "id" bigint [pk, increment]
   "user_id" bigint [not null]
@@ -671,3 +720,10 @@ Table janovel_mcp_pending {
   }
 }
 Ref: "users"."id" < "janovel_mcp_pending"."user_id" [delete: cascade]
+
+Ref: "applications"."id" < "posting_insights"."application_id" [delete: cascade]
+Ref: "users"."id" < "posting_insights"."job_requested_by" [delete: set null]
+Ref: "applications".("id", "user_id") - "user_posting_insights".("application_id", "user_id") [delete: no action]
+Ref: "applications"."id" - "user_posting_insights"."application_id" [delete: cascade]
+Ref: "users"."id" < "user_posting_insights"."user_id" [delete: cascade]
+Ref: "users"."id" < "insight_starts"."user_id" [delete: cascade]

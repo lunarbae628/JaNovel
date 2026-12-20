@@ -7,6 +7,8 @@ import com.janovel.domain.chat.dto.UsedExperience;
 import com.janovel.domain.chat.dto.WritingFeedback;
 import com.janovel.domain.chat.exception.ChatErrorCode;
 import com.janovel.domain.experience.dto.ExperienceView;
+import com.janovel.domain.insight.app.MyInsights;
+import com.janovel.domain.insight.app.PostingInsights;
 import com.janovel.domain.settings.app.UserSettings;
 import com.janovel.global.exception.CustomException;
 import java.sql.Types;
@@ -28,17 +30,28 @@ public class ChatMaterials {
     private final JdbcClient jdbc;
     private final UserSettings settings;
     private final JsonMapper json;
+    private final PostingInsights insights;
+    private final MyInsights myInsights;
 
-    public ChatMaterials(JdbcClient jdbc, UserSettings settings, JsonMapper json) {
+    public ChatMaterials(JdbcClient jdbc, UserSettings settings, JsonMapper json, PostingInsights insights,
+            MyInsights myInsights) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.json = json;
+        this.insights = insights;
+        this.myInsights = myInsights;
     }
 
     public record Prepared(ChatPrompt prompt, List<UsedExperience> usedExperiences, List<String> previousTitles) {}
 
+    /** 구독자의 JaNovel AI 초안 요청이다. 기기 연결 작업에서 `ChatSend.insight`를 더하면 선택 값을 직접 넘긴다. */
     @Transactional(readOnly = true)
     public Prepared prepare(long userId, Long questionId, ChatSend send) {
+        return prepare(userId, questionId, send, InsightChoice.JANOVEL);
+    }
+
+    @Transactional(readOnly = true)
+    public Prepared prepare(long userId, Long questionId, ChatSend send, InsightChoice choice) {
         Map<String, Object> materials = new LinkedHashMap<>();
         boolean extract = "extract".equals(send.action());
         boolean proofread = "proofread".equals(send.action());
@@ -51,7 +64,7 @@ public class ChatMaterials {
                     SELECT category, title FROM experiences WHERE user_id = ? ORDER BY id
                     """).param(userId).query().listOfRows());
         } else {
-            questionMaterials(userId, questionId, materials, extract || proofread);
+            Long applicationId = questionMaterials(userId, questionId, materials, extract || proofread);
             materials.put("baseText", Objects.requireNonNullElse(send.baseText(), ""));
             if (send.action() != null) {
                 boolean exists = jdbc.sql("""
@@ -64,6 +77,7 @@ public class ChatMaterials {
                 previousTitles = addPreviousFeedback(userId, questionId, send.source(), materials);
             }
             boolean draft = send.kind().equals("draft");
+            if (draft && applicationId != null) addInsights(userId, applicationId, choice, materials);
             List<String> ids = draft ? send.experienceIds() : proofread || extract
                     ? List.of() : lastDraftExperienceIds(userId, questionId, send, materials);
             selected = selectedExperiences(userId, ids, draft);
@@ -108,13 +122,13 @@ public class ChatMaterials {
 
     private record Question(String prompt, Integer charLimit, Long applicationId) {}
 
-    private void questionMaterials(long userId, long questionId, Map<String, Object> materials, boolean bodyOnly) {
+    private Long questionMaterials(long userId, long questionId, Map<String, Object> materials, boolean bodyOnly) {
         var question = jdbc.sql("""
                 SELECT q.prompt, q.char_limit, s.application_id FROM essay_questions q
                 JOIN question_sets s ON s.id = q.set_id WHERE s.user_id = ? AND q.id = ?
                 """).params(userId, questionId).query(Question.class).optional()
                 .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
-        if (bodyOnly) return;
+        if (bodyOnly) return null;
         materials.put("question", question.prompt());
         materials.put("charLimit", question.charLimit());
         if (question.applicationId() != null) {
@@ -126,6 +140,16 @@ public class ChatMaterials {
                     """).params(question.applicationId(), userId).query(String.class).optional()
                     .orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
             materials.put("posting", posting);
+        }
+        return question.applicationId();
+    }
+
+    private void addInsights(long userId, long applicationId, InsightChoice choice, Map<String, Object> materials) {
+        if (choice == InsightChoice.JANOVEL || choice == InsightChoice.BOTH) {
+            insights.draftMaterial(userId, applicationId).ifPresent(insight -> materials.put("insight", insight));
+        }
+        if (choice == InsightChoice.MINE || choice == InsightChoice.BOTH) {
+            myInsights.find(userId, applicationId).ifPresent(mine -> materials.put("myInsight", mine.markdown()));
         }
     }
 

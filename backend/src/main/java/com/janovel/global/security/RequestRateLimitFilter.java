@@ -32,6 +32,9 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
     private static final PathPatternRequestMatcher IMPROVEMENT = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/improvement-requests");
 
+    private static final PathPatternRequestMatcher INSIGHT = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/applications/{id}/insight");
+
     private final RequestRateLimiter limiter;
     private final JsonMapper json;
 
@@ -50,6 +53,8 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
             target = Target.ANSWER_FLOW;
         } else if (IMPROVEMENT.matches(request)) {
             target = Target.IMPROVEMENT;
+        } else if (INSIGHT.matches(request)) {
+            target = Target.INSIGHT;
         }
         if (target != null && request.getUserPrincipal() instanceof JwtAuthenticationToken principal) {
             long retryAfter = limiter.recordRequest(Long.parseLong(principal.getToken().getSubject()), target);

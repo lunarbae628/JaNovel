@@ -43,8 +43,8 @@ public class OpenAiResponses {
         }
     }
 
-    /** 호출 결과는 도메인별 출력 검증 전에 확정한다. 미완료나 잘못된 출력에도 비용이 든다. */
-    public Result send(HttpClient client, HttpRequest request, long userId, String feature, String model, String effort)
+    /** `userId`가 `null`이면 사용자 없이 기록한다. 호출 결과는 도메인별 출력 검증 전에 확정한다. 미완료나 잘못된 출력에도 비용이 든다. */
+    public Result send(HttpClient client, HttpRequest request, Long userId, String feature, String model, String effort)
             throws InterruptedException, ExecutionException, TimeoutException {
         long deadline = System.nanoTime() + request.timeout().orElseThrow().toNanos();
         if (Thread.interrupted()) throw new InterruptedException();

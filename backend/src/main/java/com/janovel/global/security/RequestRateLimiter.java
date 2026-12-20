@@ -10,7 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class RequestRateLimiter {
-    public enum Target { LINK, IMAGE, CHAT, ANSWER_FLOW, MCP, IMPROVEMENT }
+    public enum Target { LINK, IMAGE, CHAT, ANSWER_FLOW, MCP, IMPROVEMENT, INSIGHT }
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
 
@@ -25,7 +25,7 @@ public class RequestRateLimiter {
     }
 
     long recordRequest(long userId, Target target, Long now) {
-        return record(target + ":" + userId, target == Target.MCP ? 30 : 10, Duration.ofMinutes(1), now);
+        return record(target + ":" + userId, target == Target.MCP ? 30 : target == Target.INSIGHT ? 5 : 10, Duration.ofMinutes(1), now);
     }
 
     public long registerClient(String ip) {
