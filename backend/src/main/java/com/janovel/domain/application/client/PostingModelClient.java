@@ -107,7 +107,9 @@ public class PostingModelClient {
     private final String model;
     private final JsonNode schema;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-    private final Semaphore activeRequests = new Semaphore(4);
+    /** 두 서버가 함께 쓰는 공고 모델 호출 자리 수. 서버별 상한도 같은 수로 둔다. */
+    private final int slots;
+    private final Semaphore activeRequests;
     /** 슬롯을 기다리는 링크 요청. 요청 스레드를 붙잡으므로 서버 전체에서 이 수까지만 기다리고 넘으면 바로 503이다. */
     private final Semaphore waitingLinks = new Semaphore(MAX_WAITING_LINKS);
 
@@ -121,7 +123,13 @@ public class PostingModelClient {
     public PostingModelClient(JsonMapper json,
             @Value("${janovel.postings.model-endpoint:https://api.openai.com/v1/responses}") URI endpoint,
             @Value("${OPENAI_API_KEY:}") String apiKey,
-            @Value("${OPENAI_POSTING_MODEL:}") String model, OpenAiResponses responses) {
+            @Value("${OPENAI_POSTING_MODEL:}") String model,
+            @Value("${janovel.postings.model-slots:8}") int slots, OpenAiResponses responses) {
+        if (slots < 1 || slots > 16) {
+            throw new IllegalArgumentException("janovel.postings.model-slots는 1~16이어야 합니다.");
+        }
+        this.slots = slots;
+        this.activeRequests = new Semaphore(slots);
         this.responses = responses;
         this.json = json;
         this.endpoint = endpoint;
@@ -186,7 +194,7 @@ public class PostingModelClient {
                                      boolean link) {
         requireConfigured();
         acquire(deadline, link);
-        try (var slot = leases == null ? null : leases.acquire("model:posting", 4, Duration.ZERO,
+        try (var slot = leases == null ? null : leases.acquire("model:posting", slots, Duration.ZERO,
                 PostingErrorCode.POSTING_IMPORT_BUSY)) {
             var body = Map.of(
                     "model", model, "store", false,

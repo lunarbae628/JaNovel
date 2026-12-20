@@ -223,7 +223,7 @@ class 옴PostingModelClientTests {
 
     private PostingModelClient client(String model) {
         return new PostingModelClient(json, URI.create("http://127.0.0.1:" + server.getAddress().getPort()
-                + "/v1/responses"), "test-secret", model, new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
+                + "/v1/responses"), "test-secret", model, 8, new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
     }
 
     private long deadline() {
