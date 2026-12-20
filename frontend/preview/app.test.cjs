@@ -4624,3 +4624,50 @@ test('지원 현황에서 연 공고 수정 창도 일정 재조회 실패 후 �
   assert.ok(await input.isVisible());
   assert.equal(await input.inputValue(),'수정 중인 회사');
 });
+
+for (const mobile of [false,true]) {
+  test('면접 회사 정보에서 같은 지원 건의 공고 인사이트와 원문을 함께 본다'+(mobile?' (휴대폰)':' (PC)'),async t=>{
+    const calls=[];
+    const page=await open(t,'/interviews/1',{
+      '/applications/1':{...writing,sourceText:'소담식품 채용 공고 원문'},
+      [interviewPath]:flowView(),
+      '/applications/1/insight':route=>{
+        calls.push(route.request().method());
+        return route.fulfill({json:{janovel:{state:'done',result:{summary:'면접 참고용 회사 조사',sources:[]}},
+          mine:{version:23,updatedAt:'2026-12-19T10:00:00Z',markdown:'나의 직무 분석'}}});
+      },
+    });
+    if(mobile){
+      await page.setViewportSize({width:390,height:800});
+      await page.reload();
+      await button(page,'참고 자료 펼치기').click();
+    }
+    const materials=page.getByRole('complementary',{name:'자소서 및 회사정보'});
+    await button(materials,'회사 정보').waitFor();
+    assert.deepEqual(calls,[]);
+    await button(materials,'회사 정보').click();
+    await materials.getByText('면접 참고용 회사 조사').waitFor();
+    await button(materials,'내 AI').click();
+    await materials.getByText('나의 직무 분석').waitFor();
+    await materials.getByText('소담식품 채용 공고 원문').waitFor();
+    assert.equal(await materials.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await button(materials,'제출 자소서').click();
+    assert.equal(await materials.getByText('나의 직무 분석').count(),0);
+    assert.deepEqual(calls,['GET']);
+  });
+}
+
+test('면접에서 구독 전에도 공고 원문을 읽고 내 AI 연결 안내를 열 수 있다',async t=>{
+  const page=await open(t,'/interviews/1',{
+    '/applications/1':{...writing,sourceText:'잠기지 않는 공고 원문'},
+    [interviewPath]:flowView(),
+    '/applications/1/insight':{janovel:{state:'locked'}},
+  });
+  const materials=page.getByRole('complementary',{name:'자소서 및 회사정보'});
+  await button(materials,'회사 정보').click();
+  await materials.getByText('구독하면 볼 수 있어요').waitFor();
+  await materials.getByText('잠기지 않는 공고 원문').waitFor();
+  assert.equal(await button(materials,'분석하기').count(),0);
+  await button(materials,'내 AI로 인사이트 만들기').click();
+  await page.getByRole('dialog',{name:'내 AI 연결'}).waitFor();
+});

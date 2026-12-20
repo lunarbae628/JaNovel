@@ -16,6 +16,7 @@ import {routeId} from '../applications-query.js';
 import {applicationSubmissionsPath, writingPath, answerLabel, postingSections, safeUrl} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
 import CompanyInitial from '../components/CompanyInitial.jsx';
+import PostingInsight from '../components/PostingInsight.jsx';
 import {untilEvent} from '../application-dashboard.js';
 import {todayKey} from '../schedule.js';
 import {EventForm} from './Applications.jsx';
@@ -140,7 +141,7 @@ function SourceChoices({source, onSelect}) {
       onClick={() => onSelect(value)}>{value === 'essay' ? <FileText size={14} aria-hidden="true"/> : <Building2 size={14} aria-hidden="true"/>}{label}</button>);
 }
 
-function InterviewMaterials({application, submissions, designated, source, onSelect}) {
+function InterviewMaterials({application, submissions, designated, source, onSelect, onOpenSettings}) {
   const [open, setOpen] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
   const label = open ? '참고 자료 접기' : '참고 자료 펼치기';
   const sections = postingSections(application).filter(section => section.body.trim());
@@ -160,6 +161,10 @@ function InterviewMaterials({application, submissions, designated, source, onSel
             <a href={'/application/' + application.id}>공고 상세 보기</a>
             {url && <a href={url} target="_blank" rel="noopener noreferrer">원본 공고 열기</a>}
           </section>
+          {open && <section className="interview-insight">
+            <h3>공고 인사이트</h3>
+            <PostingInsight applicationId={application.id} active onOpenSettings={onOpenSettings}/>
+          </section>}
           {sections.map(section => <section key={section.id}><h3>{section.title}</h3><p>{section.body}</p></section>)}
           {application.sourceText && <section><h3>공고 원문</h3><p>{application.sourceText}</p></section>}
         </> : submissions.isPending ? <Notice>제출본을 불러오는 중이에요.</Notice> :
@@ -174,7 +179,7 @@ function InterviewMaterials({application, submissions, designated, source, onSel
   </aside>;
 }
 
-export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, sync, preparation, offline}) {
+export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, onOpenSettings, sync, preparation, offline}) {
   const interview = interviewFor(application);
   const total = interview.questions.length;
   const full = total >= maxInterviewQuestions;
@@ -399,7 +404,8 @@ export function InterviewDetail({application, record, query, navigate, onChange,
               <Plus size={16} aria-hidden="true"/>질문 추가
             </button>}
           </div>
-          <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}/>
+          <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}
+            onOpenSettings={onOpenSettings}/>
           <ol className="interview-question-sheet" aria-label="예상 질문 목록">
             {interview.questions.map((item, index) => <li key={item.id}>
               {!summary && !addingQuestion && item.id === question.id ? renderAnswer(index + 1) :

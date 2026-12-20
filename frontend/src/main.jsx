@@ -258,6 +258,7 @@ function App({user, route, navigate}) {
         kind === 'friends' ?
         <Social key={pageRoute} query={query} preview={socialPreview} setPreview={setSocialPreview}/> :
         application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate}
+          onOpenSettings={() => setSettingsOpen('guide')}
           preparation={preparation} sync={preparation.editor ? {flush:preparation.flush, saved:preparation.editor.saved} : null}
           query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
           record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)}
