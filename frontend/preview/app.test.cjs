@@ -4861,3 +4861,13 @@ test('지원 현황에서 연 공고 수정 창도 일정 재조회 실패 후 �
   assert.ok(await input.isVisible());
   assert.equal(await input.inputValue(),'수정 중인 회사');
 });
+
+test('공고 인사이트까지 여섯 기능을 호출해도 비율 차트와 한글 범례를 표시한다',async t=>{
+  const features=['chat','draft','experience','posting','answerflow','insight'].map(name=>({name,calls:1}));
+  const page=await open(t,'/admin',{'/auth/refresh':adminSession,'/admin/dashboard':{...dashboardData,features}});
+  const ring=page.locator('.admin-ring');
+  assert.match(await ring.evaluate(el=>getComputedStyle(el).backgroundImage),/^conic-gradient/);
+  assert.match(await page.locator('.admin-share ul').innerText(),/공고 인사이트/);
+  const colors=await page.locator('.admin-share li i').evaluateAll(items=>items.map(el=>el.style.backgroundColor));
+  assert.equal(new Set(colors.filter(Boolean)).size,6);
+});

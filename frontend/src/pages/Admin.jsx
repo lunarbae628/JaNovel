@@ -10,7 +10,7 @@ import './admin.css';
 
 const usagePath = '/admin/ai-usage';
 const tabs = [['/admin','대시보드'],[usagePath,'AI 사용량'],[improvementPath,'개선 요청']];
-const features = {chat:'문항 대화',draft:'자소서 초안',experience:'경험 정리',posting:'공고 추출',answerflow:'면접 답변 흐름'};
+const features = {chat:'문항 대화',draft:'자소서 초안',experience:'경험 정리',posting:'공고 추출',answerflow:'면접 답변 흐름',insight:'공고 인사이트'};
 const number = value => value == null ? '—' : value.toLocaleString('ko-KR');
 const shortDate = date => date.slice(5).replace('-', '/');
 const koreaDate = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
@@ -170,14 +170,14 @@ function Trend({daily, field, setField}) {
   </section>;
 }
 
-const palette = ['#3867d6','#23ad9a','#9172d8','#e9a448','#77afea'];
+const palette = ['#3867d6','#23ad9a','#9172d8','#e9a448','#77afea','#188087'];
 function Share({rows, days}) {
   const total = rows.reduce((sum,row) => sum + row.calls, 0);
   let angle = 0;
   const stops = rows.map((row,i) => {
     const start = angle;
     angle += row.calls / total * 360;
-    return palette[i] + ' ' + start + 'deg ' + angle + 'deg';
+    return palette[i % palette.length] + ' ' + start + 'deg ' + angle + 'deg';
   });
   return <section className="career-sheet admin-panel admin-share">
     <header><h2>기능별 호출 비율</h2>
@@ -187,7 +187,7 @@ function Share({rows, days}) {
         <div><strong>{number(total)}</strong><small>최근 {days}일</small></div>
       </div>
       <ul>{rows.map(({name,calls},i) => <li key={name}>
-        <i style={{background:palette[i]}}/>{features[name] ?? name}
+        <i style={{background:palette[i % palette.length]}}/>{features[name] ?? name}
         <b>{Number((calls / total * 100).toFixed(1))}%</b>
       </li>)}</ul>
     </div> : <p className="admin-empty">이 기간에 기록된 호출이 없어요.</p>}
