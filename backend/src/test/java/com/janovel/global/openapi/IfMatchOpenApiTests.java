@@ -27,6 +27,7 @@ class IfMatchOpenApiTests {
 
     @ParameterizedTest(name = "{0} {1}의 If-Match 필수 여부는 {2}다")
     @CsvSource({
+            "put,    /api/admin/members/{id}/quota, true, MEMBER_QUOTA_CONFLICT",
             "put,    /api/applications/{id}, false, APPLICATION_CONFLICT",
             "put,    /api/applications/{id}/status, false, APPLICATION_CONFLICT",
             "put,    /api/applications/{id}/sections, false, APPLICATION_CONFLICT",

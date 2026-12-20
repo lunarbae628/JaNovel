@@ -252,7 +252,7 @@ RETURNING account_id, role;
 
 ### AI 요금제와 사용 횟수
 
-운영자는 PostgreSQL에서 요금제와 이벤트를 관리한다. 지정하지 않은 사용자와 기간이 끝난 사용자는 `free`를 쓴다. 결제는 연결하지 않았고 `monthly_price_krw`는 임시 월 가격이다. 플랜별 모델은 같다.
+운영자는 회원 관리에서 개별 회원의 요금제와 개인 한도를 바꾼다. 요금제 자체와 전체 이벤트는 PostgreSQL에서 관리한다. 지정하지 않은 사용자와 기간이 끝난 사용자는 `free`를 쓴다. 결제는 연결하지 않았고 `monthly_price_krw`는 임시 월 가격이다. 플랜별 모델은 같다.
 
 | 시드 | 월 가격 | 하루 초안 | 하루 문항 대화·첨삭 | 하루 경험 정리 |
 | --- | ---: | ---: | ---: | ---: |
@@ -262,9 +262,22 @@ RETURNING account_id, role;
 | operator | 내부용 | 무제한 | 무제한 | 무제한 |
 
 - 월 전체(`monthly_limit`), 월 초안(`monthly_draft_limit`), 하루 전체(`daily_limit`)는 처음에 모두 비워 둔다. 전체 한도에는 초안·문항 대화·경험 정리가 모두 들어간다. 각 기능의 하루 한도는 서로 독립적이다. 한도 열의 `NULL`은 무제한, 0은 사용 불가다.
-- 적용 시각은 시작 포함, 종료 제외다. 지정이 겹치면 유효한 행 중 가장 늦게 시작한 요금제를 쓴다. 각 열에서 그 요금제와 진행 중인 모든 이벤트 중 가장 넉넉한 값을 적용한다. 이벤트에서 생략한 한도도 무제한이므로 일부만 늘릴 때는 나머지 한도에 0을 넣는다. 한도 변경과 이벤트 추가·삭제는 다음 요청에 반영된다. 이미 쓴 횟수는 유지된다.
+- 개인 한도(`user_ai_plans`)는 각 항목에서 `NULL`이면 요금제 기본값, `-1`이면 무제한, 0 이상이면 입력한 횟수를 쓴다. 개인 설정은 그 요금제 지정에만 적용한다.
+- 적용 시각은 시작 포함, 종료 제외다. 지정이 겹치면 유효한 행 중 가장 늦게 시작한 요금제를 쓴다. 각 열에서 개인 설정을 반영한 요금제와 진행 중인 모든 이벤트 중 가장 넉넉한 값을 적용한다. 이벤트에서 생략한 한도도 무제한이므로 일부만 늘릴 때는 나머지 한도에 0을 넣는다. 한도 변경과 이벤트 추가·삭제는 다음 요청에 반영된다. 이미 쓴 횟수는 유지된다.
 - 한국 시간으로 요청을 확보한 날짜와 달에 집계한다. 서버가 정상 답변을 저장할 때만 횟수를 확정한다. 대화 삭제, 저장된 답변 재전송, 로컬 예시 응답으로 사용량이 바뀌지 않는다. 이전 버전의 호출 기록은 답변 저장 여부와 요청 키가 없어 개인 횟수로 소급하지 않는다.
 - `429`는 월 전체 `AI_MONTHLY_LIMIT_EXCEEDED`, 월·하루 초안 `AI_DRAFT_LIMIT_EXCEEDED`, 하루 전체·첨삭·경험 정리 `AI_DAILY_LIMIT_EXCEEDED`로 구분한다. 분당 제한 `TOO_MANY_REQUESTS`는 별개다.
+
+#### 회원 관리 API
+
+모든 프로필에서 현재 `ADMIN` 역할이 필요하다. 개인 사용 횟수는 한국 날짜 기준으로 `ai_quota_requests`에서 확정한 요청과 만료 전 예약을 함께 센다. 비용 집계용 `ai_usage`와 구분한다.
+
+- `POST /api/admin/members/search`에 `{"query":"검색어"}`를 보낸다. 숫자만 입력하면 회원 번호로 찾고 그 외에는 이름과 이메일에서 대소문자를 구분하지 않고 최대 20명을 찾는다. 검색어는 URL에 넣지 않는다.
+- `GET /api/admin/members/{id}/quota`는 현재 지정과 종료 시각(`endsAt`, 기한이 없으면 `null`), 선택 가능한 요금제, 개인 설정(`overrides`), 이벤트를 반영한 한도(`effective`), 사용량(`usage`)을 반환한다. 응답 본문의 `version`은 현재 지정 내용만 반영하고 미지정이면 `none`이다. 사용량과 이벤트는 별도로 바뀔 수 있어 `ETag`는 반환하지 않는다.
+- `PUT /api/admin/members/{id}/quota`에 조회한 `version`을 `If-Match`로 보내고 `plan`과 `overrides` 여섯 항목을 모두 보낸다. 각 한도는 -1부터 2,147,483,647까지의 JSON 정수 또는 명시적인 `null`만 허용한다. 빈 문자열과 숫자 문자열은 400으로 거절한다.
+  - 서버는 AI 사용 횟수를 확보할 때처럼 회원 행을 먼저 잠그고 현재 지정 행도 잠근다. 조회 당시와 지정 내용이 다르면 SQL로 기존 행의 요금제·개인 한도·적용 기간을 바꾼 경우에도 `409 MEMBER_QUOTA_CONFLICT`로 거절한다.
+  - 새 지정에 변경한 운영자 번호와 기존 종료 시각을 기록한다. 향후 예약과 사용량, 계정 역할은 바꾸지 않는다.
+
+#### SQL로 지정하기
 
 다음 SQL의 이메일을 로그인한 계정으로 바꾼다. 반환된 행이 한 개인지 확인한다. `operator` 요금제는 AI 횟수에만 영향을 준다. [운영자 역할](#개선-요청)은 별도로 지정한다.
 
@@ -311,15 +324,15 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql)을 차례로 적용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql), [V6 회원별 AI 한도](src/main/resources/db/migration/V6__member_ai_limits.sql)를 차례로 적용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 `ai_usage`에 `answerflow`로 기록한다. 이미 적용한 V2의 체크섬을 유지하기 위해 `ai_cost_reservations` 테이블은 남겨 두며 앱에서는 사용하지 않는다.
 
 V3는 `users.experience_chat_generation`과 `essay_questions.chat_generation`을 0으로 초기화한다. 대화를 지울 때 해당 값을 1 올리고 답변 저장 직전 같은 행을 잠가 요청 당시 값과 비교한다.
 
-운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 V2부터 V4까지 유지한다.
+운영에서는 `prod` 앱의 자동 마이그레이션을 끄고 [배포 절차](../infra/README.md#이후-전환과-복귀)에서 `--migrate`를 실행한다. 이전 서버가 새 열을 생략해도 저장할 수 있으므로 서버를 되돌릴 때도 적용한 마이그레이션을 유지한다. V6는 기존 요금제 지정의 개인 설정을 모두 비워 기존 한도를 유지한다.
 
-개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 V1부터 V4까지 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
+개발 중 분리된 마이그레이션을 이미 적용한 DB는 통합 V2와 이력·체크섬이 다르다. 기존 DB와 Flyway 이력을 보존하고 새 DB에 전체 마이그레이션을 적용한다. 데이터가 필요하면 기존 열과 시퀀스만 복사하고 `flyway_schema_history`는 복사하지 않는다.
 
 엔티티는 `com.janovel.domain` 아래에서 [사용자·OAuth 계정](src/main/java/com/janovel/domain/user/entity), [지원 건·공고 항목·전형](src/main/java/com/janovel/domain/application/entity), [자소서 문항·버전·스냅샷·제출본](src/main/java/com/janovel/domain/writing/entity)으로 나눈다. 계정별 지원 상태, 일정(`domain/schedule`), 면접 준비·녹음(`domain/interview`)은 엔티티 없이 JdbcClient로 다룬다.
 

@@ -1,5 +1,6 @@
 package com.janovel.domain.chat.app;
 
+import com.janovel.domain.chat.dto.AiLimits;
 import com.janovel.domain.chat.dto.ChatSend;
 import com.janovel.domain.chat.exception.ChatErrorCode;
 import com.janovel.global.exception.CustomException;
@@ -30,17 +31,17 @@ public class AiQuota {
         jdbc.sql("DELETE FROM ai_quota_requests WHERE user_id = ? AND expires_at <= ?").params(userId, now).update();
 
         var limits = limits(userId, now);
-        var used = usage(userId, day, request.kind());
-        if (used.monthly() >= limits.monthly()) {
+        var used = usage(userId, day, now);
+        if (reached(used.monthly(), limits.monthly())) {
             throw new CustomException(ChatErrorCode.AI_MONTHLY_LIMIT_EXCEEDED);
         }
-        if ("draft".equals(request.kind()) && (used.monthlyDrafts() >= limits.monthlyDrafts()
-                || used.featureToday() >= limits.dailyDrafts())) {
+        if ("draft".equals(request.kind()) && (reached(used.monthlyDrafts(), limits.monthlyDrafts())
+                || reached(used.dailyDrafts(), limits.dailyDrafts()))) {
             throw new CustomException(ChatErrorCode.AI_DRAFT_LIMIT_EXCEEDED);
         }
-        if (used.daily() >= limits.daily()
-                || ("chat".equals(request.kind()) && used.featureToday() >= limits.dailyChats())
-                || ("experience".equals(request.kind()) && used.featureToday() >= limits.dailyExperiences())) {
+        if (reached(used.daily(), limits.daily())
+                || ("chat".equals(request.kind()) && reached(used.dailyChats(), limits.dailyChats()))
+                || ("experience".equals(request.kind()) && reached(used.dailyExperiences(), limits.dailyExperiences()))) {
             throw new CustomException(ChatErrorCode.AI_DAILY_LIMIT_EXCEEDED);
         }
         return jdbc.sql("""
@@ -50,40 +51,46 @@ public class AiQuota {
                 .query(Long.class).optional().orElseThrow(() -> new CustomException(ChatErrorCode.CHAT_NOT_FOUND));
     }
 
-    // NULL(무제한)이 하나라도 있으면 유한한 값보다 우선한다.
-    private Limits limits(long userId, OffsetDateTime now) {
-        return jdbc.sql("""
-                WITH active AS (
-                    SELECT monthly_limit, monthly_draft_limit, daily_limit,
-                           daily_draft_limit, daily_chat_limit, daily_experience_limit
-                    FROM ai_plans WHERE name = coalesce((
-                        SELECT plan FROM user_ai_plans WHERE user_id = :user
-                          AND starts_at <= :now AND (ends_at IS NULL OR :now < ends_at)
-                        ORDER BY starts_at DESC LIMIT 1), 'free')
-                    UNION ALL
-                    SELECT monthly_limit, monthly_draft_limit, daily_limit,
-                           daily_draft_limit, daily_chat_limit, daily_experience_limit
-                    FROM ai_events WHERE starts_at <= :now AND :now < ends_at
-                )
-                SELECT max(coalesce(monthly_limit, :unlimited)) AS monthly,
-                       max(coalesce(monthly_draft_limit, :unlimited)) AS monthly_drafts,
-                       max(coalesce(daily_limit, :unlimited)) AS daily,
-                       max(coalesce(daily_draft_limit, :unlimited)) AS daily_drafts,
-                       max(coalesce(daily_chat_limit, :unlimited)) AS daily_chats,
-                       max(coalesce(daily_experience_limit, :unlimited)) AS daily_experiences
-                FROM active HAVING count(*) > 0
-                """).param("user", userId).param("now", now).param("unlimited", Integer.MAX_VALUE)
-                .query(Limits.class).single();
+    private static boolean reached(int used, Integer limit) {
+        return limit != null && used >= limit;
     }
 
-    private Usage usage(long userId, LocalDate day, String kind) {
+    public static final String ACTIVE_PLAN = """
+            SELECT * FROM user_ai_plans WHERE user_id = :user
+              AND starts_at <= :now AND (ends_at IS NULL OR :now < ends_at)
+            ORDER BY starts_at DESC LIMIT 1
+            """;
+
+    public AiLimits limits(long userId, OffsetDateTime now) {
+        // 개인 설정은 해당 요금제에만 적용한다. 이후 전체 이벤트 중 가장 넉넉한 값을 쓴다.
+        return jdbc.sql("""
+                WITH assignment AS (%s)
+                SELECT nullif(coalesce(a.monthly_limit, p.monthly_limit), -1) AS monthly,
+                       nullif(coalesce(a.monthly_draft_limit, p.monthly_draft_limit), -1) AS monthly_drafts,
+                       nullif(coalesce(a.daily_limit, p.daily_limit), -1) AS daily,
+                       nullif(coalesce(a.daily_draft_limit, p.daily_draft_limit), -1) AS daily_drafts,
+                       nullif(coalesce(a.daily_chat_limit, p.daily_chat_limit), -1) AS daily_chats,
+                       nullif(coalesce(a.daily_experience_limit, p.daily_experience_limit), -1) AS daily_experiences
+                FROM ai_plans p LEFT JOIN assignment a ON true WHERE p.name = coalesce(a.plan, 'free')
+                UNION ALL
+                SELECT monthly_limit, monthly_draft_limit, daily_limit,
+                       daily_draft_limit, daily_chat_limit, daily_experience_limit
+                FROM ai_events WHERE starts_at <= :now AND :now < ends_at
+                """.formatted(ACTIVE_PLAN)).param("user", userId).param("now", now)
+                .query(AiLimits.class).list().stream().reduce(AiLimits::mergeEvent).orElseThrow();
+    }
+
+    public AiLimits usage(long userId, LocalDate day, OffsetDateTime now) {
         return jdbc.sql("""
                 SELECT count(*) AS monthly, count(*) FILTER (WHERE feature = 'draft') AS monthly_drafts,
                        count(*) FILTER (WHERE usage_day = :day) AS daily,
-                       count(*) FILTER (WHERE usage_day = :day AND feature = :kind) AS feature_today
+                       count(*) FILTER (WHERE usage_day = :day AND feature = 'draft') AS daily_drafts,
+                       count(*) FILTER (WHERE usage_day = :day AND feature = 'chat') AS daily_chats,
+                       count(*) FILTER (WHERE usage_day = :day AND feature = 'experience') AS daily_experiences
                 FROM ai_quota_requests WHERE user_id = :user AND usage_day BETWEEN :first AND :day
+                  AND (expires_at IS NULL OR expires_at > :now)
                 """).param("user", userId).param("first", day.withDayOfMonth(1)).param("day", day)
-                .param("kind", kind).query(Usage.class).single();
+                .param("now", now).query(AiLimits.class).single();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -97,7 +104,4 @@ public class AiQuota {
     public void release(long id) {
         jdbc.sql("DELETE FROM ai_quota_requests WHERE id = ? AND expires_at IS NOT NULL").param(id).update();
     }
-
-    private record Limits(int monthly, int monthlyDrafts, int daily, int dailyDrafts, int dailyChats, int dailyExperiences) {}
-    private record Usage(long monthly, long monthlyDrafts, long daily, long featureToday) {}
 }
