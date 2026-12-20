@@ -163,8 +163,9 @@ final class ProposalHistory {
             for (int k = 1; k <= CONTEXT; k++) {
                 String prefix = String.join("", a.subList(Math.max(0, from - k), from));
                 String suffix = String.join("", a.subList(to, Math.min(a.size(), to + k)));
-                before.add(prefix + original + suffix);
-                after.add(prefix + replacement + suffix);
+                // 문장 뒤에 글이 더 붙어도 같은 문맥으로 세도록 마지막 단어 뒤의 공백은 제외한다.
+                before.add((prefix + original + suffix).stripTrailing());
+                after.add((prefix + replacement + suffix).stripTrailing());
             }
             // 같은 표현이 본문 여러 곳에 있으면 어느 자리인지 알 수 있을 때까지 이웃 단어를 함께 보인다.
             int left = from, right = to;

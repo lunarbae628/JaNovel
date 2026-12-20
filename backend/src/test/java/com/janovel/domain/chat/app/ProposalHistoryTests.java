@@ -11,6 +11,16 @@ class ProposalHistoryTests {
     private static final String TWO_EDITS = "신입 교육을 준비했습니다. 매주 회의를 함께 진행했습니다. 결과를 공유했습니다.";
 
     @Test
+    @DisplayName("다른 팀의 매출 뒤에 문장이 추가되어도 그 수치를 앞 팀의 수정안 반영으로 오인하지 않는다")
+    void matchingSentenceAtEndIsNotUnique() {
+        String base = "A팀의 연간 매출은 10% 이상 늘었습니다. B팀의 연간 매출은 20% 이상 늘었습니다.";
+        String candidate = base.replace("10%", "20%");
+        String current = base.replace("10%", "15%") + " 목표를 달성했습니다.";
+
+        assertThat(ProposalHistory.describe(base, candidate, current, true)).contains("판단 보류");
+    }
+
+    @Test
     @DisplayName("수정안과 현재 본문이 같으면 모든 구절을 반영됨으로 한 번에 알린다")
     void currentEqualsCandidateMarksAllApplied() {
         String text = ProposalHistory.describe(BASE, TWO_EDITS, TWO_EDITS, true);
