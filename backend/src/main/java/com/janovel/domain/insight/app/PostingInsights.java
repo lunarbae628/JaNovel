@@ -65,12 +65,13 @@ public class PostingInsights {
             return new InsightView(new InsightView.Janovel("none", shown.shared(), false, true, null, null, null),
                     myInsight);
         }
-        // 전용 결과를 보여 주는 동안 같은 공고의 공유 분석이 돌고 있으면 그 진행 상태를 알린다.
-        Row stateRow = !shown.shared() && shown.sharedRow() != null && shown.sharedRow().active() ? shown.sharedRow() : row;
-        String state = state(stateRow);
+        // 전용 결과를 보여 주더라도 새 요청이 공유로 가면 진행·실패·재시도는 공유 작업 기준이다.
+        Row job = sharedTarget.isPresent() ? shown.sharedRow() : row;
+        String state = state(job == null ? row : job);
         boolean inputChanged = row.payload() != null && !row.inputHash().equals(shown.currentHash());
-        boolean refreshable = !stateRow.active() && InsightJobs.due(row.jobState(), row.payload(), row.inputHash(),
-                row.generatedAt() == null ? null : row.generatedAt().toInstant(), shown.currentHash(), now);
+        boolean refreshable = job == null || (!job.active() && InsightJobs.due(job.jobState(), job.payload(),
+                job.inputHash(), job.generatedAt() == null ? null : job.generatedAt().toInstant(),
+                sharedTarget.map(InsightTarget::inputHash).orElse(shown.currentHash()), now));
         PostingInsight result = row.payload() == null ? null : json.readValue(row.payload(), PostingInsight.class);
         return new InsightView(new InsightView.Janovel(state, shown.shared(), inputChanged, refreshable,
                 row.generatedAt(), row.model(), result), myInsight);

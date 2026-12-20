@@ -109,9 +109,18 @@ class PostingInsightControllerTests {
     }
 
     private void savePosting(String hash) {
-        var posting = new ImportedPosting("샘플", "백엔드 개발", "2026-12-24", "", "fixed", List.of(), List.of(),
+        savePosting(hash, "2026-12-24");
+    }
+
+    private void savePosting(String hash, String deadline) {
+        var posting = new ImportedPosting("샘플", "백엔드 개발", deadline, "", "fixed", List.of(), List.of(),
                 List.of(), List.of(), "본문");
         cache.save(key, url, posting, hash, "v1", Instant.now(), Instant.now().plusSeconds(3600));
+    }
+
+    private void deadline(long app, String date) {
+        jdbc.sql("UPDATE applications SET deadline_kind = 'fixed', deadline_date = ?::date WHERE id = ?")
+                .params(date, app).update();
     }
 
     private ResultActions show(long user, long application) throws Exception {
@@ -225,6 +234,102 @@ class PostingInsightControllerTests {
                 .andExpect(jsonPath("$.janovel.result.summary").value("옛 공고 결과"))
                 .andExpect(jsonPath("$.janovel.inputChanged").value(true))
                 .andExpect(jsonPath("$.janovel.refreshable").value(true));
+    }
+
+    @Test
+    @DisplayName("대기 중 모집 회차가 바뀌면 이전 이미지 공고의 초안 자료에 다음 회차 분석을 넣지 않는다")
+    void changedPostingWhileQueuedDoesNotMixRounds() throws Exception {
+        savePosting("h1");
+        long owner = user(true);
+        long link = application(owner, "백엔드 개발", url);
+        long reader = user(true);
+        long image = application(reader, "백엔드 개발", null);
+        deadline(image, "2026-12-24");
+        request(owner, link).andExpect(status().isAccepted());
+        savePosting("h2", "2027-01-24");
+        reply("1월 분석");
+        runWorker();
+
+        assertThat(insights.draftMaterial(reader, image)).isEmpty();
+        show(owner, link).andExpect(jsonPath("$.janovel.state").value("failed"));
+        request(owner, link).andExpect(status().isAccepted());
+        runWorker();
+        assertThat(insights.draftMaterial(reader, image)).isEmpty();
+        deadline(image, "2027-01-24");
+        show(reader, image).andExpect(jsonPath("$.janovel.result.summary").value("1월 분석"));
+    }
+
+    @Test
+    @DisplayName("공유 재분석이 실패하면 과거 결과를 새 마감일의 이미지 공고에 연결하지 않는다")
+    void failedRefreshKeepsPreviousMatch() throws Exception {
+        savePosting("h1");
+        long owner = user(true);
+        long link = application(owner, "백엔드 개발", url);
+        reply("12월 분석");
+        request(owner, link).andExpect(status().isAccepted());
+        runWorker();
+
+        long reader = user(true);
+        long image = application(reader, "백엔드 개발", null);
+        deadline(image, "2027-01-24");
+        savePosting("h2", "2027-01-24");
+        when(model.analyze(any(), any())).thenThrow(new IllegalStateException("재분석 실패"));
+        request(owner, link).andExpect(status().isAccepted());
+        show(reader, image).andExpect(jsonPath("$.janovel.state").value("none"));
+        runWorker();
+
+        show(reader, image).andExpect(jsonPath("$.janovel.state").value("none"));
+        deadline(image, "2026-12-24");
+        show(reader, image).andExpect(jsonPath("$.janovel.result.summary").value("12월 분석"))
+                .andExpect(jsonPath("$.janovel.inputChanged").value(true));
+        assertThat(insights.draftMaterial(reader, image)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("전용 공고 마감일과 전형이 각각 바뀌면 이전 결과를 초안에서 빼고 즉시 재분석할 수 있다")
+    void privateDeadlineAndStagesInvalidateAnalysis() throws Exception {
+        long owner = user(true);
+        long app = application(owner, "백엔드 개발", null);
+        deadline(app, "2026-12-24");
+        reply("첫 결과");
+        request(owner, app).andExpect(status().isAccepted());
+        runWorker();
+        deadline(app, "2027-01-24");
+        show(owner, app).andExpect(jsonPath("$.janovel.inputChanged").value(true))
+                .andExpect(jsonPath("$.janovel.refreshable").value(true));
+        assertThat(insights.draftMaterial(owner, app)).isEmpty();
+        request(owner, app).andExpect(status().isAccepted());
+        runWorker();
+        assertThat(insights.draftMaterial(owner, app)).isPresent();
+
+        jdbc.sql("INSERT INTO application_stages (application_id, name, position) VALUES (?, '실기', 1)")
+                .param(app).update();
+        show(owner, app).andExpect(jsonPath("$.janovel.inputChanged").value(true))
+                .andExpect(jsonPath("$.janovel.refreshable").value(true));
+        assertThat(insights.draftMaterial(owner, app)).isEmpty();
+        request(owner, app).andExpect(status().isAccepted());
+    }
+
+    @Test
+    @DisplayName("전용 결과를 보는 동안에도 공유 분석의 진행·실패와 재시도 가능 여부가 보인다")
+    void failedSharedAnalysisAllowsRetryWithPrivateResult() throws Exception {
+        long owner = user(true);
+        long app = application(owner, "백엔드 개발", url);
+        reply("전용 결과");
+        request(owner, app).andExpect(status().isAccepted());
+        runWorker();
+        savePosting("h1");
+        when(model.analyze(any(), any())).thenThrow(new IllegalStateException("공유 분석 실패"));
+        request(owner, app).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.janovel.state").value("queued"))
+                .andExpect(jsonPath("$.janovel.refreshable").value(false));
+        runWorker();
+
+        show(owner, app).andExpect(jsonPath("$.janovel.state").value("failed"))
+                .andExpect(jsonPath("$.janovel.result.summary").value("전용 결과"))
+                .andExpect(jsonPath("$.janovel.shared").value(false))
+                .andExpect(jsonPath("$.janovel.refreshable").value(true));
+        request(owner, app).andExpect(status().isAccepted());
     }
 
     @Test

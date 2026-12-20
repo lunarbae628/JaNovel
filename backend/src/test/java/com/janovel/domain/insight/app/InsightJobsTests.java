@@ -143,7 +143,7 @@ class InsightJobsTests {
         assertThat(jobs.request(user, shared(key, hash("a")), T0)).isEqualTo(InsightJobs.Requested.STARTED);
         long id = rowId(key);
         var claim = claimOwn(id, T0).orElseThrow();
-        assertThat(jobs.complete(claim, hash("a"), insight("처음"), "gpt-6.2-sol", T0)).isTrue();
+        assertThat(jobs.complete(claim, shared(key, hash("a")), insight("처음"), "gpt-6.2-sol", T0)).isTrue();
         assertThat(state(id)).isEqualTo("idle");
 
         Instant almost = T0.plus(Duration.ofDays(7)).minus(Duration.ofHours(1));
@@ -151,7 +151,7 @@ class InsightJobsTests {
         assertThat(starts(user)).isEqualTo(1);
         assertThat(jobs.request(user, shared(key, hash("b")), almost)).isEqualTo(InsightJobs.Requested.STARTED);
         assertThat(jobs.request(user, shared(key, hash("b")), almost)).isEqualTo(InsightJobs.Requested.JOINED);
-        assertThat(jobs.complete(claimOwn(id, almost).orElseThrow(), hash("b"), insight("바뀐 입력"), "gpt-6.2-sol", almost)).isTrue();
+        assertThat(jobs.complete(claimOwn(id, almost).orElseThrow(), shared(key, hash("b")), insight("바뀐 입력"), "gpt-6.2-sol", almost)).isTrue();
 
         Instant week = almost.plus(Duration.ofDays(7));
         assertThat(jobs.request(user, shared(key, hash("b")), week.minusSeconds(1)))
@@ -213,7 +213,7 @@ class InsightJobsTests {
         jobs.request(user, shared(key, hash("a")), T0);
         long id = rowId(key);
         var previous = claimOwn(id, T0).orElseThrow();
-        jobs.complete(previous, hash("a"), insight("이전 결과"), "gpt-6.2-sol", T0);
+        jobs.complete(previous, shared(key, hash("a")), insight("이전 결과"), "gpt-6.2-sol", T0);
 
         Instant start = T0.plus(Duration.ofHours(1));
         assertThat(jobs.request(user, shared(key, hash("b")), start)).isEqualTo(InsightJobs.Requested.STARTED);
@@ -267,7 +267,7 @@ class InsightJobsTests {
 
         jdbc.sql("DELETE FROM applications WHERE id = :id").param("id", application).update();
 
-        assertThat(jobs.complete(claim, hash("a"), insight("늦은 결과"), "gpt-6.2-sol", T0.plusSeconds(60))).isFalse();
+        assertThat(jobs.complete(claim, target, insight("늦은 결과"), "gpt-6.2-sol", T0.plusSeconds(60))).isFalse();
         jobs.fail(claim, "늦은 실패", T0.plusSeconds(60));
     }
 
@@ -344,8 +344,8 @@ class InsightJobsTests {
         var first = claimOwn(id, T0).orElseThrow();
         Instant later = T0.plus(Duration.ofMinutes(5));
         var second = claimOwn(id, later).orElseThrow();
-        assertThat(jobs.complete(second, hash("b"), insight("새 결과"), "m", later.plusSeconds(1))).isTrue();
-        assertThat(jobs.complete(first, hash("a"), insight("옛 결과"), "m", later.plusSeconds(2))).isFalse();
+        assertThat(jobs.complete(second, shared(key, hash("b")), insight("새 결과"), "m", later.plusSeconds(1))).isTrue();
+        assertThat(jobs.complete(first, shared(key, hash("a")), insight("옛 결과"), "m", later.plusSeconds(2))).isFalse();
         assertThat(summary(id)).isEqualTo("새 결과");
     }
 
@@ -360,7 +360,7 @@ class InsightJobsTests {
         var first = claimOwn(id, T0).orElseThrow();
         Instant later = T0.plus(Duration.ofMinutes(5));
         var retry = claimOwn(id, later).orElseThrow();
-        jobs.complete(retry, hash("a"), insight("재시도"), "m", later.plusSeconds(1));
+        jobs.complete(retry, shared(key, hash("a")), insight("재시도"), "m", later.plusSeconds(1));
         jobs.request(user, shared(key, hash("b")), later.plusSeconds(2));
         assertThat(claimOwn(id, later.plusSeconds(3))).map(InsightJobs.Claim::attempt).contains(1);
         jobs.fail(first, "늦은 실패", later.plusSeconds(4));

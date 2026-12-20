@@ -41,7 +41,7 @@ public class InsightJobs {
      * 작업기가 잡은 행. 입력은 저장하지 않으므로 작업기가 {@link InsightTargets#forRow}로 다시 계산한다.
      * 새 요청마다 시도 번호가 1부터 시작하므로 DB가 돌려준 임차 기한까지 대조한다.
      */
-    public record Claim(long id, Long requestedBy, int attempt, Instant leaseUntil) {
+    public record Claim(long id, Long requestedBy, int attempt, Instant leaseUntil, String inputHash) {
     }
 
     private record Row(long id, String jobState, String payload, String inputHash, Instant generatedAt) {
@@ -63,16 +63,12 @@ public class InsightJobs {
         jdbc.sql("""
                 UPDATE posting_insights SET job_state = 'queued', job_input_hash = :inputHash,
                     job_requested_by = :userId, job_attempts = 0, lease_until = NULL, job_error = NULL,
-                    company_key = CASE WHEN posting_key IS NULL THEN company_key ELSE :companyKey END,
-                    deadline = CASE WHEN posting_key IS NULL THEN deadline ELSE :deadline END,
                     updated_at = :now
                 WHERE id = :id
                 """)
                 .param("id", row.id())
                 .param("inputHash", target.inputHash())
                 .param("userId", userId)
-                .param("companyKey", target.companyKey())
-                .param("deadline", target.deadline())
                 .param("now", Timestamp.from(now))
                 .update();
         jdbc.sql("INSERT INTO insight_starts (user_id, started_at) VALUES (:userId, :now)")
@@ -103,14 +99,12 @@ public class InsightJobs {
     private Row lock(InsightTarget target) {
         if (target.shared()) {
             jdbc.sql("""
-                    INSERT INTO posting_insights (posting_key, role_key, company_key, deadline)
-                    VALUES (:postingKey, :roleKey, :companyKey, :deadline)
+                    INSERT INTO posting_insights (posting_key, role_key)
+                    VALUES (:postingKey, :roleKey)
                     ON CONFLICT (posting_key, role_key) DO NOTHING
                     """)
                     .param("postingKey", target.postingKey())
                     .param("roleKey", target.roleKey())
-                    .param("companyKey", target.companyKey())
-                    .param("deadline", target.deadline())
                     .update();
             return select("posting_key = :postingKey AND role_key = :roleKey")
                     .param("postingKey", target.postingKey())
@@ -165,20 +159,22 @@ public class InsightJobs {
                     ORDER BY updated_at, id
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED)
-                RETURNING id, job_requested_by, job_attempts, lease_until
+                RETURNING id, job_requested_by, job_attempts, lease_until, job_input_hash
                 """)
                 .param("now", Timestamp.from(now))
                 .param("leaseUntil", Timestamp.from(now.plus(LEASE)))
                 .param("maxAttempts", MAX_ATTEMPTS)
                 .query((rs, index) -> new Claim(rs.getLong("id"), (Long) rs.getObject("job_requested_by"),
-                        rs.getInt("job_attempts"), rs.getTimestamp("lease_until").toInstant()))
+                        rs.getInt("job_attempts"), rs.getTimestamp("lease_until").toInstant(),
+                        rs.getString("job_input_hash")))
                 .optional();
     }
 
-    /** 결과를 바꾸고 작업을 끝낸다. 지원 건이 지워졌거나 다른 작업기가 다시 잡았으면 `false`다. */
-    public boolean complete(Claim claim, String inputHash, PostingInsight insight, String model, Instant now) {
+    /** 이미지 공고를 찾는 회사·마감일은 분석한 결과와 함께 교체한다. 늦은 응답은 무시한다. */
+    public boolean complete(Claim claim, InsightTarget target, PostingInsight insight, String model, Instant now) {
         return jdbc.sql("""
                 UPDATE posting_insights SET payload = CAST(:payload AS jsonb), input_hash = :inputHash,
+                    company_key = :companyKey, deadline = :deadline,
                     model = :model, generated_at = :now, job_state = 'idle', lease_until = NULL, job_error = NULL,
                     updated_at = :now
                 WHERE id = :id AND job_state = 'running' AND job_attempts = :attempt AND lease_until = :leaseUntil
@@ -187,7 +183,9 @@ public class InsightJobs {
                 .param("attempt", claim.attempt())
                 .param("leaseUntil", Timestamp.from(claim.leaseUntil()))
                 .param("payload", json.writeValueAsString(insight))
-                .param("inputHash", inputHash)
+                .param("inputHash", target.inputHash())
+                .param("companyKey", target.shared() ? target.companyKey() : null)
+                .param("deadline", target.shared() ? target.deadline() : null)
                 .param("model", model)
                 .param("now", Timestamp.from(now))
                 .update() > 0;
@@ -198,9 +196,17 @@ public class InsightJobs {
      * 다른 서버가 다시 잡은 뒤 도착한 늦은 실패는 무시한다.
      */
     public void fail(Claim claim, String error, Instant now) {
+        recordFailure(claim, error, now, claim.attempt() < MAX_ATTEMPTS);
+    }
+
+    public void inputChanged(Claim claim, Instant now) {
+        recordFailure(claim, "요청한 공고 내용이 바뀌었습니다.", now, false);
+    }
+
+    private void recordFailure(Claim claim, String error, Instant now, boolean retry) {
         jdbc.sql("""
                 UPDATE posting_insights
-                SET job_state = CASE WHEN job_attempts >= :maxAttempts THEN 'failed' ELSE 'queued' END,
+                SET job_state = :state,
                     job_error = :error, lease_until = NULL, updated_at = :now
                 WHERE id = :id AND job_state = 'running' AND job_attempts = :attempt AND lease_until = :leaseUntil
                 """)
@@ -208,7 +214,7 @@ public class InsightJobs {
                 .param("attempt", claim.attempt())
                 .param("leaseUntil", Timestamp.from(claim.leaseUntil()))
                 .param("error", error)
-                .param("maxAttempts", MAX_ATTEMPTS)
+                .param("state", retry ? "queued" : "failed")
                 .param("now", Timestamp.from(now))
                 .update();
     }

@@ -109,8 +109,13 @@ public class InsightWorker {
                 jobs.fail(claim, "분석할 원본 공고나 지원 건이 없습니다.", Instant.now());
                 return;
             }
-            InsightReply reply = model.analyze(claim.requestedBy(), target.get().input());
-            if (!jobs.complete(claim, target.get().inputHash(), reply.insight(), reply.model(), Instant.now())) {
+            InsightTarget current = target.get();
+            if (!current.inputHash().equals(claim.inputHash())) {
+                jobs.inputChanged(claim, Instant.now());
+                return;
+            }
+            InsightReply reply = model.analyze(claim.requestedBy(), current.input());
+            if (!jobs.complete(claim, current, reply.insight(), reply.model(), Instant.now())) {
                 log.info("인사이트 {}의 작업이 교체되거나 삭제되어 결과를 버립니다.", claim.id());
             }
         } catch (RuntimeException exception) {

@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 지원 건이 공유 인사이트와 전용 인사이트 중 어디에 대응하는지, 분석 입력과 입력 해시는 무엇인지 계산한다. */
 @Service
@@ -26,10 +27,12 @@ public class InsightTargets {
 
     private final JdbcClient jdbc;
     private final PostingCache postings;
+    private final JsonMapper json;
 
-    public InsightTargets(JdbcClient jdbc, PostingCache postings) {
+    public InsightTargets(JdbcClient jdbc, PostingCache postings, JsonMapper json) {
         this.jdbc = jdbc;
         this.postings = postings;
+        this.json = json;
     }
 
     private record Application(long id, String company, String role, String sourceUrl, String sourceText,
@@ -177,14 +180,9 @@ public class InsightTargets {
         String deadline = application.deadline() == null ? "" : application.deadline().toString();
         var input = new InsightInput(application.company(), application.role(), deadline, sections, stages,
                 List.of(), nullToEmpty(application.sourceText()));
-        var hashed = new StringBuilder("application:").append(application.company()).append('\u0000')
-                .append(application.role());
-        for (var section : sections) {
-            hashed.append('\u0000').append(section.title()).append('\u0000').append(section.body());
-        }
-        hashed.append('\u0000').append(input.sourceText());
+        String inputHash = sha256("application:" + json.writeValueAsString(input));
         return new InsightTarget(false, null, null, application.id(),
-                PostingRoles.companyKey(application.company()), application.deadline(), sha256(hashed.toString()), input);
+                PostingRoles.companyKey(application.company()), application.deadline(), inputHash, input);
     }
 
     private static <T> List<T> pick(List<T> own, List<T> common) {

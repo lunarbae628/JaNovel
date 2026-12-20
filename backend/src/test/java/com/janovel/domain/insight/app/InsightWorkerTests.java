@@ -105,6 +105,43 @@ class InsightWorkerTests {
     }
 
     @Test
+    @DisplayName("분석 대기 중 공고 본문을 고치면 새 본문은 모델에 보내지 않고 재요청을 기다린다")
+    void changedInputStopsBeforeSending() throws Exception {
+        long user = users.create();
+        committedUsers.add(user);
+        long app = application(jdbc, user);
+        long id = queued(user, app);
+        jdbc.sql("INSERT INTO application_sections (application_id, title, body, position) VALUES (?, '업무', '변경 내용', 1)")
+                .param(app).update();
+
+        runOnce(T0);
+
+        verify(model, never()).analyze(eq(user), any());
+        assertThat(column(id, "job_state")).isEqualTo("failed");
+        assertThat(jobs.request(user, targets.resolve(user, app), T0.plusSeconds(1)))
+                .isEqualTo(InsightJobs.Requested.STARTED);
+    }
+
+    @Test
+    @DisplayName("첫 분석 실패 뒤 자동 재시도 전 전형을 수정하면 변경된 자료는 전송하지 않는다")
+    void changedInputStopsRetry() throws Exception {
+        long user = users.create();
+        committedUsers.add(user);
+        long app = application(jdbc, user);
+        long id = queued(user, app);
+        when(model.analyze(any(), any())).thenThrow(new IllegalStateException("첫 분석 실패"));
+        runOnce(T0);
+        assertThat(column(id, "job_state")).isEqualTo("queued");
+        jdbc.sql("INSERT INTO application_stages (application_id, name, position) VALUES (?, '실기', 1)")
+                .param(app).update();
+
+        runOnce(T0.plusSeconds(1));
+
+        verify(model).analyze(eq(user), any());
+        assertThat(column(id, "job_state")).isEqualTo("failed");
+    }
+
+    @Test
     @DisplayName("모델이 실패하면 첫 시도 뒤에는 다시 대기하고 두 번째 실패 뒤에는 실패로 남는다")
     void workerRecordsModelFailure() throws Exception {
         long user = users.create();
@@ -146,7 +183,7 @@ class InsightWorkerTests {
     void claimFailureStillRunsClaimedJobsAndReturnsSlots() throws Exception {
         InsightJobs failingJobs = mock(InsightJobs.class);
         InsightTargets noTargets = mock(InsightTargets.class);
-        var claim = new InsightJobs.Claim(1L, null, 1, T0.plus(InsightJobs.LEASE));
+        var claim = new InsightJobs.Claim(1L, null, 1, T0.plus(InsightJobs.LEASE), "h1");
         when(failingJobs.claim(any())).thenReturn(Optional.of(claim))
                 .thenThrow(new IllegalStateException("DB 연결 끊김"));
         when(noTargets.forRow(1L)).thenReturn(Optional.empty());
