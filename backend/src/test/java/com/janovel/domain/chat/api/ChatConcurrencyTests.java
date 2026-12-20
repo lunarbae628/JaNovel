@@ -24,7 +24,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -36,10 +35,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** 마감 피크를 실제 시간의 1/10로 줄여 재현한다. 고른 피크는 응답 10초를 1초로, 1분을 6초로, 대기 15초를 1.5초로 본다. */
+/** 빈자리 재확인 간격도 운영과 같은 비율이 되도록 고른 피크는 실제 1분 동안 측정한다. */
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = "janovel.ai.concurrency.wait=PT1.5S")
 class ChatConcurrencyTests {
 
     private static final int USERS = 100;
@@ -64,13 +62,12 @@ class ChatConcurrencyTests {
 
     record Result(long userId, int status, String body, long millis) {}
 
-    @BeforeEach
-    void slowModel() {
+    private void slowModel(long responseMillis) {
         when(model.responder()).thenReturn("janovel");
         when(model.reply(any())).thenAnswer(invocation -> {
             mostCalling.accumulateAndGet(calling.incrementAndGet(), Math::max);
             try {
-                Thread.sleep(1_000);
+                Thread.sleep(responseMillis);
                 return new ModelReply("정리했어요.", "", List.of());
             } finally {
                 calling.decrementAndGet();
@@ -85,8 +82,8 @@ class ChatConcurrencyTests {
     }
 
     @Test
-    @DisplayName("고른 피크에서 모든 자리가 차면 실제 대기도 15초의 1/10으로 줄어든다")
-    void steadyPeakScalesSlotWait(@Autowired AiSlots slots) {
+    @DisplayName("모든 자리가 차면 기본 대기 시간 15초가 지난 뒤 AI_BUSY를 반환한다")
+    void steadyPeakUsesDefaultSlotWait(@Autowired AiSlots slots) {
         var held = new ArrayList<OperationLeases.Lease>();
         try {
             for (int i = 0; i < 16; i++) held.add(slots.acquire());
@@ -94,18 +91,19 @@ class ChatConcurrencyTests {
             assertThatThrownBy(slots::acquire).isInstanceOfSatisfying(CustomException.class,
                     error -> assertThat(error.getErrorCode()).isEqualTo(ChatErrorCode.AI_BUSY));
             assertThat(Duration.ofNanos(System.nanoTime() - start))
-                    .isBetween(Duration.ofMillis(1500), Duration.ofSeconds(3));
+                    .isBetween(Duration.ofSeconds(15), Duration.ofSeconds(18));
         } finally {
             held.forEach(OperationLeases.Lease::close);
         }
     }
 
     @Test
-    @DisplayName("1분에 100건이 고르게 오는 마감 피크를 1/10 시간으로 재현하면 실패가 없다")
+    @DisplayName("1분 동안 고르게 보낸 100건이 모두 성공하고 동시 모델 호출은 16건을 넘지 않는다")
     void steadyPeakHasNoFailures() throws Exception {
-        var results = sendAll(60);
+        slowModel(10_000);
+        var results = sendAll(600);
         report("고른 피크", results);
-        assertThat(results).allSatisfy(result -> assertThat(result.status()).isEqualTo(200));
+        assertThat(results).hasSize(USERS).filteredOn(result -> result.status() != 200).isEmpty();
         assertThat(mostCalling.get()).isLessThanOrEqualTo(16);
     }
 
@@ -116,6 +114,7 @@ class ChatConcurrencyTests {
         @Test
         @DisplayName("100건이 한꺼번에 오면 일부는 AI_BUSY로 실패하되 다른 오류는 없고 실패한 사용자의 횟수는 그대로다")
         void burstFailsOnlyAsBusy() throws Exception {
+            slowModel(1_000);
             var results = sendAll(0);
             report("한꺼번에", results);
             assertThat(results).allSatisfy(result -> assertThat(result.status()).isIn(200, 503));
@@ -135,6 +134,7 @@ class ChatConcurrencyTests {
             userIds.add(users.create());
         }
         var requests = new ArrayList<CompletableFuture<Result>>();
+        long next = System.nanoTime();
         for (long userId : userIds) {
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/experience-chat"))
                     .timeout(Duration.ofSeconds(80)).header("Authorization", users.bearerFor(userId))
@@ -142,7 +142,10 @@ class ChatConcurrencyTests {
             long start = System.nanoTime();
             requests.add(http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response ->
                     new Result(userId, response.statusCode(), response.body(), (System.nanoTime() - start) / 1_000_000)));
-            if (gapMillis > 0) Thread.sleep(gapMillis);
+            if (gapMillis > 0) {
+                next += Duration.ofMillis(gapMillis).toNanos();
+                Thread.sleep(Duration.ofNanos(next - System.nanoTime()));
+            }
         }
         CompletableFuture.allOf(requests.toArray(CompletableFuture[]::new)).get();
         return requests.stream().map(CompletableFuture::join).toList();

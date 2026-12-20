@@ -1,5 +1,7 @@
 # AI 동시 처리 확대 Implementation Plan
 
+> 2026-12-18 최초 구현 계획의 기록이다. 2026-12-21에 바꾼 마감 피크 검증 조건은 [요청 제한과 동시 처리](../../planning/13-request-limits.md#검증)를 따른다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** AI 채팅의 서비스 전체 동시 처리 자리를 4에서 16으로 늘리고, 자리가 없거나 OpenAI가 429를 주면 최대 15초 기다린 뒤 "지금 사용자가 많아요"로 실패시킨다.
