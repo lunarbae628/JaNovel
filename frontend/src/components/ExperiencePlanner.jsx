@@ -5,6 +5,7 @@ import {DndContext, useDndContext, DragOverlay, MouseSensor, TouchSensor, pointe
   useDroppable, useDraggable, useSensor, useSensors} from '@dnd-kit/core';
 import {experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
 import {createPlanHistory, editPlan, eligibleRecommendations, planChanged, stalePlan, changedQuestions} from '../experience-plan.js';
+import {useHistoryWarning} from '../navigation.js';
 import {serverErrorMessage} from '../server-errors.js';
 import './experience-planner.css';
 
@@ -272,6 +273,8 @@ function PlanChanges({base, latest, byId}) {
 
 export default function ExperiencePlanner({application, base, first, api, query, contextQuery, saving, onImport, onSave, onClose}) {
   const [history, dispatch] = useReducer(editPlan, base.questions, createPlanHistory);
+  const dirty = planChanged(history);
+  useHistoryWarning(dirty, '저장하지 않은 경험 배치를 버리고 이동할까요?');
   const {rows} = history;
   const plan = rows.map(row => row.experienceIds);
   const items = contextQuery.data ?? [];
@@ -385,7 +388,7 @@ export default function ExperiencePlanner({application, base, first, api, query,
 
   function cancel() {
     if (submitting.current) return;
-    if (planChanged(history)) show({type:'leave'});
+    if (dirty) show({type:'leave'});
     else exit();
   }
 

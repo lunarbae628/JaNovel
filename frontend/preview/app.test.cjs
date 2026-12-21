@@ -98,6 +98,51 @@ test('첫 작성에서 추천을 미리 배치하고 작성 시작을 눌러야 
   assert.ok(await button(page,'초안 만들기').isVisible());
 });
 
+async function editPlacement(page){
+  await page.locator('.plan-launch').click();
+  await page.locator('.board .more').click();
+  await page.locator('.library .item[data-exp="festival"]').click();
+  await page.locator('.board .chip[data-exp="festival"]').waitFor();
+}
+
+test('배치 변경이 있으면 뒤로 가기 취소 시 편집을 유지하고 확인하면 원래 경로로 이동한다',async t=>{
+  const page=await open(t,'/applications',{
+    '/applications':[{...writing,questionCount:1}],
+    '/experiences':[saved,alternate],
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId]),
+  });
+  await page.getByRole('link',{name:'소담식품 자소서 열기'}).click();
+  await editPlacement(page);
+  const editor=page.url();
+  const dialogs=[];
+  page.on('dialog',dialog=>{
+    dialogs.push(dialog.type());
+    return dialogs.length===1 ? dialog.dismiss() : dialog.accept();
+  });
+  await page.goBack();
+  await page.waitForURL(editor);
+  assert.deepEqual(dialogs,['confirm']);
+  assert.equal(await page.locator('.board .chip').count(),2);
+  await page.goBack();
+  await page.getByRole('link',{name:'소담식품 자소서 열기'}).waitFor();
+  assert.deepEqual(dialogs,['confirm','confirm']);
+  await page.goForward();
+  await page.locator('.plan-launch').click();
+  assert.equal(await page.locator('.board .chip').count(),1);
+});
+
+test('배치 편집 중 새로고침을 경고하고 변경을 되돌리면 경고를 해제한다',async t=>{
+  const page=await open(t,'/write/1/2',{
+    '/experiences':[saved,alternate],
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId]),
+  });
+  const shouldWarn=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  await editPlacement(page);
+  assert.equal(await shouldWarn(),true);
+  await button(page.locator('.experience-planner'),'되돌리기').click();
+  assert.equal(await shouldWarn(),false);
+});
+
 test('배치를 바꾸면 실패한 초안의 재시도와 이전 경험 선택이 남지 않는다',async t=>{
   let plan=experiencePlan(writing,[saved.clientId]);
   const requests=[];
