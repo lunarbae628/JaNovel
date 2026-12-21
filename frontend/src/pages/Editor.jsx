@@ -1,6 +1,6 @@
 import React,{lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {Ellipsis,ExternalLink,Files,CloudCheck,BriefcaseBusiness,Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Undo2,Redo2,Loader2,Pencil,Lightbulb} from 'lucide-react';
+import {Ellipsis,ExternalLink,Files,CloudCheck,BriefcaseBusiness,Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Undo2,Redo2,Loader2,Pencil,Lightbulb,LayoutGrid} from 'lucide-react';
 import CompanyInitial from '../components/CompanyInitial.jsx';
 import {AccountButton} from '../components/CareerLayout.jsx';
 import {ImprovementButton} from '../components/ImprovementRequest.jsx';
@@ -16,6 +16,8 @@ import {optionView,comparisonSearch,comparisonReference} from '../option-route.j
 import {newVersionName,editOptionSnapshot,optionSources,sourceName} from '../writing-options.js';
 import AIChat from '../components/AIChat.jsx';
 import AIReview from '../components/AIReview.jsx';
+import ExperiencePlanner from '../components/ExperiencePlanner.jsx';
+import {experiencePlanApi,shouldStartPlan,planWithWriting,saveExperiencePlan,planBusy} from '../experience-plan.js';
 import {useExperiences} from '../use-experiences.js';
 import useWritingChat from '../components/use-writing-chat.js';
 import PostingInsight from '../components/PostingInsight.jsx';
@@ -38,6 +40,7 @@ const loadInlineDiffEditor=()=>import('../components/InlineDiffEditor.jsx');
 const InlineDiffEditor=lazy(loadInlineDiffEditor);
 const ContextImport = lazy(() => import('../components/ContextImport.jsx'));
 const DraftStarter = lazy(() => import('../components/ExperienceSelectionPreview.jsx'));
+const PlannedExperiences = lazy(() => import('../components/ExperienceSelectionPreview.jsx').then(module => ({default:module.PlannedExperiences})));
 const ExperienceDraftDialog = lazy(() => import('../components/ExperienceSelectionPreview.jsx').then(module => ({default:module.ExperienceDraftDialog})));
 const compactViews = [
  ['writing', '본문', FileText, 'writing-panel'],
@@ -242,7 +245,21 @@ function recordSaveError(problem){
 // 작성 이력은 문항마다 다시 열고, 아직 저장하지 않은 새 탭은 같은 자소서 안에서 유지한다.
 export default function Editor({questionKey,...props}){
  const[newQuestion,setNewQuestion]=useState(null);
- return <QuestionEditor key={questionKey} {...props} newQuestion={newQuestion} setNewQuestion={setNewQuestion}/>;
+ const {application,user,essayTemplate,questionSetVersion}=props;
+ const client=useQueryClient();
+ const enabled=!essayTemplate&&Number.isSafeInteger(application.id);
+ const visited=useRef(false);
+ const api=useMemo(()=>experiencePlanApi(serverRequest(),application.id),[application.id,user.accountId]);
+ const queryKey=['experience-plan',user.accountId,application.id,questionSetVersion];
+ const query=useQuery({enabled,queryKey,queryFn:({signal})=>api.get(signal)});
+ const [saving,setSaving]=useState(false);
+ async function save(base,rows){
+  setSaving(true);
+  try{return await saveExperiencePlan(client,queryKey,api,base,rows);}
+  finally{setSaving(false);}
+ }
+ const experiencePlan={enabled,api,query,visited,save,saving,busy:planBusy(enabled,query,saving)};
+ return <QuestionEditor key={questionKey} {...props} experiencePlan={experiencePlan} newQuestion={newQuestion} setNewQuestion={setNewQuestion}/>;
 }
 
 function QuestionEditor({serverQuestionId, sessions, onOpenVersion, ...props}){
@@ -260,7 +277,7 @@ function QuestionEditor({serverQuestionId, sessions, onOpenVersion, ...props}){
 
 function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTemplate,onPreferences,preferences,query,
  essayTemplate,templateReturnPath,draftSync,serverQuestionId,onOpenVersion,submitAnswer,user,onOpenSettings,settingsOpen,
- questionSetVersion,onSaveQuestion,onReloadQuestions,newQuestion,setNewQuestion}){
+ questionSetVersion,onSaveQuestion,onReloadQuestions,newQuestion,setNewQuestion,experiencePlan}){
  const valid=key=>{try{resolveRecord(q,key);return true}catch{return false}};
  const view=optionView(q,query),initialBranch=view.branchId,initialKey=view.comparing?view.target:view.key,initialRecord=resolveRecord(q,initialKey);
  const[workingId,setWorkingId]=useState(initialBranch);
@@ -329,7 +346,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const basisKey=recordKey(right);
  const otherKey=comparing&&(!valid(referenceKey)||referenceKey===basisKey)?comparisonReference(q,basisKey):referenceKey;
  const source=otherKey&&valid(otherKey)?resolveRecord(q,otherKey):record;
- const chat=useWritingChat(serverQuestionId,mode==='read'?record:work,rightOpen&&!adding);
+ const {query:planQuery,visited}=experiencePlan;
+ const planRow=planQuery.data?.questions.find(row=>row.questionId===serverQuestionId);
+ const chat=useWritingChat(serverQuestionId,mode==='read'?record:work,rightOpen&&!adding,planRow?.experienceIds);
  // 비교 상태: 왼쪽에서 고른 구절과 오른쪽 본문 안 위치. 비교 대상이 바뀌거나 본문이 밖에서 바뀌면 새로 시작한다.
  const compareScope=otherKey+'|'+basisKey;
  const[compareSession,setCompareSession]=useState(null),[compareTab,setCompareTab]=useState('all');
@@ -611,7 +630,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  },[work.text,activeId]);
  const[draftDialog,setDraftDialog]=useState(false);
  const[importing,setImporting]=useState(false);
- const historyReady=!adding&&!settingsOpen&&!importing&&!draftDialog&&!tourPanel&&mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
+ const[planner,setPlanner]=useState(null);
+ const historyReady=!planner&&!adding&&!settingsOpen&&!importing&&!draftDialog&&!tourPanel&&mode==='write'&&!comparing&&!aiReference&&textHistory.id===activeId;
  const canUndo=historyReady&&textHistory.history.past.length>0,canRedo=historyReady&&textHistory.history.future.length>0;
  function stepHistory(step){
   if(!(step<0?canUndo:canRedo))return;
@@ -636,10 +656,41 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const mod=typeof navigator!=='undefined'&&/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl+';
  const drafting=chat.pending?.kind==='draft';
  const draftFailure=chat.failure?.request.kind==='draft'&&chat.failure.request.source==='draft:'+activeId?chat.failure:null;
- const showStarter=!manualWriting&&!work.text.trim();
+ const showStarter=!experiencePlan.enabled&&!manualWriting&&!work.text.trim();
  const chatBusy=!!chat.pending||chat.clearing||chat.query.isPending||chat.query.isError;
  const pendingCandidates=chat.query.data?.some(message=>message.candidatesStatus==='pending');
- const {query:contextQuery,importItems}=useExperiences({pickingExperience:importing||(mode==='write'&&showStarter)||draftDialog||pendingCandidates});
+ const showPlan=experiencePlan.enabled&&!!planRow&&mode==='write'&&!aiReference&&!questionForm;
+ const {query:contextQuery,importItems}=useExperiences({pickingExperience:!!planner||showPlan||importing||(mode==='write'&&showStarter)||draftDialog||pendingCandidates});
+ // 첫 조회가 늦어도 이미 쓰기 시작했거나 다른 작업을 연 화면을 가리지 않는다.
+ useEffect(()=>{
+  if(!experiencePlan.enabled||visited.current)return;
+  if(openInsight||mode!=='write'||work.text.trim()||draftSync.recovery||draftDialog||importing||questionForm||
+    modal||sourcePreview||settingsOpen||tourPanel||aiReference||drafting||draftFailure||planQuery.isError){
+   visited.current=true;return;
+  }
+  if(!planQuery.isFetchedAfterMount||planQuery.isFetching)return;
+  visited.current=true;
+  if(shouldStartPlan(a,planQuery.data)&&!document.querySelector('dialog[open],[role="dialog"]')){
+   setPlanner({base:planQuery.data,first:true});
+  }
+ });
+ async function openPlanner(){
+  if(planner||drafting||experiencePlan.busy)return;
+  visited.current=true;
+  let base=planQuery.data;
+  if(planQuery.isError||!base){
+   const result=await planQuery.refetch();
+   if(!mounted.current)return;
+   if(result.isError){setError('경험 배치를 불러오지 못했어요. 다시 시도해 주세요.');return;}
+   if(document.querySelector('dialog[open],[role="dialog"]'))return;
+   base=result.data;
+  }
+  setPlanner({base:planWithWriting(base,serverQuestionId,work.text),first:false});
+ }
+ function closePlanner(saved){
+  setPlanner(null);
+  if(!saved)void planQuery.refetch();
+ }
  async function copyBody(){try{await copyText(mode==='write'?work.text:comparing?source.text:record.text);setCopied(true);setTimeout(()=>setCopied(false),1500)}catch{setError('복사하지 못했어요. 브라우저 권한을 확인해 주세요.')}}
  const shown=mode==='write'?work:comparing?right:record;
  const comparisonInput={text:snapshotCompareText??right.text,label:right.kind==='snapshot'?'스냅샷 본문':'작성 중 본문',
@@ -682,9 +733,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   try{deleteBranch(q,id);}catch(e){setError(errorMessage(e));setModal('');return;}
   removeRecord(()=>draftSync.deleteVersion(id));
  }
- // 본문을 쓰기 시작한 뒤의 경험으로 초안 받기는 AI 채팅 입력 칸 옆에 둔다. 빈 문항은 본문 자리의 경험 고르기를 쓴다.
- const draftAction=mode==='write'&&!showStarter&&<button type="button" className="text-button chat-draft-action" disabled={chatBusy}
-  onClick={()=>{if(work.text.trim())setDraftDialog(true);else{setManualWriting(false);setCompactView('writing');}}}>
+ // 채팅에서 초안을 요청할 때는 배치한 경험을 기본으로 고른 뒤 직접 조정할 수 있다.
+ const draftAction=mode==='write'&&!showStarter&&<button type="button" className="text-button chat-draft-action" disabled={chatBusy||experiencePlan.busy}
+  onClick={()=>{if(experiencePlan.enabled||work.text.trim())setDraftDialog(true);else{setManualWriting(false);setCompactView('writing');}}}>
   {drafting?<><Loader2 size={13} className="draft-starter-spin" aria-hidden="true"/>초안을 쓰고 있어요</>:'경험으로 초안 받기'}</button>;
  const bodyInput=useRef(null);
  function showPassage(quote){
@@ -709,7 +760,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  const chatPanel=<AIChat key={q.id} question={q} chat={chat} draftId={activeId} draftText={work.text} reviewingId={aiReference?.message.id}
   canReview={mode==='write'&&!questionForm&&!recordSaving&&!!work.text.trim()} onPassage={quote=>guard(()=>showPassage(quote))}
-  draftAction={draftAction} draftInChat={mode!=='write'||!showStarter||!draftFailure} contextQuery={contextQuery} onRetryDraft={retryDraft}
+  draftAction={draftAction} draftInChat={mode!=='write'||(!showStarter&&!showPlan)||!draftFailure} contextQuery={contextQuery} onRetryDraft={retryDraft}
   onReview={message=>guard(()=>{reviewCandidate(message);setCompactView('writing')})}/>;
  const actions=[
   {value:'version',label:'새 버전',icon:Plus,run:openNewVersion},
@@ -772,6 +823,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        onClick={()=>guard(openNewQuestion)}><Plus size={16}/></IconButton>
      </nav>
      {!questionForm&&<div className="editor-actions">
+      {experiencePlan.enabled&&<button type="button" className="text-button plan-launch" title="경험 배치" aria-label="경험 배치"
+       disabled={experiencePlan.busy||drafting} onClick={openPlanner}><LayoutGrid size={16}/><span>경험 배치</span></button>}
       <WritingTour onPanel={setTourPanel} mode={mode} hasSnapshots={activeBranch.snapshotIds.length>0} hasOtherVersion={q.branches.length>1}
        snapshotBasis={comparing&&right.kind==='snapshot'} latestMessageId={chat.query.data?.at(-1)?.id}/>
       {(comparing||(mode==='read'&&selected!==defaultRecordKey(q,activeId)))&&
@@ -849,6 +902,8 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
        </div>
       </div>
      </div>}
+     {showPlan&&<Suspense fallback={null}><PlannedExperiences row={planRow} contextQuery={contextQuery}
+      onOpen={openPlanner} onDraft={makeDraft} busy={chatBusy||experiencePlan.busy} drafting={drafting} failure={draftFailure} onRetry={retryDraft}/></Suspense>}
      {!comparing&&sources.length>0&&<div className="option-sources"><span>참고한 버전</span>{sources.map((item,i)=><button key={i} onClick={()=>setSourcePreview(item)}>{item.optionName} · {sourceName(item)}</button>)}</div>}
      {comparing&&!sideBySide?(editingComparison?<Suspense fallback={comparisonPreview}>
       <section className="inline-comparison" aria-label="변경 내용 편집">
@@ -894,9 +949,11 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   {modal==='submission'&&<QuestionSubmissions application={a} currentQuestion={q}
    initialKey={mode==='write'?'draft:'+activeId:comparing?basisKey:recordKey(record)}
    onClose={()=>setModal('')}/>}
+  {planner&&!importing&&<ExperiencePlanner {...planner} application={a} api={experiencePlan.api} query={planQuery} contextQuery={contextQuery}
+   onImport={()=>setImporting(true)} onSave={experiencePlan.save} saving={experiencePlan.saving} onClose={closePlanner}/>}
   {importing&&<Suspense fallback={null}><ContextImport existing={contextQuery.data??[]} importItems={importItems}
    onClose={()=>setImporting(false)} onSaved={()=>setImporting(false)}/></Suspense>}
-  {draftDialog&&!showStarter&&<Suspense fallback={null}><ExperienceDraftDialog importing={importing} onImport={()=>setImporting(true)} contextQuery={contextQuery} application={a} question={q}
+  {draftDialog&&!showStarter&&<Suspense fallback={null}><ExperienceDraftDialog row={planRow} importing={importing} onImport={()=>setImporting(true)} contextQuery={contextQuery} application={a} question={q}
    busy={chatBusy} drafting={drafting} failure={draftFailure} onRetry={retryDraft} onDraft={makeDraft} onClose={()=>setDraftDialog(false)}/></Suspense>}
   {pendingLeave&&<Modal title="검토 중인 내용을 버릴까요?" onClose={()=>setPendingLeave(null)}>
    <p>본문에 적용하지 않은 선택과 직접 고친 내용이 사라져요.</p>

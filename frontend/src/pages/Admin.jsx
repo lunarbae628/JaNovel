@@ -12,7 +12,7 @@ import './admin.css';
 const usagePath = '/admin/ai-usage';
 const membersPath = '/admin/members';
 const tabs = [['/admin','대시보드'],[usagePath,'AI 사용량'],[membersPath,'회원 관리'],[improvementPath,'개선 요청']];
-const features = {chat:'문항 대화',draft:'자소서 초안',experience:'경험 정리',posting:'공고 추출',answerflow:'면접 답변 흐름',insight:'공고 인사이트'};
+const features = {chat:'문항 대화',draft:'자소서 초안',experience:'경험 정리',posting:'공고 추출',answerflow:'면접 답변 흐름',insight:'공고 인사이트',planner:'경험 배치'};
 const number = value => value == null ? '—' : value.toLocaleString('ko-KR');
 const shortDate = date => date.slice(5).replace('-', '/');
 const koreaDate = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);

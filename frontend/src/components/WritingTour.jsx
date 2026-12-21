@@ -56,6 +56,8 @@ function stepsFor(page, {mode, hasSnapshots, hasOtherVersion, snapshotBasis}) {
       '지금 보는 글을 다른 버전이나 스냅샷과 비교해요. 비교 화면에서 ‘사용법’을 누르면 이전 문장을 가져오는 방법도 볼 수 있어요.');
     if (mode==='read') return {steps,aiStart};
     aiStart = steps.length;
+    add('.plan-launch', '문항별 경험 배치',
+      '모든 문항을 보며 경험을 옮길 수 있어요. ‘AI 추천’을 누르면 추천 이유가 보여요.');
     add('.draft-starter-actions', '경험으로 초안 만들기',
       '이 문항에 쓸 경험을 고른 뒤 초안 만들기를 누르세요. 직접 쓰기로 시작해도 돼요.');
     add('.draft-starter .context-actions', '문항에 쓸 경험 준비하기',
@@ -155,7 +157,9 @@ export default function WritingTour({onPanel, mode, hasSnapshots, hasOtherVersio
       const before = tour.steps[i];
       return item.selector===before.selector && item.target===before.target && item.text===before.text;
     })) return;
-    const index = next.steps.findIndex(item=>item.selector===step.selector);
+    // 초안이 도착하면 앞서 본 경험 배치로 돌아가지 않고 피드백 도구로 이어 간다.
+    const index = next.steps.findIndex(item=>item.selector===step.selector ||
+      (step.selector==='.chat-draft-action' && item.selector==='.writing-chat-actions button:first-child'));
     move(next, index>=0 ? index : next.aiStart);
   });
 

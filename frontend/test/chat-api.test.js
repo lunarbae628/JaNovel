@@ -16,9 +16,9 @@ const exchange = {
   assistant:{id:12, clientId:'turn:reply', role:'assistant', text:'답변', candidatesStatus:'pending'},
 };
 
-function chat(client, thread, record) {
+function chat(client, thread, record, plannedIds) {
   let result;
-  function Consumer() {result = record ? useWritingChat(thread.questionId, record) : useChat(thread); return null;}
+  function Consumer() {result = record ? useWritingChat(thread.questionId, record, true, plannedIds) : useChat(thread); return null;}
   renderToStaticMarkup(createElement(QueryClientProvider, {client}, createElement(Consumer)));
   return result;
 }
@@ -43,6 +43,27 @@ test('문항별 모델 선택을 초안과 첨삭에 적용하고 기본값과 �
   await writing().requestChat('기본값');
   assert.deepEqual(requests.map(r => r.model), ['gpt-6-luna', 'gpt-6-luna', undefined]);
   assert.equal('model' in requests[2], false);
+});
+
+test('일회성 초안 선택은 같은 배치에서만 다시 전송하고 배치 정보는 채팅 서버에 보내지 않는다', async t => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const requests = [];
+  t.mock.method(auth, 'bindFetch', () => async (path, init) => {
+    requests.push(JSON.parse(init.body));
+    throw new TypeError('연결 끊김');
+  });
+  const writing = ids => chat(client, question, {kind:'draft', id:1, text:''}, ids);
+  await writing(['saved']).requestDraft(['once']);
+  assert.deepEqual(writing(['saved']).failure.request.experienceIds, ['once']);
+  await writing(['saved']).retry();
+  assert.deepEqual(requests[1], requests[0]);
+  assert.equal('plannedIds' in requests[0], false);
+  assert.equal(writing(['new']).failure, null);
+  assert.equal(writing(['new']).retry(), null);
+  await writing(['new']).requestDraft(['once']);
+  assert.equal(requests.length, 3);
+  assert.notEqual(requests[2].clientId, requests[0].clientId);
 });
 
 test('다시 시도는 기존 모델과 키를 유지하고 모델을 바꿔 보내면 새 요청으로 처리한다', async t => {
