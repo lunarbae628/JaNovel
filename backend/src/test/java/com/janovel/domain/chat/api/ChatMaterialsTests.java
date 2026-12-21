@@ -481,6 +481,24 @@ class ChatMaterialsTests {
     }
 
     @Test
+    @DisplayName("글자 수 제한이 있는 초안에만 제한의 95%를 올림한 최소 글자 수를 보낸다")
+    void setsDraftMinimumOnlyForLimitedDrafts() {
+        var draft = new ChatSend("draft", "draft", "초안", "", null, List.of(experience()), null);
+        var chat = new ChatSend("chat", "chat", "고쳐 줘", "", null, List.of(), null);
+        assertThat(json.readTree(chatMaterials.prepare(user, question, draft).prompt().materials())
+                .path("draftMinChars").asInt()).isEqualTo(665);
+        assertThat(json.readTree(chatMaterials.prepare(user, question, chat).prompt().materials())
+                .has("draftMinChars")).isFalse();
+
+        jdbc.sql("UPDATE essay_questions SET char_limit = 701 WHERE id = ?").param(question).update();
+        assertThat(json.readTree(chatMaterials.prepare(user, question, draft).prompt().materials())
+                .path("draftMinChars").asInt()).isEqualTo(666);
+        jdbc.sql("UPDATE essay_questions SET char_limit = NULL WHERE id = ?").param(question).update();
+        assertThat(json.readTree(chatMaterials.prepare(user, question, draft).prompt().materials())
+                .has("draftMinChars")).isFalse();
+    }
+
+    @Test
     @DisplayName("초안에는 고른 경험과 개인 설정만 보내고 후속 대화는 최근 초안의 경험과 최근 여덟 메시지를 쓴다")
     void buildsPromptFromOwnedMaterials() throws Exception {
         jdbc.sql("""
