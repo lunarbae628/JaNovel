@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {ChevronLeft, ChevronRight, RefreshCw, Search} from 'lucide-react';
 import {remainingQuota} from '../admin-report.js';
@@ -17,7 +17,9 @@ const expiry = new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul',dateStyle
 export default function AdminMembers({setDenied}) {
   const [text,setText] = useState('');
   const [saving,setSaving] = useState(false);
+  const [dirty,setDirty] = useState(false);
   const [pages,setPages] = useState([null]);
+  const selectedRow = useRef(null);
   const before = pages.at(-1);
   const send = serverRequest();
   const onError = error => {if ([401,403].includes(error.status)) setDenied(true);};
@@ -33,26 +35,47 @@ export default function AdminMembers({setDenied}) {
   });
   const detail = useMutation({
     gcTime:0, onError,
-    mutationFn:async id => (await send('GET',path(id))).body,
+    mutationFn:async ({id}) => (await send('GET',path(id))).body,
   });
   const forbidden = [401,403].includes(list.error?.status);
   useEffect(() => {if (forbidden) setDenied(true);}, [forbidden,setDenied]);
-  if (forbidden) return null;
+  const selected = detail.variables;
+  // 새 가입으로 선택한 회원이 밀리면 선택 당시의 목록과 다음 조회 기준을 함께 유지한다.
+  const keepPage = selected?.page && !list.data?.items.some(member => member.id === selected.id);
+  const page = keepPage ? selected.page : list.data;
   const results = search.isIdle ? list : search;
-  const members = search.isIdle ? list.data?.items : search.data;
-  const next = list.data?.nextBefore;
+  const members = search.isIdle ? page?.items : search.data;
+  const next = page?.nextBefore;
+  useLayoutEffect(() => {
+    // 편집 중인 화면은 움직이지 않고 목록 안에서만 선택한 행을 보이게 한다.
+    const row = selectedRow.current;
+    if (!row) return;
+    const list = row.closest('ul');
+    const bounds = list.getBoundingClientRect();
+    const {top,bottom} = row.getBoundingClientRect();
+    if (top < bounds.top) list.scrollTop += top - bounds.top;
+    else if (bottom > bounds.bottom) list.scrollTop += bottom - bounds.bottom;
+  }, [selected?.id,members]);
+  if (forbidden) return null;
+  function canLeave() {
+    return !saving && (!dirty || window.confirm('저장하지 않은 요금제와 한도 변경을 버리고 이동할까요?'));
+  }
   function move(cursors) {
+    if (!canLeave()) return;
+    if (!search.isIdle) {
+      setText('');
+      search.reset();
+    }
     detail.reset();
     setPages(cursors);
   }
-  function showAll() {
-    setText('');
-    search.reset();
-    move([null]);
+  function select(member) {
+    if (detail.data?.member.id === member.id || !canLeave()) return;
+    detail.mutate({id:member.id,page:search.isIdle ? page : null});
   }
   function submit(event) {
     event.preventDefault();
-    if (!text.trim() || search.isPending || saving) return;
+    if (!text.trim() || search.isPending || !canLeave()) return;
     detail.reset();
     search.mutate(text.trim());
   }
@@ -61,7 +84,8 @@ export default function AdminMembers({setDenied}) {
       <header>
         <h2>{search.isIdle ? '회원 목록' : '검색 결과'}</h2>
         {search.isIdle ? list.data && <span>전체 {list.data.total.toLocaleString('ko-KR')}명</span> :
-          <button className="text-button" disabled={saving || search.isPending} onClick={showAll}>전체 목록</button>}
+          <button className="text-button" disabled={saving || search.isPending} onClick={() => move([null])}>전체 목록</button>}
+        {keepPage && <button className="text-button" disabled={saving} onClick={() => move([null])}>새 목록 보기</button>}
       </header>
       <form onSubmit={submit}>
         <label><Search size={17} aria-hidden="true"/>
@@ -75,8 +99,8 @@ export default function AdminMembers({setDenied}) {
       {members?.length === 0 && <p className="admin-empty" role="status">
         {search.isIdle ? '표시할 회원이 없어요.' : '일치하는 회원이 없어요.'}</p>}
       {members?.length > 0 && <ul aria-label="회원 목록">{members.map(member => <li key={member.id}>
-        <button aria-pressed={detail.variables === member.id} disabled={saving}
-          onClick={() => {if (detail.data?.member.id !== member.id) detail.mutate(member.id);}}>
+        <button ref={selected?.id === member.id ? selectedRow : null}
+          aria-pressed={selected?.id === member.id} disabled={saving} onClick={() => select(member)}>
           <span><span><strong>{member.name}</strong> #{member.id}</span><small>{member.email}</small></span>
           <ChevronRight size={17} aria-hidden="true"/>
         </button>
@@ -94,11 +118,11 @@ export default function AdminMembers({setDenied}) {
     {detail.isError && <div><Notice type="error">{serverErrorMessage(detail.error)}</Notice>
       <button className="career-button" onClick={() => detail.mutate(detail.variables)}>다시 시도</button></div>}
     {detail.data && <QuotaEditor key={detail.data.member.id} initial={detail.data} onError={onError}
-      saving={saving} setSaving={setSaving} reload={() => detail.mutate(detail.variables)}/>}
+      saving={saving} setSaving={setSaving} onDirtyChange={setDirty} reload={() => detail.mutate(detail.variables)}/>}
   </div>;
 }
 
-function QuotaEditor({initial,reload,onError,saving,setSaving}) {
+function QuotaEditor({initial,reload,onError,saving,setSaving,onDirtyChange}) {
   const [data,setData] = useState(initial);
   const [plan,setPlan] = useState(data.plan);
   const [inputs,setInputs] = useState(data.overrides);
@@ -120,6 +144,10 @@ function QuotaEditor({initial,reload,onError,saving,setSaving}) {
   });
   const defaults = data.plans.find(item => item.name === plan).limits;
   const changed = invalid || plan !== data.plan || Object.keys(fields).some(key => overrides[key] !== data.overrides[key]);
+  useLayoutEffect(() => {
+    onDirtyChange(changed);
+    return () => onDirtyChange(false);
+  }, [changed,onDirtyChange]);
   const conflict = [404,409].includes(save.error?.status);
   const disabled = !changed || invalid || saving || conflict;
   function edit(next) {

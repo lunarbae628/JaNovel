@@ -257,6 +257,8 @@ test('일반 계정은 운영 통계 주소를 열어도 메뉴를 보거나 통
 const member={id:82,name:'김하늘',email:'sky@example.test'};
 const memberList={items:Array.from({length:20},(_,i)=>({id:102-i,name:'회원'+(102-i),email:(102-i)+'@example.test'})),
   total:21,nextBefore:83};
+const afterSignup={items:[{id:103,name:'회원103',email:'103@example.test'},...memberList.items.slice(0,-1)],
+  total:22,nextBefore:84};
 const inherit={daily:null,dailyDrafts:null,dailyChats:null,dailyExperiences:null,monthly:null,monthlyDrafts:null};
 const free={...inherit,dailyDrafts:3,dailyChats:10,dailyExperiences:10};
 const memberQuota={member,version:'none',day:'2026-12-20',plan:'free',overrides:inherit,effective:free,
@@ -293,6 +295,126 @@ test('회원 관리에서 검색 없이 회원을 넘겨 보고 한도를 연 �
   assert.equal(await page.getByRole('searchbox',{name:'회원 검색'}).inputValue(),'');
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('회원 목록 이동을 취소하면 한도 입력을 유지하고 버리기로 확인해야 다음 페이지를 요청한다',async t=>{
+  let requests=0;
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,
+    '/admin/members':route=>{
+      if (!new URL(route.request().url()).searchParams.has('before')) return route.fulfill({json:memberList});
+      requests++;
+      return route.fulfill({status:429});
+    },
+    '/admin/members/102/quota':{...memberQuota,member:memberList.items[0]},
+  });
+  await page.getByText('회원102',{exact:true}).click();
+  const plan=page.getByLabel('요금제',{exact:true});
+  await plan.selectOption('light');
+  await page.getByLabel('오늘 문항 대화 설정').selectOption('custom');
+  const amount=page.getByLabel('오늘 문항 대화 횟수');
+  await amount.fill('1');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await button(page,'다음').click();
+  await frames(page);
+  assert.equal(requests,0);
+  assert.equal(await plan.inputValue(),'light');
+  assert.equal(await amount.inputValue(),'1');
+  page.once('dialog',dialog=>dialog.accept());
+  await button(page,'다음').click();
+  await button(page,'다시 시도').waitFor();
+  assert.equal(requests,1);
+  assert.equal(await plan.count(),0);
+});
+
+test('회원 관리에서 전체 목록 복귀와 재검색, 다른 회원 선택을 취소해도 편집값이 남는다',async t=>{
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,'/admin/members/search':[member,memberList.items[0]],
+    '/admin/members/82/quota':memberQuota,
+  });
+  await selectMember(page);
+  const plan=page.getByLabel('요금제',{exact:true});
+  await plan.selectOption('light');
+  const dialogs=[];
+  page.on('dialog',dialog=>{dialogs.push(dialog.type());return dialog.dismiss();});
+  await button(page,'전체 목록').click();
+  assert.equal(await page.getByRole('searchbox',{name:'회원 검색'}).inputValue(),'하늘');
+  await button(page,'검색').click();
+  await page.getByText('회원102',{exact:true}).click();
+  assert.equal(await plan.inputValue(),'light');
+  await button(page,'취소').click();
+  await button(page,'전체 목록').click();
+  await page.getByRole('heading',{name:'회원 목록'}).waitFor();
+  assert.deepEqual(dialogs,['confirm','confirm','confirm']);
+});
+
+test('회원 목록 갱신으로 선택한 회원이 밀리면 편집 중인 페이지를 유지하고 새 목록을 따로 연다',async t=>{
+  let data=memberList;
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,
+    '/admin/members':route=>route.fulfill({json:data}),
+    '/admin/members/83/quota':{...memberQuota,member:memberList.items.at(-1)},
+  });
+  const list=page.getByRole('list',{name:'회원 목록'});
+  await list.getByText('회원83',{exact:true}).click();
+  const plan=page.getByLabel('요금제',{exact:true});
+  await plan.selectOption('light');
+  data=afterSignup;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('전체 22명').waitFor();
+  assert.equal(await list.getByRole('button',{name:/회원83/,pressed:true}).count(),1);
+  assert.equal(await list.getByRole('button').count(),20);
+  page.once('dialog',dialog=>dialog.dismiss());
+  await button(page,'새 목록 보기').click();
+  assert.equal(await plan.inputValue(),'light');
+  await button(page,'취소').click();
+  await button(page,'새 목록 보기').click();
+  await list.getByText('회원103',{exact:true}).waitFor();
+  assert.equal(await plan.count(),0);
+  assert.equal(await list.getByText('회원83',{exact:true}).count(),0);
+});
+
+test('회원 목록 맨 아래 회원을 선택해도 상세가 열린 뒤 선택한 행이 보인다',async t=>{
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,'/admin/members/83/quota':{...memberQuota,member:memberList.items.at(-1)},
+  });
+  const list=page.getByRole('list',{name:'회원 목록'});
+  await list.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await list.getByText('회원83',{exact:true}).click();
+  await page.getByLabel('요금제',{exact:true}).waitFor();
+  await frames(page);
+  const box=await list.boundingBox();
+  const row=await list.getByRole('button',{pressed:true}).boundingBox();
+  assert.ok(row.y>=box.y-1 && row.y+row.height<=box.y+box.height+1);
+});
+
+test('회원 목록 자동 갱신은 휴대폰에서 편집 위치를 옮기지 않고 권한 회수 시 입력도 가린다',async t=>{
+  let data=memberList;
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,
+    '/admin/members':route=>data ? route.fulfill({json:data}) : route.fulfill({status:403}),
+    '/admin/members/102/quota':{...memberQuota,member:memberList.items[0]},
+  });
+  await page.setViewportSize({width:390,height:800});
+  await page.getByText('회원102',{exact:true}).click();
+  await page.getByLabel('이번 달 전체 설정').selectOption('custom');
+  const amount=page.getByLabel('이번 달 전체 횟수');
+  await amount.fill('12');
+  const save=button(page,'변경 저장');
+  await save.scrollIntoViewIfNeeded();
+  await frames(page);
+  const start=await save.boundingBox();
+  data=afterSignup;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('전체 22명').waitFor();
+  await frames(page);
+  assert.equal(await amount.inputValue(),'12');
+  assert.ok(Math.abs((await save.boundingBox()).y-start.y)<1);
+  data=null;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  assert.equal(await amount.count(),0);
+  assert.equal(await page.getByRole('list',{name:'회원 목록'}).count(),0);
 });
 
 test('회원 목록 권한을 잃으면 열린 회원 정보도 가린다',async t=>{
