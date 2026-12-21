@@ -14,20 +14,23 @@ export const experienceSearchPrompt = `지금 대화와 네가 기억하는 내�
 5. 각 경험을 원래 기록과 다시 대조해 줘. 처음 시도한 방법의 한계와 방향을 바꾼 계기, 단계별로 확인한 결과가 빠졌다면 보충해 줘. 여러 지표를 측정했다면 지표마다 무엇을 어떤 조건에서 비교했고 전후 값이 어땠는지 남겨 줘. 수치가 없으면 실제로 관찰한 변화나 받은 피드백을 적어 줘.
 경험이 많아도 한 건의 근거를 줄이지 말고, 길어지면 한 묶음에 담는 건수를 줄여 줘. 한 사건의 내용은 한 항목에 모두 담아 줘.`;
 
+const exampleIntro = '아래는 형식 예시야. 예시의 사건과 수치는 내 경력에 넣지 마.';
 export const importPrompt = `${experienceSearchPrompt}
-아래 JSON 형식으로만 답해 줘. 경험, 프로젝트, 학력, 기술, 자격증, 수상 중 하나로 분류해.
+경험, 프로젝트, 학력, 기술, 자격증, 수상 중 하나로 분류해.
 category는 분류, title은 제목(200자), organization은 기관(200자), period는 기간(100자)이야.
 경험·프로젝트에는 situation(상황, 1,000자), task(역할·과제, 1,000자), action(행동, 3,000자), result(결과, 1,000자)를 써 줘.
 학력·기술·자격증·수상에는 content(내용, 4,000자)를 써 줘. 해당 분류에 없는 칸은 포함하지 마.
 제목과 분류를 정할 수 없는 항목은 빼고, 나머지 칸은 모르면 빈 문자열로 둬.
-한 번에 최대 100개까지 담아 줘. 아래는 형식 예시야. 예시 자체는 내 경력에 넣지 마.
+답변에는 아래 형식의 JSON 코드 블록만 써 줘. 한 묶음에 최대 100개씩 담고, 묶음마다 코드 블록을 하나씩 완성해 줘. 다음 묶음은 아직 쓰지 않은 항목부터 이어 가 줘.
+${exampleIntro}
 {"items":[
   {"category":"경험","title":"행사 접수 줄 혼선 줄이기","organization":"","period":"","situation":"예약자와 현장 신청자의 접수대가 달라 방문객이 기다린 뒤에야 줄을 잘못 선 걸 알았다.","task":"이틀간 행사 입구에서 줄을 안내하고 혼선이 생기는 지점을 파악했다.","action":"첫날에는 접수대에 안내판을 붙였지만 줄 뒤에서는 앞사람에 가려 보이지 않았다. 둘째 날에는 줄이 시작되는 입구로 안내판을 옮기고 예약 여부를 먼저 물어 각 접수대로 안내했다.","result":"이틀 모두 개장 후 30분 동안 접수 담당자가 줄을 바꾸도록 안내한 인원을 세어 보니 첫날 12명에서 둘째 날 3명으로 줄었다."},
   {"category":"경험","title":"행사 교대 때 미처리 문의 인계","organization":"","period":"","situation":"교대 후 방문객이 앞서 남긴 문의를 다시 설명해야 했다.","task":"다음 근무자에게 답변이 남은 문의를 인계했다.","action":"구두로 전달하면 바쁜 시간에 놓치기 쉬워 문의 내용과 답변 여부를 함께 적고 교대 때 미처리 건을 같이 확인했다.","result":"다음 근무자가 기록을 보고 앞서 접수한 문의에 이어서 답했다."}
 ]}`;
 
 const categories = new Map(experienceCategories.flatMap(([key,label]) => [[key,key],[label,key]]));
-function readRows(text) {
+function jsonBlocks(text) {
+  const blocks = [];
   let start = 0, depth = 0, inString = false;
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
@@ -41,27 +44,47 @@ function readRows(text) {
       inString = true;
     } else if (depth && (char === ']' || char === '}')) {
       if (--depth > 0) continue;
-      try {
-        const value = JSON.parse(text.slice(start, i+1));
-        const rows = Array.isArray(value) ? value : value.items;
-        if (Array.isArray(rows)) return rows;
-      } catch { /* [경력 요약] 같은 머리말 뒤의 JSON을 계속 찾는다. */ }
+      const before = text.slice(0,start).trimEnd();
+      if (before.endsWith(exampleIntro) || before.endsWith(exampleIntro + '\\')) continue;
+      blocks.push(text.slice(start, i+1));
     }
   }
+  if (depth) blocks.push(text.slice(start));
+  return blocks;
+}
+
+function readRows(text) {
+  const batches = [];
+  // 설명의 괄호가 다음 코드 블록까지 이어지지 않도록 경계마다 새로 읽는다.
+  const sections = text.split(/^[ \t]*```(?:json)?[ \t]*\r?$/im);
+  for (const block of sections.flatMap(jsonBlocks)) {
+    let value;
+    try {
+      value = JSON.parse(block);
+    } catch {
+      // 정상 JSON은 그대로 두고 Markdown 복사로 깨진 묶음만 복구한다.
+      const restored = block.replace(/\\(?=\r?\n)/g, '')
+        .replace(/^(?:[ \t]|&#x20;)+/gim, ' ')
+        .replace(/\\+(?=[~@])/g, slashes => slashes.slice(slashes.length % 2));
+      try {
+        value = JSON.parse(restored);
+      } catch {
+        // [경력 요약] 같은 머리말만 건너뛰고 깨진 묶음은 키 순서와 무관하게 알린다.
+        if (/^(?:\{\s*"|\[\s*\{)/.test(restored) || /"items"\s*:/.test(restored)) return;
+        continue;
+      }
+    }
+    if (Array.isArray(value) && value.length && value.every(Number.isInteger)) continue; // 출처 번호 [1, 2]
+    const rows = Array.isArray(value) ? value : value.items;
+    if (Array.isArray(rows)) batches.push(rows);
+    else if ('items' in value) return;
+  }
+  if (batches.length) return batches.flat();
 }
 
 export function parseImport(text) {
-  const block = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const source = block ? block[1] : text;
-  let rows = readRows(source);
-  // 일부 Markdown 복사본은 줄바꿈과 들여쓰기를 텍스트로 넣는다. 정상 JSON을 먼저 읽어 원문을 보존한다.
-  if (!rows && /\\\r?\n[ \t]*&#x20;/i.test(source)) {
-    const restored = source.replace(/\\(?=\r?\n)/g, '')
-      .replace(/^(?:[ \t]|&#x20;)+/gim, ' ')
-      .replace(/(\\+)~/g, (_, slashes) => slashes.slice(0, slashes.length - slashes.length % 2) + '~');
-    rows = readRows(restored);
-  }
-  if (!rows) return {items:[], skipped:0, error:'형식을 읽지 못했어요. AI 답을 그대로 붙여 넣어 주세요.'};
+  const rows = readRows(text);
+  if (!rows) return {items:[], skipped:0, error:'형식을 읽지 못했어요. 각 묶음이 끝까지 복사됐는지 확인해 주세요.'};
 
   const items = [];
   for (const row of rows) {
@@ -94,8 +117,22 @@ export function needsCheck(item) {
 }
 
 export const normalizedTitle = title => title.replace(/\s+/g, '').toLowerCase();
+const titleKey = item => item.category + ':' + normalizedTitle(item.title);
 export function isDuplicate(item, existing) {
-  return existing.some(row => row.category === item.category && normalizedTitle(row.title) === normalizedTitle(item.title));
+  const key = titleKey(item);
+  return existing.some(row => titleKey(row) === key);
+}
+
+export function initialImportSelection(items, existing) {
+  const seen = new Set(existing.map(titleKey));
+  const selected = [];
+  for (const item of items) {
+    const key = titleKey(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    selected.push(item.clientId);
+  }
+  return selected;
 }
 
 export function shouldShowExperienceIntro({items, isPending, isError}, preferences) {

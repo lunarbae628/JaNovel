@@ -3,7 +3,7 @@ import {Check, Copy} from 'lucide-react';
 import {useExperienceInbox} from '../use-experience-inbox.js';
 import {InboxPreview, useInboxPreview} from './ExperienceInbox.jsx';
 import {PreviewItems} from './ImportPreview.jsx';
-import {importPrompt, isDuplicate, parseImport} from '../experience-import.js';
+import {importPrompt, initialImportSelection, parseImport} from '../experience-import.js';
 import {serverErrorMessage} from '../server-errors.js';
 import {copyText, Field, Modal, Notice} from './UI.jsx';
 import ImportGuide, {LiveConnectionGuide} from './ImportGuide.jsx';
@@ -34,7 +34,7 @@ export default function ContextImport({existing, importItems, onClose, onSaved})
     const parsed = parseImport(text);
     if (parsed.error) {setError(parsed.error); return;}
     setPreview({...parsed, text});
-    setSelected(parsed.items.filter(item => !isDuplicate(item, existing)).map(item => item.clientId));
+    setSelected(initialImportSelection(parsed.items, existing));
     go(2);
   }
   async function save() {
