@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -74,6 +75,40 @@ class AdminMemberControllerTests {
     }
 
     @Test
+    @Transactional
+    @DisplayName("검색 없이 최근 회원 20명을 보고 새 가입이 있어도 마지막 회원 번호부터 중복 없이 이어 본다")
+    void listMembers() throws Exception {
+        long first = users.create();
+        for (int i = 0; i < 18; i++) users.create();
+        long last = users.create();
+        long total = jdbc.sql("SELECT count(*) FROM users").query(Long.class).single();
+        mvc.perform(get(MEMBERS).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.total").value(total)).andExpect(jsonPath("$.items.length()").value(20))
+                .andExpect(jsonPath("$.items[0].id").value(last))
+                .andExpect(jsonPath("$.items[19].id").value(first))
+                .andExpect(jsonPath("$.nextBefore").value(first));
+        users.create();
+        mvc.perform(get(MEMBERS).param("before", Long.toString(first)).header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(member))
+                .andExpect(jsonPath("$.items[0].name").value("달빛"))
+                .andExpect(jsonPath("$.items[0].email").value("member@example.test"))
+                .andExpect(jsonPath("$.items[0].accountId").doesNotExist())
+                .andExpect(jsonPath("$.items[1].id").value(admin));
+        mvc.perform(get(MEMBERS).param("before", "1").header("Authorization", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.nextBefore").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "abc"})
+    @DisplayName("회원 목록의 잘못된 다음 조회 기준을 거절한다")
+    void invalidCursor(String before) throws Exception {
+        mvc.perform(get(MEMBERS).param("before", before).header("Authorization", token))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("운영자만 이름·이메일·회원 번호로 검색하고 빈 검색이나 와일드카드로 회원 전체를 열 수 없다")
     void searchMembers() throws Exception {
         for (String query : new String[]{"달빛", "MEMBER@EXAMPLE.TEST", String.valueOf(member)}) {
@@ -87,11 +122,11 @@ class AdminMemberControllerTests {
     }
 
     @Test
-    @DisplayName("로그인하지 않거나 운영자 권한이 없거나 회수되면 회원 검색·조회·저장을 모두 차단한다")
+    @DisplayName("로그인하지 않거나 운영자 권한이 없거나 회수되면 회원 목록·검색·조회·저장을 모두 차단한다")
     void access() throws Exception {
         jdbc.sql("UPDATE users SET role='USER' WHERE id=?").param(admin).update();
         for (var request : new org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder[]{
-                post(MEMBERS + "/search"), get(path), put(path)}) {
+                get(MEMBERS), post(MEMBERS + "/search"), get(path), put(path)}) {
             mvc.perform(request).andExpect(status().isUnauthorized());
             mvc.perform(request.header("Authorization", token)).andExpect(status().isForbidden());
         }

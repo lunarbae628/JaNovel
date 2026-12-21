@@ -1,6 +1,7 @@
 package com.janovel.domain.admin.api;
 
 import com.janovel.domain.admin.app.AdminMembers;
+import com.janovel.domain.admin.dto.MemberPage;
 import com.janovel.domain.admin.dto.MemberQuota;
 import com.janovel.domain.admin.dto.MemberQuota.Change;
 import com.janovel.domain.admin.dto.MemberQuota.Member;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +31,15 @@ class AdminMemberController {
 
     AdminMemberController(AdminMembers members) {
         this.members = members;
+    }
+
+    @GetMapping
+    @Operation(summary = "회원 목록 조회", description = "회원 번호가 큰 순서로 20명씩 조회한다. 다음 목록은 응답의 nextBefore를 before로 보낸다.")
+    @ApiResponse(responseCode = "200", description = "회원 번호, 이름, 이메일과 전체 인원, 다음 조회 기준")
+    @ApiResponse(responseCode = "400", description = "조회 기준이 양의 정수가 아님")
+    ResponseEntity<MemberPage> list(
+            @Parameter(description = "이 번호보다 작은 회원만 조회") @RequestParam(required = false) @Positive Long before) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(members.list(before));
     }
 
     @PostMapping("/search")

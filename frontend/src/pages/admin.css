@@ -132,7 +132,7 @@ a.admin-metric:hover small,.admin-panel header a:hover {text-decoration:underlin
 .member-search label svg {position:absolute;left:11px;color:var(--hint)}
 .member-search input {width:100%;height:41px;padding-left:34px;font-size:14px}
 .member-search .admin-empty {font-size:14px;word-break:keep-all}
-.member-search .admin-empty svg {margin-bottom:12px;color:#6482ba}
+.member-search header>span,.member-pages {font-size:13px;color:var(--hint)}
 .member-search ul {list-style:none;margin:14px 0 0;padding:0;max-height:480px;overflow:auto}
 .member-search li+li {border-top:1px solid var(--line)}
 .member-search li button {width:100%;text-align:left;padding:13px 10px;justify-content:space-between;border-radius:8px}
@@ -140,6 +140,16 @@ a.admin-metric:hover small,.admin-panel header a:hover {text-decoration:underlin
 .member-search li strong {color:var(--ink);font-size:15px;margin-right:5px}
 .member-search li svg {flex:none}
 .member-search li small {display:block;font-size:13px;margin-top:4px}
+.member-search li button>span {min-width:0;flex:1}
+.member-pages,.member-pages button {display:flex;align-items:center;gap:5px}
+.member-pages {justify-content:space-between;border-top:1px solid var(--line);padding-top:10px}
+.member-pages button {padding:8px;color:var(--primary);border-radius:8px;font-weight:600}
+.member-pages button:enabled:hover {background:var(--career-active)}
+.member-pages button:disabled {color:var(--hint);opacity:.5}
+@container (min-width:600px) {
+  .searching .member-search li button>span {display:flex;align-items:center;gap:14px;justify-content:space-between}
+  .searching .member-search li small {margin:0;text-align:right}
+}
 .member-search li button,.quota-editor header>div,.quota-editor header small,.quota-plan>span {color:var(--hint);font-size:13px;overflow-wrap:anywhere}
 .quota-editor header>div {min-width:0;flex:1}
 .quota-editor header h2 {margin-bottom:4px}

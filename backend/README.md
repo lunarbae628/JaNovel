@@ -300,6 +300,7 @@ JaNovel AI의 문항 대화와 경험 정리 모두 `local` 프로필에서만 �
 
 모든 프로필에서 현재 `ADMIN` 역할이 필요하다. 개인 사용 횟수는 한국 날짜 기준으로 `ai_quota_requests`에서 확정한 요청과 만료 전 예약을 함께 센다. 비용 집계용 `ai_usage`와 구분한다.
 
+- `GET /api/admin/members`는 회원 번호가 큰 순서로 20명씩 번호·이름·이메일(`items`)과 전체 회원 수(`total`)를 반환한다. 다음 목록은 `?before={nextBefore}`로 조회한다. 마지막 목록의 `nextBefore`는 `null`이다.
 - `POST /api/admin/members/search`에 `{"query":"검색어"}`를 보낸다. 숫자만 입력하면 회원 번호로 찾고 그 외에는 이름과 이메일에서 대소문자를 구분하지 않고 최대 20명을 찾는다. 검색어는 URL에 넣지 않는다.
 - `GET /api/admin/members/{id}/quota`는 현재 지정과 종료 시각(`endsAt`, 기한이 없으면 `null`), 선택 가능한 요금제, 개인 설정(`overrides`), 이벤트를 반영한 한도(`effective`), 사용량(`usage`)을 반환한다. 응답 본문의 `version`은 현재 지정 내용만 반영하고 미지정이면 `none`이다. 사용량과 이벤트는 별도로 바뀔 수 있어 `ETag`는 반환하지 않는다.
 - `PUT /api/admin/members/{id}/quota`에 조회한 `version`을 `If-Match`로 보내고 `plan`과 `overrides` 여섯 항목을 모두 보낸다. 각 한도는 -1부터 2,147,483,647까지의 JSON 정수 또는 명시적인 `null`만 허용한다. 빈 문자열과 숫자 문자열은 400으로 거절한다.

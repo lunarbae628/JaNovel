@@ -1,5 +1,6 @@
 package com.janovel.domain.admin.app;
 
+import com.janovel.domain.admin.dto.MemberPage;
 import com.janovel.domain.admin.dto.MemberQuota;
 import com.janovel.domain.admin.dto.MemberQuota.Change;
 import com.janovel.domain.admin.dto.MemberQuota.Member;
@@ -21,12 +22,26 @@ import static com.janovel.domain.admin.exception.MemberErrorCode.*;
 
 @Service
 public class AdminMembers {
+    private static final int PAGE_SIZE = 20;
     private final JdbcClient jdbc;
     private final AiQuota quota;
 
     public AdminMembers(JdbcClient jdbc, AiQuota quota) {
         this.jdbc = jdbc;
         this.quota = quota;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public MemberPage list(Long before) {
+        var items = jdbc.sql("""
+                SELECT id, name, email FROM users
+                WHERE :before::bigint IS NULL OR id < :before
+                ORDER BY id DESC LIMIT :limit
+                """).param("before", before).param("limit", PAGE_SIZE + 1).query(Member.class).list();
+        boolean more = items.size() > PAGE_SIZE;
+        var page = more ? items.subList(0, PAGE_SIZE) : items;
+        long total = jdbc.sql("SELECT count(*) FROM users").query(Long.class).single();
+        return new MemberPage(page, total, more ? page.getLast().id() : null);
     }
 
     public List<Member> search(String query) {
