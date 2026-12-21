@@ -183,6 +183,32 @@ test('100건과 37건으로 나눈 답변을 함께 붙여 넣으면 모든 묶�
   }
 });
 
+test('묶음 사이에 경험 한 건만 담은 객체가 있어도 원래 순서와 상세 내용을 유지한다', () => {
+  const single = {category:'경험', title:'교대 인계', action:'남은 문의를 교대 전에 함께 확인했다.'};
+  const blocks = [{items:[record]}, single, [{category:'경험', title:'행사 안내'}]];
+  const parsed = parseImport(blocks.map(value => fence(JSON.stringify(value))).join('\n'));
+  assert.equal(parsed.error, '');
+  assert.deepEqual(parsed.items.map(item => item.title), [record.title.trim(), '교대 인계', '행사 안내']);
+  assert.equal(parsed.items[1].action, single.action);
+  assert.equal(parsed.skipped, 0);
+});
+
+test('형식을 알 수 없는 경험 묶음이 섞이면 일부만 가져오지 않고 오류를 알린다', () => {
+  const valid = fence(JSON.stringify({items:[record]}));
+  const unknown = fence(JSON.stringify({experiences:[{category:'경험', title:'행사 안내'}]}));
+  const parsed = parseImport([valid, unknown, valid].join('\n'));
+  assert.ok(parsed.error);
+  assert.deepEqual(parsed.items, []);
+});
+
+test('설명 속 빈 중괄호는 경험 묶음으로 세지 않는다', () => {
+  const answer = '각 경험을 {} 안에 적었어요.\n' + fence(JSON.stringify({items:[record]}));
+  const parsed = parseImport(answer);
+  assert.equal(parsed.error, '');
+  assert.deepEqual(parsed.items.map(item => item.title), [record.title.trim()]);
+  assert.equal(parsed.skipped, 0);
+});
+
 test('설명에 닫히지 않은 괄호가 있어도 뒤따르는 코드 블록은 따로 읽는다', () => {
   const first = fence(JSON.stringify({items:[record]}));
   const last = fence(JSON.stringify([{category:'경험', title:'행사 안내'}]));
