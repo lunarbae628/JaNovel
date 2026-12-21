@@ -3,11 +3,12 @@ import {ArrowRight, AudioLines, Clock3, Pause, Play, Volume2} from 'lucide-react
 import InterviewOrb from '../components/InterviewOrb.jsx';
 import {ImprovementButton} from '../components/ImprovementRequest.jsx';
 import {Modal, Notice} from '../components/UI.jsx';
-import {interviewFor, practiceModeLabels, startPracticeRecord, timecode} from '../interview.js';
+import {interviewRoundView, practiceModeLabels, startPracticeRecord, timecode} from '../interview.js';
 import {uid} from '../model.js';
 
-export function InterviewPractice({application, session, navigate, onChange, onOpen, beforeRecord, saveRecord}) {
-  const [questions, setQuestions] = useState(() => session?.questions || interviewFor(application).questions);
+export function InterviewPractice({application, session, query = new URLSearchParams(), navigate, onChange, onOpen, beforeRecord, saveRecord}) {
+  const {questions:savedQuestions, round} = interviewRoundView(application, query);
+  const [questions, setQuestions] = useState(() => session?.questions || savedQuestions);
   const finishing = useRef(false);
   const finishedRecord = useRef(null);
   const mode = session?.mode || 'expected';
@@ -19,6 +20,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
   const [error, setError] = useState('');
   const playback = useRef({sequence: 0, timer: 0, started: false});
   const root = '/interviews/' + application.id;
+  const setupPath = root + '?tab=practice' + (round ? '&round=' + encodeURIComponent(round.id) : '');
   const question = questions[index];
   const lastQuestion = index === questions.length - 1;
 
@@ -31,7 +33,6 @@ export function InterviewPractice({application, session, navigate, onChange, onO
   useEffect(() => cancelPlayback, []);
   // 로그인 작업공간이면 열 때 서버의 면접 준비를 받는다. 이 기기에 질문이 없던 채로 열었으면 받은 질문으로 연습한다.
   useEffect(() => { onOpen?.(application.id); }, [application.id, onOpen]);
-  const savedQuestions = interviewFor(application).questions;
   useEffect(() => {
     if (!session && !questions.length && savedQuestions.length) setQuestions(savedQuestions);
   }, [session, questions.length, savedQuestions]);
@@ -90,7 +91,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
 
   async function finish() {
     if (!question) {
-      navigate(root + '?tab=practice');
+      navigate(setupPath);
       return;
     }
     if (finishing.current) return;
@@ -99,7 +100,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
       await beforeRecord?.();
       finishedRecord.current ??= startPracticeRecord(uid('practice'), questions.slice(0,index+1),elapsed,new Date().toISOString(),mode);
       await saveRecord(finishedRecord.current);
-      navigate(root + '/' + finishedRecord.current.id);
+      navigate(root + '/' + finishedRecord.current.id + (round ? '?round=' + encodeURIComponent(round.id) : ''));
     } catch(cause) {
       setEnding(false);
       setError(cause.message || '연습 기록을 저장하지 못했어요. 다시 시도해 주세요.');
@@ -175,7 +176,7 @@ export function InterviewPractice({application, session, navigate, onChange, onO
       </> : <div className="career-content">
         <ImprovementButton compact/>
         <p>연습할 질문을 먼저 추가해 주세요.</p>
-        <a className="career-button" href={root + '?tab=practice'}>모의면접 설정</a>
+        <a className="career-button" href={setupPath}>모의면접 설정</a>
       </div>}
     </div>
     {ending && <Modal title="모의면접을 종료할까요?" className="interview-modal" onClose={() => setEnding(false)}>

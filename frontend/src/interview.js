@@ -1,4 +1,4 @@
-import {interviewPreparationList} from './interview-query.js';
+import {interviewPreparationList, interviewRounds, plannedInterviews} from './interview-query.js';
 
 export const emptyInterview = () => ({questions: [], records: [], source: ''});
 
@@ -61,7 +61,29 @@ export function timecode(seconds) {
 export const maxInterviewQuestions = 200;
 export function addQuestionFromDraft(interview, draft) {
   if (!draft.prompt.trim() || interview.questions.length >= maxInterviewQuestions) return null;
-  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,answer:draft.answer || ''}]};
+  return {...interview,questions:[...interview.questions,{id:'question-'+crypto.randomUUID(),prompt:draft.prompt,answer:draft.answer || '',
+    ...(draft.roundId && {roundId:draft.roundId})}]};
+}
+
+export function interviewRoundView(application, query, {defaultRoundId, addingRoundId} = {}) {
+  const {questions} = interviewFor(application);
+  const rounds = interviewRounds(application);
+  const first = rounds[0]?.id;
+  const roundOf = question => question.roundId || first;
+  const ids = new Set(rounds.map(round => round.id));
+  // 아직 입력 중인 첫 질문도 일정 삭제 시 원래 회차에 남겨 저장할 곳을 다시 고르게 한다.
+  for (const roundId of [...questions.map(item => item.roundId), addingRoundId]) {
+    if (roundId && !ids.has(roundId)) {
+      ids.add(roundId);
+      rounds.push({id:roundId, title:'삭제된 일정 ' + (rounds.length + 1), removed:true});
+    }
+  }
+  if (!first && rounds.length) rounds.unshift({id:'',title:'일정 미정'});
+  const selected = questions.find(item => item.id === query.get('question'));
+  const requested = query.get('round') ?? (selected && roundOf(selected)) ?? defaultRoundId;
+  const round = rounds.find(item => item.id === requested) ?? plannedInterviews(application)[0] ?? rounds[0];
+  const forRound = id => questions.filter(item => (roundOf(item) || '') === (id || ''));
+  return {rounds, round, questions:forRound(round?.id), forRound};
 }
 export function materialAnswers(rows) {
   return rows.map(({questionId, position, prompt, label, body}) =>
@@ -74,7 +96,7 @@ export function interviewDirectory(summaries, today) {
   const companies = interviewPreparationList(summaries, today).map(summary => {
     const {events} = summary;
     const next = events.find(event => event.date && (event.endDate || event.date) >= today);
-    return {...summary, events, next};
+    return {...summary, next, rounds:interviewRounds(summary.application)};
   });
   const dateKey = ({next}) => next ? next.date + (next.time || '') : '9999';
   companies.sort((a, b) => dateKey(a).localeCompare(dateKey(b)));

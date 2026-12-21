@@ -281,9 +281,9 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
   </>;
 }
 
-export function EventForm({event, allowUndated = false, fixedType, children, onSubmit, onClose, onReload, submitDisabled = false}) {
+export function EventForm({event, allowUndated = false, fixedType, suggestedTitle = '', children, onSubmit, onClose, onReload, submitDisabled = false}) {
   const [data, setData] = useState(() => ({
-    id:uid('event'), version:0, title: fixedType || '', type: fixedType || '면접', date: '', time: '', note: '', ...event,
+    id:uid('event'), version:0, type: fixedType || '면접', date: '', time: '', note: '', ...event,
   }));
   const [error, setError] = useState('');
   const [conflict,setConflict]=useState(false);
@@ -294,7 +294,7 @@ export function EventForm({event, allowUndated = false, fixedType, children, onS
   async function submit(formEvent) {
     formEvent.preventDefault();
     if (submitDisabled) return;
-    const title = data.title.trim();
+    const title = (data.title ?? suggestedTitle).trim();
     if (!title) {setError('일정 제목을 입력해 주세요.'); return;}
     const {date, time, endTime = '', note, type} = data;
     const endDate = hasEnd && data.endDate ? data.endDate : date;
@@ -311,7 +311,7 @@ export function EventForm({event, allowUndated = false, fixedType, children, onS
 
   return <form onSubmit={submit}>
     {children}
-    <Field label="일정 제목"><input value={data.title} onChange={e => change('title', e.target.value)}
+    <Field label="일정 제목"><input value={data.title ?? suggestedTitle} onChange={e => change('title', e.target.value)}
       maxLength={100} required/></Field>
     {!fixedType && !data.deadline && <Dropdown field label="종류" value={data.type}
       options={[...new Set([...applicationEventTypes, data.type])]} onChange={value => change('type', value)}/>}

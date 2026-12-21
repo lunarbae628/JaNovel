@@ -46,8 +46,6 @@
 .flow-add:hover:not(:disabled) { background: var(--surface); }
 .flow-add span { color: var(--hint); font-size: 12px; font-weight: 500; }
 @container (max-width: 380px) {
-  .interview-sheet-toolbar h2 { flex-basis: 100%; }
-  .interview-sheet-toolbar .interview-add { margin-left: auto; }
   .interview-question-preview .flow-keywords { padding-left: 0; }
 }
 @media (max-width: 760px) {

@@ -19,6 +19,7 @@ export function clearRecordings() {
 
 export async function authorizedFetch(path,{signal,method='GET',body}={}) {
   if (path==='/api/applications/1/submissions') return Response.json([submitted]);
+  if (path.endsWith('/submissions')) return Response.json([]);
   if (path==='/api/questions/1/writing') return Response.json({versions:[{id:1,draft:{body:submitted.body}}]});
   if (path.endsWith('/recording')) {
     const url = recordings.get(path);

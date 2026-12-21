@@ -1590,6 +1590,371 @@ const flowView=(answerFlow=['기존'])=>({version:1,source:'',records:[],questio
 ]});
 const noRecording=route=>route.fulfill({status:404,json:{error:'RECORDING_NOT_FOUND'}});
 const firstKeyword=dialog=>dialog.getByLabel('키워드 1',{exact:true});
+
+function roundFixture() {
+  const rows=['r1','r2'].map((clientId,i)=>({clientId,kind:'event',applicationId:1,type:'면접',title:(i+1)+'차 면접',startDate:null}));
+  const view=flowView();
+  view.questions.forEach((q,i)=>q.roundId=rows[i].clientId);
+  const responses={'/schedule-items':rows,[interviewPath]:route=>{
+    if(route.request().method()==='PUT'){
+      const body=route.request().postDataJSON();
+      if(body.questions.some(q=>q.roundId && !rows.some(row=>row.clientId===q.roundId)
+          && !view.questions.some(old=>old.id===q.id && old.roundId===q.roundId))){
+        return route.fulfill({status:400,json:{error:'INVALID_INTERVIEW_ROUND',message:'이 지원 건의 면접 일정을 선택해 주세요.'}});
+      }
+      Object.assign(view,body,{version:view.version+1});
+    }
+    return route.fulfill({json:view});
+  }};
+  return {rows,view,responses};
+}
+
+test('면접 회차 · 삭제 확인 중 뒤로 가면 이전 회차의 질문을 삭제할 수 없다',async t=>{
+  const {view,responses}=roundFixture();
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.getByRole('button',{name:/면접 회차 · 1차/}).click();
+  await page.getByRole('menuitemradio',{name:/2차/}).click();
+  await page.getByRole('heading',{name:'결과는요?'}).waitFor();
+  await button(page,'질문 삭제').click();
+  const dialog=page.getByRole('dialog',{name:'질문 삭제'});
+  await dialog.waitFor();
+  await page.goBack();
+  await page.getByRole('heading',{name:'무엇을 했나요?'}).waitFor();
+  assert.equal(await dialog.count(),0);
+  await page.goForward();
+  await button(page,'질문 삭제').click();
+  await button(dialog,'삭제').click();
+  await button(page,'첫 질문 추가').waitFor();
+  assert.deepEqual(view.questions.map(q=>q.id),['q']);
+});
+
+for(const action of ['질문 입력','키워드 편집','녹음']){
+  test('면접 회차 · 일정 순서가 바뀌어도 '+action+' 중인 회차를 유지한다',async t=>{
+    const {rows,responses}=roundFixture();
+    let uploads=0;
+    const page=await open(t,'/interviews/1',{...responses,[recordingPath]:noRecording,
+      [interviewPath+'/questions/next/recording']:route=>{
+        if(route.request().method()==='GET')return noRecording(route);
+        uploads++;
+        return route.fulfill({status:204});
+      }});
+    const dialog=page.getByRole('dialog');
+    await page.getByRole('heading',{name:'결과는요?'}).waitFor();
+    if(action==='녹음'){
+      await mockMicrophone(page);
+      await button(page,'답변 녹음').click();
+      await button(dialog,'녹음 시작').click();
+      await button(dialog,'녹음 끝내기').waitFor();
+    }else if(action==='질문 입력'){
+      await button(page,'질문 추가').click();
+      await page.getByLabel('예상 질문',{exact:true}).fill('입력 중');
+    }else{
+      await button(page,'키워드 추가').click();
+      await firstKeyword(dialog).fill('입력 중');
+    }
+    rows[0].startDate=rows[0].endDate='2099-01-01';
+    const refresh=page.waitForResponse('**/api/schedule-items');
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await refresh;
+    await frames(page);
+    assert.match(await page.locator('.interview-round').innerText(),/2차 면접/);
+    if(action==='녹음'){
+      await button(dialog,'녹음 끝내기').click();
+      await button(dialog,'다시 녹음').waitFor();
+      assert.equal(uploads,1);
+    }else{
+      const input=action==='질문 입력'?page.getByLabel('예상 질문',{exact:true}):firstKeyword(dialog);
+      assert.equal(await input.inputValue(),'입력 중');
+    }
+  });
+}
+
+test('면접 회차 · 첫 질문을 입력하다 일정이 사라져도 다른 면접에 저장하지 않는다',async t=>{
+  const {rows,view,responses}=roundFixture();
+  view.questions.pop();
+  const page=await open(t,'/interviews/1?round=r2',responses);
+  await button(page,'첫 질문 추가').click();
+  const input=page.getByLabel('예상 질문',{exact:true});
+  await input.fill('두 번째 면접 질문');
+  rows.pop();
+  const refresh=page.waitForResponse('**/api/schedule-items');
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refresh;
+  await frames(page);
+  assert.equal(await input.count(),1);
+  assert.equal(await input.inputValue(),'두 번째 면접 질문');
+  await input.press('Enter');
+  await button(page,'저장할 회차 선택').waitFor();
+  assert.equal(view.version,1);
+});
+
+test('면접 회차 · 가져오기를 열어 둔 동안 사라진 질문은 선택 개수에서 제외한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions[1].roundId='r1';
+  const page=await open(t,'/interviews/1?round=r2&from=r1',responses);
+  const dialog=page.getByRole('dialog');
+  const first=dialog.getByRole('checkbox',{name:'무엇을 했나요?'});
+  await first.check();
+  view.questions.shift();
+  view.version++;
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await first.waitFor({state:'detached'});
+  assert.equal(await button(dialog,'1개 가져오기').count(),0);
+  assert.equal(await button(dialog,'가져오기').isDisabled(),true);
+  await button(dialog,'전체 선택').click();
+  await button(dialog,'1개 가져오기').click();
+  await page.getByRole('heading',{name:'결과는요?'}).waitFor();
+  assert.equal(await page.locator('.interview-question-sheet li').count(),1);
+});
+
+for(const remaining of [true,false]){
+  test('면접 회차 · 저장 전 일정이 삭제되면 새 질문만 '+(remaining?'다른 회차로':'일정 미정으로')+' 복구한다',async t=>{
+    const {rows,view,responses}=roundFixture();
+    const page=await open(t,'/interviews/1?round=r2',responses);
+    await button(page,'질문 추가').click();
+    rows.splice(remaining?1:0);
+    const input=page.getByLabel('예상 질문',{exact:true});
+    await input.fill('저장할 질문');
+    await input.press('Enter');
+    await button(page,'저장할 회차 선택').click();
+    const dialog=page.getByRole('dialog',{name:'저장할 회차 선택'});
+    await dialog.getByText('저장할 질문',{exact:true}).waitFor();
+    await page.setViewportSize({width:320,height:568});
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && el.querySelector('input').offsetWidth<=24));
+    await dialog.getByRole('radio',{name:remaining?/1차 면접/:/일정 미정/}).check();
+    const saved=page.waitForResponse(r=>r.url().endsWith(interviewPath)&&r.request().method()==='PUT'&&r.ok());
+    await button(dialog,'저장').click();
+    await saved;
+    await page.locator('.storage-banner').waitFor({state:'hidden'});
+    assert.deepEqual(view.questions.map(q=>q.roundId),['r1','r2',remaining?'r1':undefined]);
+    assert.equal(view.questions[2].prompt,'저장할 질문');
+    await page.reload();
+    await page.getByText('저장할 질문',{exact:true}).waitFor();
+    const edited=page.waitForResponse(r=>r.url().endsWith(interviewPath)&&r.request().method()==='PUT'&&r.ok());
+    await page.getByLabel('답변',{exact:true}).fill('복구 후 답변');
+    await edited;
+    assert.equal(view.questions[2].answer,'복구 후 답변');
+  });
+}
+
+test('면접 추가에서 지원 건마다 다음 회차를 제안하고 직접 적은 면접 제목으로 저장한다',async t=>{
+  const rows=[{clientId:'old',kind:'event',applicationId:1,type:'면접',title:'2차 실무 면접',startDate:'2020-01-01'}];
+  const page=await open(t,'/interviews',{
+    '/applications':[writing,{...writing,id:2,company:'가람전자'}],
+    '/schedule-items':rows,
+    [interviewPath]:{version:0,source:'',records:[],questions:[]},
+  });
+  await page.route('**/api/schedule-items/**',route=>{
+    const row={...route.request().postDataJSON(),clientId:new URL(route.request().url()).pathname.split('/').at(-1),version:1};
+    rows.push(row);
+    return route.fulfill({json:row});
+  });
+  await button(page,'면접 추가').click();
+  const dialog=page.getByRole('dialog');
+  const choose=async company=>{
+    await dialog.getByRole('button',{name:/지원 건/}).click();
+    await dialog.getByRole('menuitemradio',{name:company+' · 마케팅'}).click();
+  };
+  const title=dialog.getByLabel('일정 제목');
+  await choose('가람전자');
+  assert.equal(await title.inputValue(),'1차 면접');
+  await choose('소담식품');
+  assert.equal(await title.inputValue(),'3차 면접');
+  await title.fill('3차 인성 면접');
+  await button(dialog,'일정 저장').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(rows[1].title,'3차 인성 면접');
+  assert.equal(rows[1].applicationId,1);
+  await page.getByRole('button',{name:/면접 회차 · 3차 인성 면접/}).waitFor();
+  await page.getByText('2차 실무 면접 합격을 축하해요!',{exact:true}).waitFor();
+  await button(page,'첫 질문 추가').waitFor();
+  assert.equal(await page.getByRole('dialog').count(),0);
+});
+
+for (const copy of [true,false]) {
+  test('면접 회차 추가 후 '+(copy?'선택한 질문과 답변만 복사하고 원본과 따로 수정한다':'가져오기를 건너뛰면 새 회차가 비어 있다'),async t=>{
+    const rows=[{clientId:'r1',kind:'event',applicationId:1,type:'면접',title:'1차 면접',startDate:null}];
+    let view=flowView();
+    view.questions[0].hasRecording=true;
+    view.questions[1].answer='긴 답변'.repeat(150);
+    const page=await open(t,'/interviews',{
+      '/schedule-items':rows,
+      [interviewPath]:route=>{
+        if(route.request().method()==='PUT')view={...route.request().postDataJSON(),version:view.version+1};
+        return route.fulfill({json:view});
+      },
+    });
+    await page.route('**/api/schedule-items/**',route=>{
+      const row={...route.request().postDataJSON(),clientId:new URL(route.request().url()).pathname.split('/').at(-1),version:1};
+      rows.push(row);
+      return route.fulfill({json:row});
+    });
+    await button(page,'면접 추가').click();
+    await button(page,'일정 저장').click();
+    const dialog=page.getByRole('dialog',{name:/1차 면접 합격을 축하해요/});
+    await dialog.waitFor();
+    await page.setViewportSize({width:320,height:640});
+    assert.ok(await dialog.locator('.interview-import-list').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.setViewportSize({width:1440,height:800});
+    if(copy){
+      await dialog.getByRole('checkbox',{name:'무엇을 했나요?'}).check();
+      await button(dialog,'1개 가져오기').click();
+      const answer=page.getByLabel('답변',{exact:true});
+      await answer.waitFor();
+      assert.equal(await answer.inputValue(),'검증했어요.');
+      assert.equal(await page.locator('.interview-question-sheet li').count(),1);
+      const saved=page.waitForResponse(r=>r.url().endsWith(interviewPath)&&r.request().method()==='PUT'
+        && r.request().postDataJSON().questions.at(-1).answer==='새 답변');
+      await answer.fill('새 답변');
+      await saved;
+      assert.equal(view.questions.length,3);
+      const [original,,copied]=view.questions;
+      assert.notEqual(copied.id,original.id);
+      assert.equal(original.answer,'검증했어요.');
+      assert.equal(copied.roundId,rows[1].clientId);
+      assert.deepEqual(copied.answerFlow,['기존']);
+      assert.equal(copied.hasRecording,undefined);
+      await page.reload();
+      assert.equal(await answer.inputValue(),'새 답변');
+      await page.getByRole('link',{name:'AI 모의면접'}).click();
+      await page.getByText('총 1문항').waitFor();
+      await button(page,'면접 시작').click();
+      await page.getByRole('heading',{name:'무엇을 했나요?'}).waitFor();
+      await page.reload();
+      await page.getByText('질문 1 / 1',{exact:true}).waitFor();
+      await page.goBack();
+      await page.getByRole('link',{name:'예상 질문',exact:true}).click();
+    }else{
+      await button(dialog,'건너뛰기').click();
+      await button(page,'첫 질문 추가').waitFor();
+      assert.equal(view.version,1);
+    }
+    await page.getByRole('button',{name:/면접 회차 · 2차 면접/}).click();
+    await page.getByRole('menuitemradio',{name:/1차 면접/}).click();
+    await page.getByText('결과는요?',{exact:true}).waitFor();
+    assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'검증했어요.');
+  });
+}
+
+test('면접 준비 목록은 한 줄에 한 회사씩 보여 주고 지난 회차와 날짜 미정 회차까지 바로 연다',async t=>{
+  const items=Array.from({length:20},(_,i)=>({...writing,id:i+1,company:'회사'+(i+1)}));
+  const events=items.flatMap(({id})=>Array.from({length:id===1?8:1},(_,i)=>({
+    applicationId:id,clientId:id+'-'+i,kind:'event',type:'면접',title:'면접',startDate:id===1 && !i?'2020-01-01':null,
+  })));
+  const page=await open(t,'/interviews',{'/applications':items,'/schedule-items':events,[interviewPath]:flowView()});
+  const rows=page.locator('.interview-directory li');
+  await rows.last().waitFor();
+  assert.equal(await rows.count(),20);
+  assert.doesNotMatch(await rows.first().innerText(),/외 \d+건/);
+  const rounds=rows.first().locator('.interview-dates a');
+  assert.equal(await rounds.count(),8);
+  assert.match(await rounds.first().innerText(),/1차 면접/);
+  assert.match(await rounds.last().innerText(),/8차 면접/);
+  for(const width of [1920,1440,1024,390,320]){
+    await page.setViewportSize({width,height:800});
+    const focus=await page.locator('.interview-spotlight').boundingBox();
+    const directory=await page.locator('.interview-directory').boundingBox();
+    assert.equal(directory.x,focus.x);
+    assert.equal(directory.width,focus.width);
+    assert.ok(directory.y>=focus.y+focus.height);
+    assert.ok((await rows.first().boundingBox()).y<(await rows.nth(1).boundingBox()).y);
+    assert.ok(await rows.first().evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await rounds.nth(1).click();
+  await page.waitForURL(url+'/interviews/1?round=1-1');
+  await button(page,'첫 질문 추가').waitFor();
+  await page.goBack();
+  await page.setViewportSize({width:1440,height:800});
+  await rounds.first().press('Enter');
+  await page.waitForURL(url+'/interviews/1?round=1-0');
+  await page.getByText('결과는요?',{exact:true}).waitFor();
+  await page.goBack();
+  await rows.last().getByRole('link',{name:/면접 준비하기/}).click();
+  await page.waitForURL(url+'/interviews/20');
+});
+
+for (const empty of [true,false]) {
+  test('면접 참고 자료가 길어져도 '+(empty?'첫 질문 추가':'작성 중인 답변')+' 위치가 바뀌지 않는다',async t=>{
+    const page=await open(t,'/interviews/1',{
+      [interviewPath]:empty?{...flowView(),questions:[]}:flowView(),
+      '/applications/1':{...writing,sourceText:'긴 공고 내용\n'.repeat(100)},
+      '/applications/1/insight':{janovel:{state:'locked'}},
+    });
+    const target=empty?button(page,'첫 질문 추가'):page.getByLabel('답변',{exact:true});
+    await target.waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    const before=await target.boundingBox();
+    const card=page.locator(empty?'.interview-question-empty':'.interview-active-card');
+    const panel=page.locator('.interview-source');
+    assert.equal((await card.boundingBox()).y,(await panel.boundingBox()).y);
+    assert.equal(await page.getByRole('heading',{name:'질문 목록'}).count(),0);
+    await button(page,'회사 정보').click();
+    await page.getByText('공고 원문',{exact:true}).waitFor();
+    assert.equal((await target.boundingBox()).y,before.y);
+    assert.equal((await card.boundingBox()).y,(await panel.boundingBox()).y);
+    const body=page.locator('.interview-source-body');
+    assert.ok(await body.evaluate(el=>{el.scrollTop=100;return el.scrollTop>0;}));
+    assert.equal(await body.evaluate(el=>getComputedStyle(el).scrollbarWidth),'none');
+  });
+}
+
+test('면접 참고 자료 너비를 조절하고 접거나 창을 줄여도 질문과 답변이 유지된다',async t=>{
+  const page=await open(t,'/interviews/1',{[interviewPath]:flowView()});
+  const handle=page.getByRole('separator',{name:'참고 자료 너비 조절'});
+  const panel=page.getByRole('complementary',{name:'자소서 및 회사정보'});
+  const width=async()=>Math.round((await panel.boundingBox()).width);
+  await handle.waitFor();
+  const initial=await width();
+  const edge=()=>handle.evaluate(el=>{
+    const style=getComputedStyle(el,'::before');
+    return [style.opacity,style.backgroundImage,style.width];
+  });
+  assert.deepEqual(await edge(),['0','none','2px']);
+  const {x,y,width:w}=await handle.boundingBox();
+  assert.ok(w>=18);
+  await page.mouse.move(x+w/2,y+30);
+  assert.deepEqual(await edge(),['1','none','2px']);
+  await page.mouse.down();
+  await page.mouse.move(x+w/2-80,y+30);
+  await page.mouse.up();
+  assert.equal(await width(),initial+80);
+  await page.mouse.move(0,0);
+  assert.equal((await edge())[0],'0');
+  await handle.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal((await edge())[0],'1');
+  await handle.press('ArrowRight');
+  assert.equal(await width(),initial+72);
+  await button(page,'참고 자료 접기').click();
+  assert.equal(await handle.isVisible(),false);
+  await button(page,'참고 자료 펼치기').click();
+  assert.equal(await width(),initial+72);
+  await handle.press('End');
+  const wide=await width();
+  for (const width of [1024,390,320]) {
+    await page.setViewportSize({width,height:800});
+    await frames(page);
+    assert.equal(await handle.isVisible(),width===1024);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.ok(await page.locator('.interview-sheet-toolbar').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'검증했어요.');
+  }
+  await page.setViewportSize({width:1440,height:800});
+  await frames(page);
+  assert.equal(await width(),wide);
+});
+
+test('작성 화면에서도 스크롤바만 숨기고 긴 본문을 스크롤할 수 있다',async t=>{
+  const page=await open(t,'/write/1/2');
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  await editor.fill('긴 문단\n'.repeat(100));
+  assert.ok(await editor.evaluate(el=>{el.scrollTop=120;return el.scrollTop>0;}));
+  for(const area of [page.locator('html'),editor,page.locator('.question-tabs'),page.locator('.chat-messages')]) {
+    assert.equal(await area.evaluate(el=>getComputedStyle(el).scrollbarWidth),'none');
+  }
+});
+
 async function editFlow(page) {
   await button(page,'답변 흐름 편집').click();
   const dialog=page.getByRole('dialog');

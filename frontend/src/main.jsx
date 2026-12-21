@@ -7,7 +7,7 @@ import Schedule from './pages/Schedule.jsx';
 import {interviewFor} from './interview.js';
 import {Applications, Detail} from './pages/Applications.jsx';
 import Experiences from './pages/Experiences.jsx';
-import {Interviews, InterviewDetail} from './pages/Interviews.jsx';
+import {Interviews, InterviewDetail, InterviewRoundRecovery} from './pages/Interviews.jsx';
 import Editor from './pages/Editor.jsx';
 import Merge from './pages/Merge.jsx';
 import {CareerLayout} from './components/CareerLayout.jsx';
@@ -253,12 +253,12 @@ function App({user, route, navigate}) {
   const practice = kind === 'interviews' && qid === 'practice' && application && !preparation.query.isPending && !pageQuery(preparation.query).isError;
   const materialMode = query.get('mode') === 'materials';
   const matchingSession = practiceSession && practiceSession.applicationId === aid &&
-    practiceSession.mode === (materialMode ? 'materials' : 'expected')
+    practiceSession.mode === (materialMode ? 'materials' : 'expected') && (practiceSession.roundId ?? null) === query.get('round')
     ? practiceSession : null;
   const expiredPractice = practice && materialMode && !matchingSession;
   let content;
   if (practice && !expiredPractice) {
-    content = <InterviewPractice key={aid + '/' + (materialMode ? 'materials' : 'expected')} application={application}
+    content = <InterviewPractice key={aid + '/' + search} application={application} query={query}
       session={matchingSession} navigate={navigate} onChange={action => updateInterview(baseApplication.id, action)}
       beforeRecord={preparation.flush} saveRecord={async record => {preparation.change(current => appendPracticeRecord(current,record)); await preparation.flush();}}/>;
   } else if (admin) {
@@ -277,12 +277,15 @@ function App({user, route, navigate}) {
         application ? <InterviewDetail key={baseApplication.id} application={application} navigate={navigate}
           onOpenSettings={() => setSettingsOpen('guide')}
           preparation={preparation} sync={preparation.editor ? {flush:preparation.flush, saved:preparation.editor.saved} : null}
-          query={expiredPractice ? new URLSearchParams('tab=practice&mode=materials&expired') : query}
+          query={expiredPractice ? new URLSearchParams({...Object.fromEntries(query),tab:'practice',expired:''}) : query}
           record={interviewRecord} onChange={action => updateInterview(baseApplication.id, action)}
           onPracticeStart={async session => {
             await preparation.flush();
             setPracticeSession({...session, applicationId: aid});
-            navigate('/interviews/' + aid + '/practice' + (session.mode === 'materials' ? '?mode=materials' : ''));
+            const params = new URLSearchParams();
+            if (session.mode === 'materials') params.set('mode','materials');
+            if (session.roundId != null) params.set('round',session.roundId);
+            navigate('/interviews/' + aid + '/practice' + (params.size ? '?' + params : ''));
           }}/> :
         <Interviews view={scheduleView} navigate={navigate} query={query}
           schedules={schedules} onInterviewChange={updateInterview}/>}
@@ -365,8 +368,9 @@ function App({user, route, navigate}) {
       <button onClick={() => failedRefreshes.forEach(q => q === listing.query ? listing.reload() : q.refetch())}>다시 시도</button></div>}
     {preparation.editor && !detail.query.isError && !preparation.query.isError && preparation.error &&
       preparation.error.code !== 'INTERVIEW_TOO_LARGE' && (preparation.error.status === 409 ?
-      <InterviewConflict key={id} preparation={preparation}/> :
-      <div className="storage-banner" role="alert">{preparation.error.code === 'ANSWER_FLOW_UNSUPPORTED' ? preparation.error.message : serverErrorMessage(preparation.error)}
+      <InterviewConflict key={id} preparation={preparation}/> : preparation.error.code === 'INVALID_INTERVIEW_ROUND' ?
+      <InterviewRoundRecovery key={id} application={application} preparation={preparation} schedules={schedules} navigate={navigate}/> :
+      <div className="storage-banner" role="alert">{['ANSWER_FLOW_UNSUPPORTED','INTERVIEW_ROUND_UNSUPPORTED'].includes(preparation.error.code) ? preparation.error.message : serverErrorMessage(preparation.error)}
         <button onClick={() => preparation.flush().catch(()=>{})}>다시 시도</button></div>)}
     {schedules.error && <div className="storage-banner" role="alert">{schedules.errorMessage}
       <button onClick={schedules.reload}>다시 불러오기</button></div>}
