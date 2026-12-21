@@ -5,6 +5,7 @@ import {requestPrompt, tasks} from '../src/mcp-guide.js';
 import {readPreferences, writePreferences} from '../src/preferences.js';
 
 const record = {category:'프로젝트', title:' 재고 중복 배정 해결 ', role:' 서비스 운영 ', content:'기능 장애 분석'};
+const exampleJson = importPrompt.slice(importPrompt.indexOf('{"items"'));
 
 test('연결과 붙여넣기 모두 대화 전반과 접근 가능한 외부 자료에서 활동별 세부 경험을 찾도록 요청한다', () => {
   const task = tasks.find(item => item.scope === 'experiences.import');
@@ -25,7 +26,7 @@ test('연결과 붙여넣기 모두 대화 전반과 접근 가능한 외부 자
 });
 
 test('붙여넣기 예시를 읽으면 같은 활동에서 다른 판단을 내린 두 경험을 따로 고를 수 있다', () => {
-  const {items, skipped, error} = parseImport(importPrompt);
+  const {items, skipped, error} = parseImport(exampleJson);
   assert.equal(error, '');
   assert.equal(skipped, 0);
   assert.equal(items.length, 2);
@@ -34,6 +35,15 @@ test('붙여넣기 예시를 읽으면 같은 활동에서 다른 판단을 내�
     assert.ok(item.situation && item.task && item.action && item.result);
     assert.equal(item.truncated, false);
   }
+});
+
+test('붙여넣기 예시에서 측정 조건과 전후 수치가 있는 결과와 관찰로 확인한 결과를 구분해 읽는다', () => {
+  const {items} = parseImport(exampleJson);
+  const measured = items.find(item => /\d+명/.test(item.result));
+  assert.ok(measured);
+  assert.match(measured.result, /\d+분.*\d+명.*\d+명/);
+  assert.equal(needsCheck(measured), true);
+  assert.ok(items.some(item => item.result && !needsCheck(item)));
 });
 
 test('앞뒤 설명이 붙은 JSON 코드 블록은 알려진 분류와 제목이 있는 항목만 읽는다', () => {
