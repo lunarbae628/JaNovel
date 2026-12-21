@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Sparkles, X} from 'lucide-react';
+import {MessagesSquare, X} from 'lucide-react';
 import {useChat} from '../use-chat.js';
 import {IconButton} from './UI.jsx';
 import ChatComposer, {ChatPending, ReplyModel} from './ChatComposer.jsx';
@@ -27,7 +27,7 @@ export default function ExperienceChat({experienceQuery, onClose}) {
 
   return <section className="experience-chat" id="experience-chat" aria-labelledby="experience-chat-title">
     <header>
-      <Sparkles size={18} aria-hidden="true"/>
+      <MessagesSquare size={18} aria-hidden="true"/>
       <h2 ref={heading} tabIndex={-1} id="experience-chat-title">AI와 정리하기</h2>
       <ClearChatButton clear={chat.clear} disabled={!!chat.pending || !messages.length}/>
       <IconButton label="정리 대화 닫기" onClick={onClose}><X size={18}/></IconButton>

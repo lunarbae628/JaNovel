@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ArrowRight, ChevronDown, ChevronUp, ListOrdered, Pencil, Plus, Sparkles, X} from 'lucide-react';
+import {ArrowRight, ChevronDown, ChevronUp, ListOrdered, Pencil, Plus, X} from 'lucide-react';
 import {IconButton, Modal, Notice} from './UI.jsx';
 import './answer-flow.css';
 
@@ -105,7 +105,7 @@ function FlowEditor({question, supported, suggest, apply, onClose}) {
       </> : <>
         <span role="status">{pending ? '답변에서 키워드를 찾고 있어요…' : '현재 답변만 AI에 보내요.'}</span>
         <button type="button" disabled={pending || stale} onClick={extract}>
-          <Sparkles size={15} aria-hidden="true"/>{pending ? '추출 중' : 'AI 추출'}
+          {pending ? '추출 중' : 'AI 추출'}
         </button>
       </>}
     </div>}
