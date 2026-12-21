@@ -264,6 +264,37 @@ test('배치 창에서 편집 중 분석이 잠기면 문항 선택은 보존하
   assert.doesNotMatch(await evidence.innerText(),/신규 모집 분석|동아리 사례/);
 });
 
+for(const auto of [true,false]){
+  test((auto?'첫 자동 추천':'빈 문항 추천')+'을 보는 중 같은 추천의 분석이 잠기면 이전 해석을 숨긴다',async t=>{
+    let plan={...experiencePlan(writing,[],false),version:auto?0:1,started:!auto};
+    const page=await open(t,'/write/1/2',{
+      '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+      '/experiences':[saved],
+      '/applications/1/experience-plan/recommendations':{recommendations:[recommendation]},
+      '/applications/1/experience-plan':route=>route.fulfill({json:plan}),
+    });
+    if(auto)await page.locator('.board .proof').click();
+    else{
+      await page.locator('.plan-launch').click();
+      await button(page,'빈 문항 추천').click();
+    }
+    const evidence=page.locator('.proposal .evidence');
+    await evidence.getByText(recommendation.insight).waitFor();
+    plan={...experiencePlan(writing,[saved.clientId],false),version:plan.version+1};
+    plan.questions[0].recommendation={...recommendation,reason:'',insight:''};
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('.planner-notice').waitFor({state:'attached'});
+    assert.doesNotMatch(await evidence.innerText(),/신규 모집 분석|동아리 사례/);
+    assert.match(await evidence.innerText(),/홍보 담당/);
+    plan={...experiencePlan(writing,[],false),version:plan.version+1};
+    const refresh=page.waitForResponse('**/api/applications/1/experience-plan');
+    await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+    await refresh;
+    await page.locator('.planner-notice details').waitFor({state:'detached'});
+    assert.doesNotMatch(await evidence.innerText(),/신규 모집 분석|동아리 사례/);
+  });
+}
+
 for(const hasQuestion of [true,false]){
   test('MCP 저장 링크에서 무료 회원의 내 AI 인사이트를 바로 연다 '+(hasQuestion?'(작성 화면)':'(문항 없음)'),async t=>{
     const item={...writing,questions:hasQuestion?writing.questions:[]};
