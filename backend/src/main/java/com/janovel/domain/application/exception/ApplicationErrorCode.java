@@ -19,6 +19,8 @@ public enum ApplicationErrorCode implements ErrorCode {
     IMAGE_TYPE_UNSUPPORTED(HttpStatus.BAD_REQUEST, "PNG, JPEG, WebP 이미지를 올려 주세요."),
     IMAGE_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "공고 이미지를 올리지 못했어요. 다시 시도해 주세요."),
     QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "자소서 문항을 찾을 수 없어요."),
+    EXPERIENCE_PLAN_TOO_LONG(HttpStatus.BAD_REQUEST, "추천할 자료가 너무 많아요. 문항에 쓸 경험을 직접 골라 주세요."),
+    EXPERIENCE_PLAN_CONFLICT(HttpStatus.CONFLICT, "문항이나 경험 배치가 바뀌었어요. 최신 내용을 확인해 주세요."),
     QUESTION_SET_CONFLICT(HttpStatus.CONFLICT, "다른 곳에서 먼저 바뀐 문항 목록이에요. 최신 내용을 불러와 주세요."),
     QUESTION_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "자소서 문항은 30개까지 둘 수 있어요."),
     QUESTION_ORDER_MISMATCH(HttpStatus.BAD_REQUEST, "순서에는 지금 있는 문항을 빠짐없이 한 번씩 담아 주세요.");

@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V7 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V10 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -33,7 +33,7 @@ Table "improvement_requests" {
 Table "ai_usage" {
   "id" bigint [pk, increment]
   "user_id" bigint [note: '계정을 삭제하면 원가 합계는 유지하고 사용자 번호만 비운다.']
-  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow','insight')`]
+  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow','insight','planner')`]
   "model" varchar [not null]
   "effort" varchar [not null]
   "status" varchar(10) [not null, check: `status IN ('completed','incomplete','failed','timeout')`]
@@ -498,6 +498,50 @@ Table "experiences" {
     (user_id, client_id) [unique]
   }
 }
+
+Table "experience_plans" {
+  set_id bigint [pk]
+  version bigint [not null, default: 0]
+  last_input_key char(64)
+}
+
+Table "experience_recommendations" {
+  id uuid [pk]
+  question_id bigint [not null]
+  experience_id bigint [not null]
+  input_key char(64) [not null]
+  analysis_key char(64) [not null]
+  reason text [not null]
+  posting_quote text [not null]
+  insight text [not null]
+  experience_quote text [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (question_id, input_key) [unique]
+    experience_id [name: "experience_recommendations_experience_idx"]
+  }
+}
+
+Table "experience_placements" {
+  question_id bigint [not null]
+  experience_id bigint [not null]
+  position integer [not null]
+  recommendation_id uuid
+
+  indexes {
+    (question_id, experience_id) [pk]
+    (question_id, position) [unique]
+    experience_id [name: "experience_placements_experience_idx"]
+  }
+}
+
+Ref: question_sets.id - experience_plans.set_id [delete: cascade]
+Ref: essay_questions.id < experience_recommendations.question_id [delete: cascade]
+Ref: experiences.id < experience_recommendations.experience_id [delete: cascade]
+Ref: essay_questions.id < experience_placements.question_id [delete: cascade]
+Ref: experiences.id < experience_placements.experience_id [delete: cascade]
+Ref: experience_recommendations.id < experience_placements.recommendation_id [delete: set null]
 
 Table "experience_inbox" {
   "id" bigint [pk, increment]

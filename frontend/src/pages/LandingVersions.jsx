@@ -1,6 +1,6 @@
 import React, {useRef, useState} from 'react';
 import {useScene} from './LandingDemos.jsx';
-import {Check, FileText, GitCompareArrows, History, PenLine, Sparkles, Star, Undo2} from 'lucide-react';
+import {Check, FileText, GitCompareArrows, History, PenLine, Star, Undo2} from 'lucide-react';
 
 const versions = [
   {
@@ -52,7 +52,7 @@ export function LandingAI() {
         <p aria-live="polite" aria-atomic="true">{opening} {phrase(0)} {prefix}{phrase(1)}{suffix}</p>
       </article>
       <div className="ai-edits" role="group" aria-label="AI 첨삭 예시">
-        <header><Sparkles size={18} aria-hidden="true"/>JaNovel AI <small>첨삭 예시</small></header>
+        <header><PenLine size={18} aria-hidden="true"/>JaNovel AI <small>첨삭 예시</small></header>
         {edits.map(({label,after},i)=><div key={label} data-applied={applied[i]}>
           <strong>{label}</strong>
           <button aria-label={label+' '+(applied[i]?'되돌리기':'반영하기')}

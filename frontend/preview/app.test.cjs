@@ -19,7 +19,7 @@ after(async () => {await browser?.close(); await server?.close(); await dev?.clo
 const session={accessToken:'test',expiresIn:3600,user:{id:1,name:'테스트',email:'user@example.com',accountId:'00000000-0000-4000-8000-000000000001'}};
 const received = {id:21, category:'project', title:'축제 대기 시간 단축'};
 const saved = {clientId:'club', category:'experience', title:'동아리 신입 모집', version:1};
-const writing = {id:1,company:'소담식품',role:'마케팅',stages:[],questions:[{id:2,prompt:'지원 동기'}]};
+const writing = {id:1,questionSetVersion:0,company:'소담식품',role:'마케팅',stages:[],questions:[{id:2,prompt:'지원 동기'}]};
 const draft = {body:'첫 글',revision:1,updatedAt:'2026-12-01T00:00:00Z',baseSnapshotId:null};
 const history = {questionId:2,activeVersionId:3,versions:[{id:3,name:'기본',position:1,createdAt:draft.updatedAt,snapshots:[],draft}]};
 const button = (area,name) => area.getByRole('button',{name,exact:true});
@@ -30,12 +30,22 @@ const loadingStyle=loading=>loading.evaluate(el=>{
   return [style.opacity,style.animationDelay,style.animationDuration];
 });
 
+function experiencePlan(application=writing,experienceIds=[],hasWriting=true) {
+  return {version:1,questionSetVersion:application.questionSetVersion??0,started:true,
+    questions:application.questions.map(({id,prompt,limit})=>({questionId:id,prompt,charLimit:limit??null,
+      hasWriting,experienceIds,recommendation:null}))};
+}
+
 async function open(t,path,responses={},origin=url,context=browser) {
   const page = await context.newPage({viewport:{width:1440,height:800},reducedMotion:'reduce'});
   t.after(()=>page.close());
   page.setDefaultTimeout(3500);
   await page.route('**/.well-known/**',route=>route.fulfill({json:{resource:'https://ja.example/mcp'}}));
+  const application=responses['/applications/1'];
+  const current=responses['/questions/2/writing']??history;
   const defaults = {
+    '/applications/1/experience-plan':experiencePlan(application?.questions?application:writing,[],
+      !!current.versions?.some(version=>version.draft?.body||version.snapshots?.length)),
     '/auth/refresh':session,
     '/admin/members':memberList,
     '/applications':[writing], '/applications/1':writing, '/questions/2/writing':history,
@@ -50,6 +60,112 @@ async function open(t,path,responses={},origin=url,context=browser) {
   await page.goto(origin+path);
   return page;
 }
+
+const alternate={...received,clientId:'festival',version:1};
+const recommendation={id:'rec-club',questionId:2,experienceId:saved.clientId,reason:'동아리 사례가 적절해요.',
+  insight:'신규 모집 분석',postingQuote:'홍보 담당',experienceQuote:'모집'};
+
+test('첫 작성에서 추천을 미리 배치하고 작성 시작을 눌러야 선택과 추천 ID를 저장한다',async t=>{
+  let plan={...experiencePlan(writing,[],false),version:0,started:false};
+  const writes=[],requests=[];
+  const page=await open(t,'/write/1/2',{
+    '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+    '/experiences':[saved,alternate],
+    '/applications/1/experience-plan/recommendations':route=>{
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({json:{recommendations:[recommendation]}});
+    },
+    '/applications/1/experience-plan':route=>{
+      if(route.request().method()==='PUT'){
+        writes.push(route.request().postDataJSON());
+        plan=experiencePlan(writing,[saved.clientId],false);
+        plan.questions[0].recommendation=recommendation;
+      }
+      return route.fulfill({json:plan});
+    },
+  });
+  await page.locator('.board .proof').waitFor();
+  assert.equal(requests.length,1);
+  assert.equal(writes.length,0);
+  await button(page,'작성 시작').click();
+  await page.locator('.planned-chip .plan-origin').waitFor();
+  assert.deepEqual(writes[0].questions,[{questionId:2,experienceIds:['club'],recommendationId:recommendation.id}]);
+  const editor=page.getByLabel('자소서 본문',{exact:true});
+  assert.equal(await editor.inputValue(),'');
+  await page.setViewportSize({width:390,height:844});
+  await frames(page);
+  assert.ok((await editor.boundingBox()).y<260);
+  assert.ok(await button(page,'초안 만들기').isVisible());
+});
+
+test('배치를 바꾸면 실패한 초안의 재시도와 이전 경험 선택이 남지 않는다',async t=>{
+  let plan=experiencePlan(writing,[saved.clientId]);
+  const requests=[];
+  const page=await open(t,'/write/1/2',{
+    '/experiences':[saved,alternate],
+    '/applications/1/experience-plan':route=>{
+      if(route.request().method()==='PUT'){
+        const [row]=route.request().postDataJSON().questions;
+        plan={...experiencePlan(writing,row.experienceIds),version:plan.version+1};
+      }
+      return route.fulfill({json:plan});
+    },
+    '/questions/2/chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:[]});
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({status:503,json:{message:'초안 요청 실패'}});
+    },
+  });
+  const section=page.locator('.planned-experiences');
+  await button(section,'초안 만들기').click();
+  await button(section,'다시 시도').click();
+  await button(section,'다시 시도').waitFor();
+  assert.deepEqual(requests[0].experienceIds,[saved.clientId]);
+  assert.equal(requests[0].clientId,requests[1].clientId);
+  await page.locator('.plan-launch').click();
+  await page.locator('.board .remove').click();
+  await page.locator('.board .more').click();
+  await page.locator('.library .item[data-exp="festival"]').click();
+  await page.locator('.experience-planner .save').click();
+  await button(section,alternate.title).waitFor();
+  assert.equal(await button(page,'다시 시도').count(),0);
+  await button(page,'경험으로 초안 받기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  assert.equal(await button(picker,alternate.title).getAttribute('aria-pressed'),'true');
+  await button(picker,'초안 만들기').click();
+  await button(picker,'다시 시도').waitFor();
+  assert.deepEqual(requests[2].experienceIds,[alternate.clientId]);
+  assert.notEqual(requests[2].clientId,requests[0].clientId);
+  await button(picker,saved.title).click();
+  assert.equal(await button(picker,'다시 시도').count(),0);
+});
+
+test('배치 창에서 편집 중 분석이 잠기면 문항 선택은 보존하고 열어 둔 추천 근거도 갱신한다',async t=>{
+  const plan=experiencePlan(writing,[saved.clientId]);
+  plan.questions[0].recommendation=recommendation;
+  const page=await open(t,'/write/1/2',{
+    '/experiences':[saved,alternate],
+    '/applications/1/experience-plan':route=>route.fulfill({json:plan}),
+  });
+  await page.locator('.plan-launch').click();
+  await page.locator('.board .more').click();
+  await page.locator('.library .item[data-exp="festival"]').click();
+  await page.locator('.board .proof').click();
+  const evidence=page.locator('.proposal .evidence');
+  await evidence.getByText(recommendation.insight).waitFor();
+  plan.questions[0].recommendation={...recommendation,reason:'',insight:''};
+  const refreshed=page.waitForResponse('**/api/applications/1/experience-plan');
+  await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await evidence.getByText(recommendation.insight).waitFor({state:'detached'});
+  assert.doesNotMatch(await evidence.innerText(),/동아리 사례/);
+  assert.match(await evidence.innerText(),/홍보 담당/);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.board .remove').count(),2);
+  await button(page.locator('.experience-planner'),'되돌리기').click();
+  await page.locator('.board .proof').click();
+  assert.doesNotMatch(await evidence.innerText(),/신규 모집 분석|동아리 사례/);
+});
 
 for(const hasQuestion of [true,false]){
   test('MCP 저장 링크에서 무료 회원의 내 AI 인사이트를 바로 연다 '+(hasQuestion?'(작성 화면)':'(문항 없음)'),async t=>{
@@ -973,6 +1089,7 @@ test('모바일 빈 문항에서 초안 요청 후 채팅을 열지 않아도 �
   const page=await open(t,'/write/1/2',{
     '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
     '/experiences':[saved],
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId],false),
     '/questions/2/chat':async route=>{
       if(route.request().method()==='GET')return route.fulfill({json:[]});
       await gate.promise;
@@ -980,11 +1097,8 @@ test('모바일 빈 문항에서 초안 요청 후 채팅을 열지 않아도 �
     },
   });
   await page.setViewportSize({width:360,height:740});
-  await button(page,'전체 경험에서 고르기').click();
-  const picker=page.getByRole('dialog',{name:'경험 고르기'});
-  await button(picker,saved.title).click();
-  await button(picker,'초안 만들기').click();
-  const pending=page.locator('.draft-starter .chat-pending');
+  await button(page.locator('.planned-experiences'),'초안 만들기').click();
+  const pending=page.locator('.planned-experiences .chat-pending');
   await pending.waitFor();
   assert.equal(await page.locator('.chat-pending:visible').count(),1);
   assert.ok(await pending.locator('img').isVisible());
@@ -2686,6 +2800,8 @@ test('작성 안내는 접힌 버전 목록을 잠시 열고 작은 화면에서
   await next.click();
   await checkTourTarget(page,'.compare-action');
   await next.click();
+  await checkTourTarget(page,'.plan-launch');
+  await next.click();
   await checkTourTarget(page,'.writing-chat-actions button:first-child');
   await page.setViewportSize({width:740,height:360});
   await button(dialog,'버전·스냅샷').click();
@@ -2760,6 +2876,8 @@ test('작성 안내는 보이는 도구만 짚고 너비 변경과 Esc 종료 �
   page.on('request',r=>{if(/\/api\/(questions|versions)\//.test(r.url())&&r.method()!=='GET')writes.push(r.url())});
   await launch.click();
   await button(dialog,'AI 작성').click();
+  await checkTourTarget(page,'.plan-launch');
+  await button(dialog,'다음').click();
   const checkFocus=selector=>checkTourTarget(page,selector);
   await checkFocus('.writing-chat-actions button:first-child');
   for(let i=0;i<5;i++){
@@ -2830,6 +2948,8 @@ test('작성 안내는 최근 피드백을 짚고 종료하면 읽던 대화 위
   await button(page,'사용법 보기').click();
   const dialog=page.getByRole('dialog',{name:'자소서 작성 안내'});
   await button(dialog,'AI 작성').click();
+  await checkTourTarget(page,'.plan-launch');
+  await button(dialog,'다음').click();
   await button(dialog,'다음').click();
   await frames(page);
   const spot=await dialog.locator('.tour-spotlight').boundingBox();
@@ -2852,7 +2972,7 @@ test('작성 안내를 빈 문항에서 열면 초안과 채팅을 짚고 접혀
   const page=await open(t,'/write/1/2',{
     '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
   });
-  await button(page,'직접 쓰기').waitFor();
+  await button(page,'경험 배치').waitFor();
   await button(page,'AI 채팅 접기').click();
   await button(page,'사용법 보기').click();
   const dialog=page.getByRole('dialog',{name:'자소서 작성 안내'});
@@ -2861,7 +2981,9 @@ test('작성 안내를 빈 문항에서 열면 초안과 채팅을 짚고 접혀
   await checkTourTarget(page,'.option-history-heading');
   assert.match(await dialog.textContent(),/글을 쓰/);
   await button(dialog,'다음').click();
-  assert.match(await dialog.textContent(),/경험/);
+  await checkTourTarget(page,'.plan-launch');
+  await button(dialog,'다음').click();
+  await checkTourTarget(page,'.chat-draft-action');
   await button(dialog,'다음').click();
   assert.ok(await page.locator('.chat-compose').isVisible());
   await button(dialog,'완료').click();
@@ -2880,6 +3002,8 @@ test('작성 안내는 첫 글을 쓴 뒤 스냅샷을 짚고 비교할 기록�
   await next.click();await next.click();
   await checkTourTarget(page,'.snapshot-action');
   await next.click();await next.click();
+  await checkTourTarget(page,'.plan-launch');
+  await next.click();
   await checkTourTarget(page,'.writing-chat-actions button:first-child');
 });
 
@@ -2904,16 +3028,19 @@ test('작성 안내 중 경험 목록이 늦게 열려도 초안 만들기 단�
   t.after(()=>gate.resolve());
   const page=await open(t,'/write/1/2',{
     '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId],false),
     '/experiences':async route=>{await gate.promise;return route.fulfill({json:[saved]});},
   });
-  await page.locator('.draft-starter .context-actions').waitFor();
+  await page.locator('.planned-experiences').getByText('경험을 불러오는 중이에요.').waitFor();
   await button(page,'사용법 보기').click();
   await button(page.locator('dialog.writing-tour'),'AI 작성').click();
   gate.resolve();
-  await page.locator('.draft-starter-actions').waitFor();
+  await page.locator('.planned-chip').waitFor();
+  await checkTourTarget(page,'.plan-launch');
+  await button(page.locator('dialog.writing-tour'),'다음').click();
   await frames(page);
   assert.equal(await page.locator('.tour-bubble h2').textContent(),'경험으로 초안 만들기');
-  await checkTourTarget(page,'.draft-starter-actions');
+  await checkTourTarget(page,'.chat-draft-action');
 });
 
 test('작성 안내 중 빈 문항에 AI 초안이 도착해도 새 도구로 이어서 안내한다',async t=>{
@@ -2922,6 +3049,7 @@ test('작성 안내 중 빈 문항에 AI 초안이 도착해도 새 도구로 �
   const page=await open(t,'/write/1/2',{
     '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
     '/experiences':[saved],
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId],false),
     '/questions/2/chat':async route=>{
       if(route.request().method()==='GET')return route.fulfill({json:messages});
       const input=route.request().postDataJSON();
@@ -2932,14 +3060,13 @@ test('작성 안내 중 빈 문항에 AI 초안이 도착해도 새 도구로 �
       return route.fulfill({json:{user,assistant}});
     },
   });
-  await button(page,'전체 경험에서 고르기').click();
-  const picker=page.getByRole('dialog',{name:'경험 고르기'});
-  await button(picker,saved.title).click();
-  await button(picker,'초안 만들기').click();
-  await page.locator('.draft-starter .chat-pending').waitFor({state:'attached'});
+  await button(page.locator('.planned-experiences'),'초안 만들기').click();
+  await page.locator('.planned-experiences .chat-pending').waitFor({state:'attached'});
   await button(page,'사용법 보기').click();
   const dialog=page.locator('dialog.writing-tour');
   await button(dialog,'AI 작성').click();
+  await checkTourTarget(page,'.plan-launch');
+  await button(dialog,'다음').click();
   gate.resolve();
   await page.locator('.writing-chat-actions').waitFor();
   await checkTourTarget(page,'.writing-chat-actions button:first-child');
@@ -2968,6 +3095,8 @@ test('작성 안내 중 도착한 피드백을 강조하고 닫을 때 새 답�
   await button(page,'사용법 보기').click();
   const dialog=page.locator('dialog.writing-tour');
   await button(dialog,'AI 작성').click();
+  await checkTourTarget(page,'.plan-launch');
+  await button(dialog,'다음').click();
   await button(dialog,'다음').click();
   gate.resolve();
   await page.getByText('새 구절',{exact:true}).waitFor();
@@ -4298,6 +4427,7 @@ test('긴 AI 초안은 본문에 안내 없이 들어가고 스크롤 막대 없
   const page=await open(t,'/write/1/2',{
     '/questions/2/writing':{...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]},
     '/experiences':[saved],
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId],false),
     '/questions/2/chat':route=>{
       if(route.request().method()==='GET')return route.fulfill({json:messages});
       const user={...route.request().postDataJSON(),id:1,role:'user'};
@@ -4311,12 +4441,10 @@ test('긴 AI 초안은 본문에 안내 없이 들어가고 스크롤 막대 없
       return route.fulfill({json:{...draft,body,revision:revision+1}});
     },
   });
-  await button(page,'전체 경험에서 고르기').click();
-  const picker=page.getByRole('dialog',{name:'경험 고르기'});
-  await button(picker,saved.title).click();
-  await button(picker,'초안 만들기').click();
+  await button(page.locator('.planned-experiences'),'초안 만들기').click();
   const panel=page.locator('.writing-panel');
   const editor=panel.getByLabel('자소서 본문',{exact:true});
+  await page.getByRole('log').getByText('사용한 경험 1개').waitFor();
   assert.equal(await editor.inputValue(),candidate);
   assert.equal(await panel.getByText(/AI 초안을 넣었어요|사용한 경험/).count(),0);
   assert.ok(await page.getByRole('log').getByText('사용한 경험 1개').isVisible());
@@ -4327,7 +4455,7 @@ test('긴 AI 초안은 본문에 안내 없이 들어가고 스크롤 막대 없
   await page.mouse.wheel(0,4000);
   await page.waitForFunction(()=>{const el=document.querySelector('.body-editor');return el.scrollTop>0&&el.scrollTop+el.clientHeight>=el.scrollHeight-1;});
   await panel.getByRole('button',{name:/^되돌리기/}).click();
-  await button(page,'전체 경험에서 고르기').waitFor();
+  assert.equal(await editor.inputValue(),'');
   await panel.getByRole('button',{name:/^다시 실행/}).click();
   assert.equal(await editor.inputValue(),candidate);
 });
@@ -4346,7 +4474,7 @@ test('빈 문항에서 선택한 경험을 빼도 실행 취소가 이전 본문
   const cleared=page.waitForResponse('**/versions/3/draft');
   await editor.fill('');
   await cleared;
-  await button(page,'전체 경험에서 고르기').click();
+  await button(page,'경험으로 초안 받기').click();
   const picker=page.getByRole('dialog',{name:'경험 고르기'});
   await button(picker,saved.title).click();
   await button(picker,saved.title+' 빼기').click();
@@ -4379,7 +4507,6 @@ test('빈 문항의 경험 선택 창이 열린 동안 초점이 빠져도 본�
     },
   });
   const editor=page.getByLabel('자소서 본문',{exact:true});
-  await button(page,'직접 쓰기').click();
   const savedRequest=page.waitForResponse('**/versions/3/draft');
   await editor.fill('되살릴 글');
   await savedRequest;
@@ -4388,7 +4515,6 @@ test('빈 문항의 경험 선택 창이 열린 동안 초점이 빠져도 본�
   await cleared;
   assert.equal(await editor.inputValue(),'');
   await button(page,'경험으로 초안 받기').click();
-  await button(page,'전체 경험에서 고르기').click();
   const picker=page.getByRole('dialog',{name:'경험 고르기'});
   await picker.waitFor();
   await page.evaluate(()=>document.activeElement.blur());
@@ -4430,7 +4556,7 @@ test('경험 상세는 선택과 따로 열고 검색으로 숨겨진 선택도 
 test('빈 문항의 전체 경험 목록에서도 가져오기를 다녀오면 검색과 선택을 유지한다',async t=>{
   const empty={...history,versions:[{...history.versions[0],draft:{...draft,body:''}}]};
   const page=await open(t,'/write/1/2',{'/questions/2/writing':empty,'/experiences':[saved],'/experience-inbox':[]});
-  await button(page,'전체 경험에서 고르기').click();
+  await button(page,'경험으로 초안 받기').click();
   const picker=page.getByRole('dialog',{name:'경험 고르기'});
   await picker.getByLabel('경험 검색').fill('동아리');
   await button(picker,saved.title).click();

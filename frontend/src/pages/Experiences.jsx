@@ -1,5 +1,5 @@
 import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
-import {Award, BadgeCheck, CircleCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wrench, X} from 'lucide-react';
+import {Award, BadgeCheck, CircleCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, MessagesSquare, Plus, Search, SlidersHorizontal, Trash2, Wrench, X} from 'lucide-react';
 import {changeExperienceCategory, experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
 import ExperienceInbox from '../components/ExperienceInbox.jsx';
 import ExperienceChat from '../components/ExperienceChat.jsx';
@@ -111,7 +111,7 @@ export default function Experiences({experiences, inbox, importing, organizing, 
   }
   const organizeButton = <button ref={chatEntry} type="button" className="button" aria-expanded={!!organizing}
     aria-controls="experience-chat" onClick={() => organizing ? closeChat() : navigate('/experiences?chat=1')}>
-    <Sparkles size={16} aria-hidden="true"/>AI와 정리하기</button>;
+    <MessagesSquare size={16} aria-hidden="true"/>AI와 정리하기</button>;
   const items = query.data ?? [];
   const groups = groupExperiences(items);
   const overview = !category && !search.trim();
@@ -169,7 +169,7 @@ export default function Experiences({experiences, inbox, importing, organizing, 
       }}/>}
       {message && <Toast key={message} onClose={()=>setMessage('')}><span>{message}</span></Toast>}
       {!query.data && <ServerState query={query} onRetry={() => query.refetch()}/>}
-      {query.data && !items.length && <div className="context-empty"><div className="experience-art" aria-hidden="true"><Folder size={38}/><Sparkles size={19}/></div>
+      {query.data && !items.length && <div className="context-empty"><div className="experience-art" aria-hidden="true"><Folder size={38}/><Plus size={19}/></div>
         <h2>첫 경험을 기록해 보세요.</h2>
         <p>쓰던 AI를 연결하거나 답변을 붙여넣어 경험을 가져올 수 있어요.</p>
         <div className="context-actions">{organizeButton}<button className="button primary" onClick={openImport}>가져오기</button>

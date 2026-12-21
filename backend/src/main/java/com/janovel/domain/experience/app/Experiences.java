@@ -99,6 +99,12 @@ public class Experiences {
     @Transactional
     public void delete(long userId, String clientId, long expected) {
         lockAccount(userId);
+        // 삭제 후 같은 clientId로 다시 가져와도 옛 화면의 전체 저장으로 재연결되지 않게 한다.
+        jdbc.sql("""
+                UPDATE experience_plans SET version=version+1 WHERE set_id IN (
+                    SELECT q.set_id FROM experience_placements p JOIN essay_questions q ON q.id=p.question_id
+                    JOIN experiences e ON e.id=p.experience_id WHERE e.user_id=? AND e.client_id=?)
+                """).params(userId, clientId).update();
         int deleted = jdbc.sql("DELETE FROM experiences WHERE user_id = ? AND client_id = ? AND version = ?")
                 .param(userId).param(clientId).param(expected).update();
         if (deleted == 0) throw missingOrConflict(userId, clientId);
