@@ -80,7 +80,7 @@ class OpenAiChatModelTests {
         prompts.put("answer", new ChatPrompt(1L, "chat", materials, "답변", List.of(), null, "answer"));
         prompts.put("chat", new ChatPrompt(1L, "chat", materials, "다듬어 줘", List.of()));
         var expected = Map.of(
-                "draft", "8691a127a1eeae6b6b349971d331e1fa414be16d376452dfc9f1579a4ee7a771",
+                "draft", "12338ebb3cfacb49ff35ad37f2d8072fdadeb4b3f3bf554e8fff2e7bd238cc82",
                 "experience", "ad8709f8a942e1291d34490a94ca371996beae09620f096b5197b98f0ed09ab5",
                 "extract", "447423be54adb528ccd9e66dd16c9241053f1eecbdbbaed0fe77622d148df082",
                 "proofread", "e13d973f78f3ba8d471a5f2c079ddffa082f1fbbc3cfa21d02f67c6b622e5abc",
@@ -258,6 +258,7 @@ class OpenAiChatModelTests {
         assertThat(developer(sent)).contains("문항에 대한 답을 가장 잘 뒷받침하는 경험", "모두 넣을 필요는 없다", "부족한 점")
                 .doesNotContain("문항에 가장 잘 답하는 경험", "빈 STAR", "되묻", "같은 제목");
         assertThat(developer(sent)).doesNotContain("연락처");
+        assertThat(developer(sent)).contains("draftMinChars", "95%", "초과해도");
         assertThat(developer(sent)).doesNotContain("피드백 및 첨삭 원칙");
         assertWritingPriority(sent);
         assertThat(developer(sent))

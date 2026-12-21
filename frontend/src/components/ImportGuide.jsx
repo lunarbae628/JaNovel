@@ -254,7 +254,7 @@ export function ConnectionGuide({onPaste, onClose, inbox, onReview, connections=
     {back(matches.length>1?'select':requestBack)}
     <h1 tabIndex={-1} ref={heading}>{connected?.name || name || '내 AI'}에 보낼 {clientId ? '요청' : '첫 요청'}</h1>
     <p>{connected?'아래 요청을 복사해 ':'허용한 작업을 골라 '}{task.scope==='postings.add'?'공고 링크와 함께':'AI 대화에'} 보내세요.</p>
-    <TaskExamples task={task} prompt={prompt} scopes={connected?.scopes} foldPrompt={clientId && experience}
+    <TaskExamples task={task} prompt={prompt} scopes={connected?.scopes}
       onChange={item=>{setSelected(item);setStatus('');}}>
       <CopyButton text={prompt} label="요청 문구 복사"/>
     </TaskExamples>

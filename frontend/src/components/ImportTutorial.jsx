@@ -68,7 +68,8 @@ export function GuideIntro({heading, children}) {
   </>;
 }
 
-export function TaskExamples({task, prompt=task.prompt, onChange, children, scopes, disabled, foldPrompt}) {
+export function TaskExamples({task, prompt=task.prompt, onChange, children, scopes, disabled}) {
+  const foldPrompt = task.scope === 'experiences.import';
   const [expanded,setExpanded] = useState(false);
   return <>
     <div className="task-options" role="group" aria-label="요청할 작업">

@@ -41,7 +41,8 @@ class ChatReplyFormatTests {
     void keepsStorageFormatAndSafetyRules() {
         PROMPTS.forEach((name, prompt) -> assertThat(ChatTaskRules.deviceRules(prompt))
                 .as(name).contains("자료", "지시", "근거 없는", "charLimit", "최대 두 가지"));
-        assertThat(ChatTaskRules.deviceRules(PROMPTS.get("draft"))).contains("candidate");
+        assertThat(ChatTaskRules.deviceRules(PROMPTS.get("draft"))).contains("candidate", "draftMinChars", "95%", "초과해도");
+        assertThat(ChatTaskRules.deviceRules(PROMPTS.get("chat"))).doesNotContain("draftMinChars");
         assertThat(ChatTaskRules.deviceRules(PROMPTS.get("proofread"))).contains("candidate");
         assertThat(ChatTaskRules.deviceRules(PROMPTS.get("chat"))).contains("changes");
         assertThat(ChatTaskRules.deviceRules(PROMPTS.get("answer"))).contains("changes");
