@@ -5,9 +5,11 @@ import com.janovel.domain.auth.app.OAuthAuthorizationRequests;
 import com.janovel.domain.auth.app.OAuthLoginHandlers;
 import com.janovel.domain.auth.exception.AuthErrorCode;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import org.apache.catalina.session.TooManyActiveSessionsException;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -32,6 +34,18 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
+
+    @Bean
+    @Order(-2)
+    @ConditionalOnProperty(name = "janovel.device.enabled", havingValue = "false", matchIfMissing = true)
+    SecurityFilterChain hiddenDevicePaths(HttpSecurity http, AuthProperties auth, ApiSecurityErrors errors) {
+        // 웹과 API의 출처가 다를 때도 프론트가 기기 비활성화(404)와 통신 장애를 구분해야 한다.
+        return http.securityMatcher("/api/device/**", "/oauth2/device_authorization")
+                .addFilter(apiCors(auth, errors))
+                .addFilterAfter((req, res, chain) -> ((HttpServletResponse) res).setStatus(HttpServletResponse.SC_NOT_FOUND),
+                        CorsFilter.class)
+                .build();
+    }
 
     @Bean
     @Order(1)
