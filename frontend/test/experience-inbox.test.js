@@ -134,6 +134,7 @@ test('경험 가져오기 요청은 새 채팅에서도 기억과 이전 대화�
   const task = tasks.find(item=>item.scope==='experiences.import');
   const html = renderToStaticMarkup(createElement(TaskExamples,{task,scopes:[task.scope]}));
   assert.ok(html.includes(task.prompt));
+  assert.match(html, /aria-expanded="false"[^>]*>전체 보기/);
   assert.match(task.prompt, /기억/);
   assert.match(task.prompt, /이전 대화/);
   assert.match(task.prompt, /JaNovel.*보내/);
