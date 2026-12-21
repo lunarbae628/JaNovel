@@ -44,16 +44,18 @@ public class InterviewTools {
         return guard.run("list_interview_questions", user -> {
             var view = interviews.get(user, applicationId);
             return Map.of("version", view.version(), "questions", view.questions().stream()
-                    .map(q -> new Question(q.id(), q.prompt(), q.answer())).toList(),
+                    .map(q -> new Question(q.id(), q.prompt(), q.answer(), null, q.roundId())).toList(),
                     "url", frontendUrl + "interviews/" + applicationId);
         }, McpScopes.INTERVIEW_QUESTIONS);
     }
 
     @McpTool(name = "add_interview_questions", description = """
             지원 건의 예상 면접 질문을 순서대로 추가합니다. 기존 질문과 같은 문구는 건너뜁니다.
+            roundId를 생략하면 가장 가까운 면접, 최근 등록한 날짜 미정 면접, 마지막으로 지난 면접 순으로 고릅니다.
             질문당 1~1,000자, 기존 질문 포함 총 200개까지입니다. 저장할 질문을 먼저 보여 주고 확인받으세요.
             """, annotations = @McpTool.McpAnnotations(destructiveHint = false, idempotentHint = true))
-    public CallToolResult addInterviewQuestions(long applicationId, List<String> questions) {
+    public CallToolResult addInterviewQuestions(long applicationId, List<String> questions,
+            @McpToolParam(required = false, description = "이 지원 건의 면접 일정 clientId") String roundId) {
         return guard.run("add_interview_questions", user -> {
             if (questions == null || questions.isEmpty() || questions.size() > 200) {
                 throw new McpToolGuard.ToolError("질문을 1~200개 보내 주세요.");
@@ -61,12 +63,14 @@ public class InterviewTools {
             var items = new ArrayList<Question>();
             for (var text : questions) {
                 String prompt = text == null ? "" : text.strip();
-                var question = new Question("mcp-" + McpRequestKeys.sha256(prompt), prompt, "");
+                var question = new Question("mcp-" + McpRequestKeys.sha256(prompt), prompt, "", null, roundId);
                 guard.validate(question);
                 items.add(question);
             }
-            int added = interviews.appendQuestions(user, applicationId, items);
-            return Map.of("added", added, "skipped", items.size() - added, "url", frontendUrl + "interviews/" + applicationId);
+            var added = interviews.appendQuestions(user, applicationId, items, roundId);
+            String url = frontendUrl + "interviews/" + applicationId;
+            if (added.roundId() != null) url += "?round=" + added.roundId();
+            return Map.of("added", added.count(), "skipped", items.size() - added.count(), "url", url);
         }, McpScopes.INTERVIEW_QUESTIONS);
     }
 

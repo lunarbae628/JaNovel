@@ -1,6 +1,7 @@
 package com.janovel.domain.interview.api;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.ETAG;
 import static org.springframework.http.HttpHeaders.IF_MATCH;
@@ -16,6 +17,7 @@ import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.StringJoiner;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -100,6 +102,98 @@ class InterviewControllerTests {
     private boolean deleteRequested(UUID fileId) {
         return jdbc.sql("SELECT delete_requested_at IS NOT NULL FROM stored_files WHERE id = :id")
                 .param("id", fileId).query(Boolean.class).single();
+    }
+
+    @Test
+    @DisplayName("일정 전에 만든 질문과 회차 없이 추가한 질문은 첫 면접을 지운 뒤에도 다음 회차와 섞이지 않는다")
+    void pinsQuestionsWhenFirstInterviewIsAdded() throws Exception {
+        var key = testUsers.bearer();
+        long id = register(key);
+        putInterview(key, id, ONLY_FIRST, "0").andExpect(status().isOk());
+        for (String round : List.of("first", "second")) {
+            mvc.perform(put("/api/schedule-items/" + round).header(AUTHORIZATION, key).header(IF_MATCH, "0")
+                    .contentType(MediaType.APPLICATION_JSON).content("""
+                            {"applicationId":%d,"kind":"event","type":"면접","title":"면접"}
+                            """.formatted(id))).andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/applications/" + id + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.questions[0].roundId").value("first"))
+                .andExpect(jsonPath("$.version").value(2));
+        putInterview(key, id, BODY, "2").andExpect(status().isOk());
+        mvc.perform(delete("/api/schedule-items/first").header(AUTHORIZATION, key).header(IF_MATCH, "1"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/applications/" + id + "/interview").header(AUTHORIZATION, key))
+                .andExpect(jsonPath("$.questions[0].roundId").value("first"))
+                .andExpect(jsonPath("$.questions[1].roundId").value("first"));
+    }
+
+    @Test
+    @DisplayName("회차별 답변을 저장하고 회차를 생략한 재저장과 일정 삭제 뒤에도 원본 녹음을 보존한다")
+    void keepsSeparateRounds() throws Exception {
+        var user = testUsers.create();
+        var key = testUsers.bearerFor(user);
+        var id = register(key);
+        for (String round : List.of("first", "second")) {
+            jdbc.sql("INSERT INTO schedule_items(user_id, application_id, client_id, kind, type, title) VALUES (?,?,?,'event','면접',?)")
+                    .params(user, id, round, round).update();
+        }
+        String body = """
+                {"questions":[{"id":"q","roundId":"first","prompt":"자기소개","answer":"실무"},
+                              {"id":"copy","roundId":"second","prompt":"자기소개","answer":"인성"}]}
+                """;
+        putInterview(key, id, body, "0").andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions[1].roundId").value("second"));
+        var file = attachRecording(user, id, "q");
+        jdbc.sql("DELETE FROM schedule_items WHERE application_id=? AND client_id='first'").param(id).update();
+        putInterview(key, id, body.replace("\"roundId\":\"second\",", ""), "1").andExpect(status().isOk());
+        mvc.perform(get("/api/applications/"+id+"/interview").header(AUTHORIZATION,key))
+                .andExpect(jsonPath("$.questions[0].roundId").value("first"))
+                .andExpect(jsonPath("$.questions[0].hasRecording").value(true))
+                .andExpect(jsonPath("$.questions[0].answer").value("실무"))
+                .andExpect(jsonPath("$.questions[1].roundId").value("second"))
+                .andExpect(jsonPath("$.questions[1].answer").value("인성"))
+                .andExpect(jsonPath("$.questions[1].hasRecording").value(false));
+        assertFalse(deleteRequested(file));
+    }
+
+    @Test
+    @DisplayName("다른 탭이 질문과 일정을 함께 지웠다면 회차 변경을 제안하기 전에 버전 충돌을 알린다")
+    void staleVersionTakesPrecedenceOverMissingRound() throws Exception {
+        var user = testUsers.create();
+        var key = testUsers.bearerFor(user);
+        var id = register(key);
+        jdbc.sql("INSERT INTO schedule_items(user_id,application_id,client_id,kind,type,title) VALUES (?,?,'first','event','면접','면접')")
+                .params(user, id).update();
+        var body = """
+                {"questions":[{"id":"q","roundId":"first","prompt":"질문"}]}
+                """;
+        putInterview(key, id, body, "0").andExpect(status().isOk());
+        putInterview(key, id, "{}", "1").andExpect(status().isOk());
+        jdbc.sql("DELETE FROM schedule_items WHERE application_id=?").param(id).update();
+        putInterview(key, id, body, "1").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("INTERVIEW_CONFLICT"));
+    }
+
+    @Test
+    @DisplayName("다른 지원 건이나 다른 사용자의 면접과 과제 일정에는 질문을 연결할 수 없다")
+    void rejectsUnrelatedRounds() throws Exception {
+        var user = testUsers.create();
+        var key = testUsers.bearerFor(user);
+        var id = register(key);
+        var other = testUsers.create();
+        jdbc.sql("""
+                INSERT INTO schedule_items(user_id, application_id, client_id, kind, type, title)
+                VALUES (?,?,'another','event','면접','실무'), (?,?,'other','event','면접','인성'), (?,?,'task','event','과제','과제')
+                """).params(user, register(key), other, register(testUsers.bearerFor(other)), user, id).update();
+        putInterview(key, id, ONLY_FIRST, "0").andExpect(status().isOk());
+        for (var round : List.of("another", "other", "task")) {
+            putInterview(key, id, """
+                    {"questions":[{"id":"copy","roundId":"%s","prompt":"이전 면접"}]}
+                    """.formatted(round), "1").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("INVALID_INTERVIEW_ROUND"));
+        }
+        mvc.perform(get("/api/applications/"+id+"/interview").header(AUTHORIZATION,key))
+                .andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.questions[0].id").value("q-1"));
     }
 
     @Test

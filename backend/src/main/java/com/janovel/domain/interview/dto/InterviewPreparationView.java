@@ -14,6 +14,7 @@ public record InterviewPreparationView(
     @Schema(description = "질문과 녹음 여부")
     public record QuestionView(String id, String prompt, String answer,
                                @Schema(description = "말할 순서대로 저장한 키워드") List<String> answerFlow,
-                               @Schema(description = "서버에 올린 녹음이 있는지") boolean hasRecording) {
+                               @Schema(description = "서버에 올린 녹음이 있는지") boolean hasRecording,
+                               @Schema(description = "면접 일정의 clientId. 회차를 지정하지 않은 질문은 null") String roundId) {
     }
 }

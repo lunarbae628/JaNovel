@@ -1,6 +1,7 @@
 package com.janovel.domain.schedule.app;
 
 import com.janovel.domain.application.exception.ApplicationErrorCode;
+import com.janovel.domain.interview.app.InterviewPreparations;
 import com.janovel.domain.schedule.dto.ScheduleItemView;
 import com.janovel.domain.schedule.dto.ScheduleItemWrite;
 import com.janovel.domain.schedule.dto.ScheduleOccurrenceView;
@@ -24,9 +25,11 @@ public class ScheduleItems {
             """;
 
     private final JdbcClient jdbc;
+    private final InterviewPreparations interviews;
 
-    public ScheduleItems(JdbcClient jdbc) {
+    public ScheduleItems(JdbcClient jdbc, InterviewPreparations interviews) {
         this.jdbc = jdbc;
+        this.interviews = interviews;
     }
 
     @Transactional(readOnly = true)
@@ -124,6 +127,9 @@ public class ScheduleItems {
                 .param("expected", expected)
                 .query((row, index) -> view(row)).optional();
         if (saved.isPresent()) {
+            if (write.applicationId() != null && "면접".equals(write.type())) {
+                interviews.attachUnassignedQuestions(userId, write.applicationId());
+            }
             return saved.get();
         }
         if (returnExisting) {

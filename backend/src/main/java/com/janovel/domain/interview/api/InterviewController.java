@@ -44,7 +44,7 @@ public class InterviewController {
         this.extractor = extractor;
     }
 
-    @Operation(summary = "면접 준비 조회", description = "저장한 적이 없으면 빈 값과 버전 0을 반환한다.")
+    @Operation(summary = "면접 준비 조회", description = "지원 건의 모든 회차를 함께 반환한다. 저장한 적이 없으면 빈 값과 버전 0을 반환한다.")
     @ApiResponse(responseCode = "200", description = "면접 준비. `ETag`에 버전이 있다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
@@ -54,9 +54,9 @@ public class InterviewController {
     }
 
     @Operation(summary = "면접 준비 저장",
-            description = "질문과 연습 기록을 통째로 저장한다. 빠진 질문은 지우고 그 녹음 파일은 삭제를 요청한다. 남은 질문의 녹음과 생략한 답변 흐름은 유지한다. 답변 흐름을 지우려면 빈 배열을 보낸다. `If-Match`는 처음 저장할 때 0, 수정할 때 조회한 버전(양수)을 보낸다.")
+            description = "모든 회차의 질문과 연습 기록을 통째로 저장한다. 빠진 질문은 지우고 그 녹음 파일은 삭제를 요청한다. 남은 질문의 녹음과 생략한 회차·답변 흐름은 유지한다. 답변 흐름을 지우려면 빈 배열을 보낸다. `If-Match`는 처음 저장할 때 0, 수정할 때 조회한 버전(양수)을 보낸다.")
     @ApiResponse(responseCode = "200", description = "저장한 면접 준비. `ETag`에 새 버전이 있다.")
-    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값 규칙 오류·같은 id 중복. `INVALID_VERSION`: `If-Match`가 없거나 비어 있거나 버전 번호 형식에 맞지 않는다.")
+    @ApiResponse(responseCode = "400", description = "`INVALID_REQUEST`: 값 규칙 오류·같은 id 중복. `INVALID_VERSION`: 잘못된 If-Match. `INVALID_INTERVIEW_ROUND`: 이 지원 건의 면접 일정이 아닌 회차를 지정했다.")
     @ApiResponse(responseCode = "401", description = "`AUTH_REQUIRED`: 로그인 필요 또는 토큰 만료")
     @ApiResponse(responseCode = "404", description = "`APPLICATION_NOT_FOUND`: 없거나 내 것이 아닌 지원 건")
     @ApiResponse(responseCode = "409", description = "`INTERVIEW_CONFLICT`: `If-Match`의 버전이 현재 버전과 다르다.")
