@@ -1,6 +1,6 @@
-import React, {useState} from 'react';
-import {useMutation} from '@tanstack/react-query';
-import {ChevronRight, RefreshCw, Search, UserRoundSearch} from 'lucide-react';
+import React, {useEffect, useState} from 'react';
+import {useMutation, useQuery} from '@tanstack/react-query';
+import {ChevronLeft, ChevronRight, RefreshCw, Search} from 'lucide-react';
 import {remainingQuota} from '../admin-report.js';
 import {serverRequest} from '../server-api.js';
 import {serverErrorMessage} from '../server-errors.js';
@@ -17,16 +17,39 @@ const expiry = new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul',dateStyle
 export default function AdminMembers({setDenied}) {
   const [text,setText] = useState('');
   const [saving,setSaving] = useState(false);
+  const [pages,setPages] = useState([null]);
+  const before = pages.at(-1);
   const send = serverRequest();
   const onError = error => {if ([401,403].includes(error.status)) setDenied(true);};
   const search = useMutation({
     gcTime:0, onError,
     mutationFn:async query => (await send('POST','/api/admin/members/search',{query})).body,
   });
+  const list = useQuery({
+    queryKey:['admin-members',before], gcTime:0, enabled:search.isIdle,
+    refetchOnWindowFocus:!saving, refetchOnReconnect:!saving,
+    queryFn:async ({signal}) => (await send('GET','/api/admin/members' + (before ? '?before=' + before : ''),
+      undefined,undefined,{signal})).body,
+  });
   const detail = useMutation({
     gcTime:0, onError,
     mutationFn:async id => (await send('GET',path(id))).body,
   });
+  const forbidden = [401,403].includes(list.error?.status);
+  useEffect(() => {if (forbidden) setDenied(true);}, [forbidden,setDenied]);
+  if (forbidden) return null;
+  const results = search.isIdle ? list : search;
+  const members = search.isIdle ? list.data?.items : search.data;
+  const next = list.data?.nextBefore;
+  function move(cursors) {
+    detail.reset();
+    setPages(cursors);
+  }
+  function showAll() {
+    setText('');
+    search.reset();
+    move([null]);
+  }
   function submit(event) {
     event.preventDefault();
     if (!text.trim() || search.isPending || saving) return;
@@ -35,25 +58,36 @@ export default function AdminMembers({setDenied}) {
   }
   return <div className={'admin-members' + (detail.isIdle ? ' searching' : '')}>
     <section className="career-sheet admin-panel member-search">
-      <header><h2>회원 검색</h2></header>
+      <header>
+        <h2>{search.isIdle ? '회원 목록' : '검색 결과'}</h2>
+        {search.isIdle ? list.data && <span>전체 {list.data.total.toLocaleString('ko-KR')}명</span> :
+          <button className="text-button" disabled={saving || search.isPending} onClick={showAll}>전체 목록</button>}
+      </header>
       <form onSubmit={submit}>
         <label><Search size={17} aria-hidden="true"/>
           <input type="search" aria-label="회원 검색" placeholder="이름, 이메일, 회원 번호" autoComplete="off"
             maxLength={254} disabled={saving} value={text} onChange={e => setText(e.target.value)}/></label>
         <button className="career-button primary" disabled={!text.trim() || search.isPending || saving}>검색</button>
       </form>
-      {search.isError && <Notice type="error">{serverErrorMessage(search.error)}</Notice>}
-      {search.isPending && <p className="admin-empty" role="status">검색 중…</p>}
-      {search.isIdle && <div className="admin-empty"><UserRoundSearch size={30} aria-hidden="true"/>
-        <p>회원을 검색해 AI 사용량을 확인하고 한도를 조정하세요.</p></div>}
-      {search.data?.length === 0 && <p className="admin-empty" role="status">일치하는 회원이 없어요.</p>}
-      {search.data?.length > 0 && <ul>{search.data.map(member => <li key={member.id}>
+      {results.isError && <Notice type="error">{serverErrorMessage(results.error)} {search.isIdle &&
+        <button className="text-button" disabled={saving} onClick={() => list.refetch()}>다시 시도</button>}</Notice>}
+      {results.isPending && <p className="admin-empty" role="status">{search.isIdle ? '회원 목록을 불러오는 중…' : '검색 중…'}</p>}
+      {members?.length === 0 && <p className="admin-empty" role="status">
+        {search.isIdle ? '표시할 회원이 없어요.' : '일치하는 회원이 없어요.'}</p>}
+      {members?.length > 0 && <ul aria-label="회원 목록">{members.map(member => <li key={member.id}>
         <button aria-pressed={detail.variables === member.id} disabled={saving}
           onClick={() => {if (detail.data?.member.id !== member.id) detail.mutate(member.id);}}>
-          <span><strong>{member.name}</strong> #{member.id}<small>{member.email}</small></span>
+          <span><span><strong>{member.name}</strong> #{member.id}</span><small>{member.email}</small></span>
           <ChevronRight size={17} aria-hidden="true"/>
         </button>
       </li>)}</ul>}
+      {search.isIdle && (before || next) && <nav aria-label="회원 목록 페이지" className="member-pages">
+        <button disabled={!before || saving} onClick={() => move(pages.slice(0,-1))}>
+          <ChevronLeft size={16} aria-hidden="true"/>이전</button>
+        <span aria-live="polite">{pages.length}페이지</span>
+        <button disabled={!next || saving} onClick={() => move([...pages,next])}>
+          다음<ChevronRight size={16} aria-hidden="true"/></button>
+      </nav>}
       {search.data?.length === 20 && <p className="admin-note">최대 20명까지 표시해요. 검색어를 더 구체적으로 입력해 주세요.</p>}
     </section>
     {detail.isPending && <p className="admin-empty" role="status">회원 정보를 불러오는 중…</p>}

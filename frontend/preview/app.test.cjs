@@ -37,6 +37,7 @@ async function open(t,path,responses={},origin=url,context=browser) {
   await page.route('**/.well-known/**',route=>route.fulfill({json:{resource:'https://ja.example/mcp'}}));
   const defaults = {
     '/auth/refresh':session,
+    '/admin/members':memberList,
     '/applications':[writing], '/applications/1':writing, '/questions/2/writing':history,
     '/experience-inbox':[received],
   };
@@ -246,7 +247,7 @@ test('일반 계정은 운영 통계 주소를 열어도 메뉴를 보거나 통
   let calls=0;
   const block=route=>{calls++;return route.fulfill({status:403});};
   for (const path of ['/admin','/admin/ai-usage','/admin/members']) {
-    const page=await open(t,path,{'/admin/dashboard':block,'/admin/ai-usage':block});
+    const page=await open(t,path,{'/admin/dashboard':block,'/admin/ai-usage':block,'/admin/members':block});
     await page.getByText('접근 권한이 없어요.').waitFor();
     assert.equal(await page.getByRole('link',{name:'운영자 페이지'}).count(),0);
   }
@@ -254,6 +255,8 @@ test('일반 계정은 운영 통계 주소를 열어도 메뉴를 보거나 통
 });
 
 const member={id:82,name:'김하늘',email:'sky@example.test'};
+const memberList={items:Array.from({length:20},(_,i)=>({id:102-i,name:'회원'+(102-i),email:(102-i)+'@example.test'})),
+  total:21,nextBefore:83};
 const inherit={daily:null,dailyDrafts:null,dailyChats:null,dailyExperiences:null,monthly:null,monthlyDrafts:null};
 const free={...inherit,dailyDrafts:3,dailyChats:10,dailyExperiences:10};
 const memberQuota={member,version:'none',day:'2026-12-20',plan:'free',overrides:inherit,effective:free,
@@ -265,6 +268,74 @@ async function selectMember(page) {
   await page.getByRole('button',{name:/김하늘/}).click();
   await page.getByLabel('요금제',{exact:true}).waitFor();
 }
+
+test('회원 관리에서 검색 없이 회원을 넘겨 보고 한도를 연 뒤 검색 결과에서 전체 목록으로 돌아간다',async t=>{
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,
+    '/admin/members':route=>route.fulfill({json:new URL(route.request().url()).searchParams.get('before')==='83'
+      ? {items:[member],total:21,nextBefore:null} : memberList}),
+    '/admin/members/search':[member],'/admin/members/82/quota':memberQuota,
+  });
+  const list=page.getByRole('list',{name:'회원 목록'});
+  await list.getByText('회원102',{exact:true}).waitFor();
+  assert.equal(await list.getByRole('button').count(),20);
+  assert.ok(await button(page,'이전').isDisabled());
+  await button(page,'다음').click();
+  await list.getByText(member.email).click();
+  await page.getByLabel('요금제',{exact:true}).waitFor();
+  assert.ok(await button(page,'다음').isDisabled());
+  await button(page,'이전').click();
+  await list.getByText('회원102',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('요금제',{exact:true}).count(),0);
+  await selectMember(page);
+  await button(page,'전체 목록').click();
+  await list.getByText('회원102',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('searchbox',{name:'회원 검색'}).inputValue(),'');
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('회원 목록 권한을 잃으면 열린 회원 정보도 가린다',async t=>{
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,
+    '/admin/members':route=>new URL(route.request().url()).searchParams.has('before')
+      ? route.fulfill({status:403}) : route.fulfill({json:{items:[member],total:21,nextBefore:82}}),
+    '/admin/members/82/quota':memberQuota,
+  });
+  await page.getByText(member.email,{exact:true}).click();
+  await page.getByLabel('요금제',{exact:true}).waitFor();
+  await button(page,'다음').click();
+  await page.getByText('접근 권한이 없어요.').waitFor();
+  assert.equal(await page.getByText(member.email).count(),0);
+});
+
+test('회원 목록 조회가 실패해도 다시 시도할 수 있고 한도를 저장하는 동안 페이지가 바뀌지 않는다',async t=>{
+  let failed=false,finish;
+  const pending=new Promise(resolve=>{finish=resolve;});
+  const page=await open(t,'/admin/members',{
+    '/auth/refresh':adminSession,
+    '/admin/members':route=>{
+      if (failed) return route.fulfill({json:{items:[member],total:21,nextBefore:82}});
+      failed=true;
+      return route.fulfill({status:429});
+    },
+    '/admin/members/82/quota':async route=>{
+      if (route.request().method()==='GET') return route.fulfill({json:memberQuota});
+      await pending;
+      return route.fulfill({json:{...memberQuota,plan:'light'}});
+    },
+  });
+  await button(page,'다시 시도').click();
+  await page.getByText(member.email,{exact:true}).click();
+  await page.getByLabel('요금제',{exact:true}).selectOption('light');
+  await button(page,'변경 저장').click();
+  try {
+    await button(page,'저장 중…').waitFor();
+    assert.ok(await button(page,'다음').isDisabled());
+  } finally {finish();}
+  await page.getByText('저장했어요.').waitFor();
+  assert.ok(await button(page,'다음').isEnabled());
+});
 
 test('회원 관리에서 검색한 회원의 사용량을 보고 요금제와 개인 한도를 한 번에 저장한다',async t=>{
   let sent;
@@ -342,6 +413,7 @@ test('회원 관리에서 저장이 끝날 때까지 검색과 회원 선택을 
   await saving;
   try {
     assert.ok(await button(page,'검색').isDisabled());
+    assert.ok(await button(page,'전체 목록').isDisabled());
     assert.ok(await page.getByRole('searchbox',{name:'회원 검색'}).isDisabled());
     assert.ok(await page.getByRole('button',{name:/김하늘/}).isDisabled());
     assert.ok(await other.isDisabled());
