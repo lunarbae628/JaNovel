@@ -58,7 +58,7 @@ export default function SettingsDialog({user, onClose, initialSection = 'account
   const backToConnections = () => setSection('connections');
   if (section==='guide') return <Modal key="guide" title="내 AI 연결" className="import-tutorial" onClose={backToConnections}>
     <Suspense fallback={<Notice>불러오는 중…</Notice>}>
-      <ConnectionGuide onClose={backToConnections}/>
+      <ConnectionGuide setupFirst onClose={backToConnections}/>
     </Suspense>
   </Modal>;
   return <Modal title="개인 설정" className="account-settings" onClose={() => {if (!busy) onClose();}}>

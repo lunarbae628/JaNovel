@@ -1292,6 +1292,133 @@ test('내 경험을 처음 열 때도 목록이 오기 전에 메뉴와 제목�
   assert.equal(await loading.count(),0);
 });
 
+test('기기가 꺼져 있어도 연결된 AI를 오류 없이 표시하고 스크롤바 없이 긴 목록 끝까지 이동한다',async t=>{
+  const page=await open(t,'/applications',{
+    '/experiences':[saved],
+    '/device/connections':route=>route.fulfill({status:404,body:''}),
+    '/mcp/connections':['Claude','ChatGPT'].map(name=>({
+      clientId:name,name,scopes:['experiences.import','postings.add','schedule.add'],connectedAt:'2026-12-14T00:00:00Z',
+    })),
+  });
+  await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+  const dialog=page.getByRole('dialog',{name:'개인 설정'});
+  await button(dialog,'연결된 AI').click();
+  const body=dialog.locator('.settings-body');
+  await body.getByText('ChatGPT',{exact:true}).first().waitFor();
+  assert.equal(await button(dialog,'다시 시도').count(),0);
+  await body.locator('summary').first().click();
+  for(const width of [1280,375]){
+    await page.setViewportSize({width,height:540});
+    assert.equal(await body.evaluate(el=>getComputedStyle(el).scrollbarWidth),'none');
+    await body.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    assert.ok(await body.evaluate(el=>el.scrollTop>0 && el.scrollTop+el.clientHeight>=el.scrollHeight-1));
+  }
+  await button(dialog,'내 AI 연결').click();
+  const chooser=page.getByRole('dialog',{name:'내 AI 연결'});
+  await chooser.getByRole('group',{name:'연결할 AI'}).waitFor();
+  assert.equal(await button(chooser,'나중에').count(),0);
+  await button(chooser,'닫기').click();
+  await dialog.getByText('ChatGPT',{exact:true}).first().waitFor();
+});
+
+test('개인 설정의 내 AI 연결은 이미 연결한 앱도 먼저 연결 안내를 열고 요청에서 빠진 권한을 구분한다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved],'/mcp/connections':['Claude','ChatGPT'].map(name=>({
+    clientId:name,name,scopes:['experiences.import','postings.add','schedule.add'],connectedAt:'2026-12-14T00:00:00Z',
+  }))});
+  await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copied=text;};});
+  await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+  await button(page,'연결된 AI').click();
+  await button(page,'내 AI 연결').click();
+  const dialog=page.getByRole('dialog',{name:'내 AI 연결'});
+  for(const name of ['ChatGPT','Claude']){
+    await button(dialog,name+' 연결 안내').click();
+    await dialog.getByRole('heading',{name:name+'에 JaNovel 추가'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.copied),undefined);
+    await button(dialog,'요청 예시 보기').click();
+    const active=dialog.getByRole('group',{name:'요청할 작업'});
+    assert.deepEqual(await active.getByRole('button').allTextContents(),['경험 가져오기','일정 추가','공고 등록']);
+    const missing=dialog.getByRole('group',{name:'추가 권한 필요'});
+    assert.deepEqual(await missing.getByRole('listitem').allTextContents(),
+      ['제출본 조회','면접 질문·답변','자소서 작성','제출본 변경','공고 인사이트 저장']);
+    assert.equal(await missing.getByRole('button').count(),0);
+    await button(dialog,'이전').click();
+    await dialog.getByRole('heading',{name:name+'에 JaNovel 추가'}).waitFor();
+    await button(dialog,'이전').click();
+  }
+  await dialog.getByRole('group',{name:'연결할 AI'}).waitFor();
+});
+
+test('Claude 연결 안내는 주소 조회가 끝날 때까지 기다려 마지막 단계가 사라지지 않는다',async t=>{
+  const page=await open(t,'/applications',{'/experiences':[saved],'/mcp/connections':[
+    {clientId:'a',name:'Claude',scopes:['schedule.add'],connectedAt:'2026-12-14T00:00:00Z'},
+  ]});
+  const pending=Promise.withResolvers();
+  await page.route('**/.well-known/**',route=>pending.resolve(route));
+  await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+  await button(page,'연결된 AI').click();
+  await button(page,'내 AI 연결').click();
+  const dialog=page.getByRole('dialog',{name:'내 AI 연결'});
+  const claude=button(dialog,'Claude 연결 안내');
+  const route=await pending.promise;
+  await claude.waitFor();
+  assert.ok(await claude.isDisabled());
+  assert.ok(await dialog.getByRole('status').isVisible());
+  await route.fulfill({json:{resource:'https://ja.example/mcp'}});
+  await claude.click();
+  await dialog.getByRole('heading',{name:'자동 입력된 주소 확인하기'}).waitFor();
+  await button(dialog,'다음 단계').click();
+  await button(dialog,'다음 단계').click();
+  assert.equal(await dialog.locator('.setup-progress').innerText(),'3 / 3');
+  assert.ok(await dialog.getByRole('heading',{name:'허용할 작업 고르기'}).isVisible());
+});
+
+for(const settings of [true,false]){
+  test((settings?'설정':'경험 가져오기')+'에서 이름이 같은 AI는 연결을 고르고 순서가 바뀌어도 선택한 연결의 권한만 쓴다',async t=>{
+    const first={clientId:'a',name:'ChatGPT',scopes:['postings.add'],connectedAt:'2026-12-14T00:00:00Z'};
+    const second={clientId:'b',name:'ChatGPT',scopes:['schedule.add'],connectedAt:'2026-12-12T00:00:00Z'};
+    let connections=[first,second];
+    const page=await open(t,'/applications',{
+      '/experiences':settings?[saved]:[], '/experience-inbox':[],
+      '/mcp/connections':route=>route.fulfill({json:connections}),
+    });
+    const dialog=page.getByRole('dialog',{name:'내 AI 연결'});
+    if(settings){
+      await page.getByRole('button',{name:/테스트.*계정 설정/}).click();
+      await button(page,'연결된 AI').click();
+      await button(page,'내 AI 연결').click();
+      await button(dialog,'ChatGPT 연결 안내').click();
+      await button(dialog,'요청 예시 보기').click();
+    }else{
+      const apps=dialog.getByRole('group',{name:'연결한 AI'});
+      await apps.waitFor();
+      assert.deepEqual(await apps.getByRole('button').allInnerTexts(),['ChatGPT']);
+      await apps.getByRole('button').click();
+    }
+    const choices=dialog.getByRole('group',{name:'연결 선택'});
+    const tasks=dialog.getByRole('group',{name:'요청할 작업'});
+    await choices.waitFor();
+    assert.equal(await tasks.count(),0);
+    assert.equal(await choices.getByRole('button').count(),2);
+    await choices.getByRole('button',{name:/연결.*일정 추가/}).click();
+    assert.deepEqual(await tasks.getByRole('button').allTextContents(),['일정 추가']);
+    async function refresh(rows){
+      connections=rows;
+      const updated=page.waitForResponse('**/api/mcp/connections');
+      await page.evaluate(()=>window.dispatchEvent(new Event('visibilitychange')));
+      await updated;
+      await frames(page);
+    }
+    await refresh([second,first]);
+    assert.deepEqual(await tasks.getByRole('button').allTextContents(),['일정 추가']);
+    await button(dialog,'이전').click();
+    await choices.getByRole('button',{name:/공고 등록/}).click();
+    assert.deepEqual(await tasks.getByRole('button').allTextContents(),['공고 등록']);
+    await refresh([second]);
+    assert.equal(await tasks.count(),0);
+    await dialog.getByRole('group',{name:settings?'연결할 AI':'연결한 AI'}).waitFor();
+  });
+}
+
 test('연결된 AI에서 현재 허용한 작업과 앱별 권한 추가 순서를 구분하고 연결을 유지한다',async t=>{
   const page=await open(t,'/applications',{'/experiences':[saved],'/mcp/connections':['Claude','ChatGPT'].map(name=>({
     clientId:name,name,scopes:['experiences.import','postings.add','schedule.add'],connectedAt:'2026-12-14T00:00:00Z',
@@ -3889,6 +4016,11 @@ for(const name of ['ChatGPT','Claude']){
     await next.click();
     await expectScene('허용할 작업');
     await expectScene('돌아갈 주소');
+    const {workScopes,defaultScopes}=await import('../src/mcp-api.js');
+    const rows=art.locator('.permission-options span');
+    assert.deepEqual(await rows.allTextContents(),Object.values(workScopes).map(([label])=>label));
+    assert.deepEqual(await rows.filter({has:page.locator('.lucide-check')}).allTextContents(),
+      defaultScopes(Object.keys(workScopes)).map(scope=>workScopes[scope][0]));
     assert.ok(await art.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft)>0));
     assert.equal(await dialog.getByText('연결 완료',{exact:true}).count(),0);
     await button(dialog,'웹').click();
@@ -3919,6 +4051,26 @@ test('연결 안내에서 휴대폰을 가로로 돌려 다음 단계로 가도 
     const help=await dialog.locator('.setup-step p').boundingBox();
     assert.ok(help.y>=area.y && help.y+help.height<=area.y+area.height);
   }
+});
+
+test('작은 가로·세로 화면에서 권한 예시와 하단 이동 버튼이 스크롤 없이 함께 보인다',async t=>{
+  const {page,dialog}=await openConnection(t);
+  await page.setViewportSize({width:568,height:320});
+  await dialog.getByRole('link',{name:/ChatGPT 연결하기/}).click();
+  for(let i=0;i<3;i++)await button(dialog,'다음 단계').click();
+  await frames(page);
+  for(const [width,height] of [[568,320],[375,667]]){
+    await page.setViewportSize({width,height});
+    const box=await dialog.boundingBox();
+    for(const target of [dialog.locator('.guide-highlight'),button(dialog,'이전 단계'),button(dialog,'첫 요청 준비하기')]){
+      const rect=await target.boundingBox();
+      assert.ok(rect.y>=box.y && rect.y+rect.height<=box.y+box.height,width+'×'+height);
+    }
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight));
+  }
+  await button(dialog,'이전 단계').click();
+  await button(dialog,'이전 단계').click();
+  assert.ok(await dialog.getByLabel('MCP 서버 주소').isVisible());
 });
 
 test('Claude 수동 안내에서 추가 화면 링크를 다시 열면 자동 입력 주소 확인으로 돌아간다',async t=>{
@@ -3998,11 +4150,13 @@ test('연결한 AI는 처음 연결 안내를 생략하고 앱마다 허용한 �
   const rows=group.getByRole('button');
   await rows.last().waitFor();
   assert.equal(await page.getByText('내 AI로 취업 준비하기').count(),0);
-  assert.deepEqual(await rows.locator('small').allTextContents(),['경험 가져오기 · 일정 추가','공고 등록']);
+  assert.deepEqual(await rows.allInnerTexts(),['Claude','ChatGPT']);
+  assert.equal(await page.getByText(/연결하기/).count(),0);
   const [a,b]=await rows.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect()));
-  assert.ok(b.top>a.bottom);
+  assert.ok(b.left>a.right && b.top===a.top);
   await rows.last().click();
   assert.deepEqual(await page.getByRole('group',{name:'요청할 작업'}).getByRole('button').allTextContents(),['공고 등록']);
+  assert.equal(await page.getByRole('group',{name:'추가 권한 필요'}).getByRole('listitem').count(),7);
   await button(page,'이전').click();
   await page.setViewportSize({width:375,height:667});
   await rows.first().click();
@@ -4018,8 +4172,74 @@ test('연결한 AI는 처음 연결 안내를 생략하고 앱마다 허용한 �
   assert.ok(await prompt.evaluate(node=>node.scrollHeight<=node.clientHeight));
   await button(page,'접기').click();
   await button(page,'이전').click();
-  await page.getByText('다른 AI 연결하기').click();
-  assert.ok(await page.getByRole('link',{name:/Claude 연결하기/}).isVisible());
+  await group.waitFor();
+});
+
+test('연결 도움말은 기본 권한만 있어도 모든 MCP 작업을 안내하고 실제 요청은 허용한 작업만 보여 준다',async t=>{
+  const page=await open(t,'/applications',{'/experience-inbox':[], '/mcp/connections':[
+    {clientId:'a',name:'Claude',scopes:['experiences.import','schedule.add','postings.add']},
+    {clientId:'b',name:'ChatGPT',scopes:['experiences.import','schedule.add','postings.add']},
+  ]});
+  const dialog=page.getByRole('dialog',{name:'내 AI 연결'});
+  const help=button(dialog,'AI 연결 도움말');
+  const {workScopes}=await import('../src/mcp-api.js');
+  for(const width of [1280,660,375,320]){
+    await page.setViewportSize({width,height:640});
+    await help.waitFor();
+    const box=await help.boundingBox(), close=await button(dialog,'닫기').boundingBox();
+    assert.ok(box.x+box.width<=close.x);
+    await help.press('Enter');
+    const heading=dialog.getByRole('heading',{name:'내 AI로 할 수 있는 일'});
+    await heading.waitFor();
+    assert.ok(await heading.evaluate(el=>el===document.activeElement));
+    assert.equal(await page.getByRole('dialog').count(),1);
+    const labels=await dialog.getByRole('listitem').locator('strong').allTextContents();
+    assert.deepEqual(labels.sort(),Object.values(workScopes).map(([label])=>label).sort());
+    assert.match(await dialog.innerText(),/스냅샷/);
+    assert.match(await dialog.innerText(),/허용한 작업만/);
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.ok(await dialog.evaluate(el=>el.scrollHeight<=el.clientHeight));
+    await page.keyboard.press('Tab');
+    assert.ok(await button(dialog,'이전').evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('group',{name:'연결한 AI'}).waitFor();
+  }
+  await dialog.getByRole('button',{name:/^Claude로/}).click();
+  assert.deepEqual(await dialog.getByRole('group',{name:'요청할 작업'}).getByRole('button').allTextContents(),
+    ['경험 가져오기','일정 추가','공고 등록']);
+});
+
+test('하나만 연결하면 남은 AI의 연결 안내만 열 수 있다',async t=>{
+  const page=await open(t,'/applications',{'/experience-inbox':[], '/mcp/connections':[
+    {clientId:'a',name:'Claude',scopes:['schedule.add']},
+  ]});
+  const dialog=page.getByRole('dialog',{name:'내 AI 연결'});
+  await button(dialog,'AI 연결 도움말').click();
+  assert.equal(await dialog.getByRole('listitem').count(),8);
+  await button(dialog,'이전').click();
+  await button(dialog,'ChatGPT 연결하기').click();
+  await dialog.getByRole('link',{name:/ChatGPT 연결하기/}).waitFor();
+  assert.equal(await dialog.getByText(/Claude 연결/).count(),0);
+  await button(dialog,'데스크톱 앱').click();
+  await dialog.getByRole('button',{name:/ChatGPT 연결 안내/}).waitFor();
+  await button(dialog,'이전').click();
+  await button(dialog,'Claude로 일정 추가').click();
+  await dialog.getByRole('group',{name:'요청할 작업'}).waitFor();
+});
+
+test('제출본 변경으로 조회도 허용되면 여덟 작업을 모두 요청할 수 있고 추가 권한을 안내하지 않는다',async t=>{
+  const {workScopes}=await import('../src/mcp-api.js');
+  const scopes=Object.keys(workScopes).filter(scope=>scope!=='submissions.read');
+  const page=await open(t,'/applications',{'/experience-inbox':[], '/mcp/connections':[
+    {clientId:'a',name:'ChatGPT',scopes,scopeSets:[scopes]},
+  ]});
+  const dialog=page.getByRole('dialog',{name:'내 AI 연결'});
+  await dialog.getByRole('button',{name:/^ChatGPT로/}).click();
+  const options=dialog.getByRole('group',{name:'요청할 작업'});
+  assert.equal(await options.getByRole('button').count(),8);
+  await button(options,'제출본 조회').click();
+  assert.match(await dialog.locator('.request').innerText(),/문항별로 보여/);
+  assert.equal(await dialog.locator('.missing-scopes, .scope-guide').count(),0);
 });
 
 test('연결이 해제된 AI의 요청 목록은 재조회 후 닫힌다',async t=>{

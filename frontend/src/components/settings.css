@@ -18,8 +18,9 @@
 .account-settings nav button[aria-current] {background:#e6eeff;color:var(--primary);font-weight:650}
 .settings-body {
   min-width:0;overflow:auto;padding:52px clamp(40px,5vw,68px) 24px;
-  overscroll-behavior:contain;overflow-wrap:anywhere;
+  overscroll-behavior:contain;overflow-wrap:anywhere;scrollbar-width:none;
 }
+.settings-body::-webkit-scrollbar {display:none}
 .settings-body h3 {margin:0;font-size:20px;line-height:1.35;letter-spacing:-.035em}
 .settings-profile {display:flex;align-items:center;gap:15px;margin-bottom:36px}
 .settings-profile .account-initial {width:52px;height:52px;font-size:21px}
