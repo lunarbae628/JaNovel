@@ -1,6 +1,6 @@
 # 일정·면접 준비·녹음 서버 연결
 
-2026-12-03 설계 · 2026-12-16 수정 · 반복 일정 한 날짜 수정, 면접 저장 한도와 녹음 변경 조건 보완. 현재 동작은 [제품 기획](01-product-plan.md#현재-구현)을 본다.
+2026-12-03 설계 · 2026-12-21 수정 · 면접 회차 연결과 일정 삭제 시 복구 기준. 현재 동작은 [제품 기획](01-product-plan.md#현재-구현)을 본다.
 
 > 이 문서는 브라우저 사본 동기화를 도입한 당시 설계 기록이다. 서버 직접 조회·저장 전환은 [서버를 원본으로 바꾸기](15-server-source-frontend.md)를 따른다.
 
@@ -71,7 +71,11 @@
 면접 준비는 답변을 자주 고친다. 지원 건 버전을 같이 쓰면 다른 탭에서 지원 건 정보를 고칠 때마다 충돌이 나므로 따로 버전을 둔다.
 
 - 테이블 `interview_preparations`: `application_id`(기본 키), `source`, `version`, `updated_at`
-- 테이블 `interview_questions`: `application_id`, `client_id`, `position`, `prompt`, `answer`, `recording_file_id`. 유일 키는 `(application_id, client_id)`다.
+- 테이블 `interview_questions`에는 `application_id`, `client_id`, `round_id`, `position`, `prompt`, `answer`, `answer_flow`, `recording_file_id`를 둔다. 유일 키는 `(application_id, client_id)`다.
+  - 회차는 같은 지원 건의 면접 일정 `client_id`로 식별한다. 일정 이름이나 날짜가 바뀌어도 연결을 유지하고 일정을 삭제해도 기존 질문과 녹음을 남긴다.
+  - 회차 도입 전 질문은 등록 순서상 첫 면접에 연결한다. 일정이 없다면 첫 면접 일정을 등록할 때 연결하고, 연결된 질문이 있을 때만 면접 준비 버전을 올린다.
+  - 일정 갱신은 현재 보고 있는 회차와 삭제 확인 대상을 바꾸지 않는다. 새 질문을 저장하기 전에 일정이 사라지면 사용자에게 저장할 회차를 다시 묻고, 남은 일정이 없으면 일정 미정으로 보존한다.
+  - 다음 회차로 가져올 때는 선택한 질문마다 새 식별자를 부여한다. 질문 문구와 답변, 키워드를 복사하고 녹음은 원래 질문에만 남긴다.
 - 테이블 `interview_practice_records`: `application_id`, `client_id`, `position`, `created_at`, `duration_seconds`, `mode`, `note`, `questions jsonb`. 질문 목록은 그 시점의 사본이라 JSON으로 둔다.
   - `position`은 보낸 순서다. 화면은 기록을 최신순으로 두는데, `created_at`으로 정렬하면 시각이 같은 기록의 순서가 바뀔 수 있어 받은 순서 그대로 돌려준다.
 - API

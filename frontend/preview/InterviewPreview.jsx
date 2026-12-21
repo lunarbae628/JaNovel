@@ -17,31 +17,60 @@ const questions = [
   {id:'d',prompt:'이 경험을 소담식품의 고객 행사에 어떻게 적용할 수 있을까요?',answer:''},
 ];
 
-function summary(interview) {
-  return [{applicationId:1,questionCount:interview.questions.length,records:interview.records}];
+function examples() {
+  const today=todayKey();
+  const entries=[
+    ['소담식품','마케팅','신제품 체험 행사를 기획하고 고객 설문 결과를 정리합니다.',questions],
+    ['파인랩스','서버 개발자','서비스 API를 개발하고 운영 중인 시스템의 병목을 찾습니다.',[]],
+    ['노을테크','Backend Engineer','결제와 정산 시스템을 개발하고 거래 데이터의 정합성을 검증합니다.',[
+      {id:'payment',prompt:'결제 요청이 두 번 들어오면 어떻게 처리하겠어요?',answer:'같은 주문의 결제 요청인지 먼저 확인합니다.'},
+      {id:'settlement',prompt:'정산 금액이 맞지 않을 때 무엇부터 확인하나요?',answer:''},
+    ]],
+    ['아침금융','플랫폼 엔지니어','금융 서비스의 배포와 모니터링을 자동화합니다.',[
+      {id:'ops',prompt:'장애를 처음 발견한 순간부터 복구까지 설명해 주세요.',answer:''},
+    ]],
+    ['클라우드웨이브','백엔드 개발자','기업 고객의 사용량을 집계하고 청구 API를 개발합니다.',[]],
+    ['모두의지도','서버 개발자','지도 검색 서비스의 응답 시간을 개선합니다.',[
+      {id:'map',prompt:'검색 속도를 개선한 효과를 어떻게 측정했나요?',answer:''},
+    ]],
+  ];
+  return entries.map(([company,role,body,items],i)=>({
+    id:i+1, company, role, sections:[{id:1,title:'주요 업무',body}],
+    questions:i===0?[{id:1,prompt:submitted.prompt}]:[],
+    events:[{id:'meeting-'+i,type:'면접',title:'1차 실무 면접',date:i<4?addDays(today,i+3):'',time:i<4?'14:00':''},
+      ...(company==='노을테크'?[{id:'second',type:'면접',title:'2차 인성 면접',date:addDays(today,10),time:'10:00'}]:[])],
+    interview:{questions:items,source:'',records:i===0?
+      [startPracticeRecord('last',items.slice(0,2),165,new Date().toISOString(),'expected')]:[]},
+  }));
+}
+
+function summary(applications) {
+  return applications.map(({id,interview})=>({applicationId:id,questionCount:interview.questions.length,records:interview.records}));
 }
 
 export default function InterviewPreview({route,navigate}) {
-  const [interview,change] = useState(()=>({
-    questions,source:'',records:[startPracticeRecord('last',questions.slice(0,2),165,new Date().toISOString(),'expected')],
-  }));
+  const [applications,update]=useState(examples);
   const [client] = useState(()=>{
     const cache = new QueryClient({defaultOptions:{queries:{staleTime:Infinity}}});
-    cache.setQueryData(['interviews'],summary(interview));
+    cache.setQueryData(['interviews'],summary(applications));
     return cache;
   });
   const [session,setSession] = useState(null);
-  const [events,update] = useState(()=>[{id:'1',type:'면접',title:'실무 면접',date:addDays(todayKey(),3),time:'14:00'}]);
   const [path,search] = route.split('?');
   const query = new URLSearchParams(search);
-  const application = {id:1,company:'소담식품',role:'마케팅',events,interview,questions:[{id:1,prompt:submitted.prompt}],
-    sections:[{id:1,title:'주요 업무',body:'신제품 체험 행사를 기획하고 고객 설문 결과를 정리합니다.'}]};
+  const id=Number(path.split('/')[2]);
+  const application=applications.find(item=>item.id===id);
+  const interview=application?.interview;
+  const root='/interviews/'+id;
+  const edit=(target,action)=>update(rows=>rows.map(row=>row.id===target?action(row):row));
+  const changeInterview=(target,action)=>edit(target,row=>({...row,interview:action(row.interview)}));
+  const change=action=>changeInterview(id,action);
   const flush = async ()=>{};
   useEffect(()=>()=>{client.clear();clearRecordings();},[client]);
   useEffect(()=>{
-    client.setQueryData(['interviews'],summary(interview));
-  },[client,interview]);
-  if (path==='/interviews/1/practice') return <InterviewPractice application={application} session={session} navigate={navigate}
+    client.setQueryData(['interviews'],summary(applications));
+  },[client,applications]);
+  if (application && path===root+'/practice') return <InterviewPractice application={application} query={query} session={session} navigate={navigate}
     saveRecord={async record=>change(current=>appendPracticeRecord(current,record))}/>;
   return <QueryClientProvider client={client}>
     <div className="career-layout demo">
@@ -51,18 +80,19 @@ export default function InterviewPreview({route,navigate}) {
       </aside>
       <main className="career-main">
         <div className="preview-caption"><ShieldCheck size={15}/>오프라인 미리보기<span>답변과 녹음은 이 화면을 떠나면 사라져요.</span></div>
-        {path.startsWith('/interviews/1') ? <InterviewDetail offline application={application} query={query} navigate={navigate}
-          onChange={change} record={interview.records.find(row=>path==='/interviews/1/'+row.id)}
+        {application && path.startsWith('/interviews/') ? <InterviewDetail key={id} offline application={application} query={query} navigate={navigate}
+          onChange={change} record={interview.records.find(row=>path===root+'/'+row.id)}
           sync={{flush,saved:()=>interview}} preparation={{flush,recordingChanged:(id,hasRecording)=>
             change(current=>patchInterviewQuestion(current,id,{hasRecording}))}}
-          onPracticeStart={next=>{setSession(next);navigate('/interviews/1/practice');}}/> :
-          path.startsWith('/application/') || path.startsWith('/write/') ?
-            <article className="career-content tour-document"><a href="#/interviews/1">면접 준비로 돌아가기</a>
+          onPracticeStart={next=>{setSession(next);navigate(root+'/practice?round='+encodeURIComponent(next.roundId ?? ''));}}/> :
+          application && (path.startsWith('/application/') || path.startsWith('/write/')) ?
+            <article className="career-content tour-document"><a href={'#'+root}>면접 준비로 돌아가기</a>
               <h4>{application.company} · {application.role}</h4>
               {path.startsWith('/write/') ? <><strong>{submitted.prompt}</strong><p>{submitted.body}</p></> : <p>{application.sections[0].body}</p>}
             </article> :
-            <Interviews query={query} navigate={navigate} view={{applications:[application]}}
-              schedules={{save:async event=>update(rows=>[...rows,event])}} onInterviewChange={(_,action)=>change(action)}/>}
+            <Interviews query={query} navigate={navigate} view={{applications}}
+              schedules={{save:async (event,target)=>edit(target.id,row=>({...row,events:[...row.events,event]}))}}
+              onInterviewChange={changeInterview}/>}
       </main>
     </div>
   </QueryClientProvider>;

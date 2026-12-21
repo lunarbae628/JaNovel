@@ -2,7 +2,7 @@ import {createSaveQueue} from './save-queue.js';
 import {todayKey} from './schedule.js';
 
 export const interviewKey = id => ['interview',id];
-const questionBody = ({id,prompt,answer,answerFlow}) => ({id,prompt,answer,...(answerFlow && {answerFlow})});
+const questionBody = ({id,prompt,answer,answerFlow,roundId}) => ({id,prompt,answer,...(answerFlow && {answerFlow}),...(roundId && {roundId})});
 const recordBody = ({id,createdAt,duration,mode,note,questions}) => ({id,createdAt,duration,mode,note,
   questions:questions.map(({id,prompt}) => ({id,prompt}))});
 export function interviewBody({source,questions,records}) {
@@ -69,6 +69,11 @@ export function createInterviewEditor(api, id, initial, {onChange=()=>{},onSaved
     if (!disposed && epoch===generation) {
       // 구버전도 본문과 버전은 저장한다. 응답에서 빠진 키워드는 대기 중인 삭제와 구분한다.
       saved=result;
+      const rounds=new Map(result.questions.map(q=>[q.id,q.roundId]));
+      if (entry.body.questions.some(q=>q.roundId && rounds.get(q.id)!==q.roundId)) {
+        throw Object.assign(new Error('서버에서 면접 회차를 저장하지 못했어요. 서버 업데이트 후 다시 시도해 주세요.'),
+          {code:'INTERVIEW_ROUND_UNSUPPORTED'});
+      }
       const returned=flowsOf(result.questions);
       if (entry.body.questions.some(q=>q.answerFlow && !Array.isArray(returned.get(q.id)) &&
           JSON.stringify(q.answerFlow)!==JSON.stringify(confirmedFlows.get(q.id) ?? []))) {
@@ -134,10 +139,19 @@ export const interviewListOptions = api => ({queryKey:['interviews'],queryFn:()=
 export const interviewList = (applications, rows) => applications.map(application => ({application,
   ...(rows.find(row => row.applicationId===application.id) || {questionCount:0,records:[]}),
 }));
+export function interviewRounds(application) {
+  let number = 0;
+  return application.events.filter(event => event.type === '면접').map(event => {
+    const explicit = event.title?.match(/^(\d{1,3})\s*차/);
+    number = explicit ? Number(explicit[1]) : number + 1;
+    return {...event, number, title: explicit ? event.title : number + '차 ' + (event.title || '면접')};
+  });
+}
+
 export function plannedInterviews(application, today = todayKey()) {
-  const events = application.events.filter(event => event.type === '면접');
+  const events = interviewRounds(application);
   const dated = events.filter(event => event.date).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-  const active = [...dated.filter(event => (event.endDate || event.date) >= today), ...events.filter(event => !event.date)];
+  const active = [...dated.filter(event => (event.endDate || event.date) >= today), ...events.filter(event => !event.date).reverse()];
   return active.length ? active : dated.slice(-1);
 }
 

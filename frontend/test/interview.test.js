@@ -83,6 +83,17 @@ test('회사 목록은 진행 중이거나 다가올 면접을 먼저 두고 지
   assert.equal(interviewDirectory([rows[0], rows[1]], '2026-12-06').upcoming, undefined);
 });
 
+test('회차를 지정하지 않으면 최근 추가한 날짜 미정 면접을 열고, 이전 질문 링크와 삭제된 회차도 구분한다', async () => {
+  const {interviewRoundView}=await import('../src/interview.js');
+  const application={events:['one','two'].map(id=>({id,title:'면접',type:'면접',date:''})),
+    interview:{questions:[{id:'old'},{id:'new',roundId:'two'},{id:'kept',roundId:'gone'}]}};
+  const ids=search=>interviewRoundView(application,new URLSearchParams(search)).questions.map(q=>q.id);
+  assert.deepEqual(ids(''),['new']);
+  assert.deepEqual(ids('question=old'),['old']);
+  assert.deepEqual(ids('round=one'),['old']);
+  assert.deepEqual(ids('round=gone'),['kept']);
+});
+
 test('준비 회사 목록은 일정이나 질문이 있어야 표시하고 연습 기록만 있는 회사는 제외한다', async () => {
   const {interviewDirectory} = await import('../src/interview.js');
   const row = (id, questionCount) => ({application: {id, status: '작성 중', events: []}, records: [{}], questionCount});

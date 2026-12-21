@@ -1,17 +1,18 @@
 import {clickedRoute} from '../navigation.js';
 import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
-import {leaveInterview, interviewRemainingBytes, interviewSizeMessage, interviewApi, interviewListOptions, interviewList, plannedInterviews} from '../interview-query.js';
+import {leaveInterview, interviewRemainingBytes, interviewSizeMessage, interviewApi, interviewListOptions, interviewList, interviewRounds, plannedInterviews} from '../interview-query.js';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, AudioLines, Building2, CalendarDays, ChevronRight, FileText, MessageSquare, Mic, PanelRightClose, PanelRightOpen, Pencil, Plus, Trash2} from 'lucide-react';
-import {BackLink, IconButton, Modal, Notice} from '../components/UI.jsx';
+import {BackLink, IconButton, Modal, Notice, dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
+import PanelResizer from '../components/PanelResizer.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
 import {AnswerFlow, FlowKeywords} from '../components/AnswerFlow.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
-import {interviewFor, patchInterviewQuestion, maxInterviewQuestions, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
+import {interviewFor, interviewRoundView, patchInterviewQuestion, maxInterviewQuestions, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
 import {routeId} from '../applications-query.js';
 import {applicationSubmissionsPath, writingPath, answerLabel, postingSections, safeUrl} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
@@ -29,7 +30,7 @@ const recordDate = value => new Date(value).toLocaleDateString('ko-KR', {month: 
 
 
 export function interviewTitle(application) {
-  return application.company + ' · ' + (plannedInterviews(application, todayKey())[0]?.title || '면접 준비');
+  return application.company + ' · ' + (application.role || '면접 준비');
 }
 
 function InterviewRecords({records, onOpen}) {
@@ -45,9 +46,18 @@ function InterviewRecords({records, onOpen}) {
 
 function AddInterview({applications, onSave, onClose}) {
   const [id, setId] = useState(() => applications.length === 1 ? applications[0].id : '');
+  const application = applications.find(item => item.id === id);
+  const rounds = application ? interviewRounds(application) : [];
+  const next = Math.max(0, ...rounds.map(round => round.number)) + 1;
+  const [saving, setSaving] = useState(false);
   return <Modal title="면접 추가" onClose={onClose} className="interview-modal">
-    <EventForm fixedType="면접" allowUndated submitDisabled={!id} onClose={onClose} onSubmit={event => onSave(id, event)}>
-      <Dropdown field label="지원 건" value={id} placeholder="지원 건 선택" onChange={setId}
+    <EventForm fixedType="면접" suggestedTitle={next + '차 면접'} allowUndated submitDisabled={!application || saving}
+      onClose={onClose} onSubmit={async event => {
+        setSaving(true);
+        try { await onSave(application, event, rounds.at(-1)); }
+        finally { setSaving(false); }
+      }}>
+      <Dropdown field label="지원 건" value={id} placeholder="지원 건 선택" onChange={setId} disabled={saving}
         options={applications.map(item => ({value: item.id, label: item.company + ' · ' + item.role}))}/>
     </EventForm>
   </Modal>;
@@ -56,23 +66,31 @@ function AddInterview({applications, onSave, onClose}) {
 function InterviewSpotlight({company, hasApplications, onAdd}) {
   const application = company?.application;
   const next = company?.next;
+  const event = company?.events[0];
   const path = application && '/interviews/' + application.id;
   return <section className="interview-spotlight" aria-labelledby="interview-focus-title">
-    <svg className="interview-sound-art" viewBox="0 0 270 160" aria-hidden="true">
+    <svg className="interview-sound-art" viewBox="0 0 270 160" preserveAspectRatio="none" aria-hidden="true">
       {Array.from({length:15},(_,i)=><path key={i} d={`M0 85 C80 ${95-i*4} 93 ${i*12} 149 75 S219 ${122-i*12} 282 ${10+i*5}`}/>)}
     </svg>
-    <p className="interview-focus-label"><Mic size={15} aria-hidden="true"/>{next ? '다가오는 면접' : application ? '준비 중인 면접' : '첫 면접 준비'}
-      {next && <b>{next.date < todayKey() ? '진행 중' : untilEvent(next.date,todayKey())}</b>}</p>
-    <h2 id="interview-focus-title">{application?.company ?? '어느 회사의 면접을 준비할까요?'}</h2>
-    <p className="interview-focus-role">{application ? application.role : hasApplications
-      ? '지원한 회사에 면접을 추가하세요. 날짜는 나중에 정해도 돼요.'
-      : '지원할 공고를 등록하면 예상 질문과 답변을 준비할 수 있어요.'}</p>
-    {next && <p className="interview-focus-date"><CalendarDays size={15} aria-hidden="true"/>
-      <span>{next.title} · <time dateTime={next.date}>{timeLabel(next.date, next.time)}</time></span></p>}
+    <div>
+      <p className="interview-focus-label"><Mic size={15} aria-hidden="true"/>{next ? '다가오는 면접' : application ? '준비 중인 면접' : '첫 면접 준비'}
+        {next && <b className="event-countdown" data-today={next.date <= todayKey()}>{next.date < todayKey() ? '진행 중' : untilEvent(next.date,todayKey())}</b>}</p>
+      <div className="interview-focus-company">
+        <h2 id="interview-focus-title">{application?.company ?? '어느 회사의 면접을 준비할까요?'}</h2>
+        <p>{application ? application.role : hasApplications
+          ? '지원한 회사에 면접을 추가하세요. 날짜는 나중에 정해도 돼요.'
+          : '지원할 공고를 등록하면 예상 질문과 답변을 준비할 수 있어요.'}</p>
+      </div>
+    </div>
+    {event && <div className="interview-focus-date">
+      <strong>{event.title}</strong>
+      <p><CalendarDays size={15} aria-hidden="true"/>{event.date
+        ? <time dateTime={event.date}>{timeLabel(event.date, event.time)}</time> : '날짜 미정'}</p>
+    </div>}
     <div className="interview-focus-actions">{path ? <>
-      <a className="career-button" href={path}>예상 질문 열기<ArrowRight size={15}/></a>
-      <a href={path + '?tab=practice'}>모의면접<ChevronRight size={15}/></a>
-    </> : <button className="career-button" onClick={onAdd}>{hasApplications ? '면접 추가' : '공고 등록'}<Plus size={15}/></button>}</div>
+      <a className="career-button primary" href={path}>예상 질문 열기<ArrowRight size={15}/></a>
+      <a className="career-button" href={path + '?tab=practice'}><Mic size={15}/>모의면접</a>
+    </> : <button className="career-button primary" onClick={onAdd}><Plus size={15}/>{hasApplications ? '면접 추가' : '공고 등록'}</button>}</div>
   </section>;
 }
 
@@ -105,19 +123,23 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
         <a href={recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>연습 기록</a>
       </nav>
       {tab === 'planned' ? <>
-        <div className={'interview-overview' + (companies.length ? '' : ' is-empty')}>
+        <div className="interview-overview">
           <InterviewSpotlight company={upcoming ?? companies[0]} hasApplications={applications.length > 0} onAdd={add}/>
           {companies.length > 0 && <section className="interview-directory" aria-label="준비 중인 회사">
             <h2>준비 중인 회사 <small>{companies.length}</small></h2>
-            <ul>{companies.map(({application, events, questionCount}) => <li key={application.id}>
-              <a href={'/interviews/' + application.id} aria-label={application.company + ' · ' + application.role + ' 면접 준비하기'}>
+            <ul>{companies.map(({application, rounds, questionCount}) => <li key={application.id}>
+              <a className="interview-company" href={'/interviews/' + application.id} aria-label={application.company + ' · ' + application.role + ' 면접 준비하기'}>
                 <CompanyInitial company={application.company}/>
-                <span className="interview-company"><strong>{application.company}</strong><small>{application.role}</small></span>
-                <span className="interview-dates">{events.length ? events.map(event => <span key={event.id}>
-                  {event.title}<small>{event.date ? timeLabel(event.date, event.time) : '날짜 미정'}</small>
-                </span>) : '일정 미정'}</span>
-                <span className="interview-count"><MessageSquare size={14} aria-hidden="true"/>예상 질문 {questionCount}개</span><ChevronRight className="interview-chevron" size={16}/>
+                <span><strong>{application.company}</strong><small>{application.role}</small></span>
               </a>
+              <div className="interview-dates">{rounds.length ? rounds.map(event =>
+                <a key={event.id} href={'/interviews/' + application.id + '?' + new URLSearchParams({round:event.id})}>
+                  <span className="visually-hidden">{application.company} {application.role} </span>
+                  <strong>{event.title}</strong>
+                  <small>{dateLabel(event.date, event.time)}</small>
+                  <ChevronRight size={14} aria-hidden="true"/>
+                </a>) : '일정 미정'}</div>
+              <span className="interview-count"><MessageSquare size={14} aria-hidden="true"/>예상 질문 {rounds.length > 1 && '총 '}{questionCount}개</span>
             </li>)}</ul>
           </section>}
         </div>
@@ -127,10 +149,12 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
       </> : opened ? <InterviewRecord key={opened.application.id + '/' + opened.record.id} {...opened} backPath={recordsPath}
         onChange={action => onInterviewChange(opened.application.id, action)}/> : <InterviewRecords records={records} onOpen={open}/>}
     </div>
-    {adding && <AddInterview applications={applications} onClose={() => setAdding(false)} onSave={async (id, event) => {
-      await schedules.save(event, applications.find(application => application.id === id));
+    {adding && <AddInterview applications={applications} onClose={() => setAdding(false)} onSave={async (application, event, previous) => {
+      await schedules.save(event, application);
       setAdding(false);
-      if (tab === 'records') navigate('/interviews');
+      const params = new URLSearchParams({round:event.id});
+      if (previous) params.set('from', previous.id);
+      navigate('/interviews/' + application.id + '?' + params);
     }}/>}
   </>;
 }
@@ -143,10 +167,24 @@ function SourceChoices({source, onSelect}) {
 
 function InterviewMaterials({application, submissions, designated, source, onSelect, onOpenSettings, openInsight}) {
   const [open, setOpen] = useState(() => openInsight || !window.matchMedia('(max-width: 760px)').matches);
+  const panel = useRef(null);
+  const [available, setAvailable] = useState(0);
+  const [preferred, setPreferred] = useState(null);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setAvailable(Math.floor(entry.contentRect.width)));
+    observer.observe(panel.current.parentElement);
+    return () => observer.disconnect();
+  }, []);
+  const min = 280;
+  const max = Math.max(min, Math.min(800, available - 428));
+  const width = Math.min(max, preferred ?? Math.max(min, Math.min(560, Math.round(available * .36))));
   const label = open ? '참고 자료 접기' : '참고 자료 펼치기';
   const sections = postingSections(application).filter(section => section.body.trim());
   const url = safeUrl(application.url);
-  return <aside className="interview-source" aria-label="자소서 및 회사정보">
+  return <aside ref={panel} className="interview-source" aria-label="자소서 및 회사정보"
+    style={{'--source-width': open ? width + 'px' : '44px'}}>
+    {open && max > min && <PanelResizer side="right" label="참고 자료 너비 조절" controls="interview-materials"
+      min={min} max={max} value={width} onChange={setPreferred}/>}
     <button type="button" className="interview-source-toggle" aria-label={label} title={label}
       aria-expanded={open} aria-controls="interview-materials" onClick={() => setOpen(!open)}>
       <span>참고 자료</span>{open ? <PanelRightClose size={17}/> : <PanelRightOpen size={17}/>}
@@ -155,7 +193,7 @@ function InterviewMaterials({application, submissions, designated, source, onSel
       <div className="interview-source-types" role="group" aria-label="자료 종류">
         <SourceChoices source={source} onSelect={onSelect}/>
       </div>
-      <div className="interview-source-body" key={source}>
+      <div className="interview-source-body" key={source} tabIndex={0} role="region" aria-label={source === 'company' ? '회사 정보 내용' : '제출 자소서 내용'}>
         {source === 'company' ? <>
           <section><h3>{application.company} · {application.role}</h3>
             <a href={'/application/' + application.id}>공고 상세 보기</a>
@@ -179,22 +217,127 @@ function InterviewMaterials({application, submissions, designated, source, onSel
   </aside>;
 }
 
+function ImportInterviewQuestions({previous, round, questions, interview, onClose, onImport}) {
+  const [selectedIds, setSelected] = useState([]);
+  const selected = questions.filter(item => selectedIds.includes(item.id));
+  const [error, setError] = useState('');
+  const available = maxInterviewQuestions - interview.questions.length;
+  const allSelected = selected.length === questions.length;
+  function copy() {
+    const copies = selected.map(({prompt, answer, answerFlow}) => ({
+      id: 'question-' + crypto.randomUUID(), roundId: round.id, prompt, answer, answerFlow,
+    }));
+    const next = {...interview, questions: [...interview.questions, ...copies]};
+    if (interviewRemainingBytes(next) < 0) {
+      setError('면접 준비 저장 용량을 초과했어요. 가져올 질문을 줄여 주세요.');
+      return;
+    }
+    onImport(next);
+  }
+  return <Modal title={previous.title + ' 합격을 축하해요!'} className="interview-import" onClose={onClose}>
+    <p className="interview-import-intro">{round.title}에 가져올 질문을 골라 주세요.</p>
+    <div className="interview-import-tools">
+      <h3>예상 질문 <span>{questions.length}</span></h3>
+      <button type="button" className="text-button" onClick={() => {
+        setError('');
+        setSelected(allSelected ? [] : questions.map(item => item.id));
+      }}>{allSelected ? '선택 해제' : '전체 선택'}</button>
+    </div>
+    <div className="interview-import-list">
+      {questions.map(item => <label key={item.id}>
+        <input type="checkbox" checked={selectedIds.includes(item.id)} aria-label={item.prompt}
+          onChange={event => {
+            setError('');
+            setSelected(event.target.checked ? [...selectedIds, item.id] : selectedIds.filter(id => id !== item.id));
+          }}/>
+        <span>{item.prompt}{item.answer && <small>{item.answer}</small>}</span>
+      </label>)}
+    </div>
+    <p className="interview-import-note">답변과 키워드도 함께 복사돼요. 녹음은 이전 면접에 남아요.</p>
+    {selected.length > available && <Notice type="error">지원 건 한도까지 {available}개 더 가져올 수 있어요.</Notice>}
+    {error && <Notice type="error">{error}</Notice>}
+    <div className="form-actions">
+      <button className="button" onClick={onClose}>건너뛰기</button>
+      <button className="button primary" disabled={!selected.length || selected.length > available} onClick={copy}>
+        {selected.length ? selected.length + '개 가져오기' : '가져오기'}
+      </button>
+    </div>
+  </Modal>;
+}
+
+export function InterviewRoundRecovery({application, preparation, schedules, navigate}) {
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState(null);
+  const rounds = interviewRounds(application);
+  const options = rounds.length ? rounds : [{id:'', title:'일정 미정'}];
+  const saved = new Set(preparation.editor.saved().questions.map(item => item.id));
+  const pending = preparation.value.questions.filter(item => item.roundId && !saved.has(item.id)
+    && !rounds.some(round => round.id === item.roundId));
+  async function choose() {
+    const result = await schedules.query.refetch();
+    if (!result.isError) {
+      setTarget(null);
+      setOpen(true);
+    }
+  }
+  function save() {
+    const ids = new Set(pending.map(item => item.id));
+    preparation.change(current => ({...current, questions:current.questions.map(item =>
+      ids.has(item.id) ? {...item, roundId:target || undefined} : item)}));
+    setOpen(false);
+    preparation.flush().catch(() => {});
+    navigate('/interviews/' + application.id + '?' + new URLSearchParams({round:target, question:pending[0].id}), {replace:true});
+  }
+  return <>
+    <div className="storage-banner" role="alert">면접 일정이 바뀌어 새 질문을 저장하지 못했어요.
+      <button onClick={choose} disabled={schedules.query.isFetching || preparation.saving}>저장할 회차 선택</button>
+    </div>
+    {open && <Modal title="저장할 회차 선택" className="interview-modal interview-recovery" onClose={() => setOpen(false)}>
+      {pending.length ? <>
+        <p>아래 질문과 답변을 어디에 저장할까요?</p>
+        <ul>{pending.map(item => <li key={item.id}>{item.prompt}</li>)}</ul>
+        {options.map(round => <label key={round.id}>
+          <input type="radio" name="recovery-round" checked={target === round.id} onChange={() => setTarget(round.id)}/>
+          {round.title}{round.date && ' · ' + timeLabel(round.date, round.time)}
+        </label>)}
+      </> : <p>일정이 다시 바뀌었어요. 현재 회차에 저장을 다시 시도해 주세요.</p>}
+      <div className="form-actions">
+        <button className="button" onClick={() => setOpen(false)}>취소</button>
+        {pending.length ? <button className="button primary" disabled={!options.some(item => item.id === target) || preparation.saving}
+          onClick={save}>저장</button> : <button className="button primary" onClick={() => preparation.flush().catch(() => {})}>다시 시도</button>}
+      </div>
+    </Modal>}
+  </>;
+}
+
 export function InterviewDetail({application, record, query, navigate, onChange, onPracticeStart, onOpenSettings, sync, preparation, offline}) {
   const interview = interviewFor(application);
-  const total = interview.questions.length;
-  const full = total >= maxInterviewQuestions;
+  // 회사명에서 들어온 뒤 일정이 갱신돼도 입력과 녹음을 시작한 회차를 유지한다.
+  const [defaultRoundId] = useState(() => plannedInterviews(application)[0]?.id);
+  const [editing, setEditing] = useState(null);
+  const {rounds, round, questions, forRound} = interviewRoundView(application, query, {defaultRoundId, addingRoundId:editing?.roundId});
+  const previous = round && !round.removed && round.id === query.get('round') && !questions.length
+    ? rounds.find(item => item.id === query.get('from') && item.id !== round.id) : null;
+  const candidates = previous ? forRound(previous.id) : [];
+  const total = questions.length;
+  const full = interview.questions.length >= maxInterviewQuestions;
   const remaining = interviewRemainingBytes(interview);
-  const answered = interview.questions.filter(item => item.hasRecording || item.answer.trim()).length;
+  const answered = questions.filter(item => item.hasRecording || item.answer.trim()).length;
   const root = '/interviews/' + application.id;
   const requestedTab = query.get('tab');
   const tab = record ? 'records' : ['practice', 'records'].includes(requestedTab) ? requestedTab : 'questions';
-  const question = interview.questions.find(item => item.id === query.get('question')) || interview.questions[0];
-  const questionsPath = root + (question ? '?question=' + encodeURIComponent(question.id) : '');
-  const practicePath = root + '?tab=practice' + (question ? '&question=' + encodeURIComponent(question.id) : '');
-  const recordsPath = root + '?tab=records';
-  const [dialog, setDialog] = useState('');
+  const question = questions.find(item => item.id === query.get('question')) || questions[0];
+  const path = params => {
+    const search = new URLSearchParams({...(round && {round:round.id}), ...params});
+    return root + (search.size ? '?' + search : '');
+  };
+  const active = question && {question:question.id};
+  const questionsPath = path(active);
+  const practicePath = path({tab:'practice', ...active});
+  const recordsPath = path({tab:'records'});
+  const [dialog, setDialog] = useState(null);
+  const closeDialog = () => setDialog(null);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState(null);
   const openInsight = query.get('panel') === 'insight';
   const [source, setSource] = useState(openInsight ? 'company' : 'essay');
   const editButton = useRef(null);
@@ -210,9 +353,10 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   function addQuestion() {
     if (full) return;
     setDisplay('full');
-    setEditing({adding: true, prompt: '', answer: ''});
+    setEditing({adding: true, prompt: '', answer: '', roundId:round?.id});
   }
-  useEffect(() => { setEditing(null); }, [preparation.reloadCount, query.get('question'), tab]);
+  useEffect(() => { setEditing(null); }, [preparation.reloadCount, query.get('question'), round?.id, tab]);
+  useEffect(() => { setDialog(null); }, [question?.id, round?.id, tab]);
   useEffect(() => {
     if (summary || !answerInput.current || !question) return;
     if (focusAnswer.current === question.id) {
@@ -261,7 +405,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
     focusAnswer.current = keywordsOnly ? null : id;
     if (summary) setDisplay('full');
     setEditing(null);
-    go(root + '?question=' + encodeURIComponent(id));
+    go(path({question:id}));
   }
   function finishPrompt(selectNew = true) {
     if (!editing || settledEdit.current === editing) return;
@@ -269,7 +413,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
     if (addingQuestion && (!prompt || full)) return;
     settledEdit.current = editing;
     if (addingQuestion) {
-      const next = addQuestionFromDraft(interview, {prompt, answer: editing.answer});
+      const next = addQuestionFromDraft(interview, {...editing, prompt});
       onChange(() => next);
       if (selectNew) select(next.questions.at(-1).id);
       else setEditing(null);
@@ -292,17 +436,16 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   function updateQuestion(patch) {
     onChange(current => patchInterviewQuestion(current, question.id, patch));
   }
-  async function removeQuestion() {
+  function removeQuestion() {
+    if (dialog?.questionId !== question?.id || !question) return;
     try {
       // 서버 녹음은 질문을 뺀 면접 준비를 보낼 때 서버가 지운다.
-
-      onChange(current => ({...current, questions: current.questions.filter(item => item.id !== question.id)}));
-      go(root);
-      setDialog('');
+      onChange(current => ({...current, questions: current.questions.filter(item => item.id !== dialog.questionId)}));
+      go(path());
     } catch {
       setError('질문을 삭제하지 못했어요. 다시 시도해 주세요.');
-      setDialog('');
     }
+    closeDialog();
   }
   function renderAnswer(number) {
     const answer = addingQuestion ? editing.answer : question.answer;
@@ -327,7 +470,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         {!addingQuestion && <div className="interview-card-tools">
           <button type="button" ref={editButton} className="icon-button" aria-label="질문 수정" title="질문 수정" disabled={Boolean(editing)}
             onClick={() => setEditing({prompt: question.prompt})}><Pencil size={15}/></button>
-          <IconButton label="질문 삭제" onClick={() => setDialog('delete')}><Trash2 size={15}/></IconButton>
+          <IconButton label="질문 삭제" onClick={() => setDialog({type:'delete',questionId:question.id})}><Trash2 size={15}/></IconButton>
         </div>}
       </header>
       {!addingQuestion && <AnswerFlow key={question.id} question={question}
@@ -341,7 +484,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         value={answer} onChange={event => addingQuestion
           ? setEditing({...editing, answer: event.target.value}) : updateQuestion({answer: event.target.value})}/>}
       <footer className="interview-card-footer">
-        <button type="button" className="interview-record-answer" disabled={addingQuestion || !recordingServer} onClick={() => setDialog('audio')}>
+        <button type="button" className="interview-record-answer" disabled={addingQuestion || !recordingServer} onClick={() => setDialog({type:'audio',questionId:question.id})}>
           {!addingQuestion && question.hasRecording ? <><AudioLines size={16}/>녹음 듣기</> : <><Mic size={15}/>답변 녹음</>}
         </button>
         <span role="status">{preparation.error ? '저장 실패' : preparation.saving ? '저장 중' : preparation.editor?.unsaved() ? '저장 대기 중' : ''}</span>
@@ -362,7 +505,12 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       <BackLink to="/interviews" className="interview-back">면접 준비 목록</BackLink>
       <header className="interview-page-title interview-detail-title">
         <CompanyInitial company={application.company}/>
-        <div><h1>{application.company}</h1><p>{application.role}</p></div>
+        <div><h1>{application.company}</h1><p>{application.role}</p>
+          {tab !== 'records' && rounds.length > 1 && <Dropdown label="면접 회차" className="interview-round" value={round.id}
+            options={rounds.map(item => ({value:item.id, label:item.title + (item.date ? ' · ' + timeLabel(item.date, item.time) : '')}))}
+            onChange={id => go(path({round:id, ...(tab === 'practice' && {tab})}))}/>}
+          {tab !== 'records' && rounds.length === 1 && <span className="interview-single-round">{round.title}</span>}
+        </div>
         {tab==='questions' && total>0 && <div className="interview-progress">
           <span>답변 준비 <b>{answered} / {total}</b></span>
           <progress value={answered} max={total} aria-label={`답변 준비 ${answered}개, 전체 ${total}개`}/>
@@ -376,6 +524,17 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           </a>
           <a href={recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>기록</a>
         </nav>
+        {tab === 'questions' && total > 0 && <div className="interview-sheet-toolbar">
+          <div className="interview-density" role="group" aria-label="질문 보기">
+            <button type="button" aria-pressed={display === 'full'} onClick={() => setDisplay('full')}>전체</button>
+            <button type="button" aria-label="키워드만 보기" aria-pressed={keywordsOnly} disabled={addingQuestion}
+              onClick={() => setDisplay('keywords')}>키워드</button>
+            <button type="button" aria-pressed={summary} disabled={addingQuestion} onClick={() => setDisplay('summary')}>요약</button>
+          </div>
+          {!round?.removed && <button type="button" className="career-button primary near-action interview-add" ref={addButton} disabled={addingQuestion || full} onClick={addQuestion}>
+            <Plus size={16} aria-hidden="true"/>질문 추가
+          </button>}
+        </div>}
       </div>
       {error && <Notice type="error">{error}</Notice>}
       {tab === 'questions' && full && <Notice>질문은 지원 건마다 {maxInterviewQuestions}개까지 추가할 수 있어요.</Notice>}
@@ -389,26 +548,14 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         tab === 'records' ? <InterviewRecords records={interview.records.map(record => ({record, application}))}
         onOpen={(_, id) => go(root + '/' + id)}/> : tab === 'practice' && loadingSubmissions ?
         <Notice>서버 제출본을 불러오는 중이에요.</Notice> : tab === 'practice' ?
-        <InterviewSetup key={practiceMode} application={application} designated={designated} questions={interview.questions}
+        <InterviewSetup key={practiceMode} application={application} designated={designated} questions={questions}
           initialMode={practiceMode === 'materials' ? 'materials' : 'expected'} expired={query.has('expired')}
-          questionsPath={questionsPath} readHistory={writing?.history} onStart={onPracticeStart}/> :
+          questionsPath={questionsPath} readHistory={writing?.history} onStart={session => onPracticeStart({...session,roundId:round?.id})}/> :
         <div className="interview-desk">
-          <div className="interview-sheet-toolbar">
-            <h2>질문 목록</h2>
-            {interview.questions.length > 0 && <div className="interview-density" role="group" aria-label="질문 보기">
-              <button type="button" aria-pressed={display === 'full'} onClick={() => setDisplay('full')}>전체</button>
-              <button type="button" aria-label="키워드만 보기" aria-pressed={keywordsOnly} disabled={addingQuestion}
-                onClick={() => setDisplay('keywords')}>키워드</button>
-              <button type="button" aria-pressed={summary} disabled={addingQuestion} onClick={() => setDisplay('summary')}>요약</button>
-            </div>}
-            {(question || addingQuestion) && <button type="button" className="career-button interview-add" ref={addButton} disabled={addingQuestion || full} onClick={addQuestion}>
-              <Plus size={16} aria-hidden="true"/>질문 추가
-            </button>}
-          </div>
           <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}
             openInsight={openInsight} onOpenSettings={onOpenSettings}/>
           <ol className="interview-question-sheet" aria-label="예상 질문 목록">
-            {interview.questions.map((item, index) => <li key={item.id}>
+            {questions.map((item, index) => <li key={item.id}>
               {!summary && !addingQuestion && item.id === question.id ? renderAnswer(index + 1) :
                 <button type="button" className="interview-question-preview" onClick={() => select(item.id)}>
                   <span className="interview-card-title"><span className="interview-number">{index + 1}</span>
@@ -421,20 +568,28 @@ export function InterviewDetail({application, record, query, navigate, onChange,
                   </span>}
                 </button>}
             </li>)}
-            {addingQuestion && <li>{renderAnswer(interview.questions.length + 1)}</li>}
+            {addingQuestion && <li>{renderAnswer(total + 1)}</li>}
           </ol>
           {!question && !addingQuestion && <div className="interview-question-empty">
-            <MessageSquare size={24} aria-hidden="true"/><h3>아직 예상 질문이 없어요.</h3>
-            <button className="career-button" type="button" ref={addButton} onClick={addQuestion}><Plus size={16}/>첫 질문 추가</button>
+            <MessageSquare size={24} aria-hidden="true"/>
+            <h3>{previous && !candidates.length ? previous.title + ' 합격을 축하해요!' : '아직 예상 질문이 없어요.'}</h3>
+            <button className="career-button primary" type="button" disabled={full} ref={addButton} onClick={addQuestion}><Plus size={16}/>첫 질문 추가</button>
           </div>}
         </div>}
 
     </div>
-    {dialog==='delete' && <Modal title="질문 삭제" onClose={()=>setDialog('')}><p>이 질문과 녹음을 삭제할까요?</p>
-      <div className="form-actions"><button className="button" onClick={()=>setDialog('')}>취소</button><button className="button danger" onClick={removeQuestion}>삭제</button></div></Modal>}
+    {candidates.length > 0 && <ImportInterviewQuestions previous={previous} round={round} questions={candidates}
+      interview={interview} onClose={() => navigate(questionsPath, {replace:true})}
+      onImport={next => {
+        onChange(() => next);
+        preparation.flush().catch(() => {});
+        navigate(questionsPath, {replace:true});
+      }}/>}
+    {dialog?.type==='delete' && dialog.questionId === question?.id && <Modal title="질문 삭제" onClose={closeDialog}><p>이 질문과 녹음을 삭제할까요?</p>
+      <div className="form-actions"><button className="button" onClick={closeDialog}>취소</button><button className="button danger" onClick={removeQuestion}>삭제</button></div></Modal>}
 
-    {dialog === 'audio' && question && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
-      prompt={question.prompt} answerFlow={question.answerFlow} server={recordingServer} onClose={() => setDialog('')}/>}
+    {dialog?.type === 'audio' && dialog.questionId === question?.id && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
+      prompt={question.prompt} answerFlow={question.answerFlow} server={recordingServer} onClose={closeDialog}/>}
   </>;
 }
 

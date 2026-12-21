@@ -126,6 +126,32 @@ class McpInterviewTests extends McpEssaySupport {
     }
 
     @Test
+    @DisplayName("MCP 질문은 가까운 면접 또는 직접 고른 회차에 넣고 그 회차로 연결하며 타 지원 건은 차단한다")
+    void addsToSelectedRound() throws Exception {
+        long user = users.create();
+        long app = application(user).id();
+        var token = connect(user, "interview.questions").access();
+        jdbc.sql("""
+                INSERT INTO schedule_items (user_id,application_id,client_id,kind,type,title,start_date,end_date)
+                VALUES (?,?,'first','event','면접','1차',CURRENT_DATE-5,CURRENT_DATE-5),
+                       (?,?,'second','event','면접','2차',CURRENT_DATE+3,CURRENT_DATE+3),
+                       (?,?,'third','event','면접','3차',NULL,NULL),
+                       (?,?,'other','event','면접','다른 지원 건',NULL,NULL)
+                """).params(user, app, user, app, user, app, user, application(user).id()).update();
+        var added = read(token, "add_interview_questions", Map.of("applicationId", app, "questions", List.of("질문")));
+        assertTrue(added.get("url").asString().endsWith("/interviews/" + app + "?round=second"));
+        var explicit = read(token, "add_interview_questions",
+                Map.of("applicationId", app, "questions", List.of("첫 질문"), "roundId", "first"));
+        assertTrue(explicit.get("url").asString().endsWith("?round=first"));
+        denied(token, "add_interview_questions", Map.of("applicationId", app, "questions", List.of("금지"), "roundId", "other"));
+        jdbc.sql("DELETE FROM schedule_items WHERE application_id=? AND client_id='second'").param(app).update();
+        var undated = read(token, "add_interview_questions", Map.of("applicationId", app, "questions", List.of("후속")));
+        assertTrue(undated.get("url").asString().endsWith("?round=third"));
+        assertEquals(List.of("second", "first", "third"), interviews.get(user, app).questions().stream()
+                .map(q -> q.roundId()).toList());
+    }
+
+    @Test
     @DisplayName("질문 하나라도 잘못되거나 전체 200개를 넘으면 추가하지 않고 다른 사용자와 미승인 연결을 차단한다")
     void limitsAndOwnership() throws Exception {
         long user = users.create();

@@ -61,7 +61,7 @@ test('같은 버전에서 수정 전후 보기를 끄면 보고 있던 스냅샷
 
 test('면접 목록의 질문 수가 실제 문항 수와 같고 자료를 접어도 답변이 유지된다',async t=>{
   const page=await open(t,390,844,'JaNovel-interview.html');
-  const count=await page.locator('.interview-count').innerText();
+  const count=await page.locator('.interview-count').first().innerText();
   await page.getByText('예상 질문 열기').click();
   const questions=page.locator('.interview-question-sheet li');
   await questions.first().waitFor();
@@ -72,6 +72,41 @@ test('면접 목록의 질문 수가 실제 문항 수와 같고 자료를 접�
   await page.getByRole('button',{name:'회사 정보'}).click();
   await page.getByRole('button',{name:'참고 자료 접기'}).click();
   assert.equal(await answer.inputValue(),'현장을 직접 관찰했습니다.');
+});
+
+test('오프라인 면접 미리보기에서 2차 면접을 추가하고 선택한 질문만 복사할 수 있다', async t=>{
+  const page=await open(t,1440,900,'JaNovel-interview.html');
+  page.setDefaultTimeout(4000);
+  await page.getByRole('button',{name:'면접 추가'}).click();
+  await page.getByRole('button',{name:/지원 건 ·/}).click();
+  await page.getByRole('menuitemradio',{name:'소담식품 · 마케팅'}).click();
+  assert.equal(await page.getByLabel('일정 제목').inputValue(),'2차 면접');
+  await page.getByRole('button',{name:'일정 저장'}).click();
+  const dialog=page.getByRole('dialog',{name:/1차 실무 면접 합격/});
+  await dialog.getByRole('button',{name:'전체 선택'}).click();
+  assert.equal(await dialog.getByRole('checkbox',{checked:true}).count(),4);
+  await dialog.getByRole('button',{name:'선택 해제'}).click();
+  assert.equal(await dialog.getByRole('checkbox',{checked:true}).count(),0);
+  await dialog.getByRole('checkbox',{name:/대기 시간/}).check();
+  await dialog.getByRole('button',{name:'1개 가져오기'}).click();
+  const rows=page.locator('.interview-question-sheet li');
+  await rows.first().waitFor();
+  assert.equal(await rows.count(),1);
+  const answer=page.getByLabel('답변',{exact:true});
+  assert.match(await answer.inputValue(),/줄을 선 순간/);
+  await answer.fill('2차에서만 수정한 답변');
+  await page.getByRole('button',{name:/면접 회차 · 2차/}).click();
+  await page.getByRole('menuitemradio',{name:/1차 실무 면접/}).click();
+  await rows.nth(1).click();
+  assert.match(await answer.inputValue(),/줄을 선 순간/);
+  await page.getByRole('link',{name:'면접 준비 목록'}).click();
+  await page.getByRole('link',{name:/파인랩스.*면접 준비하기/}).click();
+  await page.getByRole('button',{name:'첫 질문 추가'}).waitFor();
+  assert.equal(await rows.count(),0);
+  await page.getByRole('link',{name:'면접 준비 목록'}).click();
+  await page.getByRole('link',{name:/노을테크.*2차 인성 면접/}).click();
+  await page.getByRole('button',{name:/면접 회차 · 2차/}).waitFor();
+  await page.getByRole('button',{name:'첫 질문 추가'}).waitFor();
 });
 
 test('오프라인에서도 키워드 순서를 보고 직접 고칠 수 있고 외부 AI 추출은 제공하지 않는다', async t=>{

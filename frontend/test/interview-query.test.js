@@ -2,6 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {interviewApi, interviewBody, createInterviewEditor, appendPracticeRecord} from '../src/interview-query.js';
 const view = (version=4, answer='원문') => ({version, source:'그대로', questions:[{id:'q1',prompt:'질문',answer,hasRecording:true}],records:[]});
+test('회차 정보가 저장 응답에서 빠지면 다른 회차로 섞지 않고 입력을 유지한다',async()=>{
+  const editor=createInterviewEditor({save:async()=>view(5)},7,view());
+  editor.change(v=>({...v,questions:[{...v.questions[0],roundId:'second'}]}));
+  assert.equal(interviewBody(editor.value()).questions[0].roundId,'second');
+  await assert.rejects(editor.flush(),{code:'INTERVIEW_ROUND_UNSUPPORTED'});
+  assert.equal(editor.unsaved(),true);
+  assert.equal(editor.value().questions[0].roundId,'second');
+});
 test('답변 A 저장 중 B·C 입력은 A와 C만 버전 4·5로 저장하고 재조회로 덮지 않는다', async () => {
   const gate = Promise.withResolvers(), started = Promise.withResolvers(), calls = [];
   const api = interviewApi(async (method,path,body,version) => {

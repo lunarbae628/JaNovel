@@ -606,6 +606,7 @@ Table "interview_preparations" {
 }
 
 Table "interview_questions" {
+  "round_id" varchar(100) [note: '지원 건 면접 일정의 client_id. 일정 삭제 뒤에도 보존']
   "application_id" bigint [not null]
   "client_id" varchar(100) [not null]
   "position" int [not null]
