@@ -29,6 +29,8 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
             .matcher(HttpMethod.POST, "/api/experience-chat");
     private static final PathPatternRequestMatcher ANSWER_FLOW = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/applications/{id}/interview/answer-flow");
+    private static final PathPatternRequestMatcher EXPERIENCE_PLAN = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/applications/{id}/experience-plan/recommendations");
     private static final PathPatternRequestMatcher IMPROVEMENT = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/improvement-requests");
 
@@ -54,6 +56,8 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
             target = Target.CHAT;
         } else if (ANSWER_FLOW.matches(request)) {
             target = Target.ANSWER_FLOW;
+        } else if (EXPERIENCE_PLAN.matches(request)) {
+            target = Target.EXPERIENCE_PLAN;
         } else if (IMPROVEMENT.matches(request)) {
             target = Target.IMPROVEMENT;
         } else if (INSIGHT.matches(request)) {

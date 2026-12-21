@@ -246,6 +246,15 @@ RETURNING account_id, role;
 
 `janovel.device.max-polls`와 `janovel.device.max-waiting`은 서버당 각각 60, 40이며 합은 100 이하다. 기본 테스트에 포함되지 않는 `./gradlew deviceLoadTest`는 가짜 기기와 모델 대역으로 약 8분 동안 [응답 시간과 대기](../docs/planning/11-ai-experiments.md#기기-연결-부하)를 측정한다.
 
+## 자소서 경험 배치
+
+로그인한 사용자의 지원 건에만 적용한다. 공통 자소서는 제외한다.
+
+- `GET /api/applications/{id}/experience-plan`은 전체 문항과 선택한 경험, 추천 근거, 배치 버전과 문항 묶음 버전을 반환한다. 저장하거나 건너뛰었거나 이미 작성한 글·스냅샷·제출본이 있으면 `started=true`다.
+- 같은 주소로 `PUT`할 때는 두 버전과 문항 전체를 보낸다. 각 문항에 `questionId`, 경험의 `clientId` 배열인 `experienceIds`, 유지할 추천의 `recommendationId`를 보낸다. 빈 배열로 건너뛸 수 있다. 배치 또는 문항이 바뀌거나 경험·추천이 유효하지 않으면 `409 EXPERIENCE_PLAN_CONFLICT`로 거절한다.
+- `POST /api/applications/{id}/experience-plan/recommendations`는 같은 요청 형식으로 비어 있는 문항의 추천만 받는다. 현재 공고와 일치하며 열람 가능한 분석과 내 AI 자료, 희망 직무, 전체 문항과 내 경험을 사용한다. 경험 본문 합계가 10만 자 이하면 한 번에 검토한다. 넘으면 경험 단위로 나눠 검토한 뒤 각 묶음에서 추천한 후보를 비교한다. 최종 후보의 본문만으로도 10만 자를 넘으면 검증한 인용 구절로 비교한다. 전체 추천 자료가 JSON 기준 30만 자를 넘으면 호출하지 않고 `400 EXPERIENCE_PLAN_TOO_LONG`을 반환한다. 모델이 제안한 경험과 인용 구절을 확인하고 같은 지원 건에서 입력이 같으면 추천을 재사용한다. 추천이 없으면 빈 결과를 재사용한다. 제안이 모두 검증에 실패하면 저장하지 않고 `502 WRITING_CHAT_FAILED`를 반환한다. 저장 전에는 작성 화면에 반영하지 않는다. 저장된 추천도 분석 내용이나 열람 권한이 바뀌면 분석 인용과 추천 이유를 숨긴다.
+- `OPENAI_API_KEY`가 필요하며 `OPENAI_PLANNER_MODEL` 기본값은 `gpt-6-luna`다. 추천 한 건의 모델 호출 시간은 분할 검토와 최종 비교를 합쳐 50초로 제한한다. 추천 요청은 캐시를 포함해 사용자별 60초에 10회까지 허용하며 초안·대화 한도는 차감하지 않는다. 추천을 받을 수 없어도 직접 배치할 수 있다.
+
 ## AI 채팅
 
 인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 요청 도중 같은 대화를 지우면 서버는 늦은 응답을 저장하지 않고 `409 CHAT_CLEARED`를 반환한다. 이미 모델에 보낸 요청은 취소되지 않는다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영과 경험 추출은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
@@ -273,7 +282,7 @@ JaNovel AI의 문항 대화와 경험 정리 모두 `local` 프로필에서만 �
 
 서버는 응답에 사용한 모델 ID를 저장한다. `local`이 켜져 있고 `prod`가 꺼져 있을 때만 문항 대화와 경험 정리의 전송·재전송·조회 응답에 `model`을 포함한다. 사용자 메시지, 예시, 모델 기록이 없는 과거 답변에서는 이 필드를 생략한다. 같은 `clientId`로 재전송하면 첫 답변이 돌아오므로 로컬에서 다른 모델로 비교하려면 새 요청을 보낸다.
 
-두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. JaNovel AI의 문항 대화·경험 정리·면접 키워드 추출은 두 서버가 공유하는 AI 호출 자리(`janovel.ai.concurrency.slots`, 기본 16개)를 쓴다. 만석이면 서버마다 `janovel.ai.concurrency.max-waiting`(기본 32건)까지 `janovel.ai.concurrency.wait`(기본 15초) 동안 기다릴 수 있다. 대기 한도를 넘으면 즉시 `503 AI_BUSY`를 반환한다. 대기 시간이 지나도 자리가 없거나 OpenAI가 요청 한도로 429를 보내도 같은 오류를 반환하고, 어느 경우에도 개인 한도를 차감하지 않는다. 크레딧·예산 소진(`insufficient_quota`) 429는 다시 보내도 풀리지 않으므로 `503 WRITING_CHAT_UNAVAILABLE`과 경고 로그로 구분한다.
+두 전송 경로를 합쳐 사용자당 최근 60초에 10회까지 받는다. JaNovel AI의 문항 대화·경험 정리·경험 배치·면접 키워드 추출은 두 서버가 공유하는 AI 호출 자리(`janovel.ai.concurrency.slots`, 기본 16개)를 쓴다. 만석이면 서버마다 `janovel.ai.concurrency.max-waiting`(기본 32건)까지 `janovel.ai.concurrency.wait`(기본 15초) 동안 기다릴 수 있다. 대기 한도를 넘으면 즉시 `503 AI_BUSY`를 반환한다. 대기 시간이 지나도 자리가 없거나 OpenAI가 요청 한도로 429를 보내도 같은 오류를 반환하고, 어느 경우에도 개인 한도를 차감하지 않는다. 크레딧·예산 소진(`insufficient_quota`) 429는 다시 보내도 풀리지 않으므로 `503 WRITING_CHAT_UNAVAILABLE`과 경고 로그로 구분한다.
 
 서버 시작 시 자리 수는 1 이상, 대기 건수는 0 이상, 대기 시간은 0~15초인지 검사한다. 대기 건수나 시간이 0이면 빈 자리가 있을 때만 바로 실행한다. 대기 상한 15초는 모델 응답(채팅 55초·면접 30초)과 저장 시간을 합쳐 브라우저 제한(채팅 80초·면접 50초), 같은 채팅 요청의 중복 방지 시간(75초), 사용량 선점 만료(90초) 안에 처리하기 위해 정했다.
 
@@ -342,7 +351,7 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 운영에서는 `infra/secrets/api.env`에 `OPENAI_API_KEY`를 넣고 [새 컨테이너로 전환](../infra/README.md#이후-전환과-복귀)한다. 파일 수정만으로 실행 중인 컨테이너의 환경 변수는 바뀌지 않는다. 서비스 전체의 일일 비용 한도는 없으며 요금제별 횟수와 분당 요청 제한은 적용한다.
 
-문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 공고 추출(`posting`), 면접 답변 흐름 추출(`answerflow`), 공고 인사이트(`insight`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
+문항 대화(`chat`), 초안(`draft`), 경험 정리(`experience`), 경험 배치(`planner`), 공고 추출(`posting`), 면접 답변 흐름 추출(`answerflow`), 공고 인사이트(`insight`)에서 Responses API를 호출할 때마다 `ai_usage`에 한 행을 남긴다. 저장한 답변·공고 재사용, 로컬 예시 응답, 호출 전 거절은 제외한다. 같은 링크의 동시 요청은 실제 추출을 시작한 사용자에게만 기록한다.
 
 - 요청한 모델·추론 강도, 사용자 번호, 기능, 호출 시작 시각(`called_at`), 소요 시간(`duration_ms`)과 API 상태를 기록한다. `completed`와 `incomplete` 모두 출력 검증 전에 기록을 요청한다. 연결 실패와 외부 인터럽트는 `failed`, 호출 제한 시간 초과와 HTTP 408·504는 `timeout`으로 남긴다. 응답에서 받지 못한 토큰 수는 `NULL`이다.
 - [단가 설정](src/main/resources/application.yaml)의 `janovel.ai.prices`에 모델 ID별로 100만 토큰당 달러를 적는다. [표준 단가](https://developers.openai.com/api/docs/pricing)와 [공고 모델 단가](https://developers.openai.com/api/docs/models/gpt-5.4-mini)를 쓴다. 모델을 바꿀 때 단가도 등록한다. 입력이나 출력 토큰 수가 없거나 등록한 단가 중 일부라도 빠졌으면 원가만 `NULL`로 두고 받은 토큰 수는 기록한다.
@@ -354,7 +363,7 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql), [V5 공고 인사이트](src/main/resources/db/migration/V5__posting_insights.sql), [V6 회원별 AI 한도](src/main/resources/db/migration/V6__member_ai_limits.sql), [V7 기기 연결](src/main/resources/db/migration/V7__device_connection.sql)을 버전 순으로 적용한다. V7은 기기 연결과 대기 요청을 저장하고 채팅 응답자로 `codex`를 허용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql), [V5 공고 인사이트](src/main/resources/db/migration/V5__posting_insights.sql), [V6 회원별 AI 한도](src/main/resources/db/migration/V6__member_ai_limits.sql), [V7 기기 연결](src/main/resources/db/migration/V7__device_connection.sql), [V10 경험 배치](src/main/resources/db/migration/V10__experience_plans.sql)를 버전 순으로 적용한다. V7은 기기 연결과 대기 요청을 저장하고 채팅 응답자로 `codex`를 허용한다. V10은 배치 버전·추천 근거·문항별 선택을 저장하고 `ai_usage.feature`에 `planner`를 허용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 `ai_usage`에 `answerflow`로 기록한다. 이미 적용한 V2의 체크섬을 유지하기 위해 `ai_cost_reservations` 테이블은 남겨 두며 앱에서는 사용하지 않는다.
 
