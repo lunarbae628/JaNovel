@@ -77,6 +77,7 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
     if (chat.requestChat(input)) setInput('');
   }
   const chatFailure = failure?.request.kind === 'chat' || (draftInChat && failure?.request.kind === 'draft') ? failure : null;
+  const tooLong = chatFailure?.request.kind === 'draft' && chatFailure.code === 'CHAT_EXPERIENCE_TOO_LONG';
   // 재시도에도 처음 답변을 보낸 항목의 성공 처리를 쓴다.
   async function sendAnswer(request, onSuccess) {
     const result = await request;
@@ -145,8 +146,8 @@ export default function AIChat({question, chat, contextQuery, draftId, draftText
         <div className="chat-message user"><p>{outgoing.text}</p></div>}
       {pending && <ChatPending kind={pending.kind} action={pending.action}/>}
       {chatFailure && <div role="alert" className="chat-failure">
-        <p>{chatFailure.message}</p><button type="button" className="text-button" disabled={blocked}
-          onClick={retry}>다시 시도</button>
+        <p>{chatFailure.message}{tooLong && ' 경험을 줄여 다시 시도해 주세요.'}</p>
+        {!tooLong && <button type="button" className="text-button" disabled={blocked} onClick={retry}>다시 시도</button>}
       </div>}
     </div>
     {showJump && <button type="button" className="chat-jump" onClick={showLatest}>

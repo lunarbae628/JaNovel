@@ -140,6 +140,58 @@ test('배치를 바꾸면 실패한 초안의 재시도와 이전 경험 선택�
   assert.equal(await button(picker,'다시 시도').count(),0);
 });
 
+test('배치와 다른 경험으로 초안을 요청하고 선택 창을 닫아도 채팅에서 같은 요청을 재시도한다',async t=>{
+  const requests=[];
+  let pending;
+  const page=await open(t,'/write/1/2',{
+    '/experiences':[saved,alternate],
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId]),
+    '/questions/2/chat':route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:[]});
+      requests.push(route.request().postDataJSON());
+      if(requests.length===1){pending=route;return;}
+      return route.fulfill({status:503,json:{message:'재시도 실패'}});
+    },
+  });
+  await button(page,'경험으로 초안 받기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await button(picker,alternate.title).click();
+  const sent=page.waitForRequest('**/api/questions/2/chat');
+  await button(picker,'초안 만들기').click();
+  await sent;
+  await button(picker.locator('.picker-actions'),'닫기').click();
+  await pending.fulfill({status:503,json:{message:'초안 요청 실패'}});
+  await button(page,'경험으로 초안 받기').waitFor();
+  const failure=page.locator('.chat-failure');
+  assert.equal(await failure.getByText('초안 요청 실패').isVisible(),true);
+  await button(failure,'다시 시도').click();
+  await failure.getByText('재시도 실패').waitFor();
+  assert.deepEqual(requests[1].experienceIds,['club','festival']);
+  assert.equal(requests[1].clientId,requests[0].clientId);
+  await button(page,'경험으로 초안 받기').click();
+  await button(picker,'다시 시도').waitFor();
+  assert.equal(await failure.count(),0);
+});
+
+test('초안에 고른 경험이 너무 길면 선택 창을 닫아도 같은 요청을 재시도하지 않고 선택을 줄이도록 안내한다',async t=>{
+  const page=await open(t,'/write/1/2',{
+    '/experiences':[saved,alternate],
+    '/applications/1/experience-plan':experiencePlan(writing,[saved.clientId]),
+    '/questions/2/chat':route=>route.request().method()==='GET'?route.fulfill({json:[]}):
+      route.fulfill({status:400,json:{error:'CHAT_EXPERIENCE_TOO_LONG',message:'고른 경험이 너무 길어 한 번에 보낼 수 없어요.'}}),
+  });
+  await button(page,'경험으로 초안 받기').click();
+  const picker=page.getByRole('dialog',{name:'경험 고르기'});
+  await button(picker,alternate.title).click();
+  await button(picker,'초안 만들기').click();
+  await picker.getByText(/경험을 줄여/).waitFor();
+  await button(picker,'취소').click();
+  const failure=page.locator('.chat-failure');
+  await failure.waitFor();
+  assert.equal(await button(failure,'다시 시도').count(),0);
+  assert.match(await failure.innerText(),/경험을 줄여/);
+});
+
 test('배치 창에서 편집 중 분석이 잠기면 문항 선택은 보존하고 열어 둔 추천 근거도 갱신한다',async t=>{
   const plan=experiencePlan(writing,[saved.clientId]);
   plan.questions[0].recommendation=recommendation;

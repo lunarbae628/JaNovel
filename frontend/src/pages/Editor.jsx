@@ -17,7 +17,7 @@ import {newVersionName,editOptionSnapshot,optionSources,sourceName} from '../wri
 import AIChat from '../components/AIChat.jsx';
 import AIReview from '../components/AIReview.jsx';
 import ExperiencePlanner from '../components/ExperiencePlanner.jsx';
-import {experiencePlanApi,shouldStartPlan,planWithWriting,saveExperiencePlan,planBusy} from '../experience-plan.js';
+import {experiencePlanApi,shouldStartPlan,planWithWriting,saveExperiencePlan,planBusy,sameIds} from '../experience-plan.js';
 import {useExperiences} from '../use-experiences.js';
 import useWritingChat from '../components/use-writing-chat.js';
 import PostingInsight from '../components/PostingInsight.jsx';
@@ -660,6 +660,9 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  const chatBusy=!!chat.pending||chat.clearing||chat.query.isPending||chat.query.isError;
  const pendingCandidates=chat.query.data?.some(message=>message.candidatesStatus==='pending');
  const showPlan=experiencePlan.enabled&&!!planRow&&mode==='write'&&!aiReference&&!questionForm;
+ // 일회성 선택으로 요청한 초안은 선택 창을 닫으면 채팅에서 재시도한다.
+ const draftErrorInEditor=mode==='write'&&draftFailure&&(draftDialog||showStarter||
+  (showPlan&&sameIds(planRow.experienceIds,draftFailure.request.experienceIds)));
  const {query:contextQuery,importItems}=useExperiences({pickingExperience:!!planner||showPlan||importing||(mode==='write'&&showStarter)||draftDialog||pendingCandidates});
  // 첫 조회가 늦어도 이미 쓰기 시작했거나 다른 작업을 연 화면을 가리지 않는다.
  useEffect(()=>{
@@ -760,7 +763,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
  }
  const chatPanel=<AIChat key={q.id} question={q} chat={chat} draftId={activeId} draftText={work.text} reviewingId={aiReference?.message.id}
   canReview={mode==='write'&&!questionForm&&!recordSaving&&!!work.text.trim()} onPassage={quote=>guard(()=>showPassage(quote))}
-  draftAction={draftAction} draftInChat={mode!=='write'||(!showStarter&&!showPlan)||!draftFailure} contextQuery={contextQuery} onRetryDraft={retryDraft}
+  draftAction={draftAction} draftInChat={!draftErrorInEditor} contextQuery={contextQuery} onRetryDraft={retryDraft}
   onReview={message=>guard(()=>{reviewCandidate(message);setCompactView('writing')})}/>;
  const actions=[
   {value:'version',label:'새 버전',icon:Plus,run:openNewVersion},
