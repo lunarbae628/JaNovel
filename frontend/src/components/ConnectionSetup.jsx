@@ -2,6 +2,10 @@ import React, {useLayoutEffect, useRef, useState} from 'react';
 import {ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Copy, ExternalLink,
   Globe, HelpCircle, Link2, LogOut, Monitor, MousePointer2, Package, Plus, Search, Settings, ShieldCheck, X} from 'lucide-react';
 import {installUrl} from '../mcp-guide.js';
+import {defaultScopes, workScopes} from '../mcp-api.js';
+
+const permissions = Object.keys(workScopes);
+const checked = defaultScopes(permissions);
 
 export function DeviceSwitch({desktop=false, onDevice}) {
   return <div className="guide-device" role="group" aria-label="사용 환경">
@@ -12,7 +16,7 @@ export function DeviceSwitch({desktop=false, onDevice}) {
 
 function stepsFor(name, desktop, manual) {
   const permission = ['permission','허용할 작업 고르기',
-    'JaNovel 화면에서 앱 이름과 돌아갈 주소를 확인하세요. 필요한 작업만 선택하고 ‘연결’을 누르세요.'];
+    '앱 이름과 돌아갈 주소를 확인하고 계속 쓸 작업과 새 작업을 모두 골라 ‘연결’을 누르세요.'];
   if (name==='Claude') return [
     ...(desktop || manual ? [
       ['connector','사용자 지정 커넥터 추가','Plugins에서 + Add → Add custom connector를 선택하세요. Customize 메뉴가 보이면 Connectors로 들어가세요.'],
@@ -93,14 +97,16 @@ function Screen({id, name, address, domain, desktop}) {
       <strong><ShieldCheck/>{name}에 JaNovel 연결</strong>
       <span>돌아갈 주소 <strong>{domain}</strong></span>
       <small>허용할 작업</small>
-      <span><Check/>경험 가져오기</span><span><Check/>공고 등록</span>
-      <span><Check/>일정 추가</span><Highlight>연결</Highlight>
+      <div className="permission-options">{permissions.map(scope=>
+        <span key={scope}>{checked.includes(scope)?<Check/>:<i/>}{workScopes[scope][0]}</span>
+      )}</div>
+      <Highlight>연결</Highlight>
     </>;
   }
 }
 
 export default function ConnectionSetup({name, provider, address, desktop, onDevice, heading, back, paste,
-  onFinish, onOpenWeb, copyState, onCopy, preview=false}) {
+  onFinish, onOpenWeb, copyState, onCopy, preview=false, connected=false}) {
   const next = useRef(null);
   const canvas = useRef(null);
   const [index,setIndex] = useState(0);
@@ -164,12 +170,13 @@ export default function ConnectionSetup({name, provider, address, desktop, onDev
           {last && <p className="setup-note">이 예시를 넘겨도 실제 연결은 진행되지 않아요.</p>}
         </>}
       <div className="setup-nav">
-        <button type="button" className="button" disabled={!index} onClick={()=>{
+        {connected && !index ? <button type="button" className="button" onClick={onFinish}>요청 예시 보기</button>
+        : <button type="button" className="button" disabled={!index} onClick={()=>{
           if (index===1) next.current.focus();
           setIndex(index-1);
-        }}><ChevronLeft size={15}/>이전 단계</button>
+        }}><ChevronLeft size={15}/>이전 단계</button>}
         {last ? <button type="button" className="button primary" onClick={onFinish}>
-          {preview?'허용할 작업 고르기':'첫 요청 준비하기'}<ArrowRight size={15}/></button>
+          {preview?'허용할 작업 고르기':connected?'요청 예시 보기':'첫 요청 준비하기'}<ArrowRight size={15}/></button>
           : <button type="button" ref={next} className="button primary" onClick={()=>setIndex(index+1)}>다음 단계<ChevronRight size={15}/></button>}
       </div>
       {paste}

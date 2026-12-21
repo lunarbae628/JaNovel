@@ -41,8 +41,12 @@ export const tasks = [
   },
 ];
 
+export function canRequest(scopes, scope) {
+  return scopes.includes(scope) || (scope==='submissions.read' && scopes.includes('submissions.change'));
+}
+
 export function canPrepareInterview(scopes) {
-  return scopes.includes('interview.questions') && (scopes.includes('submissions.read') || scopes.includes('submissions.change'));
+  return scopes.includes('interview.questions') && canRequest(scopes,'submissions.read');
 }
 
 export function requestPrompt(task, scopeSets) {

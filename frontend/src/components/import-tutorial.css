@@ -147,6 +147,32 @@
 .import-tutorial .linked-chooser .provider-list {grid-template-columns:minmax(0,1fr);margin:21px 0 8px}
 .import-tutorial .linked-chooser .provider {padding:14px 18px;gap:16px;font-size:16px;border-radius:12px}
 .import-tutorial .linked-chooser .provider small {font-size:13px}
+.modal.import-tutorial:has(.linked-providers,.connection-overview) .modal-heading {top:15px;right:12px;margin:0}
+.modal.import-tutorial:has(.linked-providers,.connection-overview) .icon-button {width:44px;height:44px;color:var(--gray)}
+.modal.import-tutorial:has(.linked-providers,.connection-overview) .icon-button:hover {background:#f2f5fa;color:var(--primary)}
+.import-tutorial .linked-providers {position:relative;padding:22px 26px 26px}
+.import-tutorial .linked-providers h1 {margin-right:78px}
+.import-tutorial .linked-providers .provider-list {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0 0}
+.import-tutorial .linked-app {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:18px 12px;min-height:124px;border:1px solid #dfe4ed;border-radius:14px;background:#f8f9fc;color:var(--ink);font-size:17px;font-weight:650;transition:background .16s,border-color .16s,box-shadow .16s}
+.import-tutorial .linked-app[data-provider="Claude"] {background:#fff8f4;border-color:#f2dfd4}
+.import-tutorial .linked-app img {width:36px;height:36px}
+.import-tutorial .linked-app:only-child {grid-column:1/-1;flex-direction:row;min-height:78px}
+.import-tutorial .linked-app:hover {border-color:#90abdc;background:white;box-shadow:0 3px 12px #14264c0d}
+.import-tutorial .linked-app:active {background:#eff4fd}
+.import-tutorial .linked-app:disabled {cursor:wait;opacity:.65;box-shadow:none}
+.import-tutorial .linked-providers .add-provider {margin-top:8px}
+.import-tutorial .connection-help {position:absolute;top:15px;right:56px}
+.modal.import-tutorial:has(.connection-overview) {width:min(624px,100%)}
+.import-tutorial .connection-overview {padding:15px 28px 0}
+.import-tutorial .overview-title {display:flex;align-items:center;gap:4px;margin-left:-12px}
+.import-tutorial .overview-title button {order:-1}
+.import-tutorial .connection-overview blockquote {margin:10px 0 0;padding:12px 16px;background:#f1f5fc;color:var(--primary);font-size:14px;line-height:1.65;font-weight:550;border-radius:12px;text-wrap:balance}
+.import-tutorial .connection-benefits {list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 18px;padding:0;margin:26px 0}
+.import-tutorial .connection-benefits li {display:flex;align-items:center;gap:12px;color:var(--gray);font-size:13px;line-height:1.5}
+.import-tutorial .connection-benefits svg {flex:none;box-sizing:content-box;padding:8px;color:#3e608e;background:#f2f5fa;border-radius:12px}
+.import-tutorial .connection-benefits strong {display:block;color:var(--ink);font-size:15px;margin-bottom:2px}
+.import-tutorial .permission-note {display:flex;align-items:center;gap:8px;padding:16px 0;border-top:1px solid var(--line);font-size:13px;color:var(--gray);line-height:1.55;text-wrap:balance}
+.import-tutorial .permission-note svg {flex:none}
 .import-tutorial .linked-chooser .provider:hover {border-color:#97afe2;background:#f6f9ff}
 .import-tutorial .linked-chooser .provider:hover svg:last-child {color:var(--primary)}
 .import-tutorial .add-provider {display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;color:var(--gray);font-size:14px;font-weight:550;border-radius:9px}
@@ -164,11 +190,27 @@
   .import-tutorial .linked-chooser h1 {font-size:20px}
   .import-tutorial .linked-chooser .provider {gap:12px;padding:13px;font-size:15px}
   .import-tutorial .linked-chooser .provider small {font-size:12px}
+  .modal.import-tutorial:has(.linked-providers) .modal-heading {top:8px;right:4px}
+  .import-tutorial .linked-providers {padding:16px 18px 18px}
+  .import-tutorial .linked-providers h1 {font-size:clamp(18px,5.4vw,20px)}
+  .import-tutorial .linked-providers .provider-list {margin-top:16px;gap:10px}
+  .import-tutorial .linked-app {min-height:108px;font-size:16px;gap:10px}
+  .import-tutorial .linked-app img {width:30px;height:30px}
+  .import-tutorial .connection-help {top:8px;right:48px}
   .import-tutorial .task-options {gap:0 12px}
   .import-tutorial .task-options button {font-size:13px}
   .import-tutorial .guide-tools {margin-right:0}
   .import-tutorial .provider small {font-size:11px}
   .import-tutorial .instructions .paste-link,.import-tutorial .instructions .defer {font-size:12px}
+}
+@media(max-width:660px) {
+  .modal.import-tutorial:has(.connection-overview) .modal-heading {top:8px;right:4px}
+  .import-tutorial .connection-overview {padding:8px 18px 0}
+  .import-tutorial .overview-title {gap:0}
+  .import-tutorial .connection-overview blockquote {margin-top:4px;font-size:13px;padding:8px 12px}
+  .import-tutorial .connection-benefits {grid-template-columns:1fr;gap:10px;margin:14px 0}
+  .import-tutorial .connection-benefits strong {font-size:14px;margin-bottom:0}
+  .import-tutorial .permission-note {align-items:flex-start;font-size:12px;padding:12px 0}
 }
 
 .import-tutorial .guide-device {display:flex;align-self:flex-start;gap:3px;padding:3px;margin-top:12px;border-radius:10px;background:#f0f3f8}
@@ -218,6 +260,9 @@
 .setup-window:is(.scene-permission,.scene-risk) span svg {background:#2a55ad;color:#fff;border-radius:4px;padding:1px}
 .setup-window:is(.scene-permission,.scene-risk) .guide-highlight {align-self:flex-end;justify-content:center;padding-inline:16px;background:#182030;color:white;margin-top:6px}
 .setup-window.scene-permission span strong {font-size:inherit;margin:0}
+.setup-window .permission-options {display:grid;grid-template-columns:1fr auto;gap:9px 6px;font-size:12px}
+.setup-window .permission-options span {gap:5px}
+.setup-window .permission-options i {width:15px;height:15px;border:1px solid #a3afc0;border-radius:4px;flex:none}
 .setup-window.scene-permission .guide-highlight {background:var(--primary)}
 @media(max-width:900px) {
   .import-tutorial .connection-setup {display:flex;flex-direction:column}
@@ -228,6 +273,7 @@
   .setup-window strong {font-size:14px;margin-bottom:2px}
   .setup-window .mock-field,.setup-window .guide-highlight {min-height:26px;padding-block:3px}
   .setup-window .mock-menu {gap:1px}
+  .setup-window .permission-options {gap:5px 4px}
   .setup-window .mock-menu span {padding-block:3px}
   .setup-window .mock-popup {padding:5px}
   .setup-window .mock-toolbar {font-size:15px}
@@ -245,11 +291,21 @@
   .modal-backdrop:has(.connection-setup) {padding:12px}
   .modal.import-tutorial:has(.connection-setup) {width:min(800px,100%);max-height:calc(100dvh - 24px)}
   .import-tutorial .connection-setup {display:grid;grid-template-columns:minmax(0,45%) minmax(0,1fr);max-width:none;overflow:visible}
-  .connection-setup .setup-canvas {position:sticky;top:0;align-self:start;min-height:calc(100dvh - 24px);padding:44px 14px 12px}
+  .connection-setup .setup-canvas {position:sticky;top:0;align-self:start;min-height:calc(100dvh - 26px);padding:44px 14px 12px}
   .connection-setup .setup-caption {right:18px}
   .import-tutorial .connection-setup .instructions {padding:8px 16px}
   .connection-setup .guide-tools {margin-right:38px}
   .connection-setup .setup-step {padding-top:9px}
   .connection-setup .setup-step h2 {margin:5px 0 3px}
   .connection-setup .setup-nav {padding-top:8px}
+}
+@media (min-width:560px) and (max-width:900px) and (max-height:380px) {
+  .setup-canvas:has(.scene-permission) {padding:42px 10px 10px}
+  .setup-window.scene-permission {padding:10px}
+  .setup-window .permission-options span {gap:3px}
+  .connection-setup:has(.scene-permission) .setup-progress {float:right;margin:7px 0 0 6px}
+  .connection-setup:has(.scene-permission) .setup-progress i {display:none}
+}
+@media (max-width:900px) and (max-height:720px) {
+  .connection-setup:has(.scene-permission) :is(.address,.address + .setup-note[role=status]) {display:none}
 }

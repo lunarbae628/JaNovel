@@ -238,7 +238,7 @@ RETURNING account_id, role;
 
 ## Codex 기기 연결
 
-`janovel.device.enabled`는 기본적으로 꺼져 있고 `local`과 테스트에서 켜진다. 운영은 공개 승인 전까지 꺼 둔다. 꺼져 있으면 `/oauth2/device_authorization`과 `/api/device/**`는 404, `responder=codex` 전송은 400이다. [기기 등록과 실행](../connect/README.md) · [인가와 해제](../docs/planning/10-authentication-plan.md#내-pc의-codex-기기-인가)
+`janovel.device.enabled`는 기본적으로 꺼져 있고 `local`과 테스트에서 켜진다. 운영은 공개 승인 전까지 꺼 둔다. 꺼져 있으면 `POST /oauth2/device_authorization`과 `/api/device/**`의 실제 요청은 404, `responder=codex` 전송은 400이다. 허용된 웹 출처의 API 사전 요청은 통과시킨다. 그래야 개인 설정에서 `GET /api/device/connections`의 404를 읽고 기기만 숨긴 채 MCP 연결 목록을 보여 줄 수 있다. [기기 등록과 실행](../connect/README.md) · [인가와 해제](../docs/planning/10-authentication-plan.md#내-pc의-codex-기기-인가)
 
 문항과 경험 정리 대화의 `responder`는 `janovel`(기본) 또는 `codex`다. Codex는 별도 모델 선택 없이 PC에 저장 형식과 사실·보안 규칙, 작업별 자료를 보낸다. PC가 보낸 답과 거절 문구는 저장한다. JaNovel AI 호출 자리, 횟수 예약과 원가 기록은 쓰지 않는다. 분당 10회 제한은 공유한다.
 
