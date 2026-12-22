@@ -94,6 +94,30 @@ test('회차를 지정하지 않으면 최근 추가한 날짜 미정 면접을 
   assert.deepEqual(ids('round=gone'),['kept']);
 });
 
+test('선택한 회차의 질문만 옮기고 답변과 녹음, 다른 회차의 위치와 연습 기록을 유지한다', async () => {
+  const {interviewRoundView, reorderInterviewQuestions} = await import('../src/interview.js');
+  const {interviewBody} = await import('../src/interview-query.js');
+  const first = {...a, answer:'수정한 답변', answerFlow:['원인', '해결'], hasRecording:true};
+  const other = {...b, roundId:'two'};
+  const third = {id:'c', prompt:'세 번째', answer:'', roundId:'one'};
+  const fourth = {id:'d', prompt:'네 번째', answer:'', roundId:'one'};
+  const record = startPracticeRecord('r', [first, third], 10, '2026-12-22T10:00:00Z');
+  const current = {...interview, questions:[first, other, third, fourth], records:[record]};
+  const next = reorderInterviewQuestions(current, ['d', 'a', 'c']);
+  assert.deepEqual(next.questions, [fourth, other, first, third]);
+  assert.deepEqual(current.questions, [first, other, third, fourth]);
+  assert.deepEqual(next.records[0].questions.map(item => item.id), ['a', 'c']);
+  const events = ['one','two'].map(id => ({id, title:'면접', type:'면접', date:''}));
+  const saved = {events, interview:interviewBody(next)};
+  assert.deepEqual(interviewRoundView(saved, new URLSearchParams('round=one')).questions.map(item => item.id), ['d', 'a', 'c']);
+  assert.deepEqual(interviewRoundView(saved, new URLSearchParams('round=two')).questions, [other]);
+});
+
+test('순서를 정하는 중 질문이 삭제되어도 다른 질문을 잃거나 삭제한 질문을 되살리지 않는다', async () => {
+  const {reorderInterviewQuestions} = await import('../src/interview.js');
+  assert.equal(reorderInterviewQuestions(interview, ['b','missing','a']), interview);
+});
+
 test('준비 회사 목록은 일정이나 질문이 있어야 표시하고 연습 기록만 있는 회사는 제외한다', async () => {
   const {interviewDirectory} = await import('../src/interview.js');
   const row = (id, questionCount) => ({application: {id, status: '작성 중', events: []}, records: [{}], questionCount});

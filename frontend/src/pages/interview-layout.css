@@ -188,8 +188,20 @@
 .interview-answers .flow-keywords > span > span { padding: 0; background: none; }
 .interview-answers li > p { max-width: 76ch; margin: 9px 0 0 32px; font-size: 15px; line-height: 1.8; }
 .interview-answers li > .interview-unwritten { color: var(--career-muted); font-size: 14px; }
-.interview-modal.interview-pdf > p { line-height: 1.65; overflow-wrap: anywhere; }
+.interview-modal:is(.interview-order, .interview-pdf) > p { line-height: 1.65; overflow-wrap: anywhere; }
 .interview-pdf p + p { margin-top: 8px; }
+.interview-order ol { list-style: none; padding: 0; margin: 12px 0 0; max-height: 50dvh; overflow: auto; overscroll-behavior: contain; }
+.interview-order li {
+  display: flex; align-items: center; min-height: 56px; padding: 6px 4px;
+  background: white; border-bottom: 1px solid var(--line);
+}
+.interview-order li[data-dragging] { position: relative; z-index: 1; background: #eaf0fa; border-radius: 8px; }
+.interview-order li > :is(.interview-grip, .interview-number, .icon-button) { position: sticky; top: 6px; bottom: 6px; }
+.interview-grip { display: grid; place-items: center; flex: none; width: 36px; height: 42px; color: var(--hint); touch-action: none; cursor: grab; }
+.interview-grip:active { cursor: grabbing; }
+.interview-order .interview-number { background: var(--surface); color: var(--primary); }
+.interview-order-prompt { flex: 1; min-width: 0; margin: 0 8px; line-height: 1.55; overflow-wrap: anywhere; }
+.interview-order li .icon-button { width: 36px; height: 40px; }
 .interview-active-card { padding: 4px 20px 6px; }
 .interview-active-card .interview-number { background: var(--career-active); color: var(--primary); }
 .interview-card-header { align-items: flex-start; border-bottom: 1px solid var(--career-border); }
@@ -255,7 +267,10 @@
   .interview-count { grid-column: 2; grid-row: 1; }
 }
 @media (max-width: 540px) {
-  .modal.interview-pdf { padding: 16px; }
+  .modal:is(.interview-order, .interview-pdf) { padding: 16px; }
+  .interview-order li { padding-inline: 0; }
+  .interview-order li .icon-button { width: 40px; height: 44px; }
+  .interview-order-prompt { font-size: 13px; }
   .modal.interview-import { --inset: 16px; padding-bottom: 16px; }
   .interview-import .modal-heading { padding-top: 18px; }
   .interview-import .modal-heading::before { width: 40px; height: 40px; top: 15px; }

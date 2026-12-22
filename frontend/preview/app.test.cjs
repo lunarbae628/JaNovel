@@ -1978,6 +1978,90 @@ function roundFixture() {
   return {rows,view,responses};
 }
 
+test('면접 회차 · 순서 변경을 취소하면 그대로 두고 적용하면 새로고침과 연습에도 반영한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:'마지막 답변'});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  const answer=page.getByLabel('답변',{exact:true});
+  await button(page,'순서 변경').click();
+  await button(page,'질문 2 위로 이동').click();
+  await button(page,'취소').click();
+  assert.equal(view.version,1);
+  await answer.fill('바꾼 답변');
+  await button(page,'순서 변경').click();
+  await button(page,'질문 1 아래로 이동').press('Enter');
+  const saved=page.waitForResponse(r=>interviewPut(r) && r.request().postDataJSON().questions[0].id==='last');
+  await button(page,'적용').click();
+  await saved;
+  assert.deepEqual(view.questions.map(q=>q.id),['last','next','q']);
+  await page.reload();
+  assert.equal(await answer.inputValue(),'바꾼 답변');
+  await page.getByRole('link',{name:'AI 모의면접'}).click();
+  await page.getByText('질문 미리보기').click();
+  assert.match(await page.locator('.practice-preview-list').innerText(),/마지막 질문[^]*무엇을 했나요/);
+});
+
+test('면접 회차 · 삭제된 질문 링크에서 첫 질문을 끌어 옮겨도 편집하던 답변을 유지한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:'마지막 답변'});
+  const page=await open(t,'/interviews/1?round=r1&question=deleted',responses);
+  const answer=page.getByLabel('답변',{exact:true});
+  const selected=await answer.inputValue();
+  await button(page,'순서 변경').click();
+  const handles=page.locator('.interview-grip');
+  const start=await handles.first().boundingBox(),end=await handles.last().boundingBox();
+  await page.mouse.move(start.x+10,start.y+10);
+  await page.mouse.down();
+  await page.mouse.move(end.x+10,end.y+20,{steps:10});
+  await page.mouse.up();
+  // dnd-kit이 드래그를 끝낸 직후 50ms 동안 클릭을 막는다.
+  await page.waitForTimeout(80);
+  const saved=page.waitForResponse(interviewPut);
+  await button(page,'적용').click();
+  await saved;
+  assert.deepEqual(view.questions.map(q=>q.id),['last','next','q']);
+  assert.equal(await answer.inputValue(),selected);
+  assert.equal(new URL(page.url()).searchParams.get('question'),'q');
+});
+
+test('면접 순서 변경에서 긴 질문을 읽는 동안 손잡이와 이동 버튼을 쓸 수 있다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions[0].prompt='질문 내용 '.repeat(140);
+  view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:''});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.setViewportSize({width:320,height:570});
+  await button(page,'순서 변경').click();
+  const list=page.getByRole('list',{name:'질문 순서'});
+  for(const position of [0,0.5]){
+    await list.evaluate((el,ratio)=>el.scrollTop=el.scrollHeight*ratio,position);
+    await frames(page);
+    assert.ok(await list.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return [...el.firstElementChild.querySelectorAll('.interview-grip,button')].every(control=>{
+        const rect=control.getBoundingClientRect();
+        return rect.top>=box.top && rect.bottom<=box.bottom;
+      });
+    }));
+  }
+});
+
+test('면접 질문 순서를 키보드로 바꾸면 목록이 이동한 질문을 따라간다',async t=>{
+  const {view,responses}=roundFixture();
+  for(let i=2;i<=12;i++)view.questions.push({id:'q'+i,roundId:'r1',prompt:'질문 '+i,answer:''});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.setViewportSize({width:1024,height:680});
+  await button(page,'순서 변경').click();
+  const list=page.getByRole('list',{name:'질문 순서'});
+  await button(list,'질문 6 아래로 이동').focus();
+  for(let i=0;i<6;i++){
+    await page.keyboard.press('Enter');
+    await frames(page);
+    assert.ok(await list.evaluate(el=>el.contains(document.activeElement) &&
+      document.activeElement.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom));
+  }
+  assert.ok(await button(list,'질문 12 위로 이동').evaluate(el=>el===document.activeElement));
+});
+
 test('면접 회차 · 모바일에서 모두 펼치거나 인쇄하면 현재 회차의 긴 답변을 모두 표시한다',async t=>{
   const {view,responses}=roundFixture();
   view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:'마지막 답변'});

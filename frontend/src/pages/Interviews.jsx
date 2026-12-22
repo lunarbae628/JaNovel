@@ -3,17 +3,18 @@ import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
 import {leaveInterview, interviewRemainingBytes, interviewSizeMessage, interviewApi, interviewListOptions, interviewList, interviewRounds, plannedInterviews} from '../interview-query.js';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, ArrowRight, AudioLines, Building2, CalendarDays, ChevronDown, ChevronRight, ChevronUp, FileDown, FileText, MessageSquare, Mic, PanelRightClose, PanelRightOpen, Pencil, Plus, Trash2} from 'lucide-react';
+import {ArrowLeft, ArrowRight, ArrowUpDown, AudioLines, Building2, CalendarDays, ChevronDown, ChevronRight, ChevronUp, FileDown, FileText, MessageSquare, Mic, PanelRightClose, PanelRightOpen, Pencil, Plus, Trash2} from 'lucide-react';
 import {BackLink, IconButton, Modal, Notice, dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import PanelResizer from '../components/PanelResizer.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
 import {AnswerFlow, FlowKeywords} from '../components/AnswerFlow.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
+import InterviewQuestionOrder from '../components/InterviewQuestionOrder.jsx';
 import {InterviewAnswers, InterviewPdf} from '../components/InterviewReview.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
-import {interviewFor, interviewRoundView, patchInterviewQuestion, maxInterviewQuestions, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
+import {interviewFor, interviewRoundView, patchInterviewQuestion, reorderInterviewQuestions, maxInterviewQuestions, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
 import {routeId} from '../applications-query.js';
 import {applicationSubmissionsPath, writingPath, answerLabel, postingSections, safeUrl} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
@@ -529,6 +530,9 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           {!round?.removed && <button type="button" className="career-button primary near-action interview-add" ref={addButton} disabled={addingQuestion || full} onClick={addQuestion}>
             <Plus size={16} aria-hidden="true"/>질문 추가
           </button>}
+          {total > 1 && <button type="button" className="career-button near-action" disabled={addingQuestion} onClick={() => setDialog({type:'order'})}>
+            <ArrowUpDown size={15} aria-hidden="true"/>순서 변경
+          </button>}
           <button type="button" className="career-button near-action" disabled={addingQuestion} onClick={() => setDialog({type:'pdf'})}>
             <FileDown size={15} aria-hidden="true"/>PDF 저장
           </button>
@@ -595,6 +599,14 @@ export function InterviewDetail({application, record, query, navigate, onChange,
     {dialog?.type==='delete' && dialog.questionId === question?.id && <Modal title="질문 삭제" onClose={closeDialog}><p>이 질문과 녹음을 삭제할까요?</p>
       <div className="form-actions"><button className="button" onClick={closeDialog}>취소</button><button className="button danger" onClick={removeQuestion}>삭제</button></div></Modal>}
 
+    {dialog?.type === 'order' && <InterviewQuestionOrder questions={questions} onClose={closeDialog} onApply={ids => {
+      onChange(current => reorderInterviewQuestions(current, ids));
+      preparation.flush().catch(() => {});
+      if (question && query.get('question') !== question.id) {
+        navigate(path({...active, ...(openInsight && {panel:'insight'})}), {replace:true});
+      }
+      closeDialog();
+    }}/>}
     {dialog?.type === 'pdf' && <InterviewPdf title={interviewTitle(application)} round={round} questions={questions} onClose={closeDialog}/>}
 
     {dialog?.type === 'audio' && dialog.questionId === question?.id && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
