@@ -32,3 +32,29 @@
 .panel-tabs button:disabled { cursor: not-allowed; }
 /* 좁은 화면은 위쪽 보기 전환이 같은 역할을 한다. */
 @media (max-width: 900px) { .chat-panel .panel-toolbar > .panel-tabs { display: none; } }
+
+.insight-result-meta, .insight-strategy header, .insight-strategy summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.insight-result-meta .text-button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.insight-strategy {
+  margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--career-border, #dfe4ed);
+  scroll-margin-top: 12px; color: var(--career-muted, #586274); line-height: 1.7;
+}
+.insight-strategy header { margin-bottom: 10px; }
+.insight-body .insight-strategy h3, .insight-strategy h4, .insight-strategy strong {
+  margin: 0; color: var(--career-ink, #202735); font-weight: 650;
+}
+.insight-body .insight-strategy h3 { font-size: 15px; }
+.insight-strategy header span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.insight-strategy h4 { margin: 16px 0 4px; font-size: 13px; }
+.insight-strategy p { margin: 0; }
+.insight-strategy .strategy-direction { font-size: 14px; color: var(--primary); font-weight: 600; word-break: keep-all; }
+.insight-strategy li::marker { color: var(--primary); }
+.insight-strategy .text-button { margin-top: 8px; }
+.insight-strategy details { margin-top: 16px; border-top: 1px solid var(--career-border, #dfe4ed); font-size: 12px; }
+.insight-strategy summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+.insight-strategy summary::-webkit-details-marker { display: none; }
+.insight-strategy details[open] svg { transform: rotate(180deg); }
+.insight-strategy details div { margin: 0 0 10px; }
+.insight-strategy q { display: block; }
