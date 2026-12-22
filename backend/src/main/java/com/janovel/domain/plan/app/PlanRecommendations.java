@@ -67,7 +67,7 @@ public class PlanRecommendations {
             }
             return tx.execute(status -> {
                 var current = plans.owned(user, application, true);
-                if (!key.equals(key(collect(user, application, current, request)))) {
+                if (!input.stillMatches(collect(user, application, current, request))) {
                     throw new CustomException(EXPERIENCE_PLAN_CONFLICT);
                 }
                 cache(user, set.id(), key, key(List.of(input.insight(), input.myInsight())), accepted);

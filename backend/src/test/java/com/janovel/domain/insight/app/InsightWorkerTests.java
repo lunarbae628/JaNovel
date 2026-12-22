@@ -187,7 +187,7 @@ class InsightWorkerTests {
         when(failingJobs.claim(any())).thenReturn(Optional.of(claim))
                 .thenThrow(new IllegalStateException("DB 연결 끊김"));
         when(noTargets.forRow(1L)).thenReturn(Optional.empty());
-        var isolated = new InsightWorker(failingJobs, noTargets, model, true, 4);
+        var isolated = new InsightWorker(failingJobs, noTargets, model, mock(StrategyJobs.class), true, 4);
         try {
             List<Future<?>> tasks = isolated.dispatch(T0);
             assertThat(tasks).hasSize(1);

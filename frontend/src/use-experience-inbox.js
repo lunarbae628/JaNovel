@@ -30,6 +30,7 @@ export function useExperienceInbox(enabled) {
     if (accepting) {
       await client.cancelQueries({queryKey:experienceKey});
       client.setQueryData(experienceKey, rows => rows && mergeItems(rows, body.items));
+      void client.invalidateQueries({queryKey:['insight']});
       await client.invalidateQueries({queryKey:experienceKey});
     }
     await client.invalidateQueries({queryKey:inboxKey});

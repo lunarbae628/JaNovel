@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V10 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V12 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -457,6 +457,26 @@ Table "posting_insights" {
   Note: '공유 행은 회원 탈퇴 때 남기고 요청자만 SET NULL로 끊는다. 전용 행은 지원 건과 함께 지운다.'
 }
 
+Table "application_strategies" {
+  "application_id" bigint [pk]
+  "user_id" bigint [not null]
+  "insight_id" bigint [not null]
+  "result_insight_id" bigint
+  "wait_for_survey" boolean [not null, default: false]
+  "state" varchar(10) [not null, check: `state IN ('queued','running','done','failed')`]
+  "lease_until" timestamptz
+  "insight_time" timestamptz
+  "experience_key" text
+  "payload" jsonb
+  "updated_at" timestamptz [not null, default: `now()`]
+
+  Indexes {
+    updated_at [name: "application_strategies_pending_idx", note: "WHERE state IN ('queued','running')"]
+    insight_id [name: "application_strategies_insight_idx"]
+    result_insight_id [name: "application_strategies_result_idx"]
+  }
+}
+
 Table "user_posting_insights" {
   "application_id" bigint [pk]
   "user_id" bigint [not null]
@@ -810,6 +830,11 @@ Ref: "users"."id" < "janovel_mcp_pending"."user_id" [delete: cascade]
 
 Ref: "applications"."id" < "posting_insights"."application_id" [delete: cascade]
 Ref: "users"."id" < "posting_insights"."job_requested_by" [delete: set null]
+Ref: "applications".("id", "user_id") - "application_strategies".("application_id", "user_id") [delete: no action]
+Ref: "applications"."id" - "application_strategies"."application_id" [delete: cascade]
+Ref: "users"."id" < "application_strategies"."user_id" [delete: cascade]
+Ref: "posting_insights"."id" < "application_strategies"."insight_id" [delete: cascade]
+Ref: "posting_insights"."id" < "application_strategies"."result_insight_id" [delete: set null]
 Ref: "applications".("id", "user_id") - "user_posting_insights".("application_id", "user_id") [delete: no action]
 Ref: "applications"."id" - "user_posting_insights"."application_id" [delete: cascade]
 Ref: "users"."id" < "user_posting_insights"."user_id" [delete: cascade]

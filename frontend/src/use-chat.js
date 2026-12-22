@@ -92,7 +92,10 @@ export function useChat(thread, active = true) {
     const result = await api.resolveCandidates(messageId, keys);
     await updateMessages(messages => messages?.map(message =>
       message.id === messageId ? {...message, candidatesStatus:result.status} : message));
-    if (result.status === 'saved') await client.invalidateQueries({queryKey:experienceKey, exact:true});
+    if (result.status === 'saved') {
+      void client.invalidateQueries({queryKey:['insight']});
+      await client.invalidateQueries({queryKey:experienceKey, exact:true});
+    }
     return result;
   }
 

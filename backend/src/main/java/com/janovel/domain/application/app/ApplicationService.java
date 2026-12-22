@@ -29,6 +29,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,9 @@ public class ApplicationService {
     private final InterviewPreparations interviews;
     private final ApplicationStatuses statuses;
     private final StoredFiles storedFiles;
+    private final ApplicationEventPublisher events;
+
+    public record Registered(long userId, long applicationId) {}
 
     public ApplicationService(ApplicationRepository applicationRepository,
                               ApplicationSectionRepository sectionRepository,
@@ -54,7 +58,9 @@ public class ApplicationService {
                               EssayQuestionRepository questionRepository, QuestionSetRepository setRepository,
                               UserRepository userRepository,
                               WritingHistory writingHistory, ApplicationChanges changes,
-                              InterviewPreparations interviews, ApplicationStatuses statuses, StoredFiles storedFiles) {
+                              InterviewPreparations interviews, ApplicationStatuses statuses, StoredFiles storedFiles,
+                              ApplicationEventPublisher events) {
+        this.events = events;
         this.applicationRepository = applicationRepository;
         this.sectionRepository = sectionRepository;
         this.stageRepository = stageRepository;
@@ -111,6 +117,7 @@ public class ApplicationService {
             writingHistory.start(question, Objects.requireNonNullElse(input.draftBody(), ""));
             return question;
         }).toList();
+        events.publishEvent(new Registered(userId, application.getId()));
         return ApplicationDetail.of(application, questionSet, sections, stages, questions);
     }
 

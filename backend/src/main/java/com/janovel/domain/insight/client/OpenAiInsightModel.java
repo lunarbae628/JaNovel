@@ -1,6 +1,8 @@
 package com.janovel.domain.insight.client;
 
 import com.janovel.domain.insight.app.InsightInput;
+import com.janovel.domain.insight.app.StrategyInput;
+import com.janovel.domain.insight.dto.ApplicationStrategy;
 import com.janovel.domain.insight.app.InsightSanitizer;
 import com.janovel.domain.insight.dto.PostingInsight;
 import com.janovel.global.ai.OpenAiResponses;
@@ -13,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,25 +32,32 @@ import tools.jackson.databind.json.JsonMapper;
 public class OpenAiInsightModel implements InsightModel {
 
     private static final Logger LOG = LoggerFactory.getLogger(OpenAiInsightModel.class);
-    private static final String DEFAULT_MODEL = "gpt-6.2-sol";
-    private static final String EFFORT = "medium";
+    private static final String DEFAULT_RESEARCH_MODEL = "gpt-6.2-sol";
+    private static final String DEFAULT_STRATEGY_MODEL = "gpt-6.3-astra";
+    private static final String EFFORT = "high";
     private static final int MAX_OUTPUT_TOKENS = 30_000;
     private static final Duration TIMEOUT = Duration.ofSeconds(180);
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final String GUIDE = readGuide("/prompts/posting-insight.md");
 
+    private static final String STRATEGY_GUIDE = readGuide("/prompts/application-strategy.md");
     private final JsonMapper json;
     private final URI endpoint;
     private final String key;
-    private final String model;
+    private final String researchModel;
+    private final String strategyModel;
     private final OpenAiResponses responses;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    public OpenAiInsightModel(JsonMapper json, URI endpoint, String key, String model, OpenAiResponses responses) {
+    public OpenAiInsightModel(JsonMapper json, URI endpoint, String key, String researchModel, String strategyModel,
+                              OpenAiResponses responses) {
         this.json = json;
         this.endpoint = endpoint;
         this.key = key.strip();
-        this.model = model == null || model.isBlank() ? DEFAULT_MODEL : model.strip();
+        this.researchModel = researchModel == null || researchModel.isBlank()
+                ? DEFAULT_RESEARCH_MODEL : researchModel.strip();
+        this.strategyModel = strategyModel == null || strategyModel.isBlank()
+                ? DEFAULT_STRATEGY_MODEL : strategyModel.strip();
         this.responses = responses;
     }
 
@@ -67,7 +77,7 @@ public class OpenAiInsightModel implements InsightModel {
         try {
             // GPT-6.2 이후 최상위 instructions는 캐시되지 않아 고정 지시를 input 첫 developer 메시지로 보낸다.
             String guide = GUIDE.replace("{오늘}", LocalDate.now(KST).toString());
-            var body = Map.of("model", model, "store", false, "reasoning", Map.of("effort", EFFORT),
+            var body = Map.of(
                     "max_output_tokens", MAX_OUTPUT_TOKENS,
                     "tools", List.of(Map.of("type", "web_search")), "tool_choice", "required",
                     "include", List.of("web_search_call.action.sources"),
@@ -75,11 +85,34 @@ public class OpenAiInsightModel implements InsightModel {
                             Map.of("role", "user", "content", userMessage(input))),
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "posting_insight",
                             "strict", true, "schema", PostingInsight.jsonSchema())));
-            var response = send(userId, json.writeValueAsString(body));
+            var response = send(userId, researchModel, body);
             return read(response);
         } catch (JacksonException exception) {
             throw new InsightModelException("인사이트 응답을 처리하지 못했습니다.", exception);
         }
+    }
+
+    @Override
+    public ApplicationStrategy.Advice advise(long userId, StrategyInput input) {
+        // 개인 경험은 공개 조사와 대화 이력을 공유하지 않으며 웹 검색 도구도 제공하지 않는다.
+        var body = Map.of(
+                "max_output_tokens", 12_000,
+                "input", List.of(Map.of("role", "developer", "content", STRATEGY_GUIDE),
+                        Map.of("role", "user", "content", json.writeValueAsString(input))),
+                "text", Map.of("format", Map.of("type", "json_schema", "name", "application_strategy",
+                        "strict", true, "schema", ApplicationStrategy.jsonSchema())));
+        var response = send(userId, strategyModel, body);
+        if ("completed".equals(response.path("status").asString(""))) {
+            for (var item : response.path("output")) {
+                if (!"message".equals(item.path("type").asString(""))) continue;
+                for (var part : item.path("content")) {
+                    if ("output_text".equals(part.path("type").asString(""))) {
+                        return json.readValue(part.path("text").asString(""), ApplicationStrategy.Advice.class);
+                    }
+                }
+            }
+        }
+        throw new InsightModelException("지원 전략 응답을 완료하지 못했습니다.");
     }
 
     static String userMessage(InsightInput input) {
@@ -110,10 +143,14 @@ public class OpenAiInsightModel implements InsightModel {
         return list == null ? List.of() : list;
     }
 
-    private JsonNode send(Long userId, String body) {
+    private JsonNode send(Long userId, String model, Map<String, ?> payload) {
+        var body = new LinkedHashMap<String, Object>(payload);
+        body.put("model", model);
+        body.put("store", false);
+        body.put("reasoning", Map.of("effort", EFFORT));
         var request = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)
                 .header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
-                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
         try {
             var result = responses.send(http, request, userId, "insight", model, EFFORT);
             if (result.statusCode() != 200) {
@@ -171,7 +208,7 @@ public class OpenAiInsightModel implements InsightModel {
         }
         try {
             var insight = json.readValue(text, PostingInsight.class);
-            return new InsightReply(InsightSanitizer.clean(insight, searched), model);
+            return new InsightReply(InsightSanitizer.clean(insight, searched), researchModel);
         } catch (JacksonException | IllegalArgumentException exception) {
             throw new InsightModelException("인사이트 형식이 맞지 않습니다.", exception);
         }

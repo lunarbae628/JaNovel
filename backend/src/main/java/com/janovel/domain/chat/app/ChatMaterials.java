@@ -81,7 +81,7 @@ public class ChatMaterials {
             if (draft && materials.get("charLimit") instanceof Integer limit) {
                 materials.put("draftMinChars", Math.ceilDiv(limit * 95, 100));
             }
-            if (draft && applicationId != null) addInsights(userId, applicationId, choice, materials);
+            if (applicationId != null) addInsights(userId, applicationId, choice, materials);
             List<String> ids = draft ? send.experienceIds() : proofread || extract
                     ? List.of() : lastDraftExperienceIds(userId, questionId, send, materials);
             selected = selectedExperiences(userId, ids, draft);
@@ -150,7 +150,7 @@ public class ChatMaterials {
 
     private void addInsights(long userId, long applicationId, InsightChoice choice, Map<String, Object> materials) {
         if (choice == InsightChoice.JANOVEL || choice == InsightChoice.BOTH) {
-            insights.draftMaterial(userId, applicationId).ifPresent(insight -> materials.put("insight", insight));
+            insights.writingMaterial(userId, applicationId).ifPresent(insight -> materials.put("insight", insight));
         }
         if (choice == InsightChoice.MINE || choice == InsightChoice.BOTH) {
             myInsights.find(userId, applicationId).ifPresent(mine -> materials.put("myInsight", mine.markdown()));

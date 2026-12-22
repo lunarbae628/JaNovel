@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 
 import com.janovel.domain.application.dto.ImportedPosting;
 import com.janovel.domain.insight.app.InsightInput;
+import com.janovel.domain.insight.app.StrategyInput;
+import com.janovel.domain.insight.dto.PostingInsight;
 import com.janovel.global.ai.OpenAiResponses;
 import com.janovel.global.ai.OpenAiUsageRecorder;
 import com.sun.net.httpserver.HttpServer;
@@ -19,6 +21,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +39,11 @@ class OpenAiInsightModelTests {
              "voices":[],"caveats":[],
              "sources":[{"id":"S1","kind":"official","title":"공식","publisher":"회사","date":"","url":"https://a.example/x"},
                         {"id":"S2","kind":"news","title":"뉴스","publisher":"언론","date":"","url":"https://b.example/y?utm_source=z"}]}
+            """;
+
+    static final String STRATEGY = """
+            {"direction":"방향","strengths":["강점"],"gap":"보완","writing":"자소서","interview":"면접",
+             "evidence":[{"title":"제 경험","quote":"직접 확인"}]}
             """;
 
     private final JsonMapper json = JsonMapper.builder().build();
@@ -55,7 +64,7 @@ class OpenAiInsightModelTests {
         model.analyze(7L, INPUT);
         var sent = request.get();
         assertThat(sent.path("model").asString()).isEqualTo("test-model");
-        assertThat(sent.at("/reasoning/effort").asString()).isEqualTo("medium");
+        assertThat(sent.at("/reasoning/effort").asString()).isEqualTo("high");
         assertThat(sent.path("store").asBoolean(true)).isFalse();
         assertThat(sent.path("max_output_tokens").asInt()).isEqualTo(30_000);
         assertThat(sent.at("/tools/0/type").asString()).isEqualTo("web_search");
@@ -72,12 +81,30 @@ class OpenAiInsightModelTests {
         assertThat(user).contains("가나다컴퍼니", "백엔드 개발자", "<공고 원문>", "결제 API 개발", "원문 전체", "</공고 원문>");
     }
 
+    @ParameterizedTest
+    @CsvSource({"' ', gpt-6.3-astra", "custom-strategy, custom-strategy"})
+    @DisplayName("내 지원 전략은 공고 조사와 독립적인 모델로 웹 검색과 저장 없이 요청한다")
+    void strategyUsesPrivateRequest(String strategyModel, String expected) throws IOException {
+        var model = startModel(200, completed(STRATEGY, List.of(), List.of()), "research-only", strategyModel);
+        var input = new StrategyInput("샘플", "직무", json.readValue(INSIGHT, PostingInsight.class),
+                List.of(new StrategyInput.Experience("제 경험", List.of("직접 확인"))));
+        assertThat(model.advise(7L, input).direction()).isEqualTo("방향");
+        var sent = request.get();
+        assertThat(sent.has("tools")).isFalse();
+        assertThat(sent.has("tool_choice")).isFalse();
+        assertThat(sent.path("store").asBoolean()).isFalse();
+        assertThat(sent.at("/input/1/content").asString()).contains("직접 확인", "실제 업무");
+        assertThat(sent.path("model").asString()).isEqualTo(expected);
+        assertThat(sent.at("/reasoning/effort").asString()).isEqualTo("high");
+    }
+
     @Test
-    @DisplayName("모델 이름을 비우면 기본 모델을 쓴다")
+    @DisplayName("모델 이름을 비우면 공고 웹 조사를 Sol high로 요청하고 결과에 Sol을 남긴다")
     void usesDefaultModelWhenBlank() throws IOException {
         var model = startModel(200, completed(INSIGHT, List.of(), List.of()), " ");
         assertThat(model.analyze(7L, INPUT).model()).isEqualTo("gpt-6.2-sol");
         assertThat(request.get().path("model").asString()).isEqualTo("gpt-6.2-sol");
+        assertThat(request.get().at("/reasoning/effort").asString()).isEqualTo("high");
     }
 
     @Test
@@ -153,7 +180,12 @@ class OpenAiInsightModelTests {
         return completed(json, answer, searchedUrls, citedUrls);
     }
 
-    private OpenAiInsightModel startModel(int status, String body, String modelName) throws IOException {
+    private OpenAiInsightModel startModel(int status, String body, String researchModel) throws IOException {
+        return startModel(status, body, researchModel, "");
+    }
+
+    private OpenAiInsightModel startModel(int status, String body, String researchModel, String strategyModel)
+            throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/responses", exchange -> {
             try (exchange) {
@@ -165,7 +197,7 @@ class OpenAiInsightModelTests {
         });
         server.start();
         return new OpenAiInsightModel(json, URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"),
-                "test-key", modelName, new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
+                "test-key", researchModel, strategyModel, new OpenAiResponses(json, mock(OpenAiUsageRecorder.class)));
     }
 
     @Test

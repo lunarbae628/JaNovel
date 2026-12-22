@@ -4,7 +4,7 @@ export function insightApi(send) {
   const path = id => '/api/applications/' + id + '/insight';
   return {
     async get(id, signal) { return (await send('GET', path(id), undefined, undefined, {signal})).body; },
-    async request(id) { return (await send('POST', path(id))).body; },
+    async request(id, strategy = false) { return (await send('POST', path(id) + (strategy ? '?strategy=true' : ''))).body; },
     removeMine: (id, version) => send('DELETE', path(id) + '/mine', undefined, version),
   };
 }
@@ -12,10 +12,11 @@ export function insightApi(send) {
 // 서버가 준 상태를 패널 모드와 동작 가능 여부로 바꾼다. 분석 중에도 이전 결과가 있으면 계속 보여 준다.
 export function insightPanel(view) {
   const {state, result, refreshable, inputChanged} = view?.janovel ?? {state:'none'};
-  const polling = state === 'queued' || state === 'running';
+  const analyzing = state === 'queued' || state === 'running';
+  const polling = analyzing || ['queued','running'].includes(view?.janovel?.strategy?.state);
   const mode = state === 'locked' ? 'locked' : result ? 'done' : polling ? 'working' : state === 'failed' ? 'failed' : 'empty';
   return {
-    mode, polling,
+    mode, polling, analyzing,
     canRequest: state === 'none' || (state === 'failed' && !result),
     canRefresh: !!refreshable && !polling && !!result,
     notice: state === 'failed' && result ? '다시 분석하지 못했어요. 이전 결과를 보여 줘요.' : inputChanged ? '공고 내용이 바뀌었어요' : null,

@@ -20,6 +20,7 @@ export function useExperiences({section, introClosed = true, pickingExperience =
     const result = await request;
     await client.cancelQueries({queryKey:experienceKey});
     client.setQueryData(experienceKey, current => current && update(current, result));
+    void client.invalidateQueries({queryKey:['insight']});
     await client.invalidateQueries({queryKey:experienceKey});
     return result;
   }

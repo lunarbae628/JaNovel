@@ -1,5 +1,6 @@
 package com.janovel.domain.insight.app;
 
+import com.janovel.domain.application.app.ApplicationService.Registered;
 import com.janovel.domain.chat.app.AiSubscriptions;
 import com.janovel.domain.insight.dto.InsightView;
 import com.janovel.domain.insight.dto.PostingInsight;
@@ -14,6 +15,8 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 지원 건의 JaNovel 인사이트를 찾아 보여 주고, 분석을 요청한다. 찾는 순서는 설계 2절이다. */
@@ -22,13 +25,17 @@ public class PostingInsights {
 
     private final InsightTargets targets;
     private final InsightJobs jobs;
+    private final StrategyJobs strategies;
+    private final AutomaticInsights automatic;
     private final MyInsights mine;
     private final AiSubscriptions subscriptions;
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
     public PostingInsights(InsightTargets targets, InsightJobs jobs, MyInsights mine, AiSubscriptions subscriptions,
-                           JdbcClient jdbc, JsonMapper json) {
+                           JdbcClient jdbc, JsonMapper json, StrategyJobs strategies, AutomaticInsights automatic) {
+        this.automatic = automatic;
+        this.strategies = strategies;
         this.targets = targets;
         this.jobs = jobs;
         this.mine = mine;
@@ -57,24 +64,31 @@ public class PostingInsights {
         var myInsight = mine.find(userId, applicationId).orElse(null);
         if (!subscriptions.isSubscriber(userId)) {
             return new InsightView(new InsightView.Janovel("locked", sharedTarget.isPresent(), false, false, null, null,
-                    null), myInsight);
+                    null, null), myInsight);
         }
+        // 등록 응답 직후 대기열에 반영되기 전에도 첫 조회가 폴링을 시작해야 한다.
+        boolean scheduling = automatic.pending(applicationId);
         Shown shown = shown(sharedTarget, applicationId);
         Row row = shown.row();
         if (row == null) {
-            return new InsightView(new InsightView.Janovel("none", shown.shared(), false, true, null, null, null),
-                    myInsight);
+            return new InsightView(new InsightView.Janovel(scheduling ? "queued" : "none", shown.shared(),
+                    false, !scheduling, null, null, null, null), myInsight);
         }
         // 전용 결과를 보여 주더라도 새 요청이 공유로 가면 진행·실패·재시도는 공유 작업 기준이다.
         Row job = sharedTarget.isPresent() ? shown.sharedRow() : row;
-        String state = state(job == null ? row : job);
+        String state = scheduling ? "queued" : state(job == null ? row : job);
         boolean inputChanged = row.payload() != null && !row.inputHash().equals(shown.currentHash());
         boolean refreshable = job == null || (!job.active() && InsightJobs.due(job.jobState(), job.payload(),
                 job.inputHash(), job.generatedAt() == null ? null : job.generatedAt().toInstant(),
                 sharedTarget.map(InsightTarget::inputHash).orElse(shown.currentHash()), now));
         PostingInsight result = row.payload() == null ? null : json.readValue(row.payload(), PostingInsight.class);
-        return new InsightView(new InsightView.Janovel(state, shown.shared(), inputChanged, refreshable,
-                row.generatedAt(), row.model(), result), myInsight);
+        var strategy = result != null && !inputChanged
+                ? strategies.view(userId, applicationId, row.id(), row.generatedAt(), "failed".equals(state)) : null;
+        if (("queued".equals(state) || "running".equals(state)) && strategy != null && strategy.result() == null) {
+            strategy = null;
+        }
+        return new InsightView(new InsightView.Janovel(state, shown.shared(), inputChanged, !scheduling && refreshable,
+                row.generatedAt(), row.model(), result, strategy), myInsight);
     }
 
     private static String state(Row row) {
@@ -121,20 +135,48 @@ public class PostingInsights {
      * 분석을 요청한다. 남의 지원 건이면 404, 구독자가 아니면 403, 다시 분석할 조건이 아니면 409다.
      * 새로 시작할 때 하루 한도를 넘으면 `InsightJobs`가 429를 던진다.
      */
+    @Transactional
     public InsightView request(long userId, long applicationId) {
         InsightTarget target = targets.resolve(userId, applicationId);
         if (!subscriptions.isSubscriber(userId)) {
             throw new CustomException(InsightErrorCode.INSIGHT_SUBSCRIPTION_REQUIRED);
         }
-        Instant now = Instant.now();
-        if (jobs.request(userId, target, now) == InsightJobs.Requested.NOT_DUE) {
-            throw new CustomException(InsightErrorCode.INSIGHT_NOT_DUE);
-        }
-        return view(userId, applicationId, now);
+        start(userId, applicationId, target, false);
+        return view(userId, applicationId);
     }
 
-    /** 구독자이고 현재 공고와 일치하는 완료 결과가 있을 때만 초안 자료를 준다. 문장과 출처 이름만 넣고 URL은 뺀다. */
-    public Optional<Map<String, Object>> draftMaterial(long userId, long applicationId) {
+    @TransactionalEventListener
+    void afterRegistration(Registered event) {
+        automatic.submit(event.applicationId(), () -> {
+            long user = event.userId(), app = event.applicationId();
+            if (subscriptions.isSubscriber(user)) start(user, app, targets.resolve(user, app), true);
+        });
+    }
+
+    private void start(long userId, long applicationId, InsightTarget target, boolean onRegistration) {
+        var status = jobs.request(userId, target, Instant.now());
+        if (!onRegistration && status == InsightJobs.Requested.NOT_DUE) {
+            throw new CustomException(InsightErrorCode.INSIGHT_NOT_DUE);
+        }
+        // 이미 다른 사람이 요청했거나 공유 결과가 최신이어도 이 지원 건의 전략은 따로 준비한다.
+        strategies.enqueue(userId, applicationId, target, status != InsightJobs.Requested.NOT_DUE);
+    }
+
+    @Transactional
+    public InsightView requestStrategy(long userId, long applicationId) {
+        var current = view(userId, applicationId).janovel();
+        if ("locked".equals(current.state())) {
+            throw new CustomException(InsightErrorCode.INSIGHT_SUBSCRIPTION_REQUIRED);
+        }
+        if (current.strategy() == null || !List.of("none", "stale", "failed").contains(current.strategy().state())) {
+            throw new CustomException(InsightErrorCode.INSIGHT_NOT_DUE);
+        }
+        strategies.enqueue(userId, applicationId, targets.forStrategy(userId, applicationId, current.shared()), false);
+        return view(userId, applicationId);
+    }
+
+    /** 자소서 작성과 경험 추천에 공통으로 쓴다. 경험 인용, 면접 조언과 출처 URL은 제외한다. */
+    public Optional<Map<String, Object>> writingMaterial(long userId, long applicationId) {
         InsightView view = view(userId, applicationId);
         if (view.janovel().result() == null || view.janovel().inputChanged()) {
             return Optional.empty();
@@ -168,6 +210,12 @@ public class PostingInsights {
         }
         material.put("essayAngles", angles);
         material.put("voices", points(insight.voices(), names));
+        var strategy = view.janovel().strategy();
+        if (strategy != null && strategy.result() != null) {
+            var advice = strategy.result();
+            material.put("strategy", Map.of("direction", advice.direction(), "strengths", advice.strengths(),
+                    "gap", advice.gap(), "writing", advice.writing()));
+        }
         return Optional.of(material);
     }
 

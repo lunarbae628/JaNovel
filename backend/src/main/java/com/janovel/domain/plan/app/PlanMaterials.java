@@ -40,6 +40,12 @@ class PlanMaterials {
         Input withExperiences(List<Candidate> candidates) {
             return new Input(posting, targetRole, insight, myInsight, questions, candidates);
         }
+
+        boolean stillMatches(Input current) {
+            return validInsights(current.insight).contains(insight)
+                    && equals(new Input(current.posting, current.targetRole, insight, current.myInsight,
+                            current.questions, current.experiences));
+        }
     }
     record Prompt(long questionId, String prompt, Integer charLimit, String writing, List<String> selected,
                   boolean eligible) {}
@@ -58,9 +64,20 @@ class PlanMaterials {
         }
     }
 
-    String currentAnalysisKey(long user, long application) {
-        return key(List.of(insights.draftMaterial(user, application).orElse(Map.of()),
-                mine.find(user, application).map(entry -> entry.markdown()).orElse("")));
+    // 등록 직후 추천은 조사 전, 조사만 완료, 전략까지 완료 중 어느 시점에나 시작할 수 있다.
+    // 뒤늦게 추가된 자료는 허용하되 당시 사용한 자료가 바뀌거나 사라지면 제외한다.
+    private static List<Map<String, Object>> validInsights(Map<String, Object> current) {
+        if (current.isEmpty()) return List.of(Map.of());
+        if (!current.containsKey("strategy")) return List.of(Map.of(), current);
+        var survey = new LinkedHashMap<>(current);
+        survey.remove("strategy");
+        return List.of(Map.of(), survey, current);
+    }
+
+    List<String> currentAnalysisKeys(long user, long application) {
+        var insight = insights.writingMaterial(user, application).orElse(Map.of());
+        var markdown = mine.find(user, application).map(entry -> entry.markdown()).orElse("");
+        return validInsights(insight).stream().map(value -> key(List.of(value, markdown))).toList();
     }
 
     Input collect(long user, long application, long setId, List<ExperiencePlans.Question> questions, PlanWrite request) {
@@ -83,7 +100,7 @@ class PlanMaterials {
                     FROM application_sections s WHERE s.application_id=a.id))
                 FROM applications a WHERE a.id=? AND a.user_id=?
                 """).params(application, user).query(String.class).single();
-        return new Input(posting, settings.find(user).targetRole(), insights.draftMaterial(user, application).orElse(Map.of()),
+        return new Input(posting, settings.find(user).targetRole(), insights.writingMaterial(user, application).orElse(Map.of()),
                 mine.find(user, application).map(entry -> entry.markdown()).orElse(""), prompts,
                 saved.stream().map(PlanMaterials::candidate).toList());
     }

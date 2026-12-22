@@ -1,6 +1,6 @@
 # 공고 인사이트(직무 분석) 구현 계획
 
-> 2026-12-19 최초 구현 계획의 기록이다. 2026-12-21 이후의 분석 입력, 결과 교체와 MCP 권한 범위는 [공고 인사이트 설계](../specs/2026-12-19-posting-insights-design.md)를 따른다.
+> 2026-12-19 최초 구현 계획의 기록이다. 이후의 모델과 추론 강도, 분석 입력, 결과 교체와 MCP 권한 범위는 [공고 인사이트 설계](../specs/2026-12-19-posting-insights-design.md)를 따른다.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

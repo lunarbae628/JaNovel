@@ -24,6 +24,19 @@ test('인사이트 API는 조회·분석 요청·내 인사이트 삭제 경로�
   assert.deepEqual(insightKey(7), ['insight', 7]);
 });
 
+test('공유 결과는 계속 보이면서 내 전략이 끝날 때까지만 다시 조회하고 별도로 재시도한다', async () => {
+  const calls = [];
+  const api = insightApi(async (...args) => { calls.push(args); return {body:{ok:true}}; });
+  const ready = {state:'done', result, shared:true};
+  for (const state of ['queued','running','failed','done','stale','empty','none']) {
+    const panel = insightPanel(view({...ready, strategy:{state}}));
+    assert.equal(panel.mode, 'done');
+    assert.equal(panel.polling, state==='queued'||state==='running');
+  }
+  await api.request(7, true);
+  assert.deepEqual(calls[0], ['POST', '/api/applications/7/insight?strategy=true']);
+});
+
 test('구독하지 않으면 잠금 상태이고 분석 버튼이 없다', () => {
   const panel = insightPanel(view({state:'locked'}));
   assert.equal(panel.mode, 'locked');

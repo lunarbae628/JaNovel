@@ -225,15 +225,19 @@ RETURNING account_id, role;
 | 경로 | 동작 |
 | --- | --- |
 | `GET /api/applications/{id}/insight` | `janovel`(상태·결과·생성 시각·모델·공유 여부·입력 변경 여부·다시 분석 가능 여부, 구독하지 않으면 `locked`)과 `mine`(내 AI 마크다운)을 준다. 요청 제한에서 뺀다. |
-| `POST /api/applications/{id}/insight` | JaNovel 인사이트 분석을 요청한다. `202` 대기·분석 중, `403 INSIGHT_SUBSCRIPTION_REQUIRED` 구독 아님, `409 INSIGHT_NOT_DUE` 다시 분석할 조건 아님, `429` 분당 한도 또는 `INSIGHT_DAILY_LIMIT`. |
+| `POST /api/applications/{id}/insight` | JaNovel 인사이트 분석을 요청한다. `?strategy=true`는 현재 조사 결과를 사용해 개인 전략만 요청한다. `202` 대기·분석 중, `403 INSIGHT_SUBSCRIPTION_REQUIRED` 구독 아님, `409 INSIGHT_NOT_DUE` 다시 분석할 조건 아님, `429` 분당 한도 또는 `INSIGHT_DAILY_LIMIT`. |
 | `DELETE /api/applications/{id}/insight/mine` | 조회한 `mine.version`을 `If-Match`로 보낸다. 삭제했거나 이미 없으면 204, 버전 누락·오류는 400, 새 분석이 저장됐으면 409다. |
 
 - **구독자.** `user_ai_plans`에 시작·종료 시각 안에서 유효하며 `free`가 아닌 지정이 있는 계정이다. `ai_events`는 구독이 아니다. 구독하지 않은 계정은 요청이 403이고 조회하면 결과 없이 `locked`만 받는다.
+- **등록 후 자동 분석.** 구독자가 웹이나 MCP로 지원 건을 새로 등록하면 커밋 뒤 별도 스레드와 트랜잭션에서 분석을 예약한다. 예약 중에는 등록을 처리한 서버가 구독자에게 `queued`를 반환한다. 최신 공유 결과는 재사용한다. 구독하지 않거나 한도에 걸려도 등록은 완료된다. 기존 지원 건은 일괄 처리하지 않는다.
+- **내 지원 전략.** 내용이 있는 내 경험과 완료된 공고 조사를 별도의 모델 요청으로 대조한다. 기본 모델은 `gpt-6.3-astra`이며 `OPENAI_STRATEGY_MODEL`로 바꾼다. 공고 조사와 작업 자리를 공유하며 추론 강도 `high`, `store: false`로 웹 검색 없이 요청한다. 두 호출 모두 `ai_usage.feature=insight`로 기록하며 각 요청에 사용한 모델을 남긴다. 전략 생성에 실패하면 사용자가 다시 요청한다. 공고 재조사가 실패해도 이전 조사 결과가 현재 공고와 일치하면 그 결과로 전략만 다시 생성할 수 있다.
+- **개인별 보관.** `janovel.strategy`는 지원 건과 계정별로 조회하며 `result`는 `done`일 때만 있다. `empty`는 내용이 있는 경험이 없고 `none`은 미생성 상태다. `queued`·`running`은 처리 중이다. 경험 목록·버전이나 조사 시각이 바뀌면 이전 전략을 숨긴다. 재조사 중이거나 실패한 뒤에도 자료가 그대로면 마지막 성공 전략을 보여 준다. 한 경험의 인용은 하나만 남긴다. `stale`·`none`·`failed`에서 전략을 요청할 수 있다. 경험 원문과 일치하는 인용만 남기며 사용자의 경험을 웹 검색이나 공유 결과에 넣지 않는다.
 - **공유와 입력.** 같은 공개 공고·직무의 JaNovel 인사이트는 한 행을 공유한다. 입력은 `postings`의 추출 결과만 쓰고 지원 건에서 고친 내용은 쓰지 않는다. 링크가 없는 공고는 회사·직무·마감일이 같은 공유 행을 찾고, 없으면 지원 건 전용 행을 만든다. 전용 분석은 회사·직무·마감일·공고 항목·전형·원문을 포함한 모델 입력 전체로 변경을 판단한다.
 - **분석 작업.** 요청은 DB 작업(`job_state`)으로 쌓는다. 서버마다 작업기가 2초 간격으로 대기 행을 잡아 실행하고, 임차는 4분, 최대 2회 시도하며, 동시 실행은 서버마다 `janovel.insight.concurrency.slots`(기본 4)로 제한한다. 매 시도 직전에 요청 당시와 입력 해시가 다르면 모델을 호출하지 않고 실패로 종료한다. 시도 번호와 임차 기한이 모두 일치하는 작업만 결과나 실패를 기록한다. 이미지 공고를 찾는 회사 키와 마감일은 공유 결과와 함께 성공 시에만 갱신한다. 채팅의 `janovel.ai.concurrency`와 자리가 따로다. `janovel.insight.worker.enabled=false`로 작업기를 끌 수 있다. 다시 분석은 결과 없음·실패·입력 해시 변경·생성 7일 경과일 때만 받는다.
-- **모델.** OpenAI Responses API의 `web_search`를 필수로 요청한다. 완료된 검색 호출이 없으면 분석 실패로 처리한다. 기본 모델은 `gpt-6.2-sol`이며 `OPENAI_INSIGHT_MODEL`로 바꾼다. 추론 강도 `medium`, 호출 제한 시간 180초, `store: false`다. 지시문은 [`prompts/posting-insight.md`](src/main/resources/prompts/posting-insight.md)에 있다. 결과는 문장 필드 1,000자·배열 8개·`sources` 15개로 정리하고, 본문 속 링크·표식은 지우고, 검색 결과에 없는 출처는 버린다. 모델이 없으면 `local` 프로필에서만 예시 응답(`PreviewInsightModel`)을 돌려주고, 다른 프로필에서는 키 없이 분석하면 실패로 끝난다. 호출은 `ai_usage`에 `insight`로 남는다.
+- **공고 웹 조사.** OpenAI Responses API의 `web_search`를 필수로 요청한다. 완료된 검색 호출이 없으면 분석 실패로 처리한다. 기본 모델은 `gpt-6.2-sol`이며 `OPENAI_INSIGHT_MODEL`로 바꾼다. 추론 강도 `high`, 호출 제한 시간 180초, `store: false`다. 지시문은 [`prompts/posting-insight.md`](src/main/resources/prompts/posting-insight.md)에 있다. 결과는 문장 필드 1,000자·배열 8개·`sources` 15개로 정리하고, 본문 속 링크·표식은 지우고, 검색 결과에 없는 출처는 버린다. API 키가 없으면 `local` 프로필에서만 예시 응답(`PreviewInsightModel`)을 돌려주고, 다른 프로필에서는 키 없이 분석하면 실패로 끝난다.
 - **제한.** 분석 요청은 사용자별 분당 5회다. 실제로 새 분석을 시작한 요청은 사용자별 한국 시간 하루 20건(`insight_starts`)까지이며 `AiQuota`는 차감하지 않는다.
-- **초안.** 구독자의 JaNovel AI 초안 요청 자료에 현재 공고·직무와 일치하는 완료된 JaNovel 인사이트만 `insight`로 들어간다. 구독하지 않았거나 인사이트가 없으면 넣지 않는다. 내 AI 인사이트는 JaNovel AI 초안에 넣지 않는다. Codex 초안에는 두 종류의 인사이트 모두 자동으로 넣지 않는다(`InsightChoice.NONE`).
+- **자소서 작성과 첨삭.** 구독자가 JaNovel AI로 초안 생성, 문항 대화, 피드백 또는 답변 반영을 요청하면 공고와 일치하는 완료 결과를 `insight`로 전달한다. 현재 조사와 경험에 맞는 전략이 있으면 `insight.strategy`에 `direction`, `strengths`, `gap`, `writing`만 담는다. 전략의 근거 인용과 면접 조언, 출처 URL, 내 AI 인사이트는 포함하지 않는다. 맞춤법 검사와 경험 추출에는 분석을 넣지 않는다. Codex 요청에는 자동으로 첨부하지 않는다(`InsightChoice.NONE`).
+- **문항별 경험 추천.** 추천 시작 시점의 조사와 전략을 기준으로 응답과 저장된 근거를 검증한다. 처음 완성된 자료는 다음 추천부터 사용한다. 기존 자료가 변경되거나 권한이 사라지면 해당 자료에 의존한 추천의 이유와 분석 인용을 숨긴다.
 - **내 AI 인사이트.** MCP `insights.write` 권한의 `get_application_posting`과 `save_posting_insight`로 저장한다. 공고 조회의 `deadline`에는 종류·날짜·시각만 담는다. 마크다운은 공백을 뺀 길이 1자 이상, 원문 30,000자 이하이고 NUL 문자는 거절한다. 같은 지원 건에 다시 저장하면 덮어쓴다. 기존 MCP 연결은 외부 AI에서 JaNovel을 다시 연결해 이 작업을 골라야 쓸 수 있다. [MCP 권한](#janovel-mcp)
 
 ## Codex 기기 연결
@@ -252,12 +256,12 @@ RETURNING account_id, role;
 
 - `GET /api/applications/{id}/experience-plan`은 전체 문항과 선택한 경험, 추천 근거, 배치 버전과 문항 묶음 버전을 반환한다. 저장하거나 건너뛰었거나 이미 작성한 글·스냅샷·제출본이 있으면 `started=true`다.
 - 같은 주소로 `PUT`할 때는 두 버전과 문항 전체를 보낸다. 각 문항에 `questionId`, 경험의 `clientId` 배열인 `experienceIds`, 유지할 추천의 `recommendationId`를 보낸다. 빈 배열로 건너뛸 수 있다. 배치 또는 문항이 바뀌거나 경험·추천이 유효하지 않으면 `409 EXPERIENCE_PLAN_CONFLICT`로 거절한다.
-- `POST /api/applications/{id}/experience-plan/recommendations`는 같은 요청 형식으로 비어 있는 문항의 추천만 받는다. 현재 공고와 일치하며 열람 가능한 분석과 내 AI 자료, 희망 직무, 전체 문항과 내 경험을 사용한다. 경험 본문 합계가 10만 자 이하면 한 번에 검토한다. 넘으면 경험 단위로 나눠 검토한 뒤 각 묶음에서 추천한 후보를 비교한다. 최종 후보의 본문만으로도 10만 자를 넘으면 검증한 인용 구절로 비교한다. 전체 추천 자료가 JSON 기준 30만 자를 넘으면 호출하지 않고 `400 EXPERIENCE_PLAN_TOO_LONG`을 반환한다. 모델이 제안한 경험과 인용 구절을 확인하고 같은 지원 건에서 입력이 같으면 추천을 재사용한다. 추천이 없으면 빈 결과를 재사용한다. 제안이 모두 검증에 실패하면 저장하지 않고 `502 WRITING_CHAT_FAILED`를 반환한다. 저장 전에는 작성 화면에 반영하지 않는다. 저장된 추천도 분석 내용이나 열람 권한이 바뀌면 분석 인용과 추천 이유를 숨긴다.
-- `OPENAI_API_KEY`가 필요하며 `OPENAI_PLANNER_MODEL` 기본값은 `gpt-6-luna`다. 추천 한 건의 모델 호출 시간은 분할 검토와 최종 비교를 합쳐 50초로 제한한다. 추천 요청은 캐시를 포함해 사용자별 60초에 10회까지 허용하며 초안·대화 한도는 차감하지 않는다. 추천을 받을 수 없어도 직접 배치할 수 있다.
+- `POST /api/applications/{id}/experience-plan/recommendations`는 같은 요청 형식으로 비어 있는 문항의 추천만 받는다. 현재 공고와 일치하며 열람 가능한 분석과 내 AI 자료, 희망 직무, 전체 문항과 내 경험을 사용한다. 유효한 내 지원 전략이 있으면 방향·강점·보완점·자소서 조언도 참고한다. 경험 본문 합계가 10만 자 이하면 한 번에 검토한다. 넘으면 경험 단위로 나눠 검토한 뒤 각 묶음에서 추천한 후보를 비교한다. 최종 후보의 본문만으로도 10만 자를 넘으면 검증한 인용 구절로 비교한다. 전체 추천 자료가 JSON 기준 30만 자를 넘으면 호출하지 않고 `400 EXPERIENCE_PLAN_TOO_LONG`을 반환한다. 모델이 제안한 경험과 인용 구절을 확인하고 같은 지원 건에서 입력이 같으면 추천을 재사용한다. 추천이 없으면 빈 결과를 재사용한다. 제안이 모두 검증에 실패하면 저장하지 않고 `502 WRITING_CHAT_FAILED`를 반환한다. 저장 전에는 작성 화면에 반영하지 않는다. 저장된 추천도 분석 내용이나 열람 권한이 바뀌면 분석 인용과 추천 이유를 숨긴다.
+- `OPENAI_API_KEY`가 필요하며 `OPENAI_PLANNER_MODEL` 기본값은 `gpt-6.3-astra`다. 추론 강도는 `high`다. 추천 한 건의 모델 호출 시간은 분할 검토와 최종 비교를 합쳐 50초로 제한한다. 추천 요청은 캐시를 포함해 사용자별 60초에 10회까지 허용하며 초안·대화 한도는 차감하지 않는다. 추천을 받을 수 없어도 직접 배치할 수 있다.
 
 ## AI 채팅
 
-인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 요청 도중 같은 대화를 지우면 서버는 늦은 응답을 저장하지 않고 `409 CHAT_CLEARED`를 반환한다. 이미 모델에 보낸 요청은 취소되지 않는다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영과 경험 추출은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 `medium`, 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
+인증된 사용자는 모든 프로필에서 문항 대화와 계정의 경험 정리 대화를 조회·전송·삭제할 수 있다. 요청 도중 같은 대화를 지우면 서버는 늦은 응답을 저장하지 않고 `409 CHAT_CLEARED`를 반환한다. 이미 모델에 보낸 요청은 취소되지 않는다. 서버에 `OPENAI_API_KEY`가 있으면 OpenAI Responses API로 보낸다. 문항 대화와 경험 정리 대화의 모델 기본값은 `gpt-6.2-sol`이며 `OPENAI_WRITING_MODEL`로 지정한다. 초안과 피드백은 `gpt-6.3-astra`가 기본값이며 `OPENAI_DRAFT_MODEL`로 지정한다. 확인 질문의 답변 반영과 경험 추출은 문항 대화 기본 모델을, 맞춤법 검사는 `gpt-6-luna`를 쓴다. 추론 강도는 초안과 피드백에 `high`, 나머지 작업에 `medium`을 쓴다. 최대 출력은 8,000토큰이다. 고정 지시는 캐시되도록 입력의 첫 `developer` 메시지로 보낸다. 키가 없으면 `local` 프로필에서는 서버가 예시 답변을 생성해 저장하고 다른 프로필에서는 보내기에 503을 반환한다.
 
 | 경로 | 동작 |
 | --- | --- |
@@ -328,7 +332,7 @@ SELECT id, 'operator' FROM users WHERE email = 'me@example.com'
 RETURNING user_id, plan, starts_at;
 ```
 
-새 요금제를 만들거나 한도를 바꾸는 예다. 결제를 연결할 때 결제 완료를 검증한 서버가 해당 사용자의 `user_ai_plans` 행에 요금제 이름과 시작·종료 시각을 기록하면 된다.
+새 요금제를 만들거나 한도를 바꾸는 예다. 요금제별 모델·추론 강도, 전용 기능과 고급 AI 한도는 [구독 결제 연동 단계](../docs/planning/13-request-limits.md#구독-결제-연동)에서 함께 구현한다.
 
 ```sql
 INSERT INTO ai_plans (name, monthly_price_krw, monthly_limit, monthly_draft_limit,
@@ -365,7 +369,7 @@ DELETE FROM ai_events WHERE id = 123 AND name = '모두 무제한' RETURNING id;
 
 ## 스키마와 패키지
 
-빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql), [V5 공고 인사이트](src/main/resources/db/migration/V5__posting_insights.sql), [V6 회원별 AI 한도](src/main/resources/db/migration/V6__member_ai_limits.sql), [V7 기기 연결](src/main/resources/db/migration/V7__device_connection.sql), [V8 면접 질문 회차](src/main/resources/db/migration/V8__interview_question_round.sql), [V9 기존 질문과 첫 면접 연결](src/main/resources/db/migration/V9__pin_existing_interview_questions.sql), [V10 경험 배치](src/main/resources/db/migration/V10__experience_plans.sql)를 버전 순으로 적용한다. V7은 기기 연결과 대기 요청을 저장하고 채팅 응답자로 `codex`를 허용한다. V10은 배치 버전·추천 근거·문항별 선택을 저장하고 `ai_usage.feature`에 `planner`를 허용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
+빈 PostgreSQL에는 Flyway가 [V1 초기 스키마](src/main/resources/db/migration/V1__initial_schema.sql), [V2 AI 기능](src/main/resources/db/migration/V2__ai_features.sql), [V3 대화 삭제 세대](src/main/resources/db/migration/V3__chat_generation.sql), [V4 운영자 역할과 개선 요청](src/main/resources/db/migration/V4__improvement_requests.sql), [V5 공고 인사이트](src/main/resources/db/migration/V5__posting_insights.sql), [V6 회원별 AI 한도](src/main/resources/db/migration/V6__member_ai_limits.sql), [V7 기기 연결](src/main/resources/db/migration/V7__device_connection.sql), [V8 면접 질문 회차](src/main/resources/db/migration/V8__interview_question_round.sql), [V9 기존 질문과 첫 면접 연결](src/main/resources/db/migration/V9__pin_existing_interview_questions.sql), [V10 경험 배치](src/main/resources/db/migration/V10__experience_plans.sql), [V11 내 지원 전략](src/main/resources/db/migration/V11__application_strategies.sql), [V12 전략 결과와 재조사 예약 분리](src/main/resources/db/migration/V12__strategy_refresh.sql)를 버전 순으로 적용한다. V7은 기기 연결과 대기 요청을 저장하고 채팅 응답자로 `codex`를 허용한다. V10은 배치 버전·추천 근거·문항별 선택을 저장하고 `ai_usage.feature`에 `planner`를 허용한다. [DBML](../docs/planning/posting-reference-proposal.dbml)
 
 V2는 AI 사용량·요금제·이벤트·개인 한도·비용 예약 테이블과 인덱스를 만든다. 기존 `chat_messages`의 모델·첨삭 열은 `NULL`로 두고 `interview_questions.answer_flow`에는 빈 배열을 넣는다. 면접 키워드 추출은 `ai_usage`에 `answerflow`로 기록한다. 이미 적용한 V2의 체크섬을 유지하기 위해 `ai_cost_reservations` 테이블은 남겨 두며 앱에서는 사용하지 않는다.
 
