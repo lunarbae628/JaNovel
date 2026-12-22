@@ -77,7 +77,8 @@ function readRows(text) {
     if (Array.isArray(value) && value.length && value.every(Number.isInteger)) continue; // 출처 번호 [1, 2]
     const rows = Array.isArray(value) ? value : value.items;
     if (Array.isArray(rows)) batches.push(rows);
-    else if ('items' in value) return;
+    else if (!('items' in value) && 'category' in value && 'title' in value) batches.push([value]);
+    else if (Object.keys(value).length) return; // 설명 속 빈 중괄호는 제외한다.
   }
   if (batches.length) return batches.flat();
 }

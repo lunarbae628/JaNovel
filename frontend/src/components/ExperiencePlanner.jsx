@@ -5,6 +5,7 @@ import {DndContext, useDndContext, DragOverlay, MouseSensor, TouchSensor, pointe
   useDroppable, useDraggable, useSensor, useSensors} from '@dnd-kit/core';
 import {experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
 import {createPlanHistory, editPlan, eligibleRecommendations, planChanged, stalePlan, changedQuestions} from '../experience-plan.js';
+import {useHistoryWarning} from '../navigation.js';
 import {serverErrorMessage} from '../server-errors.js';
 import './experience-planner.css';
 
@@ -184,16 +185,15 @@ function PickExperiences({q, apply, close}) {
   </Dialog>;
 }
 
-export function RecommendationDialog({rows, byId, savedRows, latestRows = savedRows, suggestions, focus, close, apply}) {
+export function RecommendationDialog({rows, byId, savedRows, latestRows = savedRows, conflict, suggestions, focus, close, apply}) {
   const adding = !!suggestions;
   const entries = rows.flatMap(({questionId, recommendation}, q) => {
     const match = adding ? suggestions.find(item => item.questionId === questionId) : recommendation;
     if (!match || !byId.has(match.experienceId)) return [];
-    // 선택과 되돌리기 이력은 그대로 두고 저장된 추천의 근거만 최신 열람 범위에 맞춘다.
-    if (!adding && savedRows[q].recommendation?.id === match.id) {
-      const latest = latestRows.find(row => row.questionId === questionId)?.recommendation;
-      return [{...(latest?.id === match.id ? latest : {...match, reason:'', insight:''}), q}];
-    }
+    // 다른 탭에서 같은 추천을 저장했을 때도 최신 조회의 열람 범위를 따른다.
+    const latest = latestRows.find(row => row.questionId === questionId)?.recommendation;
+    if (latest?.id === match.id) return [{...latest, q}];
+    if (conflict || savedRows[q].recommendation?.id === match.id) return [{...match, reason:'', insight:'', q}];
     return [{...match, q}];
   });
   const [enabled, setEnabled] = useState(() => entries.map(item => item.q));
@@ -272,6 +272,8 @@ function PlanChanges({base, latest, byId}) {
 
 export default function ExperiencePlanner({application, base, first, api, query, contextQuery, saving, onImport, onSave, onClose}) {
   const [history, dispatch] = useReducer(editPlan, base.questions, createPlanHistory);
+  const dirty = planChanged(history);
+  useHistoryWarning(dirty, '저장하지 않은 경험 배치를 버리고 이동할까요?');
   const {rows} = history;
   const plan = rows.map(row => row.experienceIds);
   const items = contextQuery.data ?? [];
@@ -385,7 +387,7 @@ export default function ExperiencePlanner({application, base, first, api, query,
 
   function cancel() {
     if (submitting.current) return;
-    if (planChanged(history)) show({type:'leave'});
+    if (dirty) show({type:'leave'});
     else exit();
   }
 
@@ -517,7 +519,7 @@ export default function ExperiencePlanner({application, base, first, api, query,
         close={modal.back ? () => show({type:'browse'}) : close}/>}
       {modal?.type === 'experience' && <PickExperiences q={modal.q} apply={change} close={close}/>}
       {modal?.type === 'ai' && <RecommendationDialog rows={rows} byId={byId} savedRows={base.questions}
-        latestRows={query.data?.questions} suggestions={modal.suggestions} focus={modal.focus}
+        latestRows={query.data?.questions} conflict={conflict} suggestions={modal.suggestions} focus={modal.focus}
         apply={recommendations => {dispatch({type:'accept', recommendations}); close();}} close={close}/>}
       {modal?.type === 'leave' && <Dialog close={close} title="저장하지 않고 나갈까요?" kind="confirm">
         <div className="modal-foot"><button className="secondary" onClick={exit}>나가기</button>
