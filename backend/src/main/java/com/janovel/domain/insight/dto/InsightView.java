@@ -17,7 +17,8 @@ public record InsightView(
             @Schema(description = "지금 다시 분석을 요청할 수 있는지") boolean refreshable,
             @Schema(description = "결과를 만든 시각", nullable = true) OffsetDateTime generatedAt,
             @Schema(description = "결과를 만든 모델", nullable = true) String model,
-            @Schema(description = "분석 결과. 없거나 구독하지 않으면 null", nullable = true) PostingInsight result) {
+            @Schema(description = "분석 결과. 없거나 구독하지 않으면 null", nullable = true) PostingInsight result,
+            @Schema(description = "공유 결과에 포함되지 않는 내 지원 전략. 유효한 조사 결과가 없으면 null") ApplicationStrategy strategy) {
     }
 
     @Schema(description = "사용자 AI가 MCP로 저장한 마크다운 인사이트")

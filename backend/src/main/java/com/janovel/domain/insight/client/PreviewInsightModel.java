@@ -1,6 +1,9 @@
 package com.janovel.domain.insight.client;
 
 import com.janovel.domain.insight.app.InsightInput;
+import com.janovel.domain.insight.app.StrategyInput;
+import com.janovel.domain.insight.dto.ApplicationStrategy.Advice;
+import com.janovel.domain.insight.dto.ApplicationStrategy.Evidence;
 import com.janovel.domain.insight.dto.PostingInsight;
 import com.janovel.domain.insight.dto.PostingInsight.Angle;
 import com.janovel.domain.insight.dto.PostingInsight.Company;
@@ -13,6 +16,17 @@ import java.util.List;
 public class PreviewInsightModel implements InsightModel {
 
     static final String MODEL = "preview";
+
+    @Override
+    public Advice advise(long userId, StrategyInput input) {
+        var example = input.experiences().getFirst();
+        var text = example.details().getFirst();
+        return new Advice("예시 전략이에요. 문제를 어떻게 파악하고 해결했는지 보여 주세요.",
+                List.of("동료와 함께 일할 때 의견을 조율한 기준을 설명해 보세요."),
+                "조율한 뒤 어떤 변화가 생겼는지 확인해 보세요.", "처음 겪은 어려움과 바뀐 결과를 연결해 보세요.",
+                "다른 방법도 있었는지, 왜 그 방법을 택했는지 준비해 보세요.",
+                List.of(new Evidence(example.title(), text.substring(0, Math.min(120, text.length())))));
+    }
 
     @Override
     public InsightReply analyze(Long userId, InsightInput input) {

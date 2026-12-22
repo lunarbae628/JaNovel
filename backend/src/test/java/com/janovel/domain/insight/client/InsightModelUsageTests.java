@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.janovel.TestUsers;
 import com.janovel.TestcontainersConfiguration;
+import com.janovel.domain.insight.app.StrategyInput;
 import com.janovel.global.ai.OpenAiResponses;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -40,14 +41,17 @@ class InsightModelUsageTests {
     }
 
     @Test
-    @DisplayName("호출한 사용자 번호와 함께 ai_usage에 insight로 기록한다")
+    @DisplayName("같은 사용자의 공고 조사와 내 지원 전략 사용량을 각각 Sol high와 Astra high로 기록한다")
     void recordsUsageAsInsight() throws Exception {
         long owner = users.create();
-        model().analyze(owner, OpenAiInsightModelTests.INPUT);
+        var model = model();
+        var analysis = model.analyze(owner, OpenAiInsightModelTests.INPUT);
+        model.advise(owner, new StrategyInput("회사", "직무", analysis.insight(),
+                List.of(new StrategyInput.Experience("제 경험", List.of("직접 확인")))));
         await().untilAsserted(() -> assertThat(jdbc.sql("""
-                SELECT count(*) FROM ai_usage WHERE feature = 'insight' AND user_id = ? AND status = 'completed'
-                AND model = 'gpt-6.2-sol' AND effort = 'medium'
-                """).param(owner).query(Long.class).single()).isEqualTo(1L));
+                SELECT model FROM ai_usage WHERE feature = 'insight' AND user_id = ? AND status = 'completed'
+                AND effort = 'high' ORDER BY called_at
+                """).param(owner).query(String.class).list()).containsExactly("gpt-6.2-sol", "gpt-6.3-astra"));
     }
 
     @Test
@@ -63,14 +67,16 @@ class InsightModelUsageTests {
 
     private OpenAiInsightModel model() throws Exception {
         if (server == null) {
-            String body = OpenAiInsightModelTests.completed(json, """
+            String research = OpenAiInsightModelTests.completed(json, """
                     {"summary":"요약","company":{"overview":{"point":"개요","sourceIds":[]},"recent":[]},
                      "roleReality":[],"hiringSignals":[],"essayAngles":[],"voices":[],"caveats":[],"sources":[]}
                     """, List.of(), List.of());
+            String strategy = OpenAiInsightModelTests.completed(json, OpenAiInsightModelTests.STRATEGY, List.of(), List.of());
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/responses", exchange -> {
                 try (exchange) {
-                    exchange.getRequestBody().readAllBytes();
+                    var request = json.readTree(exchange.getRequestBody().readAllBytes());
+                    String body = request.has("tools") ? research : strategy;
                     var response = body.getBytes(StandardCharsets.UTF_8);
                     exchange.sendResponseHeaders(200, response.length);
                     exchange.getResponseBody().write(response);
@@ -79,6 +85,6 @@ class InsightModelUsageTests {
             server.start();
         }
         return new OpenAiInsightModel(json,
-                URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"), "k", "", responses);
+                URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/responses"), "k", "", "", responses);
     }
 }

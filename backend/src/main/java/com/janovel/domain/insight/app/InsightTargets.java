@@ -45,6 +45,11 @@ public class InsightTargets {
         return shared(application).orElseGet(() -> privateTarget(application));
     }
 
+    /** 공유 원문이 뒤늦게 생겨도 전략은 화면에 표시한 조사 결과의 입력을 사용한다. */
+    InsightTarget forStrategy(long userId, long applicationId, boolean shared) {
+        return shared ? resolve(userId, applicationId) : privateTarget(load(userId, applicationId));
+    }
+
     /** 조회용으로 공유 대상만 계산한다. */
     public Optional<InsightTarget> sharedFor(long userId, long applicationId) {
         return shared(load(userId, applicationId));

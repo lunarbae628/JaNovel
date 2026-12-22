@@ -15,9 +15,10 @@ class InsightModelConfiguration {
     @Bean
     InsightModel insightModel(JsonMapper json, Environment environment, OpenAiResponses responses,
             @Value("${janovel.insight.model-endpoint:https://api.openai.com/v1/responses}") URI endpoint,
-            @Value("${OPENAI_API_KEY:}") String key, @Value("${OPENAI_INSIGHT_MODEL:}") String model) {
+            @Value("${OPENAI_API_KEY:}") String key, @Value("${OPENAI_INSIGHT_MODEL:}") String researchModel,
+            @Value("${OPENAI_STRATEGY_MODEL:}") String strategyModel) {
         if (!key.isBlank()) {
-            return new OpenAiInsightModel(json, endpoint, key, model, responses);
+            return new OpenAiInsightModel(json, endpoint, key, researchModel, strategyModel, responses);
         }
         if (environment.acceptsProfiles(Profiles.of("local"))) {
             return new PreviewInsightModel();

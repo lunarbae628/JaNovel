@@ -59,7 +59,7 @@ class PlanMaterials {
     }
 
     String currentAnalysisKey(long user, long application) {
-        return key(List.of(insights.draftMaterial(user, application).orElse(Map.of()),
+        return key(List.of(insights.writingMaterial(user, application).orElse(Map.of()),
                 mine.find(user, application).map(entry -> entry.markdown()).orElse("")));
     }
 
@@ -83,7 +83,7 @@ class PlanMaterials {
                     FROM application_sections s WHERE s.application_id=a.id))
                 FROM applications a WHERE a.id=? AND a.user_id=?
                 """).params(application, user).query(String.class).single();
-        return new Input(posting, settings.find(user).targetRole(), insights.draftMaterial(user, application).orElse(Map.of()),
+        return new Input(posting, settings.find(user).targetRole(), insights.writingMaterial(user, application).orElse(Map.of()),
                 mine.find(user, application).map(entry -> entry.markdown()).orElse(""), prompts,
                 saved.stream().map(PlanMaterials::candidate).toList());
     }

@@ -150,7 +150,7 @@ public class ChatMaterials {
 
     private void addInsights(long userId, long applicationId, InsightChoice choice, Map<String, Object> materials) {
         if (choice == InsightChoice.JANOVEL || choice == InsightChoice.BOTH) {
-            insights.draftMaterial(userId, applicationId).ifPresent(insight -> materials.put("insight", insight));
+            insights.writingMaterial(userId, applicationId).ifPresent(insight -> materials.put("insight", insight));
         }
         if (choice == InsightChoice.MINE || choice == InsightChoice.BOTH) {
             myInsights.find(userId, applicationId).ifPresent(mine -> materials.put("myInsight", mine.markdown()));

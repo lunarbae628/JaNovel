@@ -31,17 +31,19 @@ public class InsightWorker {
     private final InsightJobs jobs;
     private final InsightTargets targets;
     private final InsightModel model;
+    private final StrategyJobs strategies;
     private final boolean enabled;
     private final Semaphore slots;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-    public InsightWorker(InsightJobs jobs, InsightTargets targets, InsightModel model,
+    public InsightWorker(InsightJobs jobs, InsightTargets targets, InsightModel model, StrategyJobs strategies,
                          @Value("${janovel.insight.worker.enabled:true}") boolean enabled,
                          @Value("${janovel.insight.concurrency.slots:4}") int slots) {
         if (slots < 1) throw new IllegalArgumentException("janovel.insight.concurrency.slots는 1 이상이어야 합니다.");
         this.jobs = jobs;
         this.targets = targets;
         this.model = model;
+        this.strategies = strategies;
         this.enabled = enabled;
         this.slots = new Semaphore(slots);
     }
@@ -64,11 +66,11 @@ public class InsightWorker {
      */
     public List<Future<?>> dispatch(Instant now) {
         jobs.expireStale(now);
-        var claims = new ArrayList<InsightJobs.Claim>();
+        var claims = new ArrayList<Runnable>();
         while (slots.tryAcquire()) {
-            Optional<InsightJobs.Claim> claim;
+            Optional<Runnable> claim;
             try {
-                claim = jobs.claim(now);
+                claim = jobs.claim(now).<Runnable>map(job -> () -> run(job)).or(() -> strategies.claim(now));
             } catch (RuntimeException exception) {
                 slots.release();
                 log.warn("인사이트 작업을 잡지 못했습니다.", exception);
@@ -85,7 +87,7 @@ public class InsightWorker {
             try {
                 tasks.add(executor.submit(() -> {
                     try {
-                        run(claim);
+                        claim.run();
                     } finally {
                         slots.release();
                     }
