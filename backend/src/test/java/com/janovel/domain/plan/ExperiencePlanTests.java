@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(properties = "OPENAI_API_KEY=test")
+@SpringBootTest(properties = {"OPENAI_API_KEY=test", "OPENAI_PLANNER_MODEL="})
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestUsers.class})
 class ExperiencePlanTests {
@@ -198,7 +198,10 @@ class ExperiencePlanTests {
         assertThat(input).contains("모노랩", "백엔드", "문서 검색과 협업", "문서 저장 안정화", "팀워크", "문제 해결",
                 "700", "트랜잭션 격리", "협업 방식 조사", "명세 합의", "오류를 재현하고 트랜잭션을 조정했다")
                 .doesNotContain("타인 자료", "외부인");
-        assertThat(json.readTree(input).path("store").asBoolean()).isFalse();
+        var request = json.readTree(input);
+        assertThat(request.path("store").asBoolean()).isFalse();
+        assertThat(request.path("model").asString()).isEqualTo("gpt-6.3-astra");
+        assertThat(request.at("/reasoning/effort").asString()).isEqualTo("high");
         String id = json.readTree(result.getContentAsByteArray()).path("recommendations").get(0).path("id").asString();
         suggest(empty).andExpect(status().isOk()).andExpect(jsonPath("$.recommendations[0].id").value(id));
         assertThat(calls).hasValue(1);
@@ -209,7 +212,10 @@ class ExperiencePlanTests {
         mvc.perform(get(path).header(AUTHORIZATION, token)).andExpect(jsonPath("$.questions[0].recommendation.id").value(id));
         save(body(1, List.of(), List.of("db"))).andExpect(jsonPath("$.questions[1].recommendation").doesNotExist());
         org.awaitility.Awaitility.await().untilAsserted(() -> assertThat(jdbc.sql(
-                "SELECT count(*) FROM ai_usage WHERE user_id=? AND feature='planner'").param(user)
+                """
+                SELECT count(*) FROM ai_usage WHERE user_id=? AND feature='planner'
+                AND model='gpt-6.3-astra' AND effort='high'
+                """).param(user)
                 .query(Integer.class).single()).isOne());
         assertThat(jdbc.sql("SELECT count(*) FROM ai_quota_requests WHERE user_id=?")
                 .param(user).query(Integer.class).single()).isZero();
@@ -293,6 +299,80 @@ class ExperiencePlanTests {
                     "hiringSignals":[],"essayAngles":[{"competency":"트랜잭션 격리","howToProve":"재현"}],
                     "roleReality":[],"voices":[],"sources":[],"caveats":[]}'::jsonb)
                 """).params(application, hash).update();
+    }
+
+    private void completeStrategy() {
+        jdbc.sql("""
+                INSERT INTO application_strategies(application_id, user_id, insight_id, state, insight_time, experience_key, payload)
+                SELECT application_id, ?, id, 'done', generated_at,
+                    (SELECT string_agg(id::text || ':' || version::text, ',' ORDER BY id) FROM experiences WHERE user_id=?),
+                    '{"direction":"설계의 근거를 강조하세요","strengths":["재현과 관찰"],"gap":"검증 방법","writing":"변경 결과",
+                      "interview":"면접 전용 조언","evidence":[{"title":"저장 실패 복구","quote":"비공개 근거 발췌"}]}'::jsonb
+                FROM posting_insights WHERE application_id=?
+                """).params(user, user, application).update();
+    }
+
+    @Test
+    @DisplayName("추천 대기 중 처음 완성된 전략은 다음 추천부터 참고하고 진행 중인 결과도 돌려준다")
+    void strategyArrivesDuringRecommendation() throws Exception {
+        addPostingInsight();
+        reply(List.of(pick(first, "db", "오류를 재현")));
+        duringCall = this::completeStrategy;
+        String empty = body(0, List.of(), List.of());
+        suggest(empty).andExpect(status().isOk()).andExpect(jsonPath("$.recommendations[0].experienceId").value("db"));
+        assertThat(input).doesNotContain("설계의 근거를 강조하세요");
+        duringCall = null;
+        suggest(empty).andExpect(status().isOk());
+        assertThat(input).contains("설계의 근거를 강조하세요");
+        assertThat(calls).hasValue(2);
+    }
+
+    @Test
+    @DisplayName("등록 후 공고 조사가 처음 완성돼도 이미 진행하던 추천을 버리지 않는다")
+    void insightArrivesDuringRecommendation() throws Exception {
+        reply(List.of(pick(first, "db", "오류를 재현")));
+        duringCall = this::addPostingInsight;
+        suggest(body(0, List.of(), List.of())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recommendations[0].insight").value(""));
+    }
+
+    @Test
+    @DisplayName("추천을 저장한 뒤 전략이 추가돼도 추천 당시의 이유와 조사 근거를 보존한다")
+    void keepEarlierReason() throws Exception {
+        addPostingInsight();
+        reply(List.of(pick(first, "db", "오류를 재현")));
+        var response = suggest(body(0, List.of(), List.of())).andExpect(status().isOk()).andReturn().getResponse();
+        String id = json.readTree(response.getContentAsByteArray()).at("/recommendations/0/id").asString();
+        save(withProof(body(0, List.of("db"), List.of()), id)).andExpect(status().isOk());
+        completeStrategy();
+        mvc.perform(get(path).header(AUTHORIZATION, token))
+                .andExpect(jsonPath("$.questions[0].recommendation.reason").isNotEmpty())
+                .andExpect(jsonPath("$.questions[0].recommendation.insight").value("복구 절차"));
+    }
+
+    @Test
+    @DisplayName("추천에 실제로 참고한 전략이 무효가 되면 이전 추천 이유는 숨긴다")
+    void hideInvalidStrategyReason() throws Exception {
+        addPostingInsight();
+        completeStrategy();
+        reply(List.of(pick(first, "db", "오류를 재현")));
+        var response = suggest(body(0, List.of(), List.of())).andExpect(status().isOk()).andReturn().getResponse();
+        String id = json.readTree(response.getContentAsByteArray()).at("/recommendations/0/id").asString();
+        save(withProof(body(0, List.of("db"), List.of()), id))
+                .andExpect(jsonPath("$.questions[0].recommendation.reason").isNotEmpty());
+        jdbc.sql("UPDATE experiences SET version=version+1,action='수정' WHERE user_id=?").param(user).update();
+        mvc.perform(get(path).header(AUTHORIZATION, token))
+                .andExpect(jsonPath("$.questions[0].recommendation.reason").value(""));
+    }
+
+    @Test
+    @DisplayName("유효한 지원 전략의 방향은 추천에 참고하고 경험 원문 인용과 면접 조언은 전달하지 않는다")
+    void recommendsWithCurrentStrategy() throws Exception {
+        addPostingInsight();
+        completeStrategy();
+        reply(List.of(pick(first, "db", "오류를 재현")));
+        suggest(body(0, List.of(), List.of())).andExpect(status().isOk());
+        assertThat(input).contains("설계의 근거를 강조하세요", "재현과 관찰").doesNotContain("면접 전용 조언", "비공개 근거 발췌");
     }
 
     @Test

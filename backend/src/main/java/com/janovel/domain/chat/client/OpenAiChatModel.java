@@ -24,7 +24,6 @@ public class OpenAiChatModel implements ChatModel {
     private static final String DEFAULT_MODEL = "gpt-6.2-sol";
     private static final String DEFAULT_DRAFT_MODEL = "gpt-6.3-astra";
     private static final int MAX_OUTPUT_TOKENS = 8_000;
-    private static final String EFFORT = "medium";
     private static final Duration TIMEOUT = Duration.ofSeconds(55);
     private static final String ESSAY_GUIDE = readGuide("/prompts/essay-guide.md");
     private static final String REVISION_GUIDE = readGuide("/prompts/writing-revision.md");
@@ -93,25 +92,27 @@ public class OpenAiChatModel implements ChatModel {
             request.history().forEach(turn -> input.add(Map.of("role", turn.role(), "content", turn.text())));
             input.add(Map.of("role", "user", "content",
                     "현재 대화 자료:\n" + request.materials() + "\n\n새 요청:\n" + request.request()));
+            boolean useDraftModel = draft || feedback;
             String selectedModel = request.model() != null ? request.model()
-                    : draft || feedback ? draftModel : proofread ? "gpt-6-luna" : model;
+                    : useDraftModel ? draftModel : proofread ? "gpt-6-luna" : model;
+            String effort = useDraftModel ? "high" : "medium";
             var body = Map.of("model", selectedModel, "store", false, "input", input,
-                    "reasoning", Map.of("effort", EFFORT), "max_output_tokens", MAX_OUTPUT_TOKENS,
+                    "reasoning", Map.of("effort", effort), "max_output_tokens", MAX_OUTPUT_TOKENS,
                     "text", Map.of("format", Map.of("type", "json_schema", "name", "writing_chat",
                             "strict", true, "schema", format.schema(ChatReplyFormat.shape(request)))));
-            var response = requestModel(request.userId(), request.kind(), selectedModel, json.writeValueAsString(body));
+            var response = requestModel(request.userId(), request.kind(), selectedModel, effort, json.writeValueAsString(body));
             return readReply(response, request, selectedModel);
         } catch (JacksonException exception) {
             throw new CustomException(ChatErrorCode.WRITING_CHAT_FAILED, exception);
         }
     }
 
-    private JsonNode requestModel(long userId, String feature, String selectedModel, String body) {
+    private JsonNode requestModel(long userId, String feature, String selectedModel, String effort, String body) {
         var request = HttpRequest.newBuilder(endpoint).timeout(TIMEOUT)
                 .header("Content-Type", "application/json").header("Authorization", "Bearer " + key)
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         try {
-            var result = responses.send(http, request, userId, feature, selectedModel, EFFORT);
+            var result = responses.send(http, request, userId, feature, selectedModel, effort);
             return switch (result.statusCode()) {
                 case 200 -> result.body();
                 case 408, 504 -> throw new CustomException(ChatErrorCode.WRITING_CHAT_TIMEOUT);

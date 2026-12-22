@@ -55,6 +55,7 @@ class OpenAiChatModelTests {
         var prompt = new ChatPrompt(1L, "chat", "{\"baseText\":\"오류\"}", "피드백", List.of(), null, "feedback");
         assertThat(model.reply(prompt).feedback().points().getFirst().type()).isEqualTo("ask");
         assertThat(request.get().path("model").asString()).isEqualTo("test-draft-model");
+        assertThat(request.get().at("/reasoning/effort").asString()).isEqualTo("high");
         assertThat(developer(request.get())).contains("previousFeedback", "baseText", "면접", "keep")
                 .doesNotContain("한 단어만", "changes", "수정안을 만들지 않는다");
         assertRevisionGuide(request.get());
@@ -92,6 +93,11 @@ class OpenAiChatModelTests {
             model.reply(entry.getValue());
             // 별도로 개정하는 안내문은 현재 원문 전체가 들어간 자리를 파일 이름으로 고정한다.
             String text = developer(request.get());
+            if (List.of("draft", "chat", "feedback", "answer").contains(entry.getKey())) {
+                assertThat(text).contains("insight.strategy", "사용자가 선택한 경험");
+            } else {
+                assertThat(text).doesNotContain("insight.strategy");
+            }
             for (String guide : List.of("essay-guide", "writing-revision", "writing-feedback")) {
                 try (var stream = getClass().getResourceAsStream("/prompts/" + guide + ".md")) {
                     text = text.replace(new String(stream.readAllBytes(), StandardCharsets.UTF_8), "[" + guide + "]");
@@ -112,6 +118,7 @@ class OpenAiChatModelTests {
                 """));
         model.reply(new ChatPrompt(1L, "chat", "본문", "검사", List.of(), null, "proofread"));
         assertThat(request.get().path("model").asString()).isEqualTo("gpt-6-luna");
+        assertThat(request.get().at("/reasoning/effort").asString()).isEqualTo("medium");
         assertThat(developer(request.get())).contains("맞춤법", "띄어쓰기", "고유명사")
                 .doesNotContain("자기소개서 작성과 첨삭 원칙", "피드백 및 첨삭 원칙", "STAR", "되묻");
     }
@@ -263,7 +270,7 @@ class OpenAiChatModelTests {
         assertWritingPriority(sent);
         assertThat(developer(sent))
                 .contains("자기소개서 작성과 첨삭 원칙", "settings.writingStyle", "약 60%", "선택한 경험으로 제한");
-        assertThat(sent.path("reasoning").path("effort").asString()).isEqualTo("medium");
+        assertThat(sent.path("reasoning").path("effort").asString()).isEqualTo("high");
         assertThat(sent.path("max_output_tokens").asInt()).isEqualTo(8_000);
         var format = sent.path("text").path("format");
         assertThat(format.path("strict").asBoolean()).isTrue();

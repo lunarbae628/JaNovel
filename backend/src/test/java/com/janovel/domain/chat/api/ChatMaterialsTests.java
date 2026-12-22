@@ -35,6 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -620,19 +621,68 @@ class ChatMaterialsTests {
         assertThat(prompts.getLast().materials()).doesNotContain("\"insight\"");
     }
 
-    @Test
-    @DisplayName("대화와 피드백 요청에는 인사이트를 넣지 않는다")
-    void chatAndFeedbackHaveNoInsight() throws Exception {
+    private void completeStrategy() {
+        jdbc.sql("""
+                INSERT INTO experiences(user_id, client_id, category, title, action)
+                VALUES(?, 'unselected', 'project', '선택하지 않은 경험', '개인 원문')
+                """).param(user).update();
+        jdbc.sql("""
+                INSERT INTO application_strategies(application_id, user_id, insight_id, state, insight_time, experience_key, payload)
+                SELECT i.application_id, e.user_id, i.id, 'done', i.generated_at, e.id::text || ':' || e.version::text,
+                       '{"direction":"설계 판단을 강조","strengths":["원인 분석"],"gap":"비교 근거","writing":"대안 설명",
+                         "interview":"면접 질문","evidence":[{"title":"선택하지 않은 경험","quote":"개인 원문"}]}'::jsonb
+                FROM posting_insights i JOIN applications a ON a.id=i.application_id JOIN experiences e ON e.user_id=a.user_id
+                WHERE e.user_id=? AND e.client_id='unselected'
+                """).param(user).update();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"draft", "chat", "feedback", "answer"})
+    @DisplayName("자소서 초안·대화·피드백·답변 반영에는 공고와 지원 방향만 더하고 면접 조언이나 미선택 경험 원문은 제외한다")
+    void writingUsesStrategy(String operation) throws Exception {
         subscribe();
         completeInsight();
-        send(question, "c1", "chat", List.of()).andExpect(status().isOk());
-        assertThat(prompts.getLast().materials()).doesNotContain("\"insight\"");
+        completeStrategy();
+        if ("draft".equals(operation)) {
+            send(question, "draft", operation, List.of(experience())).andExpect(status().isOk());
+        } else if ("chat".equals(operation)) {
+            send(question, "chat", operation, List.of()).andExpect(status().isOk());
+        } else {
+            if ("feedback".equals(operation)) {
+                var point = new WritingFeedback.Point("keep", "강점", "본문", "분명해요", "", "");
+                doAnswer(call -> {
+                    prompts.add(call.getArgument(0));
+                    return new ModelReply("검토", "", List.of(), "gpt-6.3-astra", new WritingFeedback(List.of(point), List.of()));
+                }).when(model).reply(any());
+            }
+            action("edit", version(31), "본문", operation).andExpect(status().isOk());
+        }
+        var materials = json.readTree(prompts.getLast().materials());
+        assertThat(materials.at("/insight/summary").asString()).isEqualTo("요약 문장");
+        assertThat(materials.at("/insight/strategy/direction").asString()).isEqualTo("설계 판단을 강조");
+        assertThat(materials.at("/insight/strategy/strengths/0").asString()).isEqualTo("원인 분석");
+        assertThat(materials.at("/insight/strategy/gap").asString()).isEqualTo("비교 근거");
+        assertThat(materials.at("/insight/strategy/writing").asString()).isEqualTo("대안 설명");
+        assertThat(prompts.getLast().materials()).doesNotContain("면접 질문", "선택하지 않은 경험", "개인 원문", "http");
+    }
+
+    @Test
+    @DisplayName("맞춤법·경험 추출·기기 연결에는 전략을 자동으로 보내지 않고 경험을 고치면 공고 조사만 보낸다")
+    void restrictWritingStrategy() {
+        subscribe();
+        completeInsight();
+        completeStrategy();
         var source = version(31);
-        int before = prompts.size();
-        // 응답 형식 검사는 이 시험의 대상이 아니므로 모델에 보낸 자료만 확인한다.
-        action("f1", source, "본문", "feedback");
-        assertThat(prompts).hasSizeGreaterThan(before);
-        assertThat(prompts.getLast().materials()).doesNotContain("\"insight\"");
+        for (String action : List.of("proofread", "extract", "feedback")) {
+            var send = new ChatSend("a1", "chat", "요청", "본문", source, List.of(), null, action,
+                    action.equals("feedback") ? "codex" : "janovel");
+            assertThat(chatMaterials.prepare(user, question, send).prompt().materials())
+                    .doesNotContain("요약 문장", "설계 판단을 강조", "개인 원문");
+        }
+        jdbc.sql("UPDATE experiences SET version=version+1 WHERE user_id=?").param(user).update();
+        var send = new ChatSend("a2", "chat", "고쳐줘", "본문", source, List.of(), null, "feedback");
+        assertThat(chatMaterials.prepare(user, question, send).prompt().materials())
+                .contains("요약 문장").doesNotContain("설계 판단을 강조", "개인 원문");
     }
 
     @Test

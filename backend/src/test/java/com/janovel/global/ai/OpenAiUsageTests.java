@@ -175,9 +175,9 @@ class OpenAiUsageTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"chat,gpt-6.2-sol,2170", "draft,gpt-6.3-astra,8680"})
+    @CsvSource({"chat,gpt-6.2-sol,medium,2170", "draft,gpt-6.3-astra,high,8680"})
     @DisplayName("문항 대화와 초안은 다른 단가로 한 번만 계산하고 재전송과 추론 토큰을 중복 과금하지 않는다")
-    void recordsOnce(String kind, String model, long cost, CapturedOutput log) {
+    void recordsOnce(String kind, String model, String effort, long cost, CapturedOutput log) {
         long question = jdbc.sql("""
                 WITH s AS (INSERT INTO question_sets (user_id, kind) VALUES (?, 'template') RETURNING id)
                 INSERT INTO essay_questions (set_id, prompt, position) SELECT id, '비공개문항', 1 FROM s RETURNING id
@@ -196,7 +196,7 @@ class OpenAiUsageTests {
         assertThat(retry.assistant().candidate()).isEqualTo(first.assistant().candidate());
 
         var row = onlyCall();
-        assertThat(row).containsEntry("feature", kind).containsEntry("model", model).containsEntry("effort", "medium")
+        assertThat(row).containsEntry("feature", kind).containsEntry("model", model).containsEntry("effort", effort)
                 .containsEntry("status", "completed").containsEntry("input_tokens", 1000)
                 .containsEntry("cached_tokens", 200).containsEntry("cache_write_tokens", 100)
                 .containsEntry("output_tokens", 50).containsEntry("reasoning_tokens", 40)

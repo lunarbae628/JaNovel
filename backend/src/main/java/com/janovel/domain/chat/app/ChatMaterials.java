@@ -81,7 +81,7 @@ public class ChatMaterials {
             if (draft && materials.get("charLimit") instanceof Integer limit) {
                 materials.put("draftMinChars", Math.ceilDiv(limit * 95, 100));
             }
-            if (draft && applicationId != null) addInsights(userId, applicationId, choice, materials);
+            if (applicationId != null) addInsights(userId, applicationId, choice, materials);
             List<String> ids = draft ? send.experienceIds() : proofread || extract
                     ? List.of() : lastDraftExperienceIds(userId, questionId, send, materials);
             selected = selectedExperiences(userId, ids, draft);

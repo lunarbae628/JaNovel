@@ -69,11 +69,11 @@ public class ExperiencePlans {
         Map<UUID, Recommendation> reasons = new HashMap<>();
         if (picked.stream().anyMatch(item -> item.recommendationId() != null)) {
             // 해석에도 분석 내용이 들어갈 수 있다. 두 분석의 접근 권한과 내용이 유지될 때만 다시 보인다.
-            String analysis = materials.currentAnalysisKey(user, application);
+            var analysis = materials.currentAnalysisKeys(user, application);
             jdbc.sql("""
                     SELECT r.id, r.question_id, e.client_id AS experience_id,
-                           CASE WHEN r.analysis_key = :analysis THEN r.reason ELSE '' END AS reason,
-                           r.posting_quote, CASE WHEN r.analysis_key = :analysis THEN r.insight ELSE '' END AS insight,
+                           CASE WHEN r.analysis_key IN (:analysis) THEN r.reason ELSE '' END AS reason,
+                           r.posting_quote, CASE WHEN r.analysis_key IN (:analysis) THEN r.insight ELSE '' END AS insight,
                            r.experience_quote
                     FROM experience_placements p JOIN experience_recommendations r ON r.id=p.recommendation_id
                     JOIN essay_questions q ON q.id=r.question_id JOIN experiences e ON e.id=r.experience_id
