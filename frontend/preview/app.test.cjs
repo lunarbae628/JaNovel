@@ -2565,6 +2565,60 @@ for (const value of ['변경','']) {
   });
 }
 
+test('답변을 고쳐도 키워드를 자동 추출하지 않고 편집 창에 보이는 답변으로 직접 요청해 적용한다',async t=>{
+  const {responses,view}=roundFixture();
+  const sent=[];
+  responses[interviewPath+'/answer-flow']=route=>{
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({json:{answerFlow:['제안']}});
+  };
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  const answer='수정한 답변\n\n'+('긴 답변 '.repeat(200))+'마지막 문장';
+  const saved=page.waitForResponse(interviewPut);
+  await page.getByLabel('답변',{exact:true}).fill(answer);
+  await saved;
+  const dialog=await editFlow(page);
+  const reference=dialog.getByRole('region',{name:'현재 답변'});
+  const extract=button(dialog,'AI 추출');
+  assert.deepEqual(sent,[]);
+  assert.equal(await firstKeyword(dialog).inputValue(),'기존');
+  assert.equal(await reference.locator('p').textContent(),answer);
+  for(const width of [1280,320]){
+    await page.setViewportSize({width,height:640});
+    const pane=await reference.boundingBox(), input=await firstKeyword(dialog).boundingBox();
+    assert.ok(width===320 ? pane.y+pane.height<=input.y : pane.x+pane.width<=input.x);
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await reference.evaluate(el=>el.scrollTop=el.scrollHeight);
+    assert.ok(await reference.evaluate(el=>el.scrollTop>0));
+    assert.ok(await firstKeyword(dialog).evaluate(el=>el.getBoundingClientRect().bottom<innerHeight));
+  }
+  await button(dialog,'AI 추출').click();
+  await button(dialog,'되돌리기').waitFor();
+  assert.deepEqual(sent,[{answer}]);
+  assert.deepEqual(view.questions[0].answerFlow,['기존']);
+  await firstKeyword(dialog).fill('직접 수정');
+  const applied=page.waitForResponse(interviewPut);
+  await button(dialog,'적용').click();
+  await applied;
+  assert.deepEqual(view.questions[0].answerFlow,['직접 수정']);
+  assert.equal(view.questions[0].answer,answer);
+});
+
+test('면접 답변 흐름 편집 중 화면 높이가 줄어도 첫 키워드가 하단 버튼에 가리지 않는다',async t=>{
+  const view=flowView();
+  view.questions[0].answer='긴 답변 '.repeat(200);
+  const page=await open(t,'/interviews/1',{[interviewPath]:view});
+  await page.setViewportSize({width:390,height:800});
+  const dialog=await editFlow(page);
+  for(const width of [390,667]){
+    await page.setViewportSize({width,height:320});
+    await frames(page);
+    const input=await firstKeyword(dialog).boundingBox();
+    const fields=await dialog.locator('.flow-fields').boundingBox();
+    assert.ok(input.y>=fields.y && input.y+input.height<=fields.y+fields.height);
+  }
+});
+
 test('면접 회귀 · 같은 키워드나 AI 되돌리기를 적용하고 질문을 옮겨도 저장하지 않는다',async t=>{
   let puts=0;
   const page=await open(t,'/interviews/1',{

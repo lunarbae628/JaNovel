@@ -37,6 +37,7 @@
 | [GOV.UK 펼침 목록](https://design-system.service.gov.uk/components/accordion/default/) | 목록 위에서 한 번에 펼치고 다시 접는다. 펼친 문항 사이는 가는 선으로 나눈다. |
 | [GreatFrontEnd 면접 문답](https://www.greatfrontend.com/questions/quiz/javascript-interview-questions) | 질문과 긴 답변 사이에 짧은 핵심 내용을 둔다. 이 자리에 사용자가 정한 키워드를 말할 순서대로 보여 준다. |
 | [Linear 보기 설정](https://linear.app/docs/display-options) | 화면에 보여 줄 항목을 스위치로 제어한다. ‘키워드만 보기’는 목록 옆에서 바로 켜고 끌 수 있게 한다. |
+| [Word 편집기](https://support.microsoft.com/en-us/word/training/check-grammar-spelling-and-more-in-word) | 키워드를 고치면서 원문을 읽을 수 있게 답변은 왼쪽에, 입력칸은 오른쪽에 놓는다. 휴대폰에서는 답변을 위로 옮긴다. 긴 답변은 입력칸과 따로 스크롤한다. |
 | [가톨릭상지대 면접 사례집 129쪽](https://nurse.csj.ac.kr/skin/major02/job.pdf#page=129) · [Apple 안내문](https://www.apple.com/education/docs/Privacy_Overview_for_Parents.pdf) | 면접 PDF는 회사·직무·회차만 머리말에 두고, 왼쪽 번호 옆에서 질문과 답변의 시작점을 맞춘다. 답변은 12pt로 유지하고 문항 사이에는 가는 선을 넣어 여백을 줄인다. 글로 쓴 답변이 없으면 번호와 질문만 둔다. |
 
 ## 디자인 토큰 제안
