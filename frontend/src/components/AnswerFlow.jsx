@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ArrowRight, ChevronDown, ChevronUp, ListOrdered, Pencil, Plus, X} from 'lucide-react';
 import {IconButton, Modal, Notice} from './UI.jsx';
+import janovelAI from '../assets/janovel-ai.svg';
 import './answer-flow.css';
 
 export function FlowKeywords({keywords}) {
@@ -110,7 +111,11 @@ function FlowEditor({question, supported, suggest, apply, onClose}) {
           <button type="button" onClick={() => {setRows(beforeAI); setBeforeAI(null);}}>되돌리기</button>
         </> : <>
           <span role="status">{pending ? '답변에서 키워드를 찾고 있어요…' : '추출할 때만 이 답변을 AI에 보내요.'}</span>
-          <button type="button" disabled={pending || stale} onClick={extract}>
+          <button type="button" disabled={pending || stale} aria-busy={pending} onClick={extract}>
+            <picture>
+              {pending && <source media="(prefers-reduced-motion: no-preference)" srcSet={janovelAI+'#reading'}/>}
+              <img src={janovelAI} width="22" height="22" alt=""/>
+            </picture>
             {pending ? '추출 중' : 'AI 추출'}
           </button>
         </>}

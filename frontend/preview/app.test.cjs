@@ -2580,6 +2580,11 @@ test('답변을 고쳐도 키워드를 자동 추출하지 않고 편집 창에 
   const dialog=await editFlow(page);
   const reference=dialog.getByRole('region',{name:'현재 답변'});
   const extract=button(dialog,'AI 추출');
+  assert.ok(await extract.evaluate(async el=>{
+    const icon=el.querySelector('img');
+    await icon?.decode();
+    return icon?.alt==='' && icon.naturalWidth>0 && !el.querySelector('.lucide-sparkles,.lucide-diamond');
+  }), 'AI 추출은 글자와 함께 JaNovel AI 로고를 표시한다');
   assert.deepEqual(sent,[]);
   assert.equal(await firstKeyword(dialog).inputValue(),'기존');
   assert.equal(await reference.locator('p').textContent(),answer);
@@ -2801,6 +2806,40 @@ test('면접 회귀 · 인증 갱신 중 추출을 취소하고 이동하면 이
   await refreshed;
   await frames(page);
   assert.deepEqual(posts,[{answer:'검증했어요.'}]);
+});
+
+test('면접 키워드 AI 로고는 추출을 기다릴 때만 움직이고 동작 줄이기를 따르며 실패하면 멈춘다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:async route=>{await gate.promise;return route.fulfill({status:503});},
+  });
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const dialog=await editFlow(page);
+  const extract=button(dialog,'AI 추출');
+  const logo=dialog.locator('.flow-assist img');
+  const reading=()=>logo.evaluate(async img=>{await img.decode();return img.currentSrc.endsWith('#reading');});
+  assert.equal(await reading(),false);
+  await extract.click();
+  await button(dialog,'추출 중').waitFor();
+  assert.equal(await reading(),true);
+  const frame=await logo.screenshot();
+  await page.waitForTimeout(320);
+  assert.ok(!frame.equals(await logo.screenshot()));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await frames(page);
+  assert.equal(await reading(),false);
+  const still=await logo.screenshot();
+  await page.waitForTimeout(320);
+  assert.ok(still.equals(await logo.screenshot()));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await frames(page);
+  assert.equal(await reading(),true);
+  gate.resolve();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await reading(),false);
+  assert.ok(await extract.isEnabled());
 });
 
 test('면접 회귀 · 키보드 추출 중과 제안 수신 후에 편집 창 안에서 Escape를 쓸 수 있다',async t=>{

@@ -29,11 +29,27 @@
 
 시안은 예시 데이터로 열리며 조작 결과는 새로고침하면 초기화된다. 보기 전환·필터·정렬, 날짜 선택, 질문과 자료 전환, 메뉴 접기, 샘플 등록·편집을 확인할 수 있다. 화면 전환은 시안 안의 주소를 사용한다. 최근 작성 링크는 별도 읽기 예시를 열며, 녹음은 도구의 위치를 보여 준다. 회사별 질문·답변·제출본 선택·조사 메모는 시안 안에서 독립적으로 유지된다. 회사 자료는 텍스트 메모로 확장 방식을 예시했다. 회사 목록의 세 건은 날짜가 있는 두 건과 일정 미정 한 건의 예시다. 전체 목록 노출 기준과 연습 기록·모의면접은 별도 구현 계획을 따른다.
 
+## JaNovel AI 로봇
+
+<img src="../../frontend/src/assets/janovel-ai.svg" width="72" height="72" alt="파란 종이 모자를 쓰고 두 눈으로 정면을 보는 JaNovel AI 로봇">
+
+제품 화면·시안·오프라인 미리보기에서 JaNovel AI를 아이콘으로 표시할 때는 모두 [같은 로봇 SVG](../../frontend/src/assets/janovel-ai.svg)를 사용한다. 앱을 나타내는 J 로고와 대기 장면의 햄스터는 각자 역할을 유지한다.
+
+| 사용 위치 | SVG 경로 | 표시 방법 |
+| --- | --- | --- |
+| 밝은 배경 | `janovel-ai.svg` | 기본 색상의 정지 로봇 |
+| 파란색 기본 버튼 | `janovel-ai.svg#inverse` | 흰색 로봇과 남색 눈 |
+| 밝은 배경에서 AI 응답을 기다릴 때 | `janovel-ai.svg#reading` | 글을 읽듯 시선을 옮기고 눈을 깜박이는 로봇 |
+
+버튼에는 ‘AI 추출’처럼 동작을 적고 로봇에는 `alt=""`를 준다. 요청 중에는 ‘추출 중’처럼 상태를 글자로도 알린다. 완료·취소·실패 시 애니메이션을 멈추고, 동작 줄이기를 켠 기기에서는 처음부터 정지 로봇을 쓴다. [AI 표시 지침](../../AGENTS.md#janovel-ai-표시)과 [키워드 추출 버튼 예시](../../frontend/src/components/AnswerFlow.jsx)를 참고한다.
+
 ## 면접 답변 보기 참고 화면
 
 | 참고 화면 | 면접 준비에 적용할 점 |
 | --- | --- |
 | [Carbon 버튼 배치](https://www.carbondesignsystem.com/building-blocks/core/components/button/guidelines) | 질문을 읽고 쓰는 왼쪽 영역 가까이에 질문 추가 버튼을 둔다. |
+| [Atlassian AI 아이콘과 레이블](https://atlassian.design/rovo-ui/icon) | [JaNovel AI 로봇](#janovel-ai-로봇) 옆에 ‘AI 추출’처럼 동작을 글자로 표시한다. |
+| [Google Design의 AI 동작 사례](https://design.google/library/gemini-ai-visual-design) | 키워드 추출을 기다릴 때만 로봇이 글을 읽듯 시선을 옮기고 눈을 깜박인다. 동작 줄이기를 켜면 로고를 고정하고 ‘추출 중’ 문구로 상태를 알린다. |
 | [GOV.UK 펼침 목록](https://design-system.service.gov.uk/components/accordion/default/) | 목록 위에서 한 번에 펼치고 다시 접는다. 펼친 문항 사이는 가는 선으로 나눈다. |
 | [GreatFrontEnd 면접 문답](https://www.greatfrontend.com/questions/quiz/javascript-interview-questions) | 질문과 긴 답변 사이에 짧은 핵심 내용을 둔다. 이 자리에 사용자가 정한 키워드를 말할 순서대로 보여 준다. |
 | [Linear 보기 설정](https://linear.app/docs/display-options) | 화면에 보여 줄 항목을 스위치로 제어한다. ‘키워드만 보기’는 목록 옆에서 바로 켜고 끌 수 있게 한다. |

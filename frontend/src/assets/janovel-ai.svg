@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <title>JaNovel AI</title>
+  <defs>
+    <linearGradient id="paper" x1="20%" y1="0%" x2="55%" y2="90%">
+      <stop stop-color="#17c6ff"/>
+      <stop offset=".5" stop-color="#207bff"/>
+      <stop offset="1" stop-color="#1643e2"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="25%" y1="30%" x2="90%" y2="65%">
+      <stop stop-color="#123cba"/>
+      <stop offset=".6" stop-color="#00afff"/>
+      <stop offset="1" stop-color="#25e0f4"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".18" y2="1">
+      <stop stop-color="#101a55"/>
+      <stop offset="1" stop-color="#293cad"/>
+    </linearGradient>
+  </defs>
+  <style>
+    #inverse:target .paper, #inverse:target .glass { fill: white }
+    #inverse:target .fold { fill: #91e6ff }
+    #inverse:target .eyes { fill: #244395 }
+    @media (prefers-reduced-motion: no-preference) {
+      #reading:target .eyes { transform-origin: 21px 27px; animation: read 2s ease-in-out infinite }
+      #reading:target .cap { transform-origin: 20px 16px; animation: tilt 2s ease-in-out infinite }
+      @keyframes read {
+        0%, 100% { transform: translate(0,0) }
+        12%, 17% { transform: translate(-4px,-1px) }
+        38%, 41% { transform: translate(3.5px,-1px) }
+        51%, 55% { transform: translate(-3.5px,1px) }
+        74% { transform: translate(3px,1px) }
+        84%, 94% { transform: scaleY(1) }
+        89% { transform: scaleY(.14) }
+      }
+      @keyframes tilt {
+        0%, 100% { transform: none }
+        15%, 54% { transform: rotate(-5deg) translateY(-1px) }
+        38%, 74% { transform: rotate(4deg) translateY(-1px) }
+        89% { transform: translateY(1px) }
+      }
+    }
+  </style>
+  <g id="inverse">
+    <g id="reading">
+      <g class="cap">
+        <path class="fold" fill="url(#fold)" d="M21 12 29 4 30.5 3.75Q32 4 33 5.5C36 10 38 15 38 19c-4-3.4-10-5.6-17-7Z"/>
+        <path class="paper" fill="url(#paper)" d="M2 23C2 9 16 1 30.5 3.75C28 4.2 26.5 10.4 22 12.7 14 16.6 5 15 2 23Z"/>
+      </g>
+      <rect class="glass" fill="url(#glass)" x="4" y="19" width="34" height="16" rx="8"/>
+      <g class="eyes" fill="#63f5ff">
+        <rect x="12.5" y="23" width="4" height="8" rx="2"/>
+        <rect x="25.5" y="23" width="4" height="8" rx="2"/>
+      </g>
+    </g>
+  </g>
+</svg>

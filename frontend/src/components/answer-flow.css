@@ -42,6 +42,9 @@
   background: var(--surface); color: var(--hint); font-size: 12px; font-weight: 500; line-height: 1.5;
 }
 .flow-assist button { flex: none; border: 1px solid var(--line); background: white; box-shadow: var(--lift); }
+.flow-assist button[aria-busy] { min-width: 87px; justify-content: center; }
+.flow-assist button[aria-busy=true] { opacity: 1; cursor: progress; }
+.flow-assist picture { display: flex; }
 .flow-rows { display: grid; gap: 8px; margin: 18px 0 10px; }
 .flow-rows:first-child { margin-top: 0; }
 .flow-row { display: flex; align-items: center; gap: 3px; }
