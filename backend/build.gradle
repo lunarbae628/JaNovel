@@ -6,6 +6,7 @@ plugins {
 
 group = 'com.janovel'
 version = '0.0.1-SNAPSHOT'
+ext['tomcat.version'] = '11.0.30'
 
 java {
 	toolchain {
