@@ -40,19 +40,19 @@ public class StrategyJobs {
         this.model = model;
     }
 
-    void enqueue(long user, long app, InsightTarget target) {
+    void enqueue(long user, long app, InsightTarget target, boolean waitForSurvey) {
         if (experienceKey(user).isEmpty()) return;
         jdbc.sql("""
-                INSERT INTO application_strategies(application_id, user_id, insight_id, state)
-                SELECT :app, :owner, id, 'queued' FROM posting_insights
+                INSERT INTO application_strategies(application_id, user_id, insight_id, state, wait_for_survey)
+                SELECT :app, :owner, id, 'queued', :waitForSurvey FROM posting_insights
                 WHERE (application_id = :app AND :shared = false OR posting_key = :key AND role_key = :role)
                 ON CONFLICT (application_id) DO UPDATE SET insight_id = excluded.insight_id, state = 'queued',
-                    lease_until = NULL, updated_at = now(),
-                    payload = CASE WHEN application_strategies.insight_id = excluded.insight_id
-                                   THEN application_strategies.payload END
+                    lease_until = NULL, updated_at = now(), wait_for_survey = excluded.wait_for_survey
                 WHERE application_strategies.state NOT IN ('queued', 'running')
                    OR application_strategies.insight_id <> excluded.insight_id
+                   OR excluded.wait_for_survey OR application_strategies.wait_for_survey
                 """).param("app", app).param("owner", user).param("shared", target.shared())
+                .param("waitForSurvey", waitForSurvey)
                 .param("key", target.postingKey()).param("role", target.roleKey()).update();
     }
 
@@ -64,19 +64,24 @@ public class StrategyJobs {
                 """).param(user).query(String.class).single();
     }
 
-    ApplicationStrategy view(long user, long app, long insight, OffsetDateTime generatedAt) {
+    ApplicationStrategy view(long user, long app, long insight, OffsetDateTime generatedAt, boolean surveyFailed) {
         String key = experienceKey(user);
         if (key.isEmpty()) return new ApplicationStrategy("empty", null);
         return jdbc.sql("""
-                SELECT state, experience_key, insight_time, payload::text FROM application_strategies
-                WHERE application_id = ? AND user_id = ? AND insight_id = ?
-                """).params(app, user, insight).query((rs, i) -> {
+                SELECT state, insight_id, result_insight_id, wait_for_survey, experience_key, insight_time, payload::text
+                FROM application_strategies WHERE application_id = ? AND user_id = ?
+                """).params(app, user).query((rs, i) -> {
             String state = rs.getString("state");
             // 작업 상태와 별개로 화면에 남은 조사와 경험에 맞는 마지막 성공 결과를 유지한다.
             String payload = rs.getString("payload");
-            if (payload != null && key.equals(rs.getString("experience_key"))
+            boolean sameSource = payload != null && rs.getLong("result_insight_id") == insight;
+            if (sameSource && key.equals(rs.getString("experience_key"))
                     && generatedAt.isEqual(rs.getObject("insight_time", OffsetDateTime.class))) {
                 return new ApplicationStrategy("done", json.readValue(payload, Advice.class));
+            }
+            // 실패한 조사를 기다리는 예약은 폴링하지 않고, 기존 조사로 다시 만들 수 있게 한다.
+            if (rs.getLong("insight_id") != insight || (surveyFailed && rs.getBoolean("wait_for_survey"))) {
+                return new ApplicationStrategy(sameSource ? "stale" : "none", null);
             }
             return new ApplicationStrategy("done".equals(state) ? "stale" : state, null);
         }).optional().orElseGet(() -> new ApplicationStrategy("none", null));
@@ -91,10 +96,11 @@ public class StrategyJobs {
                     SELECT s.application_id FROM application_strategies s
                     JOIN posting_insights i ON i.id = s.insight_id
                     WHERE (s.state = 'queued' OR (s.state = 'running' AND s.lease_until <= ?))
-                      AND i.job_state = 'idle' AND i.payload IS NOT NULL
+                      AND (i.job_state = 'idle' OR (i.job_state = 'failed' AND NOT s.wait_for_survey))
+                      AND i.payload IS NOT NULL
                     ORDER BY s.updated_at FOR UPDATE OF s SKIP LOCKED LIMIT 1
                 )
-                UPDATE application_strategies s SET state = 'running', lease_until = ?, updated_at = now()
+                UPDATE application_strategies s SET state = 'running', lease_until = ?, wait_for_survey = false, updated_at = now()
                 FROM next, posting_insights i WHERE s.application_id = next.application_id AND i.id = s.insight_id
                 RETURNING s.application_id, s.user_id, s.lease_until, i.input_hash, i.generated_at, i.payload::text,
                           i.posting_key IS NOT NULL
@@ -132,7 +138,7 @@ public class StrategyJobs {
             }
             int changed = jdbc.sql("""
                     UPDATE application_strategies s SET state='done', payload=?::jsonb, experience_key=?,
-                        insight_time=?, lease_until=NULL, updated_at=now()
+                        result_insight_id=s.insight_id, insight_time=?, lease_until=NULL, updated_at=now()
                     FROM posting_insights i WHERE i.id=s.insight_id AND i.generated_at=?
                         AND s.application_id=? AND s.user_id=? AND s.lease_until=?
                     """).params(json.writeValueAsString(advice), key, claim.time(), claim.time(),

@@ -627,8 +627,9 @@ class ChatMaterialsTests {
                 VALUES(?, 'unselected', 'project', '선택하지 않은 경험', '개인 원문')
                 """).param(user).update();
         jdbc.sql("""
-                INSERT INTO application_strategies(application_id, user_id, insight_id, state, insight_time, experience_key, payload)
-                SELECT i.application_id, e.user_id, i.id, 'done', i.generated_at, e.id::text || ':' || e.version::text,
+                INSERT INTO application_strategies(application_id, user_id, insight_id, result_insight_id, state,
+                                                   insight_time, experience_key, payload)
+                SELECT i.application_id, e.user_id, i.id, i.id, 'done', i.generated_at, e.id::text || ':' || e.version::text,
                        '{"direction":"설계 판단을 강조","strengths":["원인 분석"],"gap":"비교 근거","writing":"대안 설명",
                          "interview":"면접 질문","evidence":[{"title":"선택하지 않은 경험","quote":"개인 원문"}]}'::jsonb
                 FROM posting_insights i JOIN applications a ON a.id=i.application_id JOIN experiences e ON e.user_id=a.user_id

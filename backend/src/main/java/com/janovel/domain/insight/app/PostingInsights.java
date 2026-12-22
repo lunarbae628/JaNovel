@@ -83,9 +83,10 @@ public class PostingInsights {
                 sharedTarget.map(InsightTarget::inputHash).orElse(shown.currentHash()), now));
         PostingInsight result = row.payload() == null ? null : json.readValue(row.payload(), PostingInsight.class);
         var strategy = result != null && !inputChanged
-                ? strategies.view(userId, applicationId, row.id(), row.generatedAt()) : null;
-        // 재조사 실패 시 대기 중인 전략 때문에 조회가 계속되지 않게 한다.
-        if (!"done".equals(state) && strategy != null && strategy.result() == null) strategy = null;
+                ? strategies.view(userId, applicationId, row.id(), row.generatedAt(), "failed".equals(state)) : null;
+        if (("queued".equals(state) || "running".equals(state)) && strategy != null && strategy.result() == null) {
+            strategy = null;
+        }
         return new InsightView(new InsightView.Janovel(state, shown.shared(), inputChanged, !scheduling && refreshable,
                 row.generatedAt(), row.model(), result, strategy), myInsight);
     }
@@ -158,7 +159,7 @@ public class PostingInsights {
             throw new CustomException(InsightErrorCode.INSIGHT_NOT_DUE);
         }
         // 이미 다른 사람이 요청했거나 공유 결과가 최신이어도 이 지원 건의 전략은 따로 준비한다.
-        strategies.enqueue(userId, applicationId, target);
+        strategies.enqueue(userId, applicationId, target, status != InsightJobs.Requested.NOT_DUE);
     }
 
     @Transactional
@@ -170,7 +171,7 @@ public class PostingInsights {
         if (current.strategy() == null || !List.of("none", "stale", "failed").contains(current.strategy().state())) {
             throw new CustomException(InsightErrorCode.INSIGHT_NOT_DUE);
         }
-        strategies.enqueue(userId, applicationId, targets.forStrategy(userId, applicationId, current.shared()));
+        strategies.enqueue(userId, applicationId, targets.forStrategy(userId, applicationId, current.shared()), false);
         return view(userId, applicationId);
     }
 

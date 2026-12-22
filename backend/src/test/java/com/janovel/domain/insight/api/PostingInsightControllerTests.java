@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -44,6 +45,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -273,6 +276,96 @@ class PostingInsightControllerTests {
         request(owner, app).andExpect(status().isAccepted());
         runWorker();
         show(owner, app).andExpect(jsonPath("$.janovel.strategy.state").value("done"));
+    }
+
+    @Test
+    @DisplayName("전용 조사에서 공유 조사로 넘어가다 실패하면 기존 전략과 자소서 자료를 유지한다")
+    void preservesPrivateStrategyDuringTransition() throws Exception {
+        long owner = user(true);
+        experience(owner, "복구");
+        long app = application(owner, "백엔드 개발", url);
+        reply("전용 조사");
+        advise();
+        request(owner, app).andExpect(status().isAccepted());
+        runWorker();
+        runWorker();
+        show(owner, app).andExpect(jsonPath("$.janovel.strategy.state").value("done"));
+
+        savePosting("h1");
+        when(model.analyze(any(), any())).thenThrow(new IllegalStateException("공유 분석 실패"));
+        request(owner, app).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.janovel.strategy.state").value("done"));
+        runWorker();
+        show(owner, app).andExpect(jsonPath("$.janovel.state").value("failed"))
+                .andExpect(jsonPath("$.janovel.strategy.state").value("done"));
+        assertThat(insights.writingMaterial(owner, app).orElseThrow()).containsKey("strategy");
+        verify(model, times(1)).advise(org.mockito.ArgumentMatchers.anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("공유 재조사 실패 후 경험이 바뀌면 기존 조사로 전략만 다시 만들 수 있다")
+    void strategyAfterFailedRefresh() throws Exception {
+        savePosting("h1");
+        long owner = user(true);
+        experience(owner, "복구");
+        long app = register(owner);
+        reply("첫 조사");
+        advise();
+        runWorker();
+        jdbc.sql("UPDATE posting_insights SET generated_at=now()-interval '8 days' WHERE posting_key=?").param(key).update();
+        runWorker();
+        long other = user(true);
+        when(model.analyze(any(), any())).thenThrow(new IllegalStateException("재조사 실패"));
+        request(other, application(other, "백엔드 개발", url)).andExpect(status().isAccepted());
+        runWorker();
+        jdbc.sql("UPDATE experiences SET version=version+1 WHERE user_id=?").param(owner).update();
+        show(owner, app).andExpect(jsonPath("$.janovel.state").value("failed"))
+                .andExpect(jsonPath("$.janovel.strategy.state").value("stale"));
+        strategy(owner, app).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.janovel.strategy.state").value("queued"));
+        runWorker();
+        show(owner, app).andExpect(jsonPath("$.janovel.strategy.state").value("done"));
+        verify(model, times(3)).analyze(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("이전 전략이 새 웹 조사 전후 어느 때 끝나도 새 조사에 맞춘 전략을 한 번 만든다")
+    void refreshWhileStrategyRuns(boolean surveyFirst) throws Exception {
+        long owner = user(true);
+        long app = application(owner, "백엔드 개발", null);
+        reply("첫 조사");
+        request(owner, app).andExpect(status().isAccepted());
+        runWorker();
+        jdbc.sql("UPDATE posting_insights SET generated_at=now()-interval '8 days' WHERE application_id=?")
+                .param(app).update();
+        experience(owner, "복구");
+        var started = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        when(model.advise(org.mockito.ArgumentMatchers.anyLong(), any())).thenAnswer(call -> {
+            StrategyInput input = call.getArgument(1);
+            if (input.analysis().summary().equals("첫 조사")) {
+                started.countDown();
+                assertThat(finish.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            return new Advice(input.analysis().summary(), List.of("강점"), "보완", "글", "면접",
+                    List.of(new Evidence("복구", "장애를 재현했다")));
+        });
+        strategy(owner, app).andExpect(status().isAccepted());
+        var first = worker.dispatch(Instant.now());
+        try {
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            reply("새 조사");
+            request(owner, app).andExpect(status().isAccepted());
+            if (surveyFirst) runWorker();
+        } finally {
+            finish.countDown();
+            for (var task : first) task.get(10, TimeUnit.SECONDS);
+        }
+        runWorker();
+        runWorker();
+        show(owner, app).andExpect(jsonPath("$.janovel.strategy.result.direction").value("새 조사"));
+        verify(model, times(2)).advise(org.mockito.ArgumentMatchers.anyLong(), any());
     }
 
     @Test

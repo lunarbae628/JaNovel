@@ -303,8 +303,9 @@ class ExperiencePlanTests {
 
     private void completeStrategy() {
         jdbc.sql("""
-                INSERT INTO application_strategies(application_id, user_id, insight_id, state, insight_time, experience_key, payload)
-                SELECT application_id, ?, id, 'done', generated_at,
+                INSERT INTO application_strategies(application_id, user_id, insight_id, result_insight_id, state,
+                                                   insight_time, experience_key, payload)
+                SELECT application_id, ?, id, id, 'done', generated_at,
                     (SELECT string_agg(id::text || ':' || version::text, ',' ORDER BY id) FROM experiences WHERE user_id=?),
                     '{"direction":"설계의 근거를 강조하세요","strengths":["재현과 관찰"],"gap":"검증 방법","writing":"변경 결과",
                       "interview":"면접 전용 조언","evidence":[{"title":"저장 실패 복구","quote":"비공개 근거 발췌"}]}'::jsonb

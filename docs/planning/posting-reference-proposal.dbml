@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V11 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V12 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -461,6 +461,8 @@ Table "application_strategies" {
   "application_id" bigint [pk]
   "user_id" bigint [not null]
   "insight_id" bigint [not null]
+  "result_insight_id" bigint
+  "wait_for_survey" boolean [not null, default: false]
   "state" varchar(10) [not null, check: `state IN ('queued','running','done','failed')`]
   "lease_until" timestamptz
   "insight_time" timestamptz
@@ -471,6 +473,7 @@ Table "application_strategies" {
   Indexes {
     updated_at [name: "application_strategies_pending_idx", note: "WHERE state IN ('queued','running')"]
     insight_id [name: "application_strategies_insight_idx"]
+    result_insight_id [name: "application_strategies_result_idx"]
   }
 }
 
@@ -831,6 +834,7 @@ Ref: "applications".("id", "user_id") - "application_strategies".("application_i
 Ref: "applications"."id" - "application_strategies"."application_id" [delete: cascade]
 Ref: "users"."id" < "application_strategies"."user_id" [delete: cascade]
 Ref: "posting_insights"."id" < "application_strategies"."insight_id" [delete: cascade]
+Ref: "posting_insights"."id" < "application_strategies"."result_insight_id" [delete: set null]
 Ref: "applications".("id", "user_id") - "user_posting_insights".("application_id", "user_id") [delete: no action]
 Ref: "applications"."id" - "user_posting_insights"."application_id" [delete: cascade]
 Ref: "users"."id" < "user_posting_insights"."user_id" [delete: cascade]
