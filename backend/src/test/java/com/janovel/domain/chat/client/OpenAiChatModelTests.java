@@ -95,8 +95,10 @@ class OpenAiChatModelTests {
             String text = developer(request.get());
             if (List.of("draft", "chat", "feedback", "answer").contains(entry.getKey())) {
                 assertThat(text).contains("insight.strategy", "사용자가 선택한 경험");
+                assertThat(text).contains("가운뎃점(·)으로 단어를 나열하는 표현을 피합니다",
+                        "쉼표는 의미를 구분하는 데 필요한 경우에만", "문장이 길어지면 자연스럽게 나눕니다");
             } else {
-                assertThat(text).doesNotContain("insight.strategy");
+                assertThat(text).doesNotContain("insight.strategy", "가운뎃점(·)");
             }
             for (String guide : List.of("essay-guide", "writing-revision", "writing-feedback")) {
                 try (var stream = getClass().getResourceAsStream("/prompts/" + guide + ".md")) {
@@ -266,6 +268,11 @@ class OpenAiChatModelTests {
                 .doesNotContain("문항에 가장 잘 답하는 경험", "빈 STAR", "되묻", "같은 제목");
         assertThat(developer(sent)).doesNotContain("연락처");
         assertThat(developer(sent)).contains("draftMinChars", "95%", "초과해도");
+        assertThat(developer(sent))
+                .contains("초안에서는", "~하는 데 그치지 않고", "~에 머무르지 않고", "상투적인 대비 표현을 쓰지 않습니다",
+                        "자료에 없는 행동을 덧붙이지 않습니다")
+                .containsOnlyOnce("단순히 ~하는 것을 넘어")
+                .doesNotContain("직무와 맞닿아 있습니다", "직무에 적합하다고 생각합니다", "이 경험을 바탕으로");
         assertThat(developer(sent)).doesNotContain("피드백 및 첨삭 원칙");
         assertWritingPriority(sent);
         assertThat(developer(sent))
@@ -441,6 +448,8 @@ class OpenAiChatModelTests {
     private static void assertRevisionGuide(JsonNode sent) {
         assertWritingPriority(sent);
         assertThat(developer(sent)).contains("피드백 및 첨삭 원칙", "불필요한 해명", "직전 수정안", "표현과 줄바꿈")
+                .containsSubsequence("첨삭에서는 '~하는 데 그치지 않고'", "~에 머무르지 않고", "단순히 ~하는 것을 넘어",
+                        "문맥상 자연스러울 때만 쓰고 반복하지 않는다")
                 .containsOnlyOnce("판단이 달라질 때만")
                 .doesNotContain("소재나 요청이 문항과 어긋나면", "수정된 전체 글을 요청하지 않은 일반 대화");
     }
