@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ArrowRight, ChevronDown, ChevronUp, ListOrdered, Pencil, Plus, X} from 'lucide-react';
 import {IconButton, Modal, Notice} from './UI.jsx';
+import janovelAI from '../assets/janovel-ai.svg';
 import './answer-flow.css';
 
 export function FlowKeywords({keywords}) {
@@ -96,44 +97,55 @@ function FlowEditor({question, supported, suggest, apply, onClose}) {
     }
   }
 
+  const hasAnswer = Boolean(initial.answer.trim());
   return <Modal title="답변 흐름" className="flow-editor" onClose={close}>
-    <p className="flow-question">{initial.prompt}</p>
-    {suggest && initial.answer.trim() && <div className="flow-assist">
-      {beforeAI ? <>
-        <span role="status">AI가 제안한 키워드예요.</span>
-        <button type="button" onClick={() => {setRows(beforeAI); setBeforeAI(null);}}>되돌리기</button>
-      </> : <>
-        <span role="status">{pending ? '답변에서 키워드를 찾고 있어요…' : '현재 답변만 AI에 보내요.'}</span>
-        <button type="button" disabled={pending || stale} onClick={extract}>
-          {pending ? '추출 중' : 'AI 추출'}
-        </button>
-      </>}
-    </div>}
-    {stale ? <Notice type="error">다른 곳에서 질문이 바뀌었어요. 창을 닫고 다시 열어 주세요.</Notice> :
-      error && <Notice type="error">{error}</Notice>}
-    <div className="flow-rows" ref={list}>
-      {rows.map((row, index) => <div className="flow-row" key={index}>
-        <span aria-hidden="true">{index + 1}</span>
-        <input aria-label={'키워드 ' + (index + 1)} value={row} placeholder="키워드 입력" maxLength={40}
-          disabled={pending} onChange={event => setRows(rows.with(index, event.target.value.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/gu, '')))}
-          onKeyDown={event => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
-            event.preventDefault();
-            if (index + 1 < rows.length) focus(index + 1);
-            else add();
-          }}/>
-        <IconButton label={index + 1 + '번 키워드 위로'} disabled={pending || index === 0} onClick={() => move(index,index - 1)}>
-          <ChevronUp size={17}/>
-        </IconButton>
-        <IconButton label={index + 1 + '번 키워드 아래로'} disabled={pending || index === rows.length - 1} onClick={() => move(index,index + 1)}>
-          <ChevronDown size={17}/>
-        </IconButton>
-        <IconButton label={index + 1 + '번 키워드 삭제'} disabled={pending} onClick={() => remove(index)}><X size={16}/></IconButton>
-      </div>)}
+    {hasAnswer && <section className="flow-reference" aria-label="현재 답변" tabIndex={0}>
+      <h3>{initial.prompt}</h3>
+      <p>{initial.answer}</p>
+    </section>}
+    <div className="flow-fields">
+      {!hasAnswer && <p className="flow-question">{initial.prompt}</p>}
+      {suggest && hasAnswer && <div className="flow-assist">
+        {beforeAI ? <>
+          <span role="status">적용하면 키워드가 바뀌어요.</span>
+          <button type="button" onClick={() => {setRows(beforeAI); setBeforeAI(null);}}>되돌리기</button>
+        </> : <>
+          <span role="status">{pending ? '답변에서 키워드를 찾고 있어요…' : '추출할 때만 이 답변을 AI에 보내요.'}</span>
+          <button type="button" disabled={pending || stale} aria-busy={pending} onClick={extract}>
+            <picture>
+              {pending && <source media="(prefers-reduced-motion: no-preference)" srcSet={janovelAI+'#reading'}/>}
+              <img src={janovelAI} width="22" height="22" alt=""/>
+            </picture>
+            {pending ? '추출 중' : 'AI 추출'}
+          </button>
+        </>}
+      </div>}
+      {stale ? <Notice type="error">다른 곳에서 질문이 바뀌었어요. 창을 닫고 다시 열어 주세요.</Notice> :
+        error && <Notice type="error">{error}</Notice>}
+      <div className="flow-rows" ref={list}>
+        {rows.map((row, index) => <div className="flow-row" key={index}>
+          <span aria-hidden="true">{index + 1}</span>
+          <input aria-label={'키워드 ' + (index + 1)} value={row} placeholder="키워드 입력" maxLength={40}
+            disabled={pending} onChange={event => setRows(rows.with(index, event.target.value.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/gu, '')))}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              if (index + 1 < rows.length) focus(index + 1);
+              else add();
+            }}/>
+          <IconButton label={index + 1 + '번 키워드 위로'} disabled={pending || index === 0} onClick={() => move(index,index - 1)}>
+            <ChevronUp size={17}/>
+          </IconButton>
+          <IconButton label={index + 1 + '번 키워드 아래로'} disabled={pending || index === rows.length - 1} onClick={() => move(index,index + 1)}>
+            <ChevronDown size={17}/>
+          </IconButton>
+          <IconButton label={index + 1 + '번 키워드 삭제'} disabled={pending} onClick={() => remove(index)}><X size={16}/></IconButton>
+        </div>)}
+      </div>
+      <button type="button" className="flow-add" disabled={pending || rows.length === 10} onClick={add}>
+        <Plus size={16} aria-hidden="true"/>키워드 추가 <span>{keywords.length}/10</span>
+      </button>
     </div>
-    <button type="button" className="flow-add" disabled={pending || rows.length === 10} onClick={add}>
-      <Plus size={16} aria-hidden="true"/>키워드 추가 <span>{keywords.length}/10</span>
-    </button>
     <div className="form-actions">
       <button ref={cancel} type="button" className="button" onClick={close}>취소</button>
       <button type="button" className="button primary" disabled={pending || stale || (!keywords.length && !initial.answerFlow?.length)}

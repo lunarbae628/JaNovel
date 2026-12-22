@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ArrowRight, BookOpen, BriefcaseBusiness, Camera, Check, ChevronRight, Circle, CircleCheck, Download, FilePenLine, Folder, Inbox, NotebookText, RotateCcw, ShieldCheck, Sparkles, Undo2} from 'lucide-react';
+import {ArrowRight, BookOpen, BriefcaseBusiness, Camera, Check, ChevronRight, Circle, CircleCheck, Download, FilePenLine, Folder, Inbox, NotebookText, RotateCcw, ShieldCheck, Undo2} from 'lucide-react';
+import janovelAI from '../src/assets/janovel-ai.svg';
 import '../src/loading.css';
 import '../src/styles.css';
 import '../src/career.css';
@@ -98,11 +99,11 @@ function Writer({question,select,draft,update,saved,start,pending,recent}) {
           })}</div></>:<h3>이 문항에 쓸 경험을 가져와 볼까요?</h3>}
         <div className="row"><button className="text-button" onClick={()=>setManual(true)}>직접 쓰기</button>
           {saved.length?<button className="button primary" disabled={!ids.length}
-            onClick={()=>update({text:exampleDraft(saved,ids),used:ids})}><Sparkles size={16}/>경험 {ids.length}개로 초안 만들기</button>
+            onClick={()=>update({text:exampleDraft(saved,ids),used:ids})}><img src={janovelAI+'#inverse'} width="18" height="18" alt=""/>경험 {ids.length}개로 초안 만들기</button>
           :<button className="button primary" onClick={start}>{pending?'받은 경험 '+pending+'개':'경험 가져오기'}<ArrowRight size={15}/></button>}</div>
       </div>:<>
         {viewing!==null?<div className="row note"><b>스냅샷 {viewing+1}</b><button onClick={()=>setViewing(null)}>작성 중인 글로 돌아가기</button></div>
-          :draft.used.length>0?<div className="row note"><span><Sparkles size={16}/>초안 예시 · {saved.filter(s=>draft.used.includes(s.clientId)).map(s=>s.title).join(', ')}</span>
+          :draft.used.length>0?<div className="row note"><span><img src={janovelAI} width="16" height="16" alt=""/>초안 예시 · {saved.filter(s=>draft.used.includes(s.clientId)).map(s=>s.title).join(', ')}</span>
             {body===exampleDraft(saved,draft.used)&&<button onClick={()=>{setManual(false);update({text:'',used:[]});}}><Undo2 size={15}/>되돌리기</button>}</div>:null}
         <textarea className="essay" aria-label="자소서 본문" placeholder="이곳에 직접 작성해 보세요." readOnly={viewing!==null}
           value={body} onChange={e=>{setManual(true);update({text:e.target.value});}}/>

@@ -3,16 +3,18 @@ import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
 import {leaveInterview, interviewRemainingBytes, interviewSizeMessage, interviewApi, interviewListOptions, interviewList, interviewRounds, plannedInterviews} from '../interview-query.js';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, ArrowRight, AudioLines, Building2, CalendarDays, ChevronRight, FileText, MessageSquare, Mic, PanelRightClose, PanelRightOpen, Pencil, Plus, Trash2} from 'lucide-react';
+import {ArrowLeft, ArrowRight, ArrowUpDown, AudioLines, Building2, CalendarDays, ChevronDown, ChevronRight, ChevronUp, FileDown, FileText, MessageSquare, Mic, PanelRightClose, PanelRightOpen, Pencil, Plus, Trash2} from 'lucide-react';
 import {BackLink, IconButton, Modal, Notice, dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
 import PanelResizer from '../components/PanelResizer.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
 import {AnswerFlow, FlowKeywords} from '../components/AnswerFlow.jsx';
 import InterviewSetup from '../components/InterviewSetup.jsx';
+import InterviewQuestionOrder from '../components/InterviewQuestionOrder.jsx';
+import {InterviewAnswers, InterviewPdf} from '../components/InterviewReview.jsx';
 import {serverRequest} from '../server-api.js';
 import {ensureQuestionSynced, recordingApi} from '../recording-api.js';
-import {interviewFor, interviewRoundView, patchInterviewQuestion, maxInterviewQuestions, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
+import {interviewFor, interviewRoundView, patchInterviewQuestion, reorderInterviewQuestions, maxInterviewQuestions, addQuestionFromDraft, materialAnswers, interviewDirectory, settlePrompt, practiceModeLabels, timecode} from '../interview.js';
 import {routeId} from '../applications-query.js';
 import {applicationSubmissionsPath, writingPath, answerLabel, postingSections, safeUrl} from '../model.js';
 import {submissionsKey,writingApi} from '../writing-query.js';
@@ -346,7 +348,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const addButton = useRef(null);
   const addingQuestion = editing?.adding === true;
   const [display, setDisplay] = useState('full');
-  const summary = display === 'summary';
+  const expanded = display === 'expanded';
   const keywordsOnly = display === 'keywords';
   const answerInput = useRef(null);
   const focusAnswer = useRef(null);
@@ -358,14 +360,14 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   useEffect(() => { setEditing(null); }, [preparation.reloadCount, query.get('question'), round?.id, tab]);
   useEffect(() => { setDialog(null); }, [question?.id, round?.id, tab]);
   useEffect(() => {
-    if (summary || !answerInput.current || !question) return;
+    if (!answerInput.current || !question) return;
     if (focusAnswer.current === question.id) {
       focusAnswer.current = null;
       answerInput.current.focus();
     } else if (query.get('question') === question.id) {
       answerInput.current.closest('li')?.scrollIntoView({block: 'nearest'});
     }
-  }, [question?.id, summary, tab]);
+  }, [question?.id, display, tab]);
   // 서버에 저장한 질문의 녹음만 다룬다.
   const loggedIn = Boolean(sync);
   const send = useMemo(() => loggedIn ? serverRequest() : null, [loggedIn]);
@@ -403,7 +405,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   function go(path) {leaveInterview(preparation.flush,navigate,path);}
   function select(id) {
     focusAnswer.current = keywordsOnly ? null : id;
-    if (summary) setDisplay('full');
+    if (expanded) setDisplay('full');
     setEditing(null);
     go(path({question:id}));
   }
@@ -525,15 +527,23 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           <a href={recordsPath} aria-current={tab === 'records' ? 'page' : undefined}>기록</a>
         </nav>
         {tab === 'questions' && total > 0 && <div className="interview-sheet-toolbar">
-          <div className="interview-density" role="group" aria-label="질문 보기">
-            <button type="button" aria-pressed={display === 'full'} onClick={() => setDisplay('full')}>전체</button>
-            <button type="button" aria-label="키워드만 보기" aria-pressed={keywordsOnly} disabled={addingQuestion}
-              onClick={() => setDisplay('keywords')}>키워드</button>
-            <button type="button" aria-pressed={summary} disabled={addingQuestion} onClick={() => setDisplay('summary')}>요약</button>
-          </div>
           {!round?.removed && <button type="button" className="career-button primary near-action interview-add" ref={addButton} disabled={addingQuestion || full} onClick={addQuestion}>
             <Plus size={16} aria-hidden="true"/>질문 추가
           </button>}
+          {total > 1 && <button type="button" className="career-button near-action" disabled={addingQuestion} onClick={() => setDialog({type:'order'})}>
+            <ArrowUpDown size={15} aria-hidden="true"/>순서 변경
+          </button>}
+          <button type="button" className="career-button near-action" disabled={addingQuestion} onClick={() => setDialog({type:'pdf'})}>
+            <FileDown size={15} aria-hidden="true"/>PDF 저장
+          </button>
+          <div className="interview-density" role="group" aria-label="질문 보기">
+            <button type="button" aria-expanded={expanded} disabled={addingQuestion} onClick={() => setDisplay(expanded ? 'full' : 'expanded')}>
+              {expanded ? <><ChevronUp size={16} aria-hidden="true"/>하나씩 보기</> : <><ChevronDown size={16} aria-hidden="true"/>모두 펼치기</>}
+            </button>
+            <button type="button" aria-pressed={keywordsOnly} disabled={addingQuestion} onClick={() => setDisplay(keywordsOnly ? 'full' : 'keywords')}>
+              키워드만 보기<span aria-hidden="true"/>
+            </button>
+          </div>
         </div>}
       </div>
       {error && <Notice type="error">{error}</Notice>}
@@ -554,22 +564,23 @@ export function InterviewDetail({application, record, query, navigate, onChange,
         <div className="interview-desk">
           <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}
             openInsight={openInsight} onOpenSettings={onOpenSettings}/>
+          {expanded ? <InterviewAnswers questions={questions} onSelect={select}/> :
           <ol className="interview-question-sheet" aria-label="예상 질문 목록">
             {questions.map((item, index) => <li key={item.id}>
-              {!summary && !addingQuestion && item.id === question.id ? renderAnswer(index + 1) :
+              {!addingQuestion && item.id === question.id ? renderAnswer(index + 1) :
                 <button type="button" className="interview-question-preview" onClick={() => select(item.id)}>
                   <span className="interview-card-title"><span className="interview-number">{index + 1}</span>
                     <strong>{item.prompt}</strong>
                     {item.hasRecording && <AudioLines className="answer-audio" size={17} role="img" aria-label="녹음 있음"/>}
                     <ChevronRight size={15} aria-hidden="true"/>
                   </span>
-                  {keywordsOnly ? <FlowKeywords keywords={item.answerFlow}/> : !summary && <span className="interview-preview-answer">
+                  {keywordsOnly ? <FlowKeywords keywords={item.answerFlow}/> : <span className="interview-preview-answer">
                     {item.answer.trim() || (item.hasRecording ? '녹음한 답변' : '답변 미작성')}
                   </span>}
                 </button>}
             </li>)}
             {addingQuestion && <li>{renderAnswer(total + 1)}</li>}
-          </ol>
+          </ol>}
           {!question && !addingQuestion && <div className="interview-question-empty">
             <MessageSquare size={24} aria-hidden="true"/>
             <h3>{previous && !candidates.length ? previous.title + ' 합격을 축하해요!' : '아직 예상 질문이 없어요.'}</h3>
@@ -587,6 +598,16 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       }}/>}
     {dialog?.type==='delete' && dialog.questionId === question?.id && <Modal title="질문 삭제" onClose={closeDialog}><p>이 질문과 녹음을 삭제할까요?</p>
       <div className="form-actions"><button className="button" onClick={closeDialog}>취소</button><button className="button danger" onClick={removeQuestion}>삭제</button></div></Modal>}
+
+    {dialog?.type === 'order' && <InterviewQuestionOrder questions={questions} onClose={closeDialog} onApply={ids => {
+      onChange(current => reorderInterviewQuestions(current, ids));
+      preparation.flush().catch(() => {});
+      if (question && query.get('question') !== question.id) {
+        navigate(path({...active, ...(openInsight && {panel:'insight'})}), {replace:true});
+      }
+      closeDialog();
+    }}/>}
+    {dialog?.type === 'pdf' && <InterviewPdf title={interviewTitle(application)} round={round} questions={questions} onClose={closeDialog}/>}
 
     {dialog?.type === 'audio' && dialog.questionId === question?.id && <AnswerRecording key={question.id + ':' + (serverId ?? '')}
       prompt={question.prompt} answerFlow={question.answerFlow} server={recordingServer} onClose={closeDialog}/>}

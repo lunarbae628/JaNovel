@@ -553,6 +553,10 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
 }
 @media print {
   @page { margin: 0; size: A4; }
+  @page interview {
+    margin: 12mm 13mm;
+    @bottom-center { content: counter(page) " / " counter(pages); color: #586274; font-size: 9pt; }
+  }
   body.essay-printing > :not(.essay-print) { display: none !important; }
   body.essay-printing { margin: 0 !important; overflow: visible !important; }
   body.essay-printing > .essay-print { display: block; }

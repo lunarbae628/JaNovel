@@ -1978,6 +1978,192 @@ function roundFixture() {
   return {rows,view,responses};
 }
 
+test('면접 회차 · 순서 변경을 취소하면 그대로 두고 적용하면 새로고침과 연습에도 반영한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:'마지막 답변'});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  const answer=page.getByLabel('답변',{exact:true});
+  await button(page,'순서 변경').click();
+  await button(page,'질문 2 위로 이동').click();
+  await button(page,'취소').click();
+  assert.equal(view.version,1);
+  await answer.fill('바꾼 답변');
+  await button(page,'순서 변경').click();
+  await button(page,'질문 1 아래로 이동').press('Enter');
+  const saved=page.waitForResponse(r=>interviewPut(r) && r.request().postDataJSON().questions[0].id==='last');
+  await button(page,'적용').click();
+  await saved;
+  assert.deepEqual(view.questions.map(q=>q.id),['last','next','q']);
+  await page.reload();
+  assert.equal(await answer.inputValue(),'바꾼 답변');
+  await page.getByRole('link',{name:'AI 모의면접'}).click();
+  await page.getByText('질문 미리보기').click();
+  assert.match(await page.locator('.practice-preview-list').innerText(),/마지막 질문[^]*무엇을 했나요/);
+});
+
+test('면접 회차 · 삭제된 질문 링크에서 첫 질문을 끌어 옮겨도 편집하던 답변을 유지한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:'마지막 답변'});
+  const page=await open(t,'/interviews/1?round=r1&question=deleted',responses);
+  const answer=page.getByLabel('답변',{exact:true});
+  const selected=await answer.inputValue();
+  await button(page,'순서 변경').click();
+  const handles=page.locator('.interview-grip');
+  const start=await handles.first().boundingBox(),end=await handles.last().boundingBox();
+  await page.mouse.move(start.x+10,start.y+10);
+  await page.mouse.down();
+  await page.mouse.move(end.x+10,end.y+20,{steps:10});
+  await page.mouse.up();
+  // dnd-kit이 드래그를 끝낸 직후 50ms 동안 클릭을 막는다.
+  await page.waitForTimeout(80);
+  const saved=page.waitForResponse(interviewPut);
+  await button(page,'적용').click();
+  await saved;
+  assert.deepEqual(view.questions.map(q=>q.id),['last','next','q']);
+  assert.equal(await answer.inputValue(),selected);
+  assert.equal(new URL(page.url()).searchParams.get('question'),'q');
+});
+
+test('면접 순서 변경에서 긴 질문을 읽는 동안 손잡이와 이동 버튼을 쓸 수 있다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions[0].prompt='질문 내용 '.repeat(140);
+  view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:''});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.setViewportSize({width:320,height:570});
+  await button(page,'순서 변경').click();
+  const list=page.getByRole('list',{name:'질문 순서'});
+  for(const position of [0,0.5]){
+    await list.evaluate((el,ratio)=>el.scrollTop=el.scrollHeight*ratio,position);
+    await frames(page);
+    assert.ok(await list.evaluate(el=>{
+      const box=el.getBoundingClientRect();
+      return [...el.firstElementChild.querySelectorAll('.interview-grip,button')].every(control=>{
+        const rect=control.getBoundingClientRect();
+        return rect.top>=box.top && rect.bottom<=box.bottom;
+      });
+    }));
+  }
+});
+
+test('면접 질문 순서를 키보드로 바꾸면 목록이 이동한 질문을 따라간다',async t=>{
+  const {view,responses}=roundFixture();
+  for(let i=2;i<=12;i++)view.questions.push({id:'q'+i,roundId:'r1',prompt:'질문 '+i,answer:''});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.setViewportSize({width:1024,height:680});
+  await button(page,'순서 변경').click();
+  const list=page.getByRole('list',{name:'질문 순서'});
+  await button(list,'질문 6 아래로 이동').focus();
+  for(let i=0;i<6;i++){
+    await page.keyboard.press('Enter');
+    await frames(page);
+    assert.ok(await list.evaluate(el=>el.contains(document.activeElement) &&
+      document.activeElement.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom));
+  }
+  assert.ok(await button(list,'질문 12 위로 이동').evaluate(el=>el===document.activeElement));
+});
+
+test('면접 회차 · 모바일에서 모두 펼치거나 인쇄하면 현재 회차의 긴 답변을 모두 표시한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.push({id:'last',roundId:'r1',prompt:'마지막 질문',answer:'마지막 답변'});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.setViewportSize({width:320,height:680});
+  const text='첫 문단\n\n'+'답변'.repeat(240)+'\n끝';
+  await page.getByLabel('답변',{exact:true}).fill(text);
+  await button(page,'모두 펼치기').click();
+  const answers=page.getByRole('list',{name:'예상 질문과 답변'});
+  assert.deepEqual(await answers.locator('p').allTextContents(),[text,'마지막 답변']);
+  assert.ok(await answers.locator('p').first().evaluate(el=>el.scrollHeight<=el.clientHeight && el.clientHeight>250));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await button(page,'질문 2 답변 편집').click();
+  assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'마지막 답변');
+  await button(page,'키워드만 보기').click();
+  await button(page,'PDF 저장').click();
+  await page.emulateMedia({media:'print'});
+  assert.deepEqual(await answers.locator('p').allTextContents(),[text,'마지막 답변']);
+  const output=await page.locator('body').innerText();
+  assert.match(output,/소담식품[^]*1차 면접[^]*무엇을 했나요[^]*마지막 질문/);
+  assert.doesNotMatch(output,/결과는요|다른 답변|참고 자료|인쇄 창 열기|면접 예상 질문|총 2문항/);
+  assert.ok(await answers.locator('p').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=16),
+    '답변 글자 크기는 12pt 이상 유지한다');
+  assert.ok(await answers.locator('li').first().evaluate(item=>{
+    const left=tag=>item.querySelector(tag).getBoundingClientRect().left;
+    return left('h3')>left('span') && Math.abs(left('p')-left('h3'))<1;
+  }), '인쇄물에서 번호 오른쪽에 질문과 답변의 시작점을 맞춘다');
+  assert.ok(await answers.evaluate(list=>{
+    const [first,second]=list.children;
+    const gap=second.querySelector('h3').getBoundingClientRect().top-first.querySelector('p').getBoundingClientRect().bottom;
+    return gap>=parseFloat(getComputedStyle(first.querySelector('p')).fontSize);
+  }), '인쇄할 때 앞 답변과 다음 질문 사이에 한 글자 높이 이상 띄운다');
+});
+
+test('면접 PDF · 페이지가 넘어가도 문항 번호와 질문, 짧은 답변은 함께 읽힌다',async t=>{
+  const view=flowView();
+  view.questions=Array.from({length:18},(_,i)=>({
+    id:'q'+i,prompt:'질문'+(i+1)+'번',answer:'첫 줄\n'+(i%4===1?'':'둘째 줄\n')+'끝'+(i+1)+'번',answerFlow:[],
+  }));
+  const page=await open(t,'/interviews/1',{[interviewPath]:view});
+  await button(page,'PDF 저장').click();
+  await page.evaluate(()=>document.fonts.ready);
+  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task=getDocument({data:new Uint8Array(await page.pdf({preferCSSPageSize:true}))});
+  t.after(()=>task.destroy());
+  const pdf=await task.promise;
+  assert.ok(pdf.numPages>1 && pdf.numPages<=3,'두세 줄 답변 18개를 A4 세 장 안에 담는다');
+  const pages=[];
+  for(let i=1;i<=pdf.numPages;i++){
+    const {items}=await (await pdf.getPage(i)).getTextContent();
+    pages.push(items.map(item=>item.str).join('').replace(/\s/g,''));
+  }
+  for(const [i,{prompt,answer}] of view.questions.entries()){
+    const block=String(i+1).padStart(2,'0')+prompt+answer.replace(/\s/g,'');
+    assert.ok(pages.some(text=>text.includes(block)),prompt);
+  }
+});
+
+test('면접 질문 추가는 넓은 화면에서 탭 바로 옆, 좁은 화면에서 질문 목록 왼쪽에 둔다',async t=>{
+  const page=await open(t,'/interviews/1',{[interviewPath]:flowView()});
+  const add=button(page,'질문 추가');
+  await add.waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  const tabs=await page.getByRole('navigation',{name:'면접 준비'}).boundingBox();
+  const desktop=await add.boundingBox();
+  assert.ok(desktop.x>=tabs.x+tabs.width && desktop.x-tabs.x-tabs.width<=32);
+  for(const width of [1024,390,320]){
+    await page.setViewportSize({width,height:760});
+    const action=await add.boundingBox();
+    const list=await page.getByRole('list',{name:'예상 질문 목록'}).boundingBox();
+    assert.ok(Math.abs(list.x-action.x)<2 && action.y+action.height<=list.y);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await add.click();
+  await page.getByLabel('예상 질문',{exact:true}).press('Escape');
+  await frames(page);
+  assert.ok(await add.evaluate(el=>el===document.activeElement));
+});
+
+test('면접 보기 · 질문마다 키워드와 답변을 같이 펼치고 키워드만 보거나 다시 한 문항씩 쓴다',async t=>{
+  const view=flowView(['관찰','실행']);
+  view.questions[1].answerFlow=['결과 확인'];
+  const page=await open(t,'/interviews/1',{[interviewPath]:view});
+  const controls=page.getByRole('group',{name:'질문 보기'});
+  await controls.waitFor();
+  assert.deepEqual(await controls.getByRole('button').allTextContents(),['모두 펼치기','키워드만 보기']);
+  const answer=page.getByLabel('답변',{exact:true});
+  await button(controls,'모두 펼치기').click();
+  const sheet=page.getByRole('list',{name:'예상 질문과 답변'});
+  assert.match(await sheet.innerText(),/관찰[^]*실행[^]*검증했어요[^]*결과는요[^]*결과 확인[^]*다른 답변/);
+  await button(controls,'하나씩 보기').click();
+  assert.equal(await answer.inputValue(),'검증했어요.');
+  await button(controls,'모두 펼치기').click();
+  await button(controls,'키워드만 보기').click();
+  const keywords=await page.getByRole('list',{name:'예상 질문 목록'}).innerText();
+  assert.match(keywords,/관찰[^]*실행[^]*결과 확인/);
+  assert.doesNotMatch(keywords,/검증했어요|다른 답변/);
+  assert.equal(await answer.count(),0);
+  await button(controls,'모두 펼치기').click();
+  assert.match(await sheet.innerText(),/관찰[^]*검증했어요/);
+});
+
 test('면접 회차 · 삭제 확인 중 뒤로 가면 이전 회차의 질문을 삭제할 수 없다',async t=>{
   const {view,responses}=roundFixture();
   const page=await open(t,'/interviews/1?round=r1',responses);
@@ -2379,6 +2565,65 @@ for (const value of ['변경','']) {
   });
 }
 
+test('답변을 고쳐도 키워드를 자동 추출하지 않고 편집 창에 보이는 답변으로 직접 요청해 적용한다',async t=>{
+  const {responses,view}=roundFixture();
+  const sent=[];
+  responses[interviewPath+'/answer-flow']=route=>{
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({json:{answerFlow:['제안']}});
+  };
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  const answer='수정한 답변\n\n'+('긴 답변 '.repeat(200))+'마지막 문장';
+  const saved=page.waitForResponse(interviewPut);
+  await page.getByLabel('답변',{exact:true}).fill(answer);
+  await saved;
+  const dialog=await editFlow(page);
+  const reference=dialog.getByRole('region',{name:'현재 답변'});
+  const extract=button(dialog,'AI 추출');
+  assert.ok(await extract.evaluate(async el=>{
+    const icon=el.querySelector('img');
+    await icon?.decode();
+    return icon?.alt==='' && icon.naturalWidth>0 && !el.querySelector('.lucide-sparkles,.lucide-diamond');
+  }), 'AI 추출은 글자와 함께 JaNovel AI 로고를 표시한다');
+  assert.deepEqual(sent,[]);
+  assert.equal(await firstKeyword(dialog).inputValue(),'기존');
+  assert.equal(await reference.locator('p').textContent(),answer);
+  for(const width of [1280,320]){
+    await page.setViewportSize({width,height:640});
+    const pane=await reference.boundingBox(), input=await firstKeyword(dialog).boundingBox();
+    assert.ok(width===320 ? pane.y+pane.height<=input.y : pane.x+pane.width<=input.x);
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await reference.evaluate(el=>el.scrollTop=el.scrollHeight);
+    assert.ok(await reference.evaluate(el=>el.scrollTop>0));
+    assert.ok(await firstKeyword(dialog).evaluate(el=>el.getBoundingClientRect().bottom<innerHeight));
+  }
+  await button(dialog,'AI 추출').click();
+  await button(dialog,'되돌리기').waitFor();
+  assert.deepEqual(sent,[{answer}]);
+  assert.deepEqual(view.questions[0].answerFlow,['기존']);
+  await firstKeyword(dialog).fill('직접 수정');
+  const applied=page.waitForResponse(interviewPut);
+  await button(dialog,'적용').click();
+  await applied;
+  assert.deepEqual(view.questions[0].answerFlow,['직접 수정']);
+  assert.equal(view.questions[0].answer,answer);
+});
+
+test('면접 답변 흐름 편집 중 화면 높이가 줄어도 첫 키워드가 하단 버튼에 가리지 않는다',async t=>{
+  const view=flowView();
+  view.questions[0].answer='긴 답변 '.repeat(200);
+  const page=await open(t,'/interviews/1',{[interviewPath]:view});
+  await page.setViewportSize({width:390,height:800});
+  const dialog=await editFlow(page);
+  for(const width of [390,667]){
+    await page.setViewportSize({width,height:320});
+    await frames(page);
+    const input=await firstKeyword(dialog).boundingBox();
+    const fields=await dialog.locator('.flow-fields').boundingBox();
+    assert.ok(input.y>=fields.y && input.y+input.height<=fields.y+fields.height);
+  }
+});
+
 test('면접 회귀 · 같은 키워드나 AI 되돌리기를 적용하고 질문을 옮겨도 저장하지 않는다',async t=>{
   let puts=0;
   const page=await open(t,'/interviews/1',{
@@ -2563,6 +2808,40 @@ test('면접 회귀 · 인증 갱신 중 추출을 취소하고 이동하면 이
   assert.deepEqual(posts,[{answer:'검증했어요.'}]);
 });
 
+test('면접 키워드 AI 로고는 추출을 기다릴 때만 움직이고 동작 줄이기를 따르며 실패하면 멈춘다',async t=>{
+  const gate=Promise.withResolvers();
+  t.after(()=>gate.resolve());
+  const page=await open(t,'/interviews/1',{
+    [interviewPath]:flowView(),
+    [interviewPath+'/answer-flow']:async route=>{await gate.promise;return route.fulfill({status:503});},
+  });
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const dialog=await editFlow(page);
+  const extract=button(dialog,'AI 추출');
+  const logo=dialog.locator('.flow-assist img');
+  const reading=()=>logo.evaluate(async img=>{await img.decode();return img.currentSrc.endsWith('#reading');});
+  assert.equal(await reading(),false);
+  await extract.click();
+  await button(dialog,'추출 중').waitFor();
+  assert.equal(await reading(),true);
+  const frame=await logo.screenshot();
+  await page.waitForTimeout(320);
+  assert.ok(!frame.equals(await logo.screenshot()));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await frames(page);
+  assert.equal(await reading(),false);
+  const still=await logo.screenshot();
+  await page.waitForTimeout(320);
+  assert.ok(still.equals(await logo.screenshot()));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await frames(page);
+  assert.equal(await reading(),true);
+  gate.resolve();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await reading(),false);
+  assert.ok(await extract.isEnabled());
+});
+
 test('면접 회귀 · 키보드 추출 중과 제안 수신 후에 편집 창 안에서 Escape를 쓸 수 있다',async t=>{
   const gate=Promise.withResolvers();
   t.after(()=>gate.resolve());
@@ -2680,7 +2959,7 @@ test('답변 흐름을 추가하고 순서를 바꿔 저장하면 키워드 보�
   await page.getByText('결과는요?').click();
   assert.equal(await button(page,'키워드만 보기').getAttribute('aria-pressed'),'true');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await button(page,'전체').click();
+  await button(page,'키워드만 보기').click();
   assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'다른 답변입니다.');
 });
 

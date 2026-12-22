@@ -12,6 +12,16 @@ export function patchInterviewQuestion(interview, id, patch) {
     question.id === id ? {...question, ...patch} : question)};
 }
 
+export function reorderInterviewQuestions(interview, orderedIds) {
+  // 모든 회차를 함께 저장하므로 선택한 질문의 자리만 최신 질문 객체로 다시 채운다.
+  const ids = new Set(orderedIds);
+  const selected = new Map(interview.questions.filter(item => ids.has(item.id)).map(item => [item.id, item]));
+  if (selected.size !== orderedIds.length) return interview;
+  let index = 0;
+  return {...interview, questions: interview.questions.map(item =>
+    selected.has(item.id) ? selected.get(orderedIds[index++]) : item)};
+}
+
 export const practiceModeLabels = {expected: '예상 질문 연습', materials: '자료 기반 연습'};
 export const materialKinds = ['이력서', '포트폴리오', '자기소개서'];
 

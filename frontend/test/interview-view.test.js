@@ -7,10 +7,15 @@ import {createServer} from 'vite';
 import {submissionsKey} from '../src/writing-query.js';
 import {fileURLToPath} from 'node:url';
 
-async function renderDetail(t,question) {
+async function viewServer(t) {
   const vite = await createServer({root:fileURLToPath(new URL('..',import.meta.url)), configFile:false, optimizeDeps:{noDiscovery:true},
     server:{middlewareMode:true, hmr:false, ws:false, watch:null}, appType:'custom'});
   t.after(()=>vite.close());
+  return vite;
+}
+
+async function renderDetail(t,question) {
+  const vite = await viewServer(t);
   const {InterviewDetail} = await vite.ssrLoadModule('/src/pages/Interviews.jsx');
   const client = new QueryClient();
   t.after(()=>client.clear());
@@ -33,6 +38,29 @@ test('답변을 적었거나 녹음한 질문을 한 번씩만 집계하고 미�
   assert.match(html,/aria-label="답변 준비 2개, 전체 3개"/);
   assert.match(html,/어떤 성과가 있었나요[^]*녹음 있음/);
   assert.match(html,/다음에는 어떻게 할 건가요[^]*답변 미작성/);
+});
+
+test('모두 펼치면 답변 앞에 키워드를 보여 주고 PDF에는 질문과 답변만 같은 순서로 담는다', async t => {
+  const vite = await viewServer(t);
+  const {InterviewAnswers} = await vite.ssrLoadModule('/src/components/InterviewReview.jsx');
+  const answer = '첫 문단\n\n' + '가나다'.repeat(3900) + '\n마지막 문단';
+  const questions = [
+    {id:'b',prompt:'긴 질문',answer,answerFlow:['주문 관찰','줄 분리']},
+    {id:'a',prompt:'말로 한 질문',answer:'  ',hasRecording:true},
+    {id:'c',prompt:'남은 질문',answer:''},
+  ];
+  for (const onSelect of [() => {}, undefined]) {
+    const html = renderToStaticMarkup(createElement(InterviewAnswers, {questions, onSelect}));
+    if (onSelect) assert.ok(/긴 질문[^]*주문 관찰[^]*줄 분리[^]*첫 문단/.test(html));
+    else assert.doesNotMatch(html, /주문 관찰|줄 분리/);
+    assert.ok(html.includes(answer));
+    assert.ok(html.indexOf(answer) < html.indexOf('말로 한 질문'));
+    assert.match(html, /말로 한 질문[^]*남은 질문/);
+    if (onSelect) assert.match(html, /녹음만 있는 답변[^]*답변 미작성/);
+    else assert.doesNotMatch(html, /녹음만 있는 답변|답변 미작성/);
+    assert.equal(html.includes('<button'), Boolean(onSelect));
+    assert.doesNotMatch(html, /<textarea/);
+  }
 });
 
 test('녹음한 질문을 열면 기존 답변을 듣는 동작과 제출본 미설정 안내를 찾을 수 있다',async t=>{

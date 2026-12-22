@@ -22,15 +22,31 @@
 .recording-guide { min-height: 0; overflow-y: auto; }
 .recording-modal .flow-keywords { margin-top: 10px; }
 .recording-modal .flow-keywords > span > span { font-size: 15px; }
-.modal.flow-editor { width: 500px; max-height: calc(100dvh - 44px); }
-.flow-editor .modal-heading { margin-bottom: 8px; }
+.modal.flow-editor {
+  width: 500px; max-height: calc(100dvh - 44px); display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto; gap: 18px 24px;
+}
+.modal.flow-editor:has(.flow-reference) { width: 920px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.flow-editor .modal-heading, .flow-editor .form-actions { grid-column: 1 / -1; margin: 0; }
+.flow-reference, .flow-fields { overflow-y: auto; overscroll-behavior: contain; }
+.flow-reference {
+  padding-right: 24px; border-right: 1px solid var(--line); white-space: pre-wrap;
+  word-break: keep-all; overflow-wrap: anywhere; color: var(--ink);
+}
+.flow-reference h3 { font-size: 16px; line-height: 1.55; margin-bottom: 10px; }
+.flow-reference p { font-size: 15px; line-height: 1.8; color: #34425e; }
+.flow-fields { padding: 2px; }
 .flow-editor .flow-question { color: var(--hint); line-height: 1.6; overflow-wrap: anywhere; font-size: 14px; }
 .flow-assist {
-  padding: 7px 9px 7px 14px; margin-top: 16px; border-radius: 10px;
+  padding: 7px 9px 7px 14px; border-radius: 10px;
   background: var(--surface); color: var(--hint); font-size: 12px; font-weight: 500; line-height: 1.5;
 }
 .flow-assist button { flex: none; border: 1px solid var(--line); background: white; box-shadow: var(--lift); }
+.flow-assist button[aria-busy] { min-width: 87px; justify-content: center; }
+.flow-assist button[aria-busy=true] { opacity: 1; cursor: progress; }
+.flow-assist picture { display: flex; }
 .flow-rows { display: grid; gap: 8px; margin: 18px 0 10px; }
+.flow-rows:first-child { margin-top: 0; }
 .flow-row { display: flex; align-items: center; gap: 3px; }
 .flow-row > span {
   flex: none; width: 22px; text-align: center; color: var(--primary); font-weight: 650;
@@ -57,6 +73,10 @@
   .flow-keywords > span > span::before { content: counter(step); font-size: 12px; font-weight: 650; }
   .modal-backdrop:has(.flow-editor, .recording-modal) { padding: 10px; }
   .modal.flow-editor, .modal.recording-modal { padding: 16px; }
+  .modal.flow-editor:has(.flow-reference) {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 12px;
+  }
+  .flow-reference { max-height: 25dvh; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--line); }
   .recording-modal .form-actions { flex-wrap: wrap; gap: 6px; }
   .recording-modal .form-actions .button { min-width: 0; min-height: 44px; padding-inline: 10px; flex: 1; }
   .flow-row { gap: 0; }
@@ -67,4 +87,9 @@
 @media (max-width: 360px) {
   .modal.flow-editor { padding: 12px; }
   .flow-row .icon-button { width: 34px; }
+}
+@media (max-width: 760px) and (max-height: 400px) {
+  .modal.flow-editor:has(.flow-reference) { max-height: calc(100dvh - 20px); padding-block: 8px; gap: 6px; }
+  .flow-reference { max-height: 20dvh; padding-bottom: 4px; }
+  .flow-rows { margin-top: 8px; }
 }
