@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V12 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V16 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -30,10 +30,58 @@ Table "improvement_requests" {
   "read_at" timestamptz
 }
 
+Table default_resumes {
+  user_id bigint [pk]
+  body text [not null, check: `char_length(body) <= 40000`]
+  version bigint [not null, check: `version > 0`]
+  file_id uuid
+  file_name varchar(255)
+}
+
+Table application_portfolios {
+  application_id bigint [pk]
+  version bigint [not null, check: `version > 0`]
+  file_id uuid
+  file_name varchar(255)
+  body text [not null, default: '', check: `char_length(body) <= 40000`]
+  checks {
+    `(file_id IS NULL) = (file_name IS NULL)`
+    `file_id IS NOT NULL OR body = ''`
+  }
+}
+
+Table interview_research {
+  user_id bigint [not null]
+  company text [not null]
+  role text [not null]
+  findings jsonb [not null]
+  researched_at timestamptz [not null, default: `now()`]
+  indexes {
+    (user_id, company, role) [pk]
+  }
+}
+
+Table interview_cancellations {
+  application_id bigint [not null]
+  request_id uuid [not null]
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (application_id, request_id) [pk]
+  }
+}
+
+Table "interview_resumes" {
+  file_id uuid
+  file_name varchar(255)
+  "application_id" bigint [pk]
+  "body" text [not null, check: `char_length(body) <= 40000`]
+  "version" bigint [not null, check: `version > 0`]
+}
+
 Table "ai_usage" {
   "id" bigint [pk, increment]
   "user_id" bigint [note: '계정을 삭제하면 원가 합계는 유지하고 사용자 번호만 비운다.']
-  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow','insight','planner')`]
+  "feature" varchar(10) [not null, check: `feature IN ('chat','draft','experience','posting','answerflow','insight','planner','interview')`]
   "model" varchar [not null]
   "effort" varchar [not null]
   "status" varchar(10) [not null, check: `status IN ('completed','incomplete','failed','timeout')`]
@@ -748,6 +796,14 @@ Ref: users.id < user_ai_plans.changed_by [delete: set null]
 Ref: ai_plans.name < user_ai_plans.plan
 Ref: users.id < ai_quota_requests.user_id [delete: cascade]
 Ref: users.id < ai_cost_reservations.user_id [delete: set null]
+Ref: applications.id - application_portfolios.application_id [delete: cascade]
+Ref: stored_files.id < application_portfolios.file_id
+Ref: users.id - default_resumes.user_id [delete: cascade]
+Ref: stored_files.id < default_resumes.file_id
+Ref: stored_files.id < interview_resumes.file_id
+Ref: users.id < interview_research.user_id [delete: cascade]
+Ref: applications.id < interview_cancellations.application_id [delete: cascade]
+Ref: applications.id - interview_resumes.application_id [delete: cascade]
 Ref: ai_usage.id - ai_cost_reservations.usage_id
 Ref: "users"."id" < "ai_usage"."user_id" [delete: set null]
 

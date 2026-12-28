@@ -27,6 +27,10 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
             .matcher(HttpMethod.POST, "/api/questions/{id}/chat");
     private static final PathPatternRequestMatcher EXPERIENCE_CHAT = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/experience-chat");
+    private static final PathPatternRequestMatcher INTERVIEW = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/applications/{id}/interview/suggestions");
+    private static final PathPatternRequestMatcher INTERVIEW_RESEARCH = PathPatternRequestMatcher.withDefaults()
+            .matcher(HttpMethod.POST, "/api/applications/{id}/interview/research");
     private static final PathPatternRequestMatcher ANSWER_FLOW = PathPatternRequestMatcher.withDefaults()
             .matcher(HttpMethod.POST, "/api/applications/{id}/interview/answer-flow");
     private static final PathPatternRequestMatcher EXPERIENCE_PLAN = PathPatternRequestMatcher.withDefaults()
@@ -54,6 +58,10 @@ final class RequestRateLimitFilter extends OncePerRequestFilter {
         Target target = LINK.matches(request) ? Target.LINK : IMAGE.matches(request) ? Target.IMAGE : null;
         if (QUESTION_CHAT.matches(request) || EXPERIENCE_CHAT.matches(request)) {
             target = Target.CHAT;
+        } else if (INTERVIEW.matches(request)) {
+            target = Target.INTERVIEW;
+        } else if (INTERVIEW_RESEARCH.matches(request)) {
+            target = Target.INTERVIEW_RESEARCH;
         } else if (ANSWER_FLOW.matches(request)) {
             target = Target.ANSWER_FLOW;
         } else if (EXPERIENCE_PLAN.matches(request)) {
