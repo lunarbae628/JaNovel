@@ -6833,3 +6833,49 @@ test('면접 예상 질문 · 선택 중에 제출 서류를 열어도 선택한
   assert.equal(await chosen.isChecked(),true);
   assert.match(page.url(),/interviews\/1\?round=r2/);
 });
+
+test('자소서 PDF · 1,000자 안팎의 세 문항을 미리보기와 인쇄에서 같은 두 쪽으로 나눈다',async t=>{
+  const questions=['지원 동기','직무 역량','협업 경험'].map((prompt,i)=>({id:i+2,prompt}));
+  const body=Array(4).fill('매장에서 손님이 시식한 제품의 이름과 의견을 매일 기록했습니다. '.repeat(7).trim()).join('\n\n');
+  const submissions=questions.map(({id,prompt},i)=>({questionId:id,position:i+1,prompt,body,
+    sourceVersionId:null,sourceSnapshotId:null,label:'직접 수정',updatedAt:draft.updatedAt}));
+  const page=await open(t,'/application/1?submissions=open',{
+    '/applications/1':{...writing,questions},'/applications/1/submissions':submissions,
+  });
+  await button(page,'내보내기').click();
+  await button(page,'미리보기').click();
+  const preview=page.locator('.essay-preview .essay-document');
+  await preview.waitFor();
+  const frame=page.locator('.essay-preview');
+  assert.ok(await frame.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1));
+  await button(page,'미리보기 확대').click();
+  assert.ok(await frame.evaluate(el=>el.scrollHeight>el.clientHeight));
+  const first=await preview.textContent();
+  await frame.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await button(page,'다음 쪽').click();
+  const second=await preview.textContent();
+  assert.equal(await frame.evaluate(el=>el.scrollTop),0);
+  await page.emulateMedia({media:'print'});
+  const sheets=page.locator('.essay-print .essay-document');
+  assert.equal(await sheets.count(),2);
+  assert.deepEqual(await sheets.allTextContents(),[first,second]);
+  assert.ok(await sheets.evaluateAll(nodes=>nodes.every(sheet=>sheet.offsetHeight<=1123 &&
+    [...sheet.querySelectorAll('span')].every(line=>line.scrollWidth<=line.clientWidth+1))));
+  const pdf=await page.pdf({preferCSSPageSize:true});
+  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task=getDocument({data:new Uint8Array(pdf)});
+  try {
+    const doc=await task.promise;
+    assert.equal(doc.numPages,2);
+    const compact=value=>value.replace(/\s/g,'');
+    for (const [index,expected] of [first,second].entries()) {
+      const sheet=await doc.getPage(index+1);
+      const {items}=await sheet.getTextContent();
+      assert.equal(compact(items.map(item=>item.str).join('')),compact(expected));
+      const paragraph=items.find(item=>item.str.includes('매장에서'));
+      assert.ok(Math.abs(paragraph.height-11)<.05);
+    }
+  } finally {
+    await task.destroy();
+  }
+});
