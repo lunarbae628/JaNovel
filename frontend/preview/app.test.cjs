@@ -6834,6 +6834,23 @@ test('면접 예상 질문 · 선택 중에 제출 서류를 열어도 선택한
   assert.match(page.url(),/interviews\/1\?round=r2/);
 });
 
+test('공고 상세 · 키보드로 원문을 펼치면 표시 방향이 바뀌고 제목 위치는 유지된다',async t=>{
+  const page=await open(t,'/application/1',{'/applications/1':{...writing,sourceText:'등록할 때 가져온 원문'}});
+  const summary=page.locator('.posting-original > summary');
+  assert.equal(await summary.evaluate(el=>getComputedStyle(el).listStyleType),'none');
+  const indicator=()=>summary.evaluate(el=>getComputedStyle(el,'::after').transform);
+  const closed=await indicator();
+  const bounds=await summary.boundingBox();
+  await summary.press('Enter');
+  await page.getByText('등록할 때 가져온 원문',{exact:true}).last().waitFor();
+  assert.notEqual(await indicator(),closed);
+  assert.deepEqual(await summary.boundingBox(),bounds);
+  await summary.press('Space');
+  assert.equal(await indicator(),closed);
+  assert.equal(await summary.evaluate(el=>getComputedStyle(el,'::after').transitionDuration),'0s');
+  assert.equal(await page.locator('.posting-original').evaluate(el=>el.open),false);
+});
+
 test('자소서 PDF · 1,000자 안팎의 세 문항을 미리보기와 인쇄에서 같은 두 쪽으로 나눈다',async t=>{
   const questions=['지원 동기','직무 역량','협업 경험'].map((prompt,i)=>({id:i+2,prompt}));
   const body=Array(4).fill('매장에서 손님이 시식한 제품의 이름과 의견을 매일 기록했습니다. '.repeat(7).trim()).join('\n\n');
