@@ -30,7 +30,6 @@
   color:var(--ink); word-break:keep-all; overflow-wrap:anywhere;
 }
 .editor-page .record-tools { display:flex; flex:none; align-items:center; gap:2px; }
-.modal.essay-submissions-modal { width: 760px; }
 .essay-submission-section { padding-block: 14px; border-top: 1px solid var(--border); }
 .essay-submission-heading {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px;

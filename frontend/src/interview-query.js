@@ -35,9 +35,43 @@ function checkSize(view) {
 
 export function interviewApi(send) {
   const path = id => '/api/applications/' + id + '/interview';
+  const resumePath = id => id == null ? '/api/resume' : path(id)+'/resume';
   return {
     async list() {return (await send('GET','/api/interviews')).body;},
     async get(id) {return (await send('GET',path(id))).body;},
+    async portfolio(id,signal) {
+      return (await send('GET','/api/applications/'+id+'/portfolio',undefined,undefined,{signal})).body;
+    },
+    async savePortfolio(id,file,version,body) {
+      const data = new FormData();
+      data.append('file',file);
+      data.append('body',body);
+      return (await send('PUT','/api/applications/'+id+'/portfolio',data,version)).body;
+    },
+    async deletePortfolio(id,version) {
+      return (await send('DELETE','/api/applications/'+id+'/portfolio',undefined,version)).body;
+    },
+    async resume(id,signal) {
+      return (await send('GET',resumePath(id),undefined,undefined,{signal})).body;
+    },
+    async saveResume(id,body,version,{file,defaultVersion}={}) {
+      let data=defaultVersion ? {defaultVersion} : {body};
+      if (file) {
+        data=new FormData();
+        data.append('file',file);
+        data.append('body',body);
+      }
+      return (await send('PUT',resumePath(id),data,version)).body;
+    },
+    async research(id,requestId,signal) {
+      return (await send('POST',path(id)+'/research?requestId='+requestId,undefined,undefined,{signal,timeoutMs:100_000})).body;
+    },
+    async cancelSuggestions(id,requestId) {
+      await send('DELETE',path(id)+'/suggestions/'+requestId,undefined,undefined,{keepalive:true});
+    },
+    async suggestQuestions(id,selection,signal) {
+      return (await send('POST',path(id)+'/suggestions',selection,undefined,{signal,timeoutMs:80_000})).body.questions;
+    },
     async suggestFlow(id,answer,signal) {
       return (await send('POST',path(id)+'/answer-flow',{answer},undefined,{signal,timeoutMs:50_000})).body.answerFlow;
     },

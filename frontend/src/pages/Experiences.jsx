@@ -1,3 +1,4 @@
+import {ResumeManager} from '../components/InterviewResume.jsx';
 import React, {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {Award, BadgeCheck, CircleCheck, BriefcaseBusiness, ChevronDown, ChevronRight, Download, Folder, GraduationCap, MessagesSquare, Plus, Search, SlidersHorizontal, Trash2, Wrench, X} from 'lucide-react';
 import {changeExperienceCategory, experienceCategories, experienceFields, filterExperiences, groupExperiences} from '../experiences.js';
@@ -153,10 +154,12 @@ export default function Experiences({experiences, inbox, importing, organizing, 
   return <div className={'career-content context-page'+(organizing ? ' organizing' : '')} ref={library}>
     <header className="context-header"><div><h1>내 경험</h1>
       {query.data && <p>총 <b>{items.length}</b>개 항목 <span>·</span> {groups.length}개 분류</p>}</div>
-      {items.length > 0 && <div className="context-actions">
-        {organizeButton}
+      <div className="context-actions">
+        <ResumeManager/>
+        {items.length > 0 && <>{organizeButton}
         <button className="button" onClick={openImport}><Download size={16}/>가져오기</button>
-        <button className="button primary" onClick={add}><Plus size={16}/>경험 추가</button></div>}
+        <button className="button primary" onClick={add}><Plus size={16}/>경험 추가</button></>}
+      </div>
     </header>
     <div className="experience-workspace"><div className="experience-library">
       {importedCount > 0 && <div className="experience-receipt" role="status">

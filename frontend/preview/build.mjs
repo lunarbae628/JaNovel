@@ -29,6 +29,7 @@ const output = bundle.flatMap(part => part.output);
 const code = output.find(file => file.type === 'chunk').code.replace(/<\/script/gi,'<\\/script');
 const css = output.find(file => file.fileName.endsWith('.css')).source;
 const license = await readFile(new URL('../public/licenses/lobe-icons.txt',here),'utf8');
+const threeLicense = await readFile(new URL('../public/licenses/three.txt',here),'utf8');
 const fontLicense = await readFile(new URL('../public/licenses/pretendard.txt',here),'utf8');
 await mkdir(folder,{recursive:true});
 const html = [
@@ -37,7 +38,7 @@ const html = [
   '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src blob:; form-action \'none\'">',
   '<title>JaNovel · 오프라인 미리보기</title><style>',css,'</style></head>',
   '<body><div id="root"></div><script>',code,'</script>',
-  '<!-- Provider icons from @lobehub/icons-static-svg 1.107.0',license,fontLicense,'--></body></html>',
+  '<!-- Provider icons from @lobehub/icons-static-svg 1.107.0',license,fontLicense,threeLicense,'--></body></html>',
 ].join('\n');
 await writeFile(new URL('JaNovel.html',folder),html);
 await writeFile(new URL('JaNovel-posting.html',folder),html.replace('<body>', '<body data-posting>'));

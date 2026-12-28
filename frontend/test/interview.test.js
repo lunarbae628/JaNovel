@@ -141,3 +141,17 @@ test('199개에서는 마지막 질문을 추가하고 편집 중 이미 200개�
   assert.equal(full.questions.length,200);
   assert.equal(addQuestionFromDraft(full,{prompt:'초과 질문'}),null);
 });
+
+test('선택한 질문만 현재 회차에 추가하고 같은 회차의 중복과 다른 회차의 녹음을 보존한다', async () => {
+  const {appendSuggestedQuestions} = await import('../src/interview.js');
+  const original = {...interview, questions:[{...a, roundId:'first', hasRecording:true}, {...b, roundId:'second'}]};
+  const next = appendSuggestedQuestions(original, 'second', [original.questions[1]], ['둘째 질문?', '첫 질문', '첫 질문 ?']);
+  assert.equal(next.questions.length,3);
+  assert.equal(next.questions[0],original.questions[0]);
+  assert.equal(next.questions[1],original.questions[1]);
+  assert.equal(next.questions[2].roundId,'second');
+  assert.equal(next.questions[2].prompt,'첫 질문');
+  assert.equal(next.questions[2].answer,'');
+  assert.equal(next.records,original.records);
+  assert.equal(appendSuggestedQuestions({...original,questions:Array(199).fill(a)},'second',[],['가','나']),null);
+});

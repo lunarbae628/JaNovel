@@ -75,6 +75,20 @@ export function addQuestionFromDraft(interview, draft) {
     ...(draft.roundId && {roundId:draft.roundId})}]};
 }
 
+export function appendSuggestedQuestions(interview, roundId, current, prompts) {
+  const normalize = prompt => prompt.replace(/[\s?.!？。！]+/gu,'').toLowerCase();
+  const seen = new Set(current.map(item => normalize(item.prompt)));
+  let next = interview;
+  for (const prompt of prompts) {
+    const key = normalize(prompt);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    next = addQuestionFromDraft(next, {roundId, prompt});
+    if (!next) return null;
+  }
+  return next;
+}
+
 export function interviewRoundView(application, query, {defaultRoundId, addingRoundId} = {}) {
   const {questions} = interviewFor(application);
   const rounds = interviewRounds(application);

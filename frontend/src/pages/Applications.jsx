@@ -1,6 +1,6 @@
 import {serverErrorMessage} from '../server-errors.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {QuestionSubmissions} from './Editor.jsx';
+import {SubmissionDocuments} from './Editor.jsx';
 import {Plus,ChevronRight,Search,Trash2,Ellipsis,FileText,Pencil,List,Columns3} from 'lucide-react';
 import {BackLink,IconButton,Modal,Field,Notice,Toast,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
@@ -467,12 +467,11 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
         </div></div>
         <div className="detail-actions">
           <ApplyLink url={safeUrl(a.url)}/>
-          {a.questions.length > 0 && <>
-            <button type="button" className="button" disabled={occupied} onClick={() => navigate(applicationSubmissionsPath(a.id))}>
-              <FileText size={15} aria-hidden="true"/> 제출본
-            </button>
-            <button type="button" className="button primary" disabled={occupied} onClick={() => navigate(writingPath(a))}>자소서 작성</button>
-          </>}
+          <button type="button" className="button" disabled={occupied} onClick={() => navigate(applicationSubmissionsPath(a.id))}>
+            <FileText size={15} aria-hidden="true"/> 제출 서류
+          </button>
+          {a.questions.length > 0 && <button type="button" className="button primary" disabled={occupied}
+            onClick={() => navigate(writingPath(a))}>자소서 작성</button>}
         </div>
       </div>
       {query.get('image') === 'failed' && <Notice type="error">공고 이미지를 올리지 못했어요</Notice>}
@@ -535,6 +534,6 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
       </section>
     </aside>
   </main>
-  {submissionsOpen(query) && <QuestionSubmissions application={a} currentQuestion={a.questions[0]} onClose={() => navigate('/application/' + a.id)}/>}
+  {submissionsOpen(query) && <SubmissionDocuments application={a} currentQuestion={a.questions[0]} onClose={() => navigate('/application/' + a.id)}/>}
   </>;
 }

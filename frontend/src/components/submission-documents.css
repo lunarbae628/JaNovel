@@ -1,0 +1,56 @@
+.modal.documents-modal { width: 676px; max-width: 100%; border-radius: 12px; color: var(--ink); }
+.documents-modal .modal-heading { margin-bottom: 15px; }
+.document-tabs { display: flex; align-items: center; gap: clamp(14px,3vw,26px); margin-bottom: 20px; border-bottom: 1px solid var(--line); }
+.document-tabs button, .document-alternatives button, .document-form a {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 580;
+}
+.document-tabs button { flex: none; min-height: 42px; margin-bottom: -1px; color: var(--hint); border-bottom: 2px solid transparent; }
+.document-tabs button[aria-pressed=true] { color: var(--primary); border-color: currentColor; font-weight: 700; }
+.document-tabs small { margin-left: auto; color: var(--hint); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.documents-modal .essay-submission-section:first-child { border-top: 0; padding-top: 0; }
+.document-empty { margin: 36px 0; text-align: center; color: var(--hint); }
+.document-file {
+  display: flex; gap: 14px; align-items: center; border: 1px solid var(--line);
+  background: var(--surface); padding: 19px 20px; border-radius: 8px;
+}
+.document-file > svg { flex: none; color: var(--primary); }
+.document-file > div { flex: 1; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.document-file strong { font-size: 15px; font-weight: 650; }
+.document-form small { color: var(--hint); font-size: 12px; }
+.document-file label.button { position: relative; flex: none; cursor: pointer; background: white; color: var(--primary); }
+.document-file label:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.document-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.document-alternatives { display: flex; align-items: center; flex-wrap: wrap; column-gap: 20px; }
+.document-alternatives:not(:empty) { margin-top: 12px; }
+.document-alternatives button { color: var(--hint); min-height: 32px; font-size: 13px; }
+.document-tabs button:hover, .document-alternatives button:is(:hover,[aria-pressed=true]), .document-form a { color: var(--primary); }
+.document-form a { width: fit-content; font-size: 13px; flex: none; }
+.document-form a:hover { text-decoration: underline; }
+.document-form textarea {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+  margin: 14px 0 4px; resize: vertical; line-height: 1.65; max-height: 40dvh;
+}
+.document-caption { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.document-form p[role=alert] { margin-top: 14px; }
+.document-form .form-actions { flex-wrap: wrap; }
+.document-form .text-button { margin-right: auto; color: var(--hint); }
+@media (max-width: 520px) {
+  .modal.documents-modal { padding: 18px 16px; }
+  .document-file { gap: 10px; padding: 14px 12px; }
+  .document-tabs small { display: none; }
+  .document-tabs { justify-content: space-between; }
+  .document-tabs button { font-size: 13px; gap: 4px; }
+  .document-form .form-actions { gap: 6px; }
+  .document-form .form-actions .button { padding-inline: 11px; }
+}
+@media (max-width: 370px) {
+  .document-file > svg, .document-tabs svg { display: none; }
+}
+.modal-backdrop:has(> .documents-modal.exporting) { display: none; }
+.modal.documents-modal:has(.document-tabs) {
+  --offset: clamp(0px, 32dvh - 150px, 22dvh);
+  display: flex; flex-direction: column; align-self: flex-start; margin-top: var(--offset);
+  max-height: calc(100dvh - 48px - var(--offset));
+}
+.document-panel { overflow: auto; padding: 4px; margin: -4px; }
+.document-empty a { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; }

@@ -1,6 +1,7 @@
 import React,{lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Ellipsis,ExternalLink,Files,CloudCheck,BriefcaseBusiness,Merge as MergeIcon,Camera,Columns2,Copy,Plus,ArrowLeft,Trash2,History,MessagesSquare,FileText,Download,Mic,Info,Star,Undo2,Redo2,Loader2,Pencil,Lightbulb,LayoutGrid} from 'lucide-react';
+import {DocumentPanel, DocumentTabs} from '../components/InterviewResume.jsx';
 import CompanyInitial from '../components/CompanyInitial.jsx';
 import {AccountButton} from '../components/CareerLayout.jsx';
 import {ImprovementButton} from '../components/ImprovementRequest.jsx';
@@ -32,7 +33,7 @@ import {createMergeState,chooseAllRegions,choiceOf,editMergeText,followRanges,is
 import {differingRanges} from '../comparison.js';
 import {clickedRoute} from '../navigation.js';
 import {createHistory,recordText,undoText,redoText} from '../text-history.js';
-import {resolveRecord,updateDraft,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,recordKey} from '../model.js';
+import {editQuestionsPath,resolveRecord,updateDraft,activateBranch,errorMessage,safeUrl,parseKey,defaultRecordKey,recordKey} from '../model.js';
 import {canDeleteSnapshot,deleteSnapshot,deleteBranch} from '../history-actions.js';
 
 const EssayPdf = lazy(() => import('../components/EssayPdf.jsx'));
@@ -62,24 +63,52 @@ export function RecordSelect({question, value, onChange, label = '비교할 버�
  return <Dropdown className="record-select" label={label} value={value} options={options} onChange={onChange} field={field} disabled={disabled}/>;
 }
 
-export function QuestionSubmissions({application, currentQuestion, initialKey, onClose}) {
- const [exporting,setExporting]=useState(false);
+export function SubmissionDocuments({application, currentQuestion, initialKey, initialSection, onClose}) {
+ const [section,setSection]=useState(initialSection || (application.questions.length ? 'essay' : 'resume'));
+ const [visited,setVisited]=useState([section]);
+ const [saving,setSaving]=useState(false);
+ const [exporting,setExporting]=useState(null);
+ function select(key) {
+  setSection(key);
+  if(!visited.includes(key))setVisited([...visited,key]);
+ }
+ const edits=useRef({});
+ function afterSave() {
+  const next=visited.find(key=>key!==section&&edits.current[key]);
+  if(!next)return onClose();
+  setVisited(visited.filter(key=>key!==section));
+  setSection(next);
+ }
+ return <>
+  <Modal title="제출 서류" className={'documents-modal'+(exporting?' exporting':'')} onClose={()=>{if(!saving)onClose();}}>
+   <DocumentTabs section={section} onSelect={select} disabled={saving} application={application}/>
+   {visited.map(key=><div className="document-panel" key={key} hidden={key!==section}>
+    {key==='essay'?<QuestionSubmissions application={application} currentQuestion={currentQuestion} edits={edits}
+     initialKey={initialKey} saving={saving} setSaving={setSaving} onClose={onClose} onExport={setExporting}/>:
+     <DocumentPanel applicationId={application.id} kind={key} edits={edits} pending={saving} setPending={setSaving}
+      onClose={onClose} onSaved={afterSave}/>}
+   </div>)}
+  </Modal>
+  {exporting&&<Suspense fallback={null}><EssayPdf application={exporting}
+   currentQuestionId={currentQuestion?.id} onClose={()=>setExporting(null)}/></Suspense>}
+ </>;
+}
+
+function QuestionSubmissions({application, currentQuestion, initialKey, edits, saving, setSaving, onClose, onExport}) {
  const client=useQueryClient();
  const api=useMemo(()=>writingApi(serverRequest()),[]);
  const list=useQuery(submissionOptions(api,application.id));
- if(!list.data)return <Modal title="자소서 제출본" className="essay-submissions-modal" onClose={onClose}>
+ if(!list.data)return <>
   {list.isError?<><Notice type="error">서버 제출본을 불러오지 못했어요.</Notice>
    <button type="button" className="button" onClick={()=>list.refetch()}>다시 불러오기</button>
   </>:<Notice>서버 제출본을 불러오는 중이에요.</Notice>}
- </Modal>;
+ </>;
  const submissions=new Map(list.data.map(item=>[item.questionId,item]));
  const view={...application,questions:application.questions.map(question=>({...question,
   submissionHistory:submissionHistoryFor(question,submissions.get(question.id))}))};
- if(exporting)return <Suspense fallback={null}><EssayPdf application={view}
-  currentQuestionId={currentQuestion?.id} onClose={()=>setExporting(false)}/></Suspense>;
  const submit=(question,change,expected)=>submitWritingAnswer(api,client,question.id,application,change,expected);
  return <QuestionSubmissionDialog application={view} api={api} currentQuestion={currentQuestion}
-  initialKey={initialKey} submit={submit} onClose={onClose} onExport={()=>setExporting(true)}/>;
+  initialKey={initialKey} submit={submit} edits={edits} saving={saving} setSaving={setSaving} onClose={onClose} onExport={()=>onExport(view)}/>;
 }
 
 function SubmissionConflict({latest}) {
@@ -89,14 +118,14 @@ function SubmissionConflict({latest}) {
  </>;
 }
 
-function QuestionSubmissionDialog({application, api, currentQuestion, initialKey, submit, onExport, onClose}) {
+function QuestionSubmissionDialog({application, api, currentQuestion, initialKey, submit, edits, saving, setSaving, onExport, onClose}) {
  const [editing,setEditing]=useState(null);
- const [saving,setSaving]=useState(false);
  const request=useRef(false);
  const form=useRef(null);
  const closeButton=useRef(null);
  const editingId=editing?.questionId;
  const editingMode=editing?.mode;
+ useEffect(()=>{edits.current.essay=!!editingId;},[edits,editingId]);
  const confirming=editing?.confirming;
  const hasSubmissions=application.questions.some(question=>question.submissionHistory?.length);
  const openQuestion=editingId===currentQuestion?.id&&currentQuestion?.branches?currentQuestion:null;
@@ -142,9 +171,14 @@ function QuestionSubmissionDialog({application, api, currentQuestion, initialKey
   finally{request.current=false;setSaving(false);}
  }
 
- return <Modal title="자소서 제출본" className="essay-submissions-modal" onClose={()=>{if(!request.current)onClose();}}>
+ if(!application.questions.length)return <div className="document-empty">
+  <p>이 공고에 등록한 자소서 문항이 없어요.</p>
+  <a className="text-button" href={editQuestionsPath(application.id)} target="_blank" rel="noreferrer">
+   공고에서 문항 추가 <ExternalLink size={13}/>
+  </a>
+ </div>;
+ return <>
   <div className="essay-submission-list">
-   {!application.questions.length&&<Notice>서버에 연결된 문항이 없어요.</Notice>}
    {application.questions.map((question,index)=>{
     const recent=question.submissionHistory?.at(-1);
     const active=editingId===question.id;
@@ -203,7 +237,7 @@ function QuestionSubmissionDialog({application, api, currentQuestion, initialKey
     <Download size={15} aria-hidden="true"/>내보내기
    </button>
   </div>
- </Modal>;
+ </>;
 }
 
 function DraftSyncNotice({status}){
@@ -770,7 +804,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
   ...(!aiReference?[{value:'merge',label:'합쳐서 새 버전 만들기',icon:MergeIcon,run:advancedMerge}]:[]),
   ...(!essayTemplate?[
    {value:'template',label:'내 공통 자소서',icon:Files,run:()=>guard(onOpenEssayTemplate)},
-   {value:'submission',label:'제출본',icon:FileText,run:()=>setModal('submission')},
+   {value:'submission',label:'제출 서류',icon:FileText,run:()=>setModal('submission')},
    {value:'practice',label:'면접 연습',icon:Mic,run:()=>guard(()=>navigate('/interviews/'+a.id+'?tab=practice'))},
    {value:'posting',label:'공고 정보',icon:BriefcaseBusiness,run:()=>guard(()=>navigate('/application/'+a.id))},
    ...(!safeUrl(a.url)?[{value:'url',label:'지원 링크 추가',icon:ExternalLink,run:()=>guard(()=>navigate('/application/'+a.id+'?edit=basics'))}]:[]),
@@ -949,7 +983,7 @@ function EditorWorkspace({application:a,question:q,navigate,onSave,onOpenEssayTe
     {rightOpen&&adding&&<p className="chat-empty muted">문항을 추가하면 대화를 시작할 수 있어요.</p>}
    </aside>
   </div>
-  {modal==='submission'&&<QuestionSubmissions application={a} currentQuestion={q}
+  {modal==='submission'&&<SubmissionDocuments application={a} currentQuestion={q}
    initialKey={mode==='write'?'draft:'+activeId:comparing?basisKey:recordKey(record)}
    onClose={()=>setModal('')}/>}
   {planner&&!importing&&<ExperiencePlanner {...planner} application={a} api={experiencePlan.api} query={planQuery} contextQuery={contextQuery}
