@@ -6592,6 +6592,55 @@ test('면접 예상 질문 · 빈 회차에서 직접 입력한 질문과 답변
   assert.equal(view.questions.length,1);
 });
 
+test('면접 예상 질문 · AI 화면에서 기록으로 이동해도 직접 쓰던 질문과 답변은 원래 회차에 한 번만 저장한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.pop();
+  const page=await open(t,'/interviews/1?round=r2',responses);
+  await button(page,'질문 직접 추가').click();
+  await page.getByLabel('답변',{exact:true}).fill('신규 주문만 집계했습니다.');
+  await page.getByPlaceholder('질문을 입력하세요').fill('전환율의 기준은?');
+  await button(page,'AI 예상 질문 만들기').click();
+  await button(page,'작성으로 돌아가기').waitFor();
+  const saved=page.waitForResponse(interviewPut);
+  await page.getByRole('link',{name:'기록',exact:true}).click();
+  await saved;
+  assert.deepEqual(view.questions.filter(q=>q.roundId==='r2').map(q=>[q.prompt,q.answer]),
+    [['전환율의 기준은?','신규 주문만 집계했습니다.']]);
+});
+
+test('면접 예상 질문 · AI 화면에서 뒤로 가면 직접 쓴 질문이 이전 회차에 섞이지 않는다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.pop();
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.getByRole('button',{name:/면접 회차 · 1차/}).click();
+  await page.getByRole('menuitemradio',{name:'2차 면접'}).click();
+  await button(page,'질문 직접 추가').click();
+  await page.getByPlaceholder('질문을 입력하세요').fill('두 번째 면접에서 물을 질문');
+  await button(page,'AI 예상 질문 만들기').click();
+  await button(page,'작성으로 돌아가기').waitFor();
+  const saved=page.waitForResponse(interviewPut);
+  await page.goBack();
+  await saved;
+  await page.getByRole('button',{name:/면접 회차 · 1차/}).waitFor();
+  assert.equal(view.questions.at(-1).roundId,'r2');
+  assert.equal(view.questions.at(-1).prompt,'두 번째 면접에서 물을 질문');
+});
+
+test('면접 예상 질문 · 답변만 쓴 채 AI 화면에서 다른 회차로 이동할 때 취소하면 입력을 보존한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.pop();
+  const page=await open(t,'/interviews/1?round=r2',responses);
+  await button(page,'질문 직접 추가').click();
+  await page.getByLabel('답변',{exact:true}).fill('아직 질문이 없는 답변');
+  await button(page,'AI 예상 질문 만들기').click();
+  page.once('dialog',prompt=>prompt.dismiss());
+  await page.getByRole('button',{name:/면접 회차 · 2차/}).click();
+  await page.getByRole('menuitemradio',{name:'1차 면접'}).click();
+  await button(page,'작성으로 돌아가기').click();
+  assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'아직 질문이 없는 답변');
+  assert.equal(view.questions.length,1);
+});
+
 test('면접 예상 질문 · 긴 제출본의 범위를 알리고 조사 후 화면에서 확인한 제출본 버전으로 요청한다',async t=>{
   const {responses}=roundFixture();
   const doc={questionId:2,position:1,prompt:'동기',body:'가'.repeat(12001),updatedAt:'2026-12-20T12:00:00Z'};
@@ -6786,12 +6835,58 @@ test('제출 서류 · 자소서 문항이 없어도 포트폴리오는 링크 �
   await dialog.waitFor({state:'hidden'});
   await button(page,'제출 서류').click();
   await button(dialog,'포트폴리오').click();
-  const original=dialog.getByRole('link',{name:'원본 보기'});
-  assert.equal(await original.getAttribute('href'),current.fileUrl);
+  current={...current,fileUrl:'https://example.org/refreshed.pdf'};
+  await page.context().route('https://example.org/**',route=>route.fulfill({body:'PDF',contentType:'text/plain'}));
+  const opened=page.waitForEvent('popup');
+  await dialog.getByText('원본 보기',{exact:true}).click();
+  const original=await opened;
+  await original.waitForURL('https://example.org/**');
+  assert.equal(original.url(),current.fileUrl);
+  await original.close();
   await button(dialog,'포트폴리오 삭제').click();
   await button(dialog,'삭제').click();
   await dialog.waitFor({state:'hidden'});
   assert.deepEqual(current,{version:2});
+});
+
+test('제출 서류 · 원본 보기 전에 교체된 이력서는 다른 버전의 PDF를 열지 않는다',async t=>{
+  let version=1;
+  const page=await open(t,'/application/1?submissions=open',{
+    [interviewPath+'/resume']:route=>route.fulfill({json:{version,body:'내용 '+version,fileName:'이력서.pdf',
+      fileUrl:'https://example.org/resume-'+version+'.pdf'}}),
+  });
+  const dialog=page.getByRole('dialog',{name:'제출 서류'});
+  await button(dialog,'이력서').click();
+  const original=dialog.getByText('원본 보기',{exact:true});
+  await original.waitFor();
+  version=2;
+  const requests=[];
+  await page.context().route('https://example.org/**',route=>{requests.push(route.request().url());return route.abort();});
+  await original.click();
+  await dialog.getByText(/서류가 바뀌었어요/).waitFor();
+  assert.deepEqual(requests,[]);
+  assert.equal(await dialog.getByLabel('이력서 본문').inputValue(),'내용 1');
+});
+
+test('제출 서류 · 포트폴리오 등록을 취소해도 이력서 편집 내용이 남고 닫기 전에 확인한다',async t=>{
+  const page=await open(t,'/application/1?submissions=open',{'/applications/1/portfolio':{version:0}});
+  const dialog=page.getByRole('dialog',{name:'제출 서류'});
+  await button(dialog,'이력서').click();
+  await button(dialog,'본문 붙여넣기').click();
+  const body=dialog.getByLabel('이력서 본문');
+  await body.fill('이력서에만 작성한 내용');
+  await button(dialog,'포트폴리오').click();
+  await dialog.getByLabel('포트폴리오 PDF 선택').setInputFiles(portfolioPdf);
+  await button(dialog,'취소').click();
+  assert.ok(await body.isVisible());
+  assert.equal(await body.inputValue(),'이력서에만 작성한 내용');
+  await button(dialog,'자소서').click();
+  page.once('dialog',prompt=>prompt.dismiss());
+  await page.keyboard.press('Escape');
+  await button(dialog,'이력서').click();
+  assert.equal(await body.inputValue(),'이력서에만 작성한 내용');
+  await button(dialog,'취소').click();
+  await dialog.waitFor({state:'hidden'});
 });
 
 test('제출 서류 · 포트폴리오를 저장해도 다른 탭에서 수정 중인 이력서가 남는다',async t=>{

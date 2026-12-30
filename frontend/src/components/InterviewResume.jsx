@@ -51,7 +51,7 @@ export function DocumentPanel({applicationId,kind,...props}) {
   return <DocumentForm {...props} applicationId={applicationId} portfolio={portfolio} api={api} doc={doc} queryKey={key}/>;
 }
 
-function DocumentForm({applicationId, portfolio, doc, queryKey, api, pending, setPending, onClose, onSaved=onClose, edits}) {
+function DocumentForm({applicationId, portfolio, doc, queryKey, api, pending, setPending, onClose, edits}) {
   const cache = useQueryClient();
   const account = applicationId == null;
   const label = portfolio ? '포트폴리오' : '이력서';
@@ -104,6 +104,29 @@ function DocumentForm({applicationId, portfolio, doc, queryKey, api, pending, se
     }
   }
 
+  async function openOriginal() {
+    // 팝업 차단을 피하려면 서명 주소를 다시 받기 전에 창을 열어야 한다.
+    const tab = window.open('', '_blank');
+    if (!tab) return setError('팝업을 허용한 뒤 다시 열어 주세요.');
+    tab.opener = null;
+    setPending(true);
+    setError('');
+    try {
+      const {data} = await (copy ? basic : doc).refetch({throwOnError:true});
+      if (data.version !== original.version || !data.fileUrl) {
+        tab.close();
+        setError('서류가 바뀌었어요. 최신 서류를 확인한 뒤 다시 열어 주세요.');
+        return;
+      }
+      tab.location.replace(data.fileUrl);
+    } catch {
+      tab.close();
+      setError('원본을 열지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function save() {
     if (pending) return;
     setPending(true);
@@ -118,7 +141,7 @@ function DocumentForm({applicationId, portfolio, doc, queryKey, api, pending, se
       }
       await cache.cancelQueries({queryKey});
       cache.setQueryData(queryKey, saved);
-      onSaved();
+      onClose();
     } catch (e) {
       if (e.status === 409) {
         setChanged(true);
@@ -137,7 +160,7 @@ function DocumentForm({applicationId, portfolio, doc, queryKey, api, pending, se
       <div>
         <strong>{fileName || (pending ? '처리 중…' : label + ' PDF')}</strong>
         {fileName && !file && original.fileUrl ?
-          <a href={original.fileUrl} target="_blank" rel="noreferrer">원본 보기 <ExternalLink size={12}/></a> :
+          <button type="button" className="text-button" disabled={pending} onClick={openOriginal}>원본 보기 <ExternalLink size={12}/></button> :
           <small>{file ? (file.size/1024/1024).toFixed(2)+' MB' : portfolio ? '최대 10MB' : '최대 10MB · 60쪽'}</small>}
       </div>
       <label className="button small">{fileName ? '파일 변경' : 'PDF 선택'}

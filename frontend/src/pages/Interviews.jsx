@@ -1,4 +1,4 @@
-import {clickedRoute} from '../navigation.js';
+import {beforeHistoryChange, clickedRoute, useHistoryWarning} from '../navigation.js';
 import {useQuery} from '@tanstack/react-query';
 import {ServerState} from '../components/ServerState.jsx';
 import {leaveInterview, interviewRemainingBytes, interviewSizeMessage, interviewApi, interviewListOptions, interviewList, interviewRounds, plannedInterviews} from '../interview-query.js';
@@ -443,11 +443,24 @@ export function InterviewDetail({application, record, query, navigate, onChange,
     ensureQuestionSynced: () => ensureQuestionSynced({questionId: question.id, flush:sync.flush, saved:sync.saved}),
   } : null;
 
-  function go(path) {leaveInterview(preparation.flush,navigate,path);}
+  const answerOnly = addingQuestion && !editing.prompt.trim() && !!editing.answer.trim();
+  const discardAnswer = '질문을 입력하지 않아 답변이 저장되지 않아요. 작성한 답변을 버리고 이동할까요?';
+  useHistoryWarning(answerOnly, discardAnswer);
+  function go(path) {
+    if (answerOnly && !window.confirm(discardAnswer)) return;
+    if (addingQuestion && showingSuggestions) finishPrompt(false);
+    setEditing(null);
+    leaveInterview(preparation.flush,navigate,path);
+  }
+  function followLink(event) {
+    const path = clickedRoute(event);
+    if (!path) return;
+    event.preventDefault();
+    go(path);
+  }
   function select(id) {
     focusAnswer.current = keywordsOnly ? null : id;
     if (expanded) setDisplay('full');
-    setEditing(null);
     go(path({question:id}));
   }
   function finishPrompt(selectNew = true) {
@@ -467,14 +480,19 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   }
   useEffect(() => {
     if (!editing) return;
-    // 브라우저의 뒤로·앞으로 가기는 제목 입력 칸에서 blur가 발생하기 전에 주소를 바꾼다.
-    function saveBeforeHistoryChange() {
-      if (document.activeElement !== promptInput.current) return;
+    // AI 화면을 열면 입력 칸이 사라져 다른 화면으로 이동해도 blur가 발생하지 않는다.
+    const hiddenDraft = addingQuestion && showingSuggestions;
+    function saveBeforeHistoryChange(event) {
+      if (event.defaultPrevented || (!hiddenDraft && document.activeElement !== promptInput.current)) return;
       finishPrompt(false);
       preparation.flush().catch(() => {});
     }
-    window.addEventListener('popstate', saveBeforeHistoryChange);
-    return () => window.removeEventListener('popstate', saveBeforeHistoryChange);
+    if (hiddenDraft || answerOnly) document.addEventListener('click', followLink, true);
+    window.addEventListener(beforeHistoryChange, saveBeforeHistoryChange);
+    return () => {
+      document.removeEventListener('click', followLink, true);
+      window.removeEventListener(beforeHistoryChange, saveBeforeHistoryChange);
+    };
   });
   function updateQuestion(patch) {
     onChange(current => patchInterviewQuestion(current, question.id, patch));
@@ -541,12 +559,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
   const practiceMode = query.get('mode') || (designated.length ? 'materials' : 'expected');
 
   return <>
-    <div className={'career-content interview-content' + (tab === 'questions' ? ' is-question-view' : '')} onClickCapture={event => {
-      const path = clickedRoute(event);
-      if (!path) return;
-      event.preventDefault();
-      setEditing(null); go(path);
-    }}>
+    <div className={'career-content interview-content' + (tab === 'questions' ? ' is-question-view' : '')} onClickCapture={followLink}>
       <BackLink to="/interviews" className="interview-back">면접 준비 목록</BackLink>
       <header className="interview-page-title interview-detail-title">
         <CompanyInitial company={application.company}/>

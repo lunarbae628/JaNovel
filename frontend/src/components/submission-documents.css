@@ -23,9 +23,9 @@
 .document-alternatives { display: flex; align-items: center; flex-wrap: wrap; column-gap: 20px; }
 .document-alternatives:not(:empty) { margin-top: 12px; }
 .document-alternatives button { color: var(--hint); min-height: 32px; font-size: 13px; }
-.document-tabs button:hover, .document-alternatives button:is(:hover,[aria-pressed=true]), .document-form a { color: var(--primary); }
-.document-form a { width: fit-content; font-size: 13px; flex: none; }
-.document-form a:hover { text-decoration: underline; }
+.document-tabs button:hover, .document-alternatives button:is(:hover,[aria-pressed=true]), .document-file .text-button { color: var(--primary); }
+.document-file .text-button { width: fit-content; font-size: 13px; padding: 0; }
+.document-file .text-button:hover { text-decoration: underline; }
 .document-form textarea {
   width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 12px;
   margin: 14px 0 4px; resize: vertical; line-height: 1.65; max-height: 40dvh;

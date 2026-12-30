@@ -73,20 +73,26 @@ export function SubmissionDocuments({application, currentQuestion, initialKey, i
   if(!visited.includes(key))setVisited([...visited,key]);
  }
  const edits=useRef({});
- function afterSave() {
+ function finishSection() {
+  delete edits.current[section];
   const next=visited.find(key=>key!==section&&edits.current[key]);
   if(!next)return onClose();
   setVisited(visited.filter(key=>key!==section));
   setSection(next);
  }
+ function closeDocuments() {
+  if(saving)return;
+  if(visited.some(key=>edits.current[key])&&!window.confirm('저장하지 않은 서류 내용이 있어요. 변경 사항을 버리고 닫을까요?'))return;
+  onClose();
+ }
  return <>
-  <Modal title="제출 서류" className={'documents-modal'+(exporting?' exporting':'')} onClose={()=>{if(!saving)onClose();}}>
+  <Modal title="제출 서류" className={'documents-modal'+(exporting?' exporting':'')} onClose={closeDocuments}>
    <DocumentTabs section={section} onSelect={select} disabled={saving} application={application}/>
    {visited.map(key=><div className="document-panel" key={key} hidden={key!==section}>
     {key==='essay'?<QuestionSubmissions application={application} currentQuestion={currentQuestion} edits={edits}
-     initialKey={initialKey} saving={saving} setSaving={setSaving} onClose={onClose} onExport={setExporting}/>:
+     initialKey={initialKey} saving={saving} setSaving={setSaving} onClose={closeDocuments} onExport={setExporting}/>:
      <DocumentPanel applicationId={application.id} kind={key} edits={edits} pending={saving} setPending={setSaving}
-      onClose={onClose} onSaved={afterSave}/>}
+      onClose={finishSection}/>}
    </div>)}
   </Modal>
   {exporting&&<Suspense fallback={null}><EssayPdf application={exporting}
