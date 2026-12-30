@@ -192,6 +192,24 @@ class QuestionSuggestionTests {
                 .param(user).query(String.class).list()).containsExactly("interview"));
     }
 
+    @Test
+    @DisplayName("모델이 우선순위순으로 고른 질문 15개는 순서를 유지하고 16개인 응답은 거절한다")
+    void rankedQuestions() throws Exception {
+        var questions = java.util.stream.IntStream.rangeClosed(1, 16)
+                .mapToObj(i -> Map.of("prompt", "채널 " + i + "의 효과를 어떻게 검증하나요?",
+                        "source", "posting", "quote", "마케팅", "intent", "지표 선정 기준", "followUp", "그 이유는 무엇인가요?"))
+                .toList();
+        String request = """
+                {"roundId":"first","useSubmissions":false}""";
+        respond(json.writeValueAsString(Map.of("questions", questions.subList(0, 15))));
+        suggest(token, request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.questions.length()").value(15))
+                .andExpect(jsonPath("$.questions[0].prompt").value("채널 1의 효과를 어떻게 검증하나요?"))
+                .andExpect(jsonPath("$.questions[14].prompt").value("채널 15의 효과를 어떻게 검증하나요?"));
+        respond(json.writeValueAsString(Map.of("questions", questions)));
+        suggest(token, request).andExpect(status().isBadGateway());
+    }
+
     private void addSubmission() {
         jdbc.sql("INSERT INTO question_sets(user_id,kind,application_id) VALUES (?,'application',?) ON CONFLICT DO NOTHING")
                 .params(user, app).update();
@@ -317,6 +335,79 @@ class QuestionSuggestionTests {
         var bad = new org.springframework.mock.web.MockMultipartFile("file","fake.pdf","application/pdf",new byte[]{1,2,3});
         mvc.perform(multipart(org.springframework.http.HttpMethod.PUT, path+"/resume").file(bad).param("body","본문")
                 .header(AUTHORIZATION,token).header("If-Match","1")).andExpect(status().isBadRequest());
+    }
+
+    private ResultActions saveRound(String id, int version, String kind, String interviewType) throws Exception {
+        return mvc.perform(put("/api/schedule-items/" + id).header(AUTHORIZATION, token).header("If-Match", version)
+                .contentType("application/json").content(json.writeValueAsBytes(Map.of("applicationId", app,
+                        "kind", "event", "type", kind, "title", "면접 일정", "interviewType", interviewType))));
+    }
+
+    @Test
+    @DisplayName("네 가지 면접 유형을 일정 제목과 따로 저장하고 현재 회차의 유형만 질문 생성에 보낸다")
+    void interviewTypes() throws Exception {
+        jdbc.sql("UPDATE schedule_items SET version=1 WHERE application_id=?").param(app).update();
+        saveRound("first", 1, "면접", "기술").andExpect(status().isBadRequest());
+        saveRound("task", 0, "과제", "직무").andExpect(status().isBadRequest());
+        int version = 1;
+        for (String kind : List.of("직무", "인성", "임원", "직무·인성")) {
+            saveRound("first", version++, "면접", kind).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.interviewType").value(kind)).andExpect(jsonPath("$.title").value("면접 일정"));
+        }
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, token))
+                .andExpect(jsonPath("$[0].interviewType").value("직무·인성"));
+        suggest(token, """
+                {"roundId":"first","useSubmissions":false}""").andExpect(status().isOk());
+        var material = json.readTree(json.readTree(input).path("input").get(1).path("content").asString());
+        assertThat(material.path("interviewType").asString()).isEqualTo("직무·인성");
+        assertThat(material.path("round").asString()).isEqualTo("면접 일정");
+    }
+
+    @Test
+    @DisplayName("면접 등록은 검색을 기다리지 않고 같은 회사·직무의 진행 중인 조사와 완료 자료를 공유한다")
+    void automaticResearch() throws Exception {
+        mvc.perform(get(path + "/research")).andExpect(status().isUnauthorized());
+        mvc.perform(get(path + "/research").header(AUTHORIZATION, users.bearer())).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/research").header(AUTHORIZATION, token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("none"));
+        String report = """
+                {"findings":[{"type":"role","title":"기획자 인터뷰","point":"지역 매장별 수요를 분석한다","url":"https://example.org/job"}]}""";
+        response = json.writeValueAsBytes(Map.of("status","completed","output", List.of(
+                Map.of("type","web_search_call","status","completed","action",Map.of("sources",List.of(Map.of("url","https://example.org/job")))),
+                Map.of("type","message","content",List.of(Map.of("type","output_text","text",report))))));
+        var gate = new java.util.concurrent.CountDownLatch(1);
+        block = gate;
+        try {
+            saveRound("second", 0, "면접", "임원").andExpect(status().isOk());
+            await().untilAsserted(() -> assertThat(input).contains("web_search","소담식품","마케팅").doesNotContain("면접 일정"));
+            mvc.perform(get(path + "/research").header(AUTHORIZATION, token))
+                    .andExpect(jsonPath("$.status").value("running"));
+            saveRound("third", 0, "면접", "직무").andExpect(status().isOk());
+            mvc.perform(post(path + "/research").header(AUTHORIZATION, token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.running").value(true));
+        } finally {
+            block = null;
+            gate.countDown();
+        }
+        await().untilAsserted(() -> mvc.perform(get(path + "/research").header(AUTHORIZATION, token))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.status").value("ready"))
+                .andExpect(jsonPath("$.findings[0].point").value("지역 매장별 수요를 분석한다")));
+        mvc.perform(get(path + "/research").header(AUTHORIZATION, users.bearer())).andExpect(status().isNotFound());
+        input = null;
+        mvc.perform(post(path + "/research").header(AUTHORIZATION, token)).andExpect(jsonPath("$.count").value(1));
+        assertThat(input).isNull();
+    }
+
+    @Test
+    @DisplayName("자동 조사 실패 뒤에도 면접은 남고 사용자가 재시도할 수 있다")
+    void researchFailure() throws Exception {
+        respond("{}");
+        saveRound("second", 0, "면접", "인성").andExpect(status().isOk());
+        await().untilAsserted(() -> mvc.perform(get(path + "/research").header(AUTHORIZATION, token))
+                .andExpect(jsonPath("$.status").value("failed")));
+        mvc.perform(get("/api/schedule-items").header(AUTHORIZATION, token)).andExpect(jsonPath("$[1].clientId").value("second"));
+        mvc.perform(post(path + "/research").header(AUTHORIZATION, token)).andExpect(status().isBadGateway());
     }
 
     @Test

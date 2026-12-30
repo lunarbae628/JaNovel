@@ -14,7 +14,7 @@ public record QuestionSuggestions(@Schema(description = "검토할 질문 후보
     @Schema(name = "InterviewQuestionSuggestion", description = "예상 질문과 확인할 역량, 자료에서 인용한 근거")
     public record Item(@Schema(description = "면접 질문") String prompt,
                        @Schema(description = "면접관이 확인할 내용") String intent,
-                       @Schema(description = "posting, essay, resume, portfolio, insight, strategy, company, review 중 하나") String source,
+                       @Schema(description = "posting, essay, resume, portfolio, insight, strategy, company, role, review 중 하나") String source,
                        @Schema(description = "자료 원문의 연속된 문구") String quote,
                        @Schema(description = "답변을 더 깊이 확인할 꼬리 질문") String followUp,
                        @Schema(description = "공개 자료 제목") String title,

@@ -13,5 +13,6 @@ public record ScheduleItemView(
         String kind, String type, String title,
         LocalDate startDate, LocalDate endDate, LocalTime startTime, LocalTime endTime,
         String color, String note, String repeat, LocalDate repeatUntil,
-        List<LocalDate> completedDates, List<LocalDate> skippedDates) {
+        List<LocalDate> completedDates, List<LocalDate> skippedDates,
+        @Schema(description = "면접 유형. 직무, 인성, 임원, 직무·인성 중 하나. 지정하지 않았으면 null") String interviewType) {
 }

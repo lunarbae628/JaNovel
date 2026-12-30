@@ -98,8 +98,17 @@ public class InterviewController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(extractor.suggest(userId, id, request.answer()));
     }
 
-    @Operation(summary = "예상 질문용 공개 면접 자료 조사", description = "회사명과 직무만 검색한다. 같은 회원·회사·직무의 조사 결과는 7일간 재사용한다.")
-    @ApiResponse(responseCode = "200", description = "근거가 확인된 항목 수")
+    @Operation(summary = "면접 인사이트 조회", description = "내 지원 건의 회사·직무별 조사 상태와 출처를 조회한다. 새 검색을 시작하지 않는다.")
+    @ApiResponse(responseCode = "200", description = "조사 상태와 회사 소식, 직무 과제 및 면접 후기")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요")
+    @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND. 지원 건 없음")
+    @GetMapping("/research")
+    public ResponseEntity<InterviewResearch.View> researchView(@LoginUser long userId, @PathVariable long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(research.view(userId, id));
+    }
+
+    @Operation(summary = "예상 질문용 공개 면접 자료 조사", description = "회사명과 직무만 검색한다. 같은 회원·회사·직무의 조사 결과는 7일간 재사용한다. 이미 조사 중이면 running=true를 반환한다.")
+    @ApiResponse(responseCode = "200", description = "근거가 확인된 항목 수와 기존 조사 진행 여부")
     @ApiResponse(responseCode = "400", description = "잘못된 요청 식별자")
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요")
     @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND. 지원 건 없음")

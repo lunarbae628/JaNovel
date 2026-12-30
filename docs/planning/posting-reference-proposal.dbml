@@ -1,6 +1,6 @@
 Project janovel {
   database_type: 'PostgreSQL'
-  Note: 'Flyway V1~V16 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
+  Note: 'Flyway V1~V18 기반 ERD. 지원 상태의 색·묶음 제약과 지연 제약은 V1 SQL이 기준이다.'
 }
 
 Enum "deadline_kind" {
@@ -55,6 +55,7 @@ Table interview_research {
   company text [not null]
   role text [not null]
   findings jsonb [not null]
+  status varchar(10) [not null, default: 'ready', note: 'running | ready | failed']
   researched_at timestamptz [not null, default: `now()`]
   indexes {
     (user_id, company, role) [pk]
@@ -675,6 +676,7 @@ Table "schedule_items" {
   "application_id" bigint
   "kind" varchar(10) [not null, note: "event | task"]
   "type" varchar(20) [note: "면접·과제·코딩테스트·기타. 마감은 기존 일정만 유지. 지원 건 일정만"]
+  "interview_type" varchar(10) [note: "지원 건에 연결된 면접만. 직무 | 인성 | 임원 | 직무·인성"]
   "title" text [not null]
   "start_date" date
   "end_date" date

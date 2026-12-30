@@ -39,13 +39,16 @@ public class InterviewSuggestions {
         this.json = json;
     }
 
-    private String roundTitle(long user, long application, String round) {
-        var title = jdbc.sql("""
-                SELECT title FROM schedule_items WHERE user_id=:user AND application_id=:app AND type='면접'
+    private record Round(String title, String interviewType) {}
+
+    private Round roundInfo(long user, long application, String round) {
+        var info = jdbc.sql("""
+                SELECT title, coalesce(interview_type,'') FROM schedule_items WHERE user_id=:user AND application_id=:app AND type='면접'
                   AND (cast(:round as varchar) IS NULL OR client_id=:round) LIMIT 1
-                """).param("user", user).param("app", application).param("round", round).query(String.class).optional();
-        if (title.isPresent() != (round != null)) throw new CustomException(INVALID_INTERVIEW_ROUND);
-        return title.orElse("면접");
+                """).param("user", user).param("app", application).param("round", round)
+                .query((row,i) -> new Round(row.getString(1), row.getString(2))).optional();
+        if (info.isPresent() != (round != null)) throw new CustomException(INVALID_INTERVIEW_ROUND);
+        return info.orElse(new Round("면접", ""));
     }
 
     private static final Pattern CONTACT = Pattern.compile(
@@ -124,18 +127,18 @@ public class InterviewSuggestions {
     public QuestionSuggestions generate(long user, long application, Request request) {
         var materials = materials(user, application, request);
         var sources = new LinkedHashMap<>(materials);
-        var findings = research.findings(user, application);
+        var findings = research.view(user, application).findings();
         for (var finding : findings) {
             sources.computeIfAbsent(finding.type(), key -> new ArrayList<>()).add(finding.title() + " · " + finding.point());
         }
-        String round = roundTitle(user, application, request.roundId());
+        var round = roundInfo(user, application, request.roundId());
         var previous = existing(application, request.roundId());
-        var input = Map.of("sources", sources, "round", round, "existing", previous);
+        var input = Map.of("sources", sources, "round", round.title(), "interviewType", round.interviewType(), "existing", previous);
         QuestionSuggestions result;
         try (var slot = slots.acquire()) {
             result = model.suggest(user, json.writeValueAsString(input), research.cancelled(application, request.requestId()));
         }
-        if (!round.equals(roundTitle(user, application, request.roundId()))
+        if (!round.equals(roundInfo(user, application, request.roundId()))
                 || !materials.equals(materials(user, application, request))) {
             throw new CustomException(INTERVIEW_MATERIAL_CHANGED);
         }
