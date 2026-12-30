@@ -4,6 +4,13 @@ import static io.swagger.v3.oas.annotations.enums.ParameterIn.HEADER;
 
 import com.janovel.domain.interview.app.AnswerFlowExtractor;
 import com.janovel.domain.interview.app.InterviewPreparations;
+import com.janovel.domain.interview.app.InterviewSuggestions;
+import com.janovel.domain.interview.app.InterviewResearches;
+import com.janovel.domain.interview.dto.QuestionSuggestions;
+import com.janovel.domain.interview.dto.InterviewResearch;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.janovel.domain.interview.dto.AnswerFlowSuggestion;
 import com.janovel.domain.interview.dto.InterviewPreparationView;
 import com.janovel.domain.interview.dto.InterviewPreparationWrite;
@@ -39,7 +46,13 @@ public class InterviewController {
     private final InterviewPreparations preparations;
     private final AnswerFlowExtractor extractor;
 
-    public InterviewController(InterviewPreparations preparations, AnswerFlowExtractor extractor) {
+    private final InterviewSuggestions suggestions;
+    private final InterviewResearches research;
+
+    public InterviewController(InterviewPreparations preparations, AnswerFlowExtractor extractor,
+                               InterviewSuggestions suggestions, InterviewResearches research) {
+        this.research = research;
+        this.suggestions = suggestions;
         this.preparations = preparations;
         this.extractor = extractor;
     }
@@ -83,6 +96,58 @@ public class InterviewController {
     public ResponseEntity<AnswerFlowSuggestion> suggest(@LoginUser long userId, @PathVariable long id,
             @Valid @RequestBody AnswerFlowSuggestion.Request request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(extractor.suggest(userId, id, request.answer()));
+    }
+
+    @Operation(summary = "면접 인사이트 조회", description = "내 지원 건의 회사·직무별 조사 상태와 출처를 조회한다. 새 검색을 시작하지 않는다.")
+    @ApiResponse(responseCode = "200", description = "조사 상태와 회사 소식, 직무 과제 및 면접 후기")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요")
+    @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND. 지원 건 없음")
+    @GetMapping("/research")
+    public ResponseEntity<InterviewResearch.View> researchView(@LoginUser long userId, @PathVariable long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(research.view(userId, id));
+    }
+
+    @Operation(summary = "예상 질문용 공개 면접 자료 조사", description = "회사명과 직무만 검색한다. 같은 회원·회사·직무의 조사 결과는 7일간 재사용한다. 이미 조사 중이면 running=true를 반환한다.")
+    @ApiResponse(responseCode = "200", description = "근거가 확인된 항목 수와 기존 조사 진행 여부")
+    @ApiResponse(responseCode = "400", description = "잘못된 요청 식별자")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요")
+    @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND. 지원 건 없음")
+    @ApiResponse(responseCode = "409", description = "INTERVIEW_CANCELLED. 조사 취소")
+    @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 분당 10회 초과")
+    @ApiResponse(responseCode = "502", description = "조사 응답 형식 오류")
+    @ApiResponse(responseCode = "503", description = "조사 모델 연결 불가 또는 대기 한도 초과")
+    @ApiResponse(responseCode = "504", description = "조사 시간 초과")
+    @PostMapping("/research")
+    public ResponseEntity<InterviewResearch.Summary> research(@LoginUser long userId, @PathVariable long id,
+            @RequestParam(required=false) UUID requestId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(research.research(userId, id, requestId));
+    }
+
+    @Operation(summary = "면접 조사와 예상 질문 생성 취소", description = "해당 요청의 모델 대기를 종료한다. 이미 처리된 토큰에는 비용이 발생할 수 있다.")
+    @ApiResponse(responseCode = "204", description = "취소 요청 접수")
+    @ApiResponse(responseCode = "400", description = "잘못된 요청 식별자")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요")
+    @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND. 지원 건 없음")
+    @DeleteMapping("/suggestions/{requestId}")
+    public ResponseEntity<Void> cancel(@LoginUser long userId, @PathVariable long id, @PathVariable UUID requestId) {
+        research.cancel(userId, id, requestId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "면접 예상 질문 제안", description = "공고와 직무, 선택한 자소서·이력서·포트폴리오 본문을 바탕으로 질문과 의도, 근거를 제안한다. 질문을 저장하지 않는다.")
+    @ApiResponse(responseCode = "200", description = "해당 회차에 추가할 수 있는 예상 질문 후보")
+    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST 또는 INVALID_INTERVIEW_ROUND. 요청 또는 회차가 잘못됨")
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED. 로그인 필요")
+    @ApiResponse(responseCode = "404", description = "APPLICATION_NOT_FOUND. 지원 건을 찾을 수 없음")
+    @ApiResponse(responseCode = "409", description = "INTERVIEW_MATERIAL_CHANGED 또는 INTERVIEW_CANCELLED. 자료 변경 또는 생성 취소")
+    @ApiResponse(responseCode = "429", description = "TOO_MANY_REQUESTS. 사용자별 60초간 10회 초과")
+    @ApiResponse(responseCode = "502", description = "WRITING_CHAT_FAILED. 모델 응답 형식 오류")
+    @ApiResponse(responseCode = "503", description = "WRITING_CHAT_UNAVAILABLE 또는 AI_BUSY. 모델 연결 불가 또는 대기 한도 초과")
+    @ApiResponse(responseCode = "504", description = "WRITING_CHAT_TIMEOUT. 응답 시간 초과")
+    @PostMapping("/suggestions")
+    public ResponseEntity<QuestionSuggestions> suggestQuestions(@LoginUser long userId, @PathVariable long id,
+            @Valid @RequestBody QuestionSuggestions.Request request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(suggestions.generate(userId, id, request));
     }
 
     private static Long requiredVersion(String ifMatch) {

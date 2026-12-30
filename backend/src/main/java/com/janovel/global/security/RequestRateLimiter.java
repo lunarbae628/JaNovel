@@ -10,7 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class RequestRateLimiter {
-    public enum Target { LINK, IMAGE, CHAT, ANSWER_FLOW, EXPERIENCE_PLAN, MCP, IMPROVEMENT, INSIGHT, DEVICE_APPROVAL }
+    public enum Target { LINK, IMAGE, CHAT, INTERVIEW, INTERVIEW_RESEARCH, ANSWER_FLOW, EXPERIENCE_PLAN, MCP, IMPROVEMENT, INSIGHT, DEVICE_APPROVAL }
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
 

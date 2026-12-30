@@ -67,7 +67,7 @@ export function useInterview(application, enabled) {
       cancelTimer(id);
       timers.current.set(id,setTimeout(()=>save(id).catch(()=>{}),700));
     },
-    flush:()=>save(id),
+    flush:options=>save(id,options),
     discard(applicationId) {
       clearTimeout(timers.current.get(applicationId));
       timers.current.delete(applicationId);

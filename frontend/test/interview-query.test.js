@@ -233,3 +233,16 @@ test('면접 키워드 추출은 AI 자리 대기를 포함해 50초까지 기�
   assert.deepEqual(await api.suggestFlow(3, '답변'), ['부분 실패']);
   assert.equal(options.timeoutMs, 50_000);
 });
+
+test('질문 생성은 현재 회차와 선택한 자료만 요청하며 사용자가 취소할 수 있다',async()=>{
+  const sent=[];
+  const api=interviewApi(async(...params)=>{sent.push(params);return {body:{questions:[{prompt:'질문'}]}}});
+  const signal=new AbortController().signal;
+  assert.deepEqual(await api.suggestQuestions(1,{roundId:'r2',useSubmissions:false},signal),[{prompt:'질문'}]);
+  assert.deepEqual(sent[0].slice(0,3),['POST','/api/applications/1/interview/suggestions',{roundId:'r2',useSubmissions:false}]);
+  assert.equal(sent[0][4].signal,signal);
+  // 모델 응답(75초)과 자리 대기(최대 15초)가 모두 끝나기 전에 브라우저가 끊지 않는다.
+  assert.ok(sent[0][4].timeoutMs > 90_000);
+  await api.saveResume(1,'경력',3);
+  assert.deepEqual(sent[1].slice(0,4),['PUT','/api/applications/1/interview/resume',{body:'경력'},3]);
+});

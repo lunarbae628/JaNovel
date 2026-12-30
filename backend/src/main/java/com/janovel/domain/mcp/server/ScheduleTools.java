@@ -58,7 +58,7 @@ public class ScheduleTools {
             var date = row.getObject("deadline_date", LocalDate.class);
             return new ScheduleItemView("deadline-" + id, row.getLong("version"), id, "event", "마감",
                     row.getString("title"), date, date, row.getObject("deadline_time", LocalTime.class), null,
-                    row.getString("deadline_color"), row.getString("deadline_note"), "none", null, List.of(), List.of());
+                    row.getString("deadline_color"), row.getString("deadline_note"), "none", null, List.of(), List.of(), null);
         }).list();
     }
 
@@ -91,7 +91,7 @@ public class ScheduleTools {
             @McpToolParam(required = false) String note) {
         return guard.run("add_schedule", user -> {
             var write = new ScheduleItemWrite(applicationId, kind, type, title, startDate, endDate, startTime,
-                    endTime, null, note, null, null, null, null);
+                    endTime, null, note, null, null, null, null, null);
             guard.validate(write);
             String id = "mcp-" + McpRequestKeys.sha256(write).substring(0, 32);
             return Map.of("clientId", items.createIfAbsent(user, id, write).clientId());

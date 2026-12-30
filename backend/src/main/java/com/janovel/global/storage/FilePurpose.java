@@ -1,6 +1,8 @@
 package com.janovel.global.storage;
 
 public enum FilePurpose {
+    PORTFOLIO("portfolio"),
+    RESUME("resume"),
     INTERVIEW_RECORDING("interview_recording"),
     POSTING_IMAGE("posting_image");
 

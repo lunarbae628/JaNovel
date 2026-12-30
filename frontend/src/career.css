@@ -525,31 +525,43 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
   .practice-prompt h1 { font-size: 19px; }
 }
 .modal.essay-pdf-modal { display: flex; flex-direction: column; width: 640px; }
-.modal.essay-pdf-modal.is-preview { width: 760px; max-height: min(840px, calc(100dvh - 32px)); background: #f7f7f8; }
+.modal.essay-pdf-modal.is-preview { width: 760px; height: min(1130px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); background: #f7f7f8; }
 .essay-pdf-modal .modal-heading { margin-bottom: 24px; }
 .essay-pdf-modal .modal-heading h2 { font-size: 20px; line-height: 33px; }
 .essay-pdf-modal > .field { margin-bottom: 26px; }
 .essay-scope { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
 .essay-scope .button { min-width: 132px; }
-.essay-preview { display: grid; justify-content: safe center; margin: 6px 0 12px; overflow: auto; }
-.essay-document {
-  width: 448px; min-height: 634px; padding: 38px 35px 35px;
-  border: 1px solid #e4e4e7; background: #fff; color: #302b27;
-  font-size: 12px; line-height: 20px; text-align: left;
+.essay-preview {
+  flex: 1; container-type: size; display: grid; place-items: safe center;
+  overflow: auto; margin: 4px 0 10px;
 }
-.essay-document h3 { margin: 0 0 52px; font-size: 15px; line-height: 20px; font-weight: 700; }
-.essay-document h4 { margin: 0 0 14px; font-size: 12px; line-height: 20px; font-weight: 600; }
+.essay-document {
+  box-sizing: border-box; width: 210mm; min-height: 1122px; padding: 70px 72px;
+  background: #fff; color: #212934; text-align: left; letter-spacing: normal;
+}
+.essay-document h3 {
+  margin: 0 0 var(--essay-title-gap); font: var(--essay-title); color: #192955;
+  line-height: var(--essay-title-height);
+}
+.essay-document h4 { margin: 0 0 var(--essay-heading-gap); font: var(--essay-heading); color: #192955; }
 .essay-document p { margin: 0; }
-.essay-document section + section { margin-top: 23px; }
-.essay-document span { display: block; height: 20px; line-height: 20px; white-space: pre; }
-.essay-page-count { display: flex; justify-content: center; align-items: center; gap: 12px; min-height: 30px; margin-bottom: 14px; color: #666b73; font-size: 12px; }
+.essay-document :is(h4,p) { line-height: var(--essay-line); }
+.essay-document section + section { margin-top: var(--essay-section-gap); }
+.essay-document span { display: block; white-space: pre; }
+.essay-preview .essay-document {
+  zoom: .54; zoom: min(calc(100cqw / 796px), calc(100cqh / 1126px));
+  box-shadow: 0 0 0 1px #e4e4e7;
+}
+.essay-preview.enlarged .essay-document { zoom: .88; }
+.essay-page-count {
+  position: relative; display: flex; justify-content: center; align-items: center; gap: 12px;
+  min-height: 32px; color: #586983; font-size: 13px;
+}
+.essay-page-count .essay-zoom { position: absolute; right: 0; }
+.essay-pdf-modal.is-preview .form-actions { margin-top: 12px; }
 .essay-print { display: none; }
 @media (max-width: 530px) {
-  .essay-preview .essay-document { zoom: .65; }
   .essay-pdf-modal .form-actions .button { min-width: 0; }
-}
-@media (max-width: 355px) {
-  .essay-preview .essay-document { zoom: .54; }
 }
 @media print {
   @page { margin: 0; size: A4; }
@@ -560,14 +572,7 @@ html:has(.career-layout) { scrollbar-gutter: stable; }
   body.essay-printing > :not(.essay-print) { display: none !important; }
   body.essay-printing { margin: 0 !important; overflow: visible !important; }
   body.essay-printing > .essay-print { display: block; }
-  .essay-print .essay-document {
-    width: 210mm; min-height: 0; padding: 67px 62px 62px; border: 0;
-    font-size: 21.2px; line-height: 35.4px; break-inside: avoid; break-after: page; box-shadow: none;
-  }
-  .essay-print .essay-document span { height: 35.4px; line-height: 35.4px; }
-  .essay-print .essay-document h3 { margin-bottom: 92px; font-size: 26.55px; line-height: 35.4px; }
-  .essay-print .essay-document h4 { margin-bottom: 24.8px; font-size: 21.2px; line-height: 35.4px; }
-  .essay-print .essay-document section + section { margin-top: 40.7px; }
+  .essay-print .essay-document { break-inside: avoid; break-after: page; }
   .essay-print .essay-document:last-child { break-after: auto; }
 }
 

@@ -8,6 +8,31 @@ body {letter-spacing:-.015em}
 /* 화면별 스크롤 영역과 키보드 이동은 유지하고 막대만 숨긴다. */
 * {scrollbar-width:none !important}
 ::-webkit-scrollbar {display:none}
+details > summary {list-style:none;cursor:pointer}
+details > summary::marker {content:""}
+details > summary::-webkit-details-marker {display:none}
+/* 아이콘이 없는 펼침 제목에만 접힌 종이 표시를 붙인다. */
+details > summary:not(:has(svg)) {
+  display:flex;align-items:center;gap:7px;width:fit-content;max-width:100%;min-height:32px;
+  font-weight:560;line-height:1.5;overflow-wrap:anywhere;border-radius:5px
+}
+details > summary:not(:has(svg))::after {
+  content:"";flex:none;width:20px;height:20px;border-radius:5px;
+  background:var(--career-active,#eaf1ff) url(./assets/disclosure-fold.svg) center/14px no-repeat
+}
+details[open] > summary:not(:has(svg))::after {transform:scaleY(-1)}
+details > summary:not(:has(svg)):where(:hover,:focus-visible,:active)::after {background-color:#d9e6ff}
+@media (prefers-reduced-motion:no-preference) {
+  details > summary:not(:has(svg))::after {transition:transform .17s ease-out,background-color .15s}
+}
+@media (pointer:coarse) {
+  details > summary:not(:has(svg)) {min-height:44px}
+}
+@media (forced-colors:active) {
+  details > summary:not(:has(svg))::after {
+    forced-color-adjust:none;background:ButtonText;mask:url(./assets/disclosure-fold.svg) center/16px no-repeat
+  }
+}
 .land-logo,.auth-wordmark,.career-wordmark {display:inline-flex;align-items:center;gap:.18em}
 :is(.land-logo,.auth-wordmark,.career-wordmark)::before {
   content:"";width:1.05em;aspect-ratio:1;flex:none;

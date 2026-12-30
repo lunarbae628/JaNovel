@@ -14,15 +14,15 @@ async function viewServer(t) {
   return vite;
 }
 
-async function renderDetail(t,question) {
+async function renderDetail(t,question,rows=[],empty=false) {
   const vite = await viewServer(t);
   const {InterviewDetail} = await vite.ssrLoadModule('/src/pages/Interviews.jsx');
   const client = new QueryClient();
   t.after(()=>client.clear());
-  client.setQueryData(submissionsKey(1),[]);
+  client.setQueryData(submissionsKey(1),rows);
   globalThis.window = {matchMedia:()=>({matches:false})};
   t.after(()=>{delete globalThis.window;});
-  const questions = [
+  const questions = empty ? [] : [
     {id:'a',prompt:'맡은 역할은?',answer:'행사 기획'},
     {id:'b',prompt:'어떤 성과가 있었나요?',answer:'  ',hasRecording:true},
     {id:'c',prompt:'다음에는 어떻게 할 건가요?',answer:''},
@@ -83,4 +83,26 @@ test('오프라인 면접 예시에서는 제출한 글을 읽고 녹음을 해�
   assert.equal((await authorizedFetch(path.replace('first','second'))).status,404);
   await authorizedFetch(path,{method:'DELETE'});
   assert.equal((await authorizedFetch(path)).status,404);
+});
+
+test('질문이 비었을 때 제출본이 없으면 제출본 설정과 공고 기반 질문 생성, 직접 입력을 제시한다', async t => {
+  const html=await renderDetail(t,'',[],true);
+  assert.match(html,/AI 예상 질문 만들기/);
+  assert.match(html,/자소서 없이 예상 질문 만들기/);
+  assert.match(html,/제출본 설정하기/);
+  assert.match(html,/질문 직접 추가/);
+  assert.doesNotMatch(html,/아직 예상 질문이 없어요/);
+});
+
+test('내용이 있는 제출본만 질문 생성 안내에 반영하고 등록된 자소서는 미제출로 처리하지 않는다', async t => {
+  const html=await renderDetail(t,'',[{questionId:5,position:1,body:'실험을 했습니다.'},{questionId:6,position:2,body:'  '}],true);
+  assert.match(html,/제출본 1개 문항/);
+  assert.doesNotMatch(html,/자소서 없이 예상 질문 만들기/);
+});
+
+test('기존 답변이 있으면 목록을 먼저 열고 AI 질문을 추가할 수 있다', async t => {
+  const html=await renderDetail(t,'b');
+  assert.match(html,/AI 예상 질문 만들기/);
+  assert.match(html,/예상 질문 목록/);
+  assert.doesNotMatch(html,/자소서 없이 예상 질문 만들기/);
 });

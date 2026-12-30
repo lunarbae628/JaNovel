@@ -141,7 +141,7 @@ public class DevSeed implements ApplicationRunner {
         for (var event : sample.events()) {
             schedule.save(userId, "event-" + UUID.randomUUID(), null, valid(new ScheduleItemWrite(detail.id(),
                     "event", event.type(), event.title(), event.date(), event.date(), event.time(), null, null,
-                    event.note(), null, null, null, null)));
+                    event.note(), null, null, null, null, null)));
         }
         if (sample.interview() != null) {
             interviews.save(userId, detail.id(), null, valid(sample.interview()));

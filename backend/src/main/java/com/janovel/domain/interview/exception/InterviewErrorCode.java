@@ -4,6 +4,12 @@ import com.janovel.global.exception.ErrorCode;
 import org.springframework.http.HttpStatus;
 
 public enum InterviewErrorCode implements ErrorCode {
+    INVALID_PORTFOLIO(HttpStatus.BAD_REQUEST, "포트폴리오 PDF를 확인해 주세요."),
+    PORTFOLIO_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "포트폴리오 파일을 저장하지 못했어요."),
+    INVALID_RESUME(HttpStatus.BAD_REQUEST, "이력서 PDF와 본문을 확인해 주세요."),
+    RESUME_STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "이력서 파일을 저장하지 못했어요."),
+    INTERVIEW_CANCELLED(HttpStatus.CONFLICT, "질문 생성을 취소했어요."),
+    INTERVIEW_MATERIAL_CHANGED(HttpStatus.CONFLICT, "면접 자료가 바뀌었어요. 내용을 확인한 뒤 다시 시도해 주세요."),
     INVALID_INTERVIEW_ROUND(HttpStatus.BAD_REQUEST, "이 지원 건의 면접 일정을 선택해 주세요."),
     QUESTION_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "면접 질문은 지원 건마다 200개까지 저장할 수 있어요."),
     INTERVIEW_CONFLICT(HttpStatus.CONFLICT, "다른 곳에서 먼저 바뀐 면접 준비예요. 최신 내용을 불러와 주세요."),

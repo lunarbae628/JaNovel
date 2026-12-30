@@ -21,7 +21,7 @@ public class ScheduleItems {
 
     private static final String COLUMNS = """
             client_id, version, application_id, kind, type, title, start_date, end_date, start_time, end_time,
-            color, note, repeat, repeat_until, completed_dates, skipped_dates
+            color, note, repeat, repeat_until, completed_dates, skipped_dates, interview_type
             """;
 
     private final JdbcClient jdbc;
@@ -91,6 +91,7 @@ public class ScheduleItems {
         }
         var update = """
                 UPDATE schedule_items SET type = :type, kind = :kind, title = :title,
+                    interview_type = CASE WHEN :type = '면접' THEN coalesce(:interviewType, interview_type) END,
                     start_date = :startDate, end_date = :endDate, start_time = :startTime, end_time = :endTime,
                     color = :color, note = :note, repeat = :repeat, repeat_until = :repeatUntil,
                     completed_dates = CAST(:completed AS date[]), skipped_dates = CAST(:skipped AS date[]),
@@ -100,12 +101,13 @@ public class ScheduleItems {
                 RETURNING
                 """;
         var saved = jdbc.sql((expected != null && expected > 0 ? update : """
-                INSERT INTO schedule_items (user_id, client_id, application_id, kind, type, title, start_date, end_date,
+                INSERT INTO schedule_items (user_id, client_id, application_id, kind, type, interview_type, title, start_date, end_date,
                     start_time, end_time, color, note, repeat, repeat_until, completed_dates, skipped_dates, version)
-                VALUES (:userId, :clientId, :applicationId, :kind, :type, :title, :startDate, :endDate,
+                VALUES (:userId, :clientId, :applicationId, :kind, :type, :interviewType, :title, :startDate, :endDate,
                     :startTime, :endTime, :color, :note, :repeat, :repeatUntil,
                     CAST(:completed AS date[]), CAST(:skipped AS date[]), 1)
                 ON CONFLICT (user_id, client_id) DO UPDATE SET type = EXCLUDED.type, kind = EXCLUDED.kind,
+                    interview_type = CASE WHEN EXCLUDED.type = '면접' THEN coalesce(EXCLUDED.interview_type, schedule_items.interview_type) END,
                     title = EXCLUDED.title, start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
                     start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time, color = EXCLUDED.color,
                     note = EXCLUDED.note, repeat = EXCLUDED.repeat, repeat_until = EXCLUDED.repeat_until,
@@ -118,6 +120,7 @@ public class ScheduleItems {
                 .param("userId", userId).param("clientId", clientId)
                 .param("applicationId", write.applicationId()).param("kind", write.kind())
                 .param("type", write.applicationId() != null && write.type() == null ? "기타" : write.type())
+                .param("interviewType", write.interviewType())
                 .param("title", write.title()).param("startDate", write.startDate()).param("endDate", write.endDate())
                 .param("startTime", write.startTime()).param("endTime", write.endTime())
                 .param("color", write.color()).param("note", write.note()).param("repeat", write.repeat())
@@ -173,7 +176,7 @@ public class ScheduleItems {
                 row.getObject("end_date", LocalDate.class), row.getObject("start_time", java.time.LocalTime.class),
                 row.getObject("end_time", java.time.LocalTime.class), row.getString("color"), row.getString("note"),
                 row.getString("repeat"), row.getObject("repeat_until", LocalDate.class),
-                dates(row.getArray("completed_dates")), dates(row.getArray("skipped_dates")));
+                dates(row.getArray("completed_dates")), dates(row.getArray("skipped_dates")), row.getString("interview_type"));
     }
 
     private static List<LocalDate> dates(java.sql.Array array) throws SQLException {

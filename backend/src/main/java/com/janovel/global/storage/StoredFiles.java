@@ -65,6 +65,11 @@ public class StoredFiles {
         return jdbc.sql("""
                 SELECT %s FROM stored_files
                 WHERE delete_requested_at IS NOT NULL OR (status = 'uploading' AND created_at < :before)
+                   OR (purpose = 'portfolio' AND status = 'ready'
+                       AND NOT EXISTS (SELECT 1 FROM application_portfolios WHERE file_id = stored_files.id))
+                   OR (purpose = 'resume' AND status = 'ready'
+                       AND NOT EXISTS (SELECT 1 FROM default_resumes WHERE file_id = stored_files.id)
+                       AND NOT EXISTS (SELECT 1 FROM interview_resumes WHERE file_id = stored_files.id))
                 ORDER BY COALESCE(delete_requested_at, created_at), id
                 LIMIT :limit
                 """.formatted(COLUMNS))

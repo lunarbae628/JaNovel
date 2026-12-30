@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {scheduleApi, scheduleBody, eventBody, scheduleFromView, eventFromView, visibleSchedule, createScheduleWriter} from '../src/schedule-query.js';
 
 const item = {id:'s1', kind:'task', title:'운동', start:'2026-12-10', end:'2026-12-10', time:'09:00', endTime:'10:00', color:'green', note:'매일', repeat:true, repeatUntil:'2026-12-20', completed:['2026-12-10'], skipped:['2026-12-11']};
+test('지원 건의 면접 유형은 제목과 따로 왕복하고 다른 채용 절차로 바꾸면 제거한다',()=>{
+  const event=eventFromView({clientId:'r',applicationId:1,title:'최종 대화',type:'면접',interviewType:'직무·인성'});
+  assert.equal(event.interviewType,'직무·인성');
+  assert.equal(eventBody(event,1).interviewType,'직무·인성');
+  assert.equal(eventBody({...event,type:'과제'},1).interviewType,undefined);
+});
+
 function server() {
   const calls = [], rows = new Map();
   return {calls, rows, send: async (method, path, body, version) => {

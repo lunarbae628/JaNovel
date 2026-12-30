@@ -30,7 +30,6 @@
   color:var(--ink); word-break:keep-all; overflow-wrap:anywhere;
 }
 .editor-page .record-tools { display:flex; flex:none; align-items:center; gap:2px; }
-.modal.essay-submissions-modal { width: 760px; }
 .essay-submission-section { padding-block: 14px; border-top: 1px solid var(--border); }
 .essay-submission-heading {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px;
@@ -191,8 +190,8 @@
 .posting-source-submit.button {min-height:46px;padding-inline:17px;justify-content:center}
 .posting-image-actions {display:flex;justify-content:flex-end;margin-top:14px}
 .posting-source-card .notice {margin:12px 0 0}
-.posting-original summary { width: fit-content; cursor: pointer; color: var(--primary); }
-.posting-original > :not(summary) { margin-top: 12px; }
+.detail-main .image-details { margin-top: 12px; }
+.detail-main .image-details summary { margin-bottom: 8px; font-size: 14px; color: var(--primary); }
 .posting-save-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .posting-review-buttons .button { min-height: 42px; }
 @media (max-width: 980px) {

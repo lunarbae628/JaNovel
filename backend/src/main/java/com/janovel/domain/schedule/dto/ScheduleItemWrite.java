@@ -1,6 +1,7 @@
 package com.janovel.domain.schedule.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
@@ -30,7 +31,9 @@ public record ScheduleItemWrite(
         @Pattern(regexp = "none|daily|weekly") String repeat,
         @Schema(description = "반복 종료일") LocalDate repeatUntil,
         @Schema(description = "완료한 날짜. 최대 1,000개") @Size(max = 1000) List<@NotNull LocalDate> completedDates,
-        @Schema(description = "건너뛴 날짜. 최대 1,000개") @Size(max = 1000) List<@NotNull LocalDate> skippedDates) {
+        @Schema(description = "건너뛴 날짜. 최대 1,000개") @Size(max = 1000) List<@NotNull LocalDate> skippedDates,
+        @Schema(description = "지원 건 면접 유형. 기존 일정에서 생략하면 기존 값을 유지한다.", allowableValues = {"직무", "인성", "임원", "직무·인성"})
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Pattern(regexp = "직무|인성|임원|직무·인성") String interviewType) {
 
     public ScheduleItemWrite {
         title = title == null ? null : title.strip();
@@ -39,6 +42,13 @@ public record ScheduleItemWrite(
         repeat = repeat == null ? "none" : repeat;
         completedDates = completedDates == null ? List.of() : completedDates;
         skippedDates = skippedDates == null ? List.of() : skippedDates;
+    }
+
+    @JsonIgnore
+    @Schema(hidden = true)
+    @AssertTrue(message = "면접 유형은 지원 건에 연결된 면접 일정에만 설정할 수 있어요.")
+    public boolean isInterviewTypeValid() {
+        return interviewType == null || (applicationId != null && "면접".equals(type));
     }
 
     @JsonIgnore

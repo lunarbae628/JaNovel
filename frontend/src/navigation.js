@@ -20,7 +20,7 @@ export function clickedRoute(event) {
 }
 
 const routeIndex = () => history.state?.routeIndex ?? 0;
-const beforeHistoryChange = 'janovel:beforehistorychange';
+export const beforeHistoryChange = 'janovel:beforehistorychange';
 
 export function useHistoryWarning(dirty, message) {
   useEffect(() => {

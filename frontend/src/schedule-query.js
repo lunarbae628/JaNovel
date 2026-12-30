@@ -18,6 +18,7 @@ export function scheduleBody(item) {
 export function eventBody(event, serverApplicationId) {
   return {
     applicationId: serverApplicationId, kind: 'event', type: event.type, title: event.title,
+    ...(event.type === '면접' && event.interviewType && {interviewType:event.interviewType}),
     startDate: event.date || null, endDate: event.endDate || event.date || null,
     startTime: event.time || null, endTime: event.endTime || null,
     color: event.color || 'default', note: event.note ?? '', repeat: 'none', repeatUntil: null,
@@ -39,6 +40,7 @@ export function scheduleFromView(view) {
 export function eventFromView(view) {
   const date = view.startDate || '';
   const event = {id: view.clientId, title: view.title, type: view.type ?? '기타', date, time: date ? hhmm(view.startTime) || '' : '', note: view.note ?? ''};
+  if (view.type === '면접' && view.interviewType) event.interviewType = view.interviewType;
   if (date && view.endDate && view.endDate !== date) event.endDate = view.endDate;
   if (date && view.endTime) event.endTime = hhmm(view.endTime);
   if (view.color && view.color !== 'default') event.color = view.color;

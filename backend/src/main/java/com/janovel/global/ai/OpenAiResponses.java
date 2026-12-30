@@ -7,6 +7,8 @@ import java.net.http.HttpTimeoutException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.concurrent.ExecutionException;
+import java.util.function.BooleanSupplier;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
@@ -46,6 +48,12 @@ public class OpenAiResponses {
     /** `userId`가 `null`이면 사용자 없이 기록한다. 호출 결과는 도메인별 출력 검증 전에 확정한다. 미완료나 잘못된 출력에도 비용이 든다. */
     public Result send(HttpClient client, HttpRequest request, Long userId, String feature, String model, String effort)
             throws InterruptedException, ExecutionException, TimeoutException {
+        return send(client, request, userId, feature, model, effort, null);
+    }
+
+    public Result send(HttpClient client, HttpRequest request, Long userId, String feature, String model, String effort,
+                       BooleanSupplier cancelled) throws InterruptedException, ExecutionException, TimeoutException {
+        if (cancelled != null && cancelled.getAsBoolean()) throw new CancellationException();
         long deadline = System.nanoTime() + request.timeout().orElseThrow().toNanos();
         if (Thread.interrupted()) throw new InterruptedException();
         if (deadline - System.nanoTime() <= 0) throw new TimeoutException();
@@ -57,7 +65,20 @@ public class OpenAiResponses {
             var call = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
             HttpResponse<String> response;
             try {
-                response = call.get(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                while (true) {
+                    long left = deadline - System.nanoTime();
+                    if (left <= 0) throw new TimeoutException();
+                    try {
+                        response = call.get(cancelled == null ? left : Math.min(left, TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS);
+                        break;
+                    } catch (TimeoutException e) {
+                        if (cancelled == null || deadline - System.nanoTime() <= 0) throw e;
+                        if (cancelled.getAsBoolean()) throw new CancellationException();
+                    }
+                }
+            } catch (RuntimeException exception) {
+                call.cancel(true);
+                throw exception;
             } catch (TimeoutException | InterruptedException exception) {
                 call.cancel(true);
                 if (exception instanceof TimeoutException) {

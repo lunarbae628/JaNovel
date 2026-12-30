@@ -1,6 +1,7 @@
 import {serverErrorMessage} from '../server-errors.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {QuestionSubmissions} from './Editor.jsx';
+import {SubmissionDocuments} from './Editor.jsx';
+import InterviewTypeField from '../components/InterviewTypeField.jsx';
 import {Plus,ChevronRight,Search,Trash2,Ellipsis,FileText,Pencil,List,Columns3} from 'lucide-react';
 import {BackLink,IconButton,Modal,Field,Notice,Toast,Empty,ApplyLink,dateLabel} from '../components/UI.jsx';
 import Dropdown from '../components/Dropdown.jsx';
@@ -283,7 +284,7 @@ export function Applications({profile, register, postingEntry, setBoardPreferenc
 
 export function EventForm({event, allowUndated = false, fixedType, suggestedTitle = '', children, onSubmit, onClose, onReload, submitDisabled = false}) {
   const [data, setData] = useState(() => ({
-    id:uid('event'), version:0, type: fixedType || '면접', date: '', time: '', note: '', ...event,
+    id:uid('event'), version:0, type: fixedType || '면접', interviewType:event?.id ? undefined : '직무', date: '', time: '', note: '', ...event,
   }));
   const [error, setError] = useState('');
   const [conflict,setConflict]=useState(false);
@@ -305,16 +306,21 @@ export function EventForm({event, allowUndated = false, fixedType, suggestedTitl
     try {
     if (data.deadline) await onSubmit({deadline: true, title, date, time: date ? time : '', note});
     else await onSubmit({id: data.id, version:data.version, date, time: date ? time : '', title, type, note,
+      ...(type === '면접' && data.interviewType && {interviewType:data.interviewType}),
       ...(date && endDate !== date && {endDate}), ...(date && endTime && {endTime}), ...(data.color && {color: data.color})});
     } catch (cause) {setError(serverErrorMessage(cause));setConflict(cause.status===409);}
   }
 
+  const interviewType = !data.deadline && data.type === '면접' &&
+    <InterviewTypeField illustrated={fixedType === '면접'} value={data.interviewType} onChange={value => change('interviewType',value)}/>;
   return <form onSubmit={submit}>
+    {fixedType && interviewType}
     {children}
     <Field label="일정 제목"><input value={data.title ?? suggestedTitle} onChange={e => change('title', e.target.value)}
       maxLength={100} required/></Field>
     {!fixedType && !data.deadline && <Dropdown field label="종류" value={data.type}
       options={[...new Set([...applicationEventTypes, data.type])]} onChange={value => change('type', value)}/>}
+    {!fixedType && interviewType}
     <div className="form-grid">
       <Field label={hasEnd ? '시작일' : dateOptional ? '날짜 (선택)' : '날짜'}>
         <input type="date" value={data.date} onChange={e => {
@@ -467,12 +473,11 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
         </div></div>
         <div className="detail-actions">
           <ApplyLink url={safeUrl(a.url)}/>
-          {a.questions.length > 0 && <>
-            <button type="button" className="button" disabled={occupied} onClick={() => navigate(applicationSubmissionsPath(a.id))}>
-              <FileText size={15} aria-hidden="true"/> 제출본
-            </button>
-            <button type="button" className="button primary" disabled={occupied} onClick={() => navigate(writingPath(a))}>자소서 작성</button>
-          </>}
+          <button type="button" className="button" disabled={occupied} onClick={() => navigate(applicationSubmissionsPath(a.id))}>
+            <FileText size={15} aria-hidden="true"/> 제출 서류
+          </button>
+          {a.questions.length > 0 && <button type="button" className="button primary" disabled={occupied}
+            onClick={() => navigate(writingPath(a))}>자소서 작성</button>}
         </div>
       </div>
       {query.get('image') === 'failed' && <Notice type="error">공고 이미지를 올리지 못했어요</Notice>}
@@ -535,6 +540,6 @@ export function Detail({application:a, query, navigate, save, schedules, reloadA
       </section>
     </aside>
   </main>
-  {submissionsOpen(query) && <QuestionSubmissions application={a} currentQuestion={a.questions[0]} onClose={() => navigate('/application/' + a.id)}/>}
+  {submissionsOpen(query) && <SubmissionDocuments application={a} currentQuestion={a.questions[0]} onClose={() => navigate('/application/' + a.id)}/>}
   </>;
 }
