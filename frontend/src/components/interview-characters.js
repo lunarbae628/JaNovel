@@ -76,16 +76,18 @@ export function mountInterviewers(host) {
   }
   const actors=Array.from(host.querySelectorAll('input'),input=>portrait(scene,input));
   let last=0,ticket=0,pointer,hovered,until=0;
-  function draw(now) {
-    const weight=1-Math.exp(-Math.min(.045,(now-last)/1000)/.085);
-    last=now;
-    const bounds=host.getBoundingClientRect();
+  function pose(now,weight,bounds) {
     for(const actor of actors){
       const dx=pointer ? .72*Math.atan((pointer.x-bounds.left-actor.cx)/Math.max(135,innerWidth*.12)) : 0;
       const dy=pointer ? .72*Math.atan((pointer.y-bounds.top-actor.cy)/Math.max(115,innerHeight*.17)) : 0;
       actor.pose(dx,dy,actor===hovered,Math.min(1.6,(now-actor.entered)/1000),weight);
     }
     render();
+  }
+  function draw(now) {
+    const weight=1-Math.exp(-Math.min(.045,(now-last)/1000)/.085);
+    last=now;
+    pose(now,weight,host.getBoundingClientRect());
     ticket=now<until ? requestAnimationFrame(draw) : 0;
   }
   function resize() {
@@ -103,9 +105,8 @@ export function mountInterviewers(host) {
       actor.cx=img.left-rect.left+img.width/2;
       actor.cy=img.top-rect.top+img.height/2;
       actor.root.position.set(actor.cx*units-w,h-actor.cy*units,0);
-      actor.pose(0,0,false,0,1);
     }
-    render();
+    pose(performance.now(),1,rect);
   }
   function react(input) {
     const now=performance.now();
@@ -123,11 +124,20 @@ export function mountInterviewers(host) {
   function reset(){pointer=null;react(null);}
   const events=new AbortController(),options={signal:events.signal,passive:true};
   window.addEventListener('pointermove',track,options);
+  // 창을 다시 넓혀 커서가 카드 위로 돌아와도 pointermove는 발생하지 않는다.
+  window.addEventListener('pointerover',track,options);
+  window.addEventListener('resize',()=>{
+    if(pointer)react(document.elementFromPoint(pointer.x,pointer.y));
+  },options);
   window.addEventListener('blur',reset,options);
   window.addEventListener('pointercancel',reset,options);
   document.documentElement.addEventListener('pointerleave',reset,options);
   host.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){pointer=null;react(e.target);}},options);
-  host.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))react(e.target);},options);
+  host.addEventListener('focusin',e=>{
+    if(!e.target.matches(':focus-visible'))return;
+    pointer=null;
+    react(e.target);
+  },options);
   host.addEventListener('change',e=>react(e.target),options);
   host.addEventListener('focusout',reset,options);
   canvas.addEventListener('webglcontextlost',()=>dispose(),options);

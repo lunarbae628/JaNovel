@@ -152,6 +152,16 @@ export default function InterviewSuggestions({applicationId, round, limit, api, 
     setRequest(null);
   }
 
+  const interviewType = round?.interviewType;
+  const generation = request || result;
+  const typeChanged = generation && generation.interviewType !== interviewType;
+  useEffect(() => {
+    if (!typeChanged) return;
+    cancel();
+    setResult(null);
+    setError('면접 유형이 바뀌었어요. 새 유형으로 질문을 다시 만들어 주세요.');
+  }, [typeChanged]);
+
   async function generate() {
     if (active.current || !limit || !submissions.isSuccess) return;
     const controller = new AbortController();
@@ -170,7 +180,7 @@ export default function InterviewSuggestions({applicationId, round, limit, api, 
       ...(includeResume && {resumeVersion:resume.data.version}),
       ...(includePortfolio && {portfolioVersion}),
     };
-    setRequest({started, researching:true});
+    setRequest({started, interviewType, researching:true});
     try {
       try {
         const report = await api.research(applicationId,requestId,controller.signal);
@@ -178,15 +188,16 @@ export default function InterviewSuggestions({applicationId, round, limit, api, 
           ? '웹 조사를 완료하지 못해 준비된 자료로 질문을 만들었어요.'
           : '공개 자료를 찾지 못해 준비된 자료로 질문을 만들었어요.');
       } catch (e) {
-        if (controller.signal.aborted || ![502,503,504].includes(e.status)) throw e;
-        setNotice('웹 조사를 완료하지 못해 준비된 자료로 질문을 만들었어요.');
+        if (controller.signal.aborted || ![429,502,503,504].includes(e.status)) throw e;
+        setNotice(e.status === 429 ? '웹 조사 요청 한도에 도달해 준비된 자료로 질문을 만들었어요.'
+          : '웹 조사를 완료하지 못해 준비된 자료로 질문을 만들었어요.');
       } finally {
         void client.invalidateQueries({queryKey:['interview-research',applicationId]});
       }
       if (controller.signal.aborted) return;
-      setRequest({started, documents, researching:false});
+      setRequest({started, interviewType, documents, researching:false});
       const items = await api.suggestQuestions(applicationId,selection,controller.signal);
-      if (!controller.signal.aborted) setResult({items, selection});
+      if (!controller.signal.aborted) setResult({items, selection, interviewType});
     } catch (e) {
       if (controller.signal.aborted) return;
       if (e.name === 'TimeoutError') controller.abort();
@@ -208,7 +219,7 @@ export default function InterviewSuggestions({applicationId, round, limit, api, 
     }
   }
 
-  if (result) {
+  if (result && !typeChanged) {
     const {items, selection} = result;
     const changed = [];
     const versions = selection.submissionVersions;

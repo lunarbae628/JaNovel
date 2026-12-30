@@ -493,10 +493,25 @@ export function InterviewDetail({application, record, query, navigate, onChange,
       finishPrompt(false);
       preparation.flush().catch(() => {});
     }
+    // 입력란을 벗어나기 전에는 저장 대기열에 질문이 없어 일반 이탈 처리에서 보이지 않는다.
+    function saveBeforeUnload(event) {
+      const prompt = editing.prompt.trim();
+      if (!prompt || settledEdit.current === editing || (!addingQuestion && (!question || prompt === question.prompt))) return;
+      if (event.type === 'beforeunload') {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+      finishPrompt(false);
+      preparation.flush({keepalive:true}).catch(() => {});
+    }
     if (hiddenDraft || answerOnly) document.addEventListener('click', followLink, true);
+    window.addEventListener('beforeunload', saveBeforeUnload);
+    window.addEventListener('pagehide', saveBeforeUnload);
     window.addEventListener(beforeHistoryChange, saveBeforeHistoryChange);
     return () => {
       document.removeEventListener('click', followLink, true);
+      window.removeEventListener('beforeunload', saveBeforeUnload);
+      window.removeEventListener('pagehide', saveBeforeUnload);
       window.removeEventListener(beforeHistoryChange, saveBeforeHistoryChange);
     };
   });
