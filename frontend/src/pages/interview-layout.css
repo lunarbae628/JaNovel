@@ -15,6 +15,26 @@
 .modal:is(.interview-import, .interview-modal) { border-radius: 10px; }
 .career-content:is(.interview-list, .interview-content) :is(.company-initial, .career-button),
 .modal:is(.interview-import, .interview-modal) .button { border-radius: 8px; }
+.modal.interview-modal.interview-create { width: 680px; }
+.modal.interview-create { padding: 26px; max-height: calc(100dvh - 48px); }
+.interview-create .modal-heading { margin-bottom: 21px; }
+.interview-create .modal-heading .icon-button { color: var(--ink); }
+.interview-create > form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 16px; }
+.interview-create form > * { grid-column: 1 / -1; }
+.interview-create form > :is(.dropdown, .dropdown + .field) { grid-column: auto; }
+.interview-create :is(.field, .interview-type, .form-actions) { min-width: 0; margin: 0; }
+.interview-create .interview-type { margin-bottom: 4px; }
+.interview-create .form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.interview-create .dropdown-trigger { border-radius: 8px; }
+.interview-create .field input { min-width: 0; min-height: 40px; }
+.interview-create .field textarea { height: 70px; }
+.interview-create .form-actions { margin-top: 4px; }
+@media (max-width: 580px) {
+  .modal.interview-create { padding: 16px; max-height: calc(100dvh - 28px); }
+  .interview-create .modal-heading { margin-bottom: 14px; }
+  .interview-create > form { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .interview-create .form-grid { gap: 10px; }
+}
 .interview-spotlight {
   position: relative; isolation: isolate; overflow: hidden;
   display: flex; align-items: center; gap: clamp(20px, 3vw, 56px); padding: 20px;

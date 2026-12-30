@@ -1,0 +1,38 @@
+.interview-type { min-width: 0; border: 0; padding: 0; margin: 0 0 20px; }
+.interview-type legend { padding: 0; margin-bottom: 7px; color: #43526e; font-size: 13px; font-weight: 580; }
+.interview-type legend b { color: #dc4355; }
+.interview-type label { position: relative; min-width: 0; }
+.interview-type label input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.interview-type input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+.interview-segments { display: grid; grid-template-columns: repeat(3,1fr) 1.35fr; border-radius: 8px; background: var(--career-surface, #f1f5fb); padding: 3px; gap: 2px; }
+.interview-segments label span { display: grid; place-items: center; min-height: 36px; border: 1px solid transparent; border-radius: 6px; color: var(--hint); font-size: 13px; white-space: nowrap; }
+.interview-segments label:hover span { color: var(--primary); }
+.interview-segments input:checked + span { color: var(--primary); font-weight: 680; background: white; border-color: var(--line); }
+
+.interview-choices { position: relative; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.interview-choices input { z-index: 1; }
+.interview-choices canvas { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; }
+.interview-choice {
+  display: flex; flex-direction: column; align-items: center; padding: 18px 4px 16px;
+  border: 1px solid #d6dfed; border-radius: 10px; color: var(--ink); cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+.interview-choice img { display: block; width: min(100%,100px); height: auto; aspect-ratio: 1; }
+.interview-choices:has(canvas) img { opacity: 0; }
+.interview-choice strong { margin-top: 12px; font-size: 16px; font-weight: 700; line-height: 1.4; letter-spacing: -.035em; }
+.interview-choice small { margin-top: 3px; line-height: 1.45; font-size: 13px; color: var(--hint); }
+.interview-choice > svg {
+  position: absolute; top: 9px; right: 9px; padding: 4px; border-radius: 50%; color: white; background: #3062cf;
+}
+.interview-choices label:hover .interview-choice { border-color: #86a6e7; background: #f8faff; }
+.interview-choices input:checked + .interview-choice {
+  background: #f1f6ff; border-color: #3062cf; box-shadow: inset 0 0 0 1px #3062cf;
+}
+@media (max-width: 580px) {
+  .interview-choices { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .interview-choice { padding: 9px 4px; }
+  .interview-choice img { width: 68px; }
+  .interview-choice strong { font-size: 14px; margin-top: 3px; }
+  .interview-choice small { font-size: 12px; margin-top: 1px; }
+  .interview-choice > svg { top: 6px; right: 6px; width: 18px; height: 18px; padding: 3px; }
+}

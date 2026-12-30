@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {BriefcaseBusiness, Check, ChevronRight, Clock3, ContactRound, CornerDownRight, ExternalLink, FileText, Pause, Play, Plus} from 'lucide-react';
 import {Notice} from './UI.jsx';
 import {timecode} from '../interview.js';
@@ -8,7 +8,7 @@ import reader from '../assets/interview-reader.webp';
 import './interview-suggestions.css';
 
 const sources = {posting:'채용 공고', essay:'제출 자소서', resume:'이력서', portfolio:'포트폴리오', insight:'공고 인사이트',
-  strategy:'내 지원 전략', company:'회사 자료', review:'면접 후기'};
+  strategy:'내 지원 전략', company:'회사 자료', role:'직무 과제', review:'면접 후기'};
 const wave = Array.from({length:38}, (_, i) =>
   <i key={i} style={{height:4 + 18 * (1 + Math.sin(i * .55)), animationDelay:-i * .14 + 's'}}/>);
 
@@ -57,7 +57,7 @@ function Elapsed({started}) {
   return <span className="suggestion-time" role="timer"><Clock3 size={16}/>{timecode(seconds)} 경과</span>;
 }
 
-function Review({items, limit, onAdd, onSource, onBack, notice}) {
+function Review({items, limit, onAdd, onSource, onBack, notice, changed}) {
   const [checked, setChecked] = useState([]);
   const [error, setError] = useState('');
   const chosen = items.filter((_, i) => checked.includes(i)).map(item => item.prompt);
@@ -67,7 +67,9 @@ function Review({items, limit, onAdd, onSource, onBack, notice}) {
     <header>
       <div>
         <h2>{items.length ? <>예상 질문 <span>{items.length}</span></> : '이번 회차에 이미 있는 질문이에요'}</h2>
-        {items.length > 0 && <p>{notice || '이번 면접에서 연습할 질문을 선택하세요.'}</p>}
+        {items.length > 0 && <p>출제 가능성과 중요도를 고려해 연습 우선순위를 정했어요.</p>}
+        {notice && <p>{notice}</p>}
+        {changed.length > 0 && <p role="status">질문을 만든 뒤 {changed.map(key => sources[key]).join(' · ')} 내용이 바뀌었어요. 새 내용을 반영하려면 돌아가서 다시 만들어 주세요.</p>}
       </div>
       {items.length > 0 && <button type="button" className="text-button" disabled={!chosen.length && !limit}
         onClick={() => setChecked(all || full ? [] : items.map((_,i) => i).slice(0,limit))}>
@@ -87,7 +89,8 @@ function Review({items, limit, onAdd, onSource, onBack, notice}) {
         </label>
         <div className="suggestion-rationale">
           <p>{intent}</p>
-          {url ? <a href={url} target="_blank" rel="noreferrer" title={title}>
+          {changed.includes(source) ? <small>이전 {sources[source]} “{quote}”</small> :
+          url ? <a href={url} target="_blank" rel="noreferrer" title={title}>
             <b>{sources[source]} 요약</b><span>{quote} <ExternalLink size={13}/></span>
           </a> : <button type="button" onClick={() => onSource(['essay','resume','portfolio'].includes(source) ? source : 'company')}>
             <b>{sources[source]}</b><span>“{quote}” <ChevronRight size={13}/></span></button>}
@@ -121,6 +124,7 @@ function DocumentChoice({label, icon:Icon, query, description, checked, onChange
 export default function InterviewSuggestions({applicationId, round, limit, api, submissions, count, resume,
   onResume, onEssay, onPortfolio, onAdd, onSource, congratulation}) {
   const active = useRef(null);
+  const client = useQueryClient();
   const [request, setRequest] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -170,15 +174,19 @@ export default function InterviewSuggestions({applicationId, round, limit, api, 
     try {
       try {
         const report = await api.research(applicationId,requestId,controller.signal);
-        if (!controller.signal.aborted && report.count === 0) setNotice('공개 자료를 찾지 못해 준비된 자료로 질문을 만들었어요.');
+        if (!controller.signal.aborted && report.count === 0) setNotice(report.failed
+          ? '웹 조사를 완료하지 못해 준비된 자료로 질문을 만들었어요.'
+          : '공개 자료를 찾지 못해 준비된 자료로 질문을 만들었어요.');
       } catch (e) {
         if (controller.signal.aborted || ![502,503,504].includes(e.status)) throw e;
         setNotice('웹 조사를 완료하지 못해 준비된 자료로 질문을 만들었어요.');
+      } finally {
+        void client.invalidateQueries({queryKey:['interview-research',applicationId]});
       }
       if (controller.signal.aborted) return;
       setRequest({started, documents, researching:false});
       const items = await api.suggestQuestions(applicationId,selection,controller.signal);
-      if (!controller.signal.aborted) setResult(items);
+      if (!controller.signal.aborted) setResult({items, selection});
     } catch (e) {
       if (controller.signal.aborted) return;
       if (e.name === 'TimeoutError') controller.abort();
@@ -200,8 +208,17 @@ export default function InterviewSuggestions({applicationId, round, limit, api, 
     }
   }
 
-  if (result) return <div className="interview-suggestions"><Review items={result} limit={limit} onAdd={onAdd}
-    onSource={onSource} notice={notice} onBack={() => setResult(null)}/></div>;
+  if (result) {
+    const {items, selection} = result;
+    const changed = [];
+    const versions = selection.submissionVersions;
+    if (versions && (Object.keys(versions).length !== Math.min(rows.length,30) ||
+        rows.slice(0,30).some(row => versions[row.questionId] !== row.updatedAt))) changed.push('essay');
+    if (selection.resumeVersion != null && selection.resumeVersion !== resume.data?.version) changed.push('resume');
+    if (selection.portfolioVersion != null && selection.portfolioVersion !== portfolio.data?.version) changed.push('portfolio');
+    return <div className="interview-suggestions"><Review items={items} limit={limit} onAdd={onAdd}
+      onSource={onSource} notice={notice} changed={changed} onBack={() => setResult(null)}/></div>;
+  }
   const disabled = limit <= 0 || resume.isPending || portfolio.isPending || !submissions.isSuccess;
   return <section className="interview-suggestions">
     <div className="suggestion-stage">

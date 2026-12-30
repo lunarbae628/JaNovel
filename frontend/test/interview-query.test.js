@@ -241,6 +241,8 @@ test('질문 생성은 현재 회차와 선택한 자료만 요청하며 사용�
   assert.deepEqual(await api.suggestQuestions(1,{roundId:'r2',useSubmissions:false},signal),[{prompt:'질문'}]);
   assert.deepEqual(sent[0].slice(0,3),['POST','/api/applications/1/interview/suggestions',{roundId:'r2',useSubmissions:false}]);
   assert.equal(sent[0][4].signal,signal);
+  // 모델 응답(75초)과 자리 대기(최대 15초)가 모두 끝나기 전에 브라우저가 끊지 않는다.
+  assert.ok(sent[0][4].timeoutMs > 90_000);
   await api.saveResume(1,'경력',3);
   assert.deepEqual(sent[1].slice(0,4),['PUT','/api/applications/1/interview/resume',{body:'경력'},3]);
 });

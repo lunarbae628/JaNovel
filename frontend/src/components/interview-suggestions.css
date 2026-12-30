@@ -73,11 +73,31 @@
   .suggestion-document { padding: 11px 14px; }
   .suggestion-document small { margin-top: 1px; }
 }
-.interview-source-types { container: material-tabs / inline-size; }
-@container material-tabs (max-width:365px) {
+.interview-source-types { container: material-tabs / inline-size; flex-wrap: wrap; }
+.interview-source-types button { white-space: nowrap; }
+@container material-tabs (max-width:435px) {
   .interview-source-types button svg { display: none; }
   .interview-source-types button { font-size: 12px; }
 }
+@container material-tabs (max-width:330px) {
+  .interview-source .interview-source-types button { flex-basis: calc(50% - 2px); }
+}
+.interview-focus {
+  container-type: inline-size; display: flex; align-items: center; gap: 6px;
+  padding: 14px 8px 14px 16px; margin-top: 14px; border-radius: 8px;
+  background: linear-gradient(110deg, #f5f9ff, #e5efff);
+}
+.interview-focus h3 { font-size: 13px; color: var(--primary); line-height: 1.5; }
+.interview-focus p { margin-top: 5px; font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.55; word-break: keep-all; text-wrap: pretty; }
+.interview-focus img { display: block; width: clamp(72px,30cqw,118px); height: auto; flex: none; }
+.interview-findings h3 { display: flex; align-items: center; gap: 7px; }
+.interview-findings h3 svg { color: var(--primary); flex: none; }
+.interview-findings small { display: block; margin-top: 8px; color: var(--hint); font-size: 12px; line-height: 1.6; }
+.interview-findings > div { margin-top: 8px; }
+.interview-findings p { font-size: 14px; color: var(--career-ink); line-height: 1.7; margin: 0 0 4px; word-break: keep-all; }
+.interview-findings a { color: var(--primary); font-size: 13px; line-height: 1.65; }
+.interview-findings a:hover { text-decoration: underline; }
+.interview-findings svg { vertical-align: -2px; }
 @container (min-width:960px) {
   .suggestion-stage { padding: 44px max(7%,(100% - 980px)/2); grid-template-columns: minmax(0,1fr) 44%; }
   .suggestion-stage p { max-width: 40ch; font-size: 17px; }
@@ -127,6 +147,7 @@
 .suggestion-follow svg { flex: none; margin-top: 3px; color: #899dbd; }
 .suggestion-rationale { padding-left: var(--review-gutter); border-left: 1px solid var(--line); }
 .suggestion-rationale p { font-size: 14px; color: #435674; margin: 0; }
+.suggestion-rationale small { display: block; margin-top: 9px; color: var(--hint); font-size: 13px; overflow-wrap: anywhere; }
 .suggestion-rationale :is(button,a) {
   display: flex; gap: 8px; align-items: baseline; margin-top: 9px; color: var(--primary); font-size: 13px;
   line-height: 1.55; text-align: left; overflow-wrap: anywhere;

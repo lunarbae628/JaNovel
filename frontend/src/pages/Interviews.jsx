@@ -10,6 +10,7 @@ import PanelResizer from '../components/PanelResizer.jsx';
 import AnswerRecording from '../components/AnswerRecording.jsx';
 import {AnswerFlow, FlowKeywords} from '../components/AnswerFlow.jsx';
 import InterviewSuggestions from '../components/InterviewSuggestions.jsx';
+import InterviewInsights from '../components/InterviewInsights.jsx';
 import {SubmissionDocuments} from './Editor.jsx';
 import {ResumeSource, resumeKey} from '../components/InterviewResume.jsx';
 import janovelAI from '../assets/janovel-ai.svg';
@@ -56,7 +57,7 @@ function AddInterview({applications, onSave, onClose}) {
   const rounds = application ? interviewRounds(application) : [];
   const next = Math.max(0, ...rounds.map(round => round.number)) + 1;
   const [saving, setSaving] = useState(false);
-  return <Modal title="면접 추가" onClose={onClose} className="interview-modal">
+  return <Modal title="어떤 면접을 준비할까요?" onClose={onClose} className="interview-modal interview-create">
     <EventForm fixedType="면접" suggestedTitle={next + '차 면접'} allowUndated submitDisabled={!application || saving}
       onClose={onClose} onSubmit={async event => {
         setSaving(true);
@@ -167,13 +168,16 @@ export function Interviews({view, navigate, query, onInterviewChange, schedules}
 
 function SourceChoices({source, onSelect, resume}) {
   const choices = [['essay', '제출 자소서', FileText], ['company', '회사 정보', Building2]];
-  if (resume) choices.splice(1, 0, ['resume', '이력서', FileText]);
+  if (resume) {
+    choices.splice(1, 0, ['resume', '이력서', FileText]);
+    choices.push(['research', '면접 인사이트', MessageSquare]);
+  }
   return choices.map(([value, label, Icon]) =>
     <button type="button" key={value} aria-pressed={source === value}
       onClick={() => onSelect(value)}><Icon size={14} aria-hidden="true"/>{label}</button>);
 }
 
-function InterviewMaterials({application, submissions, designated, source, onSelect, onOpenSettings, openInsight,
+function InterviewMaterials({application, submissions, designated, source, onSelect, onOpenSettings, openInsight, api, round,
   open, setOpen, resume, onResume, onEssay}) {
   const panel = useRef(null);
   const [available, setAvailable] = useState(0);
@@ -203,8 +207,10 @@ function InterviewMaterials({application, submissions, designated, source, onSel
       <div className="interview-source-types" role="group" aria-label="자료 종류">
         <SourceChoices source={source} onSelect={onSelect} resume={resume}/>
       </div>
-      <div className="interview-source-body" key={source} tabIndex={0} role="region" aria-label={source === 'resume' ? '이력서 내용' : source === 'company' ? '회사 정보 내용' : '제출 자소서 내용'}>
-        {source === 'resume' && resume ? <ResumeSource resume={resume} onEdit={onResume}/> : source === 'company' ? <>
+      <div className="interview-source-body" key={source} tabIndex={0} role="region"
+        aria-label={{essay:'제출 자소서 내용',resume:'이력서 내용',company:'회사 정보 내용',research:'면접 인사이트 내용'}[source]}>
+        {source === 'research' && open ? <InterviewInsights api={api} applicationId={application.id} interviewType={round?.interviewType}/> :
+        source === 'resume' && resume ? <ResumeSource resume={resume} onEdit={onResume}/> : source === 'company' ? <>
           <section><h3>{application.company} · {application.role}</h3>
             <a href={'/application/' + application.id}>공고 상세 보기</a>
             {url && <a href={url} target="_blank" rel="noopener noreferrer">원본 공고 열기</a>}
@@ -630,6 +636,7 @@ export function InterviewDetail({application, record, query, navigate, onChange,
           questionsPath={questionsPath} readHistory={writing?.history} onStart={session => onPracticeStart({...session,roundId:round?.id})}/> :
         <div className="interview-desk">
           <InterviewMaterials application={application} submissions={submissions} designated={designated} source={source} onSelect={setSource}
+            api={api} round={round}
             openInsight={openInsight} onOpenSettings={onOpenSettings} open={panelOpen} setOpen={setPanelOpen}
             resume={api && !offline ? resume : null} onResume={editResume} onEssay={editEssay}/>
           {showingSuggestions ? <InterviewSuggestions key={JSON.stringify([serverId, round?.id, preparation.reloadCount])}

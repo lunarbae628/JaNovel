@@ -2366,15 +2366,77 @@ test('면접 추가에서 지원 건마다 다음 회차를 제안하고 직접 
   assert.equal(await title.inputValue(),'1차 면접');
   await choose('소담식품');
   assert.equal(await title.inputValue(),'3차 면접');
+  const types=dialog.getByRole('group',{name:'면접 유형'});
+  assert.equal(await types.getByRole('radio').count(),4);
+  const field=await types.boundingBox();
+  assert.ok((await dialog.locator('.form-grid').first().boundingBox()).y-field.y-field.height>=12);
+  await types.getByRole('radio',{name:'인성 면접',exact:true}).check();
   await title.fill('3차 인성 면접');
   await button(dialog,'일정 저장').click();
   await dialog.waitFor({state:'hidden'});
   assert.equal(rows[1].title,'3차 인성 면접');
+  assert.equal(rows[1].interviewType,'인성');
   assert.equal(rows[1].applicationId,1);
   await page.getByRole('button',{name:/면접 회차 · 3차 인성 면접/}).waitFor();
   await page.getByText('2차 실무 면접 합격을 축하해요!',{exact:true}).waitFor();
   await button(page,'질문 직접 추가').waitFor();
   assert.equal(await page.getByRole('dialog').count(),0);
+});
+
+test('면접 추가 · 네 면접 유형의 햄스터를 보고 작은 화면에서도 키보드로 하나씩 고른다',async t=>{
+  const {responses}=roundFixture();
+  const page=await open(t,'/interviews',responses);
+  await button(page,'면접 추가').click();
+  const dialog=page.getByRole('dialog',{name:'어떤 면접을 준비할까요?'});
+  const group=dialog.getByRole('group',{name:'면접 유형'});
+  const radios=group.getByRole('radio');
+  await radios.first().waitFor();
+  assert.deepEqual(await radios.evaluateAll(items=>items.map(el=>el.value)),['직무','인성','임원','직무·인성']);
+  const pictures=group.locator('img[alt=""]');
+  assert.equal(await pictures.count(),4);
+  assert.equal(await pictures.evaluateAll(async imgs=>{
+    await Promise.all(imgs.map(img=>img.decode()));
+    return new Set(imgs.map(img=>img.currentSrc)).size;
+  }),4);
+  assert.equal(await group.locator('canvas').count(),0);
+  assert.ok((await group.boundingBox()).y<(await dialog.getByLabel('일정 제목').boundingBox()).y);
+  for(const width of [1200,375,320]){
+    await page.setViewportSize({width,height:740});
+    const tops=await radios.evaluateAll(items=>items.map(el=>el.getBoundingClientRect().top));
+    assert.equal(new Set(tops).size,width===1200?1:2);
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+  await radios.first().focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.ok(await radios.last().isChecked());
+  assert.equal(await group.getByRole('radio',{checked:true}).count(),1);
+});
+
+test('면접 추가 · 카드 바깥까지 시선을 따라가고 3D가 중단돼도 유형 선택을 유지한다',async t=>{
+  const {responses}=roundFixture();
+  const page=await open(t,'/interviews',responses);
+  const supported=await page.evaluate(()=>{
+    const gl=document.createElement('canvas').getContext('webgl2');
+    return !!(gl?.getExtension('EXT_color_buffer_float')||gl?.getExtension('EXT_color_buffer_half_float'));
+  });
+  if(!supported)return t.skip('WebGL2 환경광 렌더링 미지원');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await button(page,'면접 추가').click();
+  const group=page.getByRole('group',{name:'면접 유형'});
+  const canvas=group.locator('canvas');
+  await canvas.waitFor();
+  await page.mouse.move(15,50);
+  await page.waitForTimeout(260);
+  const left=await canvas.screenshot();
+  await page.mouse.move(1400,50);
+  await page.waitForTimeout(260);
+  assert.ok(!left.equals(await canvas.screenshot()));
+  const combined=group.getByRole('radio',{name:'직무·인성 면접'});
+  await combined.check();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await canvas.waitFor({state:'detached'});
+  assert.ok(await combined.isChecked());
+  assert.equal(await group.locator('img').first().evaluate(img=>getComputedStyle(img).opacity),'1');
 });
 
 for (const copy of [true,false]) {
@@ -2435,7 +2497,7 @@ for (const copy of [true,false]) {
       await button(page,'질문 직접 추가').waitFor();
       assert.equal(view.version,1);
     }
-    await page.getByRole('button',{name:/면접 회차 · 2차 면접/}).click();
+    await page.getByRole('button',{name:/면접 회차 · 2차 직무 면접/}).click();
     await page.getByRole('menuitemradio',{name:/1차 면접/}).click();
     await page.getByText('결과는요?',{exact:true}).waitFor();
     assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'검증했어요.');
@@ -6573,6 +6635,75 @@ test('채팅을 접어도 본문에서 초안을 요청할 수 있어 선택한 
   assert.equal(await button(page,'내 PC의 Codex').count(),0);
 });
 
+test('면접 인사이트 · 직무와 인성을 함께 준비하고 조사 결과를 회사·직무·후기로 구분해 보여 준다',async t=>{
+  const {rows,responses}=roundFixture();
+  rows[0].interviewType='직무·인성';
+  responses[interviewPath+'/research']=route=>{
+    assert.equal(route.request().method(),'GET');
+    return route.fulfill({json:{status:'ready',findings:[
+      {type:'company',title:'기업 발표',point:'새 유통 채널을 연다',url:'https://example.org/press'},
+      {type:'role',title:'채용 인터뷰',point:'점포별 전환율을 분석한다',url:'https://example.org/job'},
+      {type:'review',title:'1차 면접 후기',point:'협업 경험을 질문했다',url:'https://example.org/review'},
+    ]}});
+  };
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await page.getByText('1차 직무·인성 면접',{exact:false}).first().waitFor();
+  await button(page,'면접 인사이트').click();
+  const panel=page.getByRole('region',{name:'면접 인사이트 내용'});
+  await panel.getByText('점포별 전환율을 분석한다').waitFor();
+  assert.match(await panel.innerText(),/직무·인성[^]*새 유통 채널[^]*점포별 전환율[^]*협업 경험/);
+  assert.equal(await panel.getByRole('link').count(),3);
+  assert.equal(await panel.getByRole('link',{name:/채용 인터뷰/}).getAttribute('href'),'https://example.org/job');
+  await page.setViewportSize({width:320,height:844});
+  const tabs=page.locator('.interview-source-types');
+  assert.ok(await tabs.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  const lines=await tabs.locator('button').evaluateAll(items=>items.map(item=>item.offsetTop));
+  assert.equal(lines[0],lines[1]);
+  assert.equal(lines[2],lines[3]);
+  assert.ok(lines[2]>lines[0]);
+});
+
+test('면접 인사이트 · 조사 중에만 쳇바퀴가 돌고 동작 줄이기를 켜면 정지 그림을 쓴다',async t=>{
+  const {responses}=roundFixture();
+  let running=true;
+  responses[interviewPath+'/research']=route=>route.fulfill({json:running
+    ? {status:'running'} : {status:'ready',findings:[]}});
+  const page=await open(t,'/interviews/1?round=r1',responses);
+  await button(page,'면접 인사이트').click();
+  const panel=page.getByRole('region',{name:'면접 인사이트 내용'});
+  const mascot=panel.getByRole('status').locator('img[alt=""]');
+  assert.match(await mascot.evaluate(async img=>{await img.decode();return img.currentSrc;}),/wheel-hamster.*#still$/);
+  const still=await mascot.screenshot();
+  await page.waitForTimeout(160);
+  assert.ok(still.equals(await mascot.screenshot()));
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.waitForTimeout(260);
+  assert.ok(!still.equals(await mascot.screenshot()));
+  running=false;
+  await panel.getByText('출처를 확인할 수 있는 공개 자료가 없어요.').waitFor();
+  assert.equal(await mascot.count(),0);
+});
+
+test('면접 인사이트 · 등록 때 시작한 조사가 끝난 뒤 질문 생성으로 이어진다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.pop();
+  const calls=[];
+  responses[interviewPath+'/research']=route=>{
+    const method=route.request().method();
+    calls.push(method);
+    return route.fulfill({json:method==='POST'?{count:0,running:true}:{status:'ready',findings:[
+      {type:'company',title:'공식 발표',point:'새 상품 출시',url:'https://example.org/new'}]}});
+  };
+  responses[interviewPath+'/suggestions']=route=>{
+    calls.push('questions');
+    return route.fulfill({json:{questions:[]}});
+  };
+  const page=await open(t,'/interviews/1?round=r2',responses);
+  await button(page,'자소서 없이 예상 질문 만들기').click();
+  await page.locator('.suggestion-review').waitFor();
+  assert.deepEqual(calls,['POST','GET','questions']);
+});
+
 test('면접 예상 질문 · 빈 회차에서 직접 입력한 질문과 답변을 AI 화면 왕복 중 유지한다',async t=>{
   const {view,responses}=roundFixture();
   view.questions.pop();
@@ -6639,6 +6770,56 @@ test('면접 예상 질문 · 답변만 쓴 채 AI 화면에서 다른 회차로
   await button(page,'작성으로 돌아가기').click();
   assert.equal(await page.getByLabel('답변',{exact:true}).inputValue(),'아직 질문이 없는 답변');
   assert.equal(view.questions.length,1);
+});
+
+test('면접 예상 질문 · 생성 후 이력서를 교체하면 기존 인용을 새 이력서로 연결하지 않고 질문 선택은 유지한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.pop();
+  let resume={body:'기존 행사 20명',version:1};
+  responses[interviewPath+'/resume']=route=>{
+    if(route.request().method()==='PUT')resume={body:'새 행사 300명',version:2};
+    return route.fulfill({json:resume});
+  };
+  responses[interviewPath+'/suggestions']={questions:[
+    {prompt:'인원을 어떻게 정했나요?',source:'resume',quote:'기존 행사 20명',intent:'기획 기준'},
+    {prompt:'어떤 지표를 보나요?',source:'posting',quote:'마케팅',intent:'지표 선정'},
+  ]};
+  const page=await open(t,'/interviews/1?round=r2',responses);
+  await button(page,'자소서 없이 예상 질문 만들기').click();
+  const chosen=page.getByRole('checkbox',{name:'인원을 어떻게 정했나요?'});
+  await chosen.check();
+  const review=page.locator('.suggestion-review');
+  const original=review.getByRole('button',{name:/기존 행사 20명/});
+  await original.click();
+  await button(page,'제출 서류 관리').click();
+  const dialog=page.getByRole('dialog',{name:'제출 서류'});
+  await dialog.getByLabel('이력서 본문').fill('새 행사 300명');
+  await button(dialog,'이력서 저장').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await original.count(),0);
+  assert.match(await review.innerText(),/기존 행사 20명/);
+  assert.match(await review.innerText(),/이력서.*바뀌/);
+  assert.ok(await chosen.isChecked());
+  assert.ok(await review.getByRole('button',{name:/마케팅/}).isEnabled());
+});
+
+test('면접 예상 질문 · 15개를 추천 순으로 보여 주고 선택한 순서와 무관하게 추천 순으로 추가한다',async t=>{
+  const {view,responses}=roundFixture();
+  view.questions.pop();
+  const questions=Array.from({length:15},(_,i)=>({prompt:'채널 '+(i+1)+'의 효과는?',source:'posting',quote:'마케팅',intent:'기여도'}));
+  responses[interviewPath+'/suggestions']={questions};
+  const page=await open(t,'/interviews/1?round=r2',responses);
+  await button(page,'자소서 없이 예상 질문 만들기').click();
+  const review=page.locator('.suggestion-review');
+  await review.waitFor();
+  assert.match(await review.locator('header').innerText(),/우선순위/);
+  assert.deepEqual(await review.locator('.suggestion-prompt strong').allTextContents(),questions.map(q=>q.prompt));
+  await review.getByRole('checkbox').last().check();
+  await review.getByRole('checkbox').first().check();
+  const saved=page.waitForResponse(interviewPut);
+  await button(page,'질문 2개 추가').click();
+  await saved;
+  assert.deepEqual(view.questions.filter(q=>q.roundId==='r2').map(q=>q.prompt),['채널 1의 효과는?','채널 15의 효과는?']);
 });
 
 test('면접 예상 질문 · 긴 제출본의 범위를 알리고 조사 후 화면에서 확인한 제출본 버전으로 요청한다',async t=>{

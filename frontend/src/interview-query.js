@@ -35,6 +35,8 @@ function checkSize(view) {
 
 export function interviewApi(send) {
   const path = id => '/api/applications/' + id + '/interview';
+  const researchView = async (id,signal) =>
+    (await send('GET',path(id)+'/research',undefined,undefined,{signal})).body;
   const resumePath = id => id == null ? '/api/resume' : path(id)+'/resume';
   return {
     async list() {return (await send('GET','/api/interviews')).body;},
@@ -63,14 +65,23 @@ export function interviewApi(send) {
       }
       return (await send('PUT',resumePath(id),data,version)).body;
     },
+    researchView,
     async research(id,requestId,signal) {
-      return (await send('POST',path(id)+'/research?requestId='+requestId,undefined,undefined,{signal,timeoutMs:100_000})).body;
+      const report = (await send('POST',path(id)+'/research?requestId='+requestId,undefined,undefined,{signal,timeoutMs:100_000})).body;
+      if (!report.running) return report;
+      // 면접 등록 때 이미 시작한 조사는 질문 생성을 취소해도 계속된다.
+      while (true) {
+        signal.throwIfAborted();
+        const current = await researchView(id,signal);
+        if (current.status !== 'running') return {count:current.findings.length, failed:current.status !== 'ready'};
+        await new Promise(resolve => setTimeout(resolve,2000));
+      }
     },
     async cancelSuggestions(id,requestId) {
       await send('DELETE',path(id)+'/suggestions/'+requestId,undefined,undefined,{keepalive:true});
     },
     async suggestQuestions(id,selection,signal) {
-      return (await send('POST',path(id)+'/suggestions',selection,undefined,{signal,timeoutMs:80_000})).body.questions;
+      return (await send('POST',path(id)+'/suggestions',selection,undefined,{signal,timeoutMs:100_000})).body.questions;
     },
     async suggestFlow(id,answer,signal) {
       return (await send('POST',path(id)+'/answer-flow',{answer},undefined,{signal,timeoutMs:50_000})).body.answerFlow;
@@ -178,7 +189,12 @@ export function interviewRounds(application) {
   return application.events.filter(event => event.type === '면접').map(event => {
     const explicit = event.title?.match(/^(\d{1,3})\s*차/);
     number = explicit ? Number(explicit[1]) : number + 1;
-    return {...event, number, title: explicit ? event.title : number + '차 ' + (event.title || '면접')};
+    let title = explicit ? event.title : number + '차 ' + (event.title || '면접');
+    if (event.interviewType && !title.includes(event.interviewType)) {
+      title = /^\d+\s*차\s*면접$/.test(title)
+        ? number + '차 ' + event.interviewType + ' 면접' : title + ' · ' + event.interviewType;
+    }
+    return {...event, number, title};
   });
 }
 

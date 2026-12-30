@@ -3,6 +3,7 @@ import {serverErrorMessage} from '../server-errors.js';
 import React, {useEffect, useRef, useState} from 'react';
 import {Check, ChevronLeft, ChevronRight, ListChecks, GripVertical, Plus, Repeat2, CalendarDays} from 'lucide-react';
 import Dropdown from '../components/Dropdown.jsx';
+import InterviewTypeField from '../components/InterviewTypeField.jsx';
 import {Field, Modal, Notice} from '../components/UI.jsx';
 import {uid} from '../model.js';
 import {
@@ -45,7 +46,8 @@ function dateAtPointer(event) {
 }
 
 function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepare, onReload}) {
-  const [data, setData] = useState(() => ({...scheduleFormDates(dialog.item), id:dialog.item.id || uid('event'), version:dialog.item.version ?? 0}));
+  const [data, setData] = useState(() => ({interviewType:dialog.item.id ? undefined : '직무',
+    ...scheduleFormDates(dialog.item), id:dialog.item.id || uid('event'), version:dialog.item.version ?? 0}));
   const [allDay, setAllDay] = useState(!data.time);
   const [error, setError] = useState('');
   const [conflict,setConflict]=useState(false);
@@ -56,7 +58,8 @@ function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepar
   return <Modal title={scheduleFormTitle(dialog.item)} onClose={onClose} className="schedule-modal">
     <form onSubmit={async event => {
       event.preventDefault();
-      const title = support ? deadline ? data.title || '지원 마감' : data.type || '면접' : data.title.trim();
+      const keepTitle = data.type === '면접' && dialog.item.type === '면접' && data.title;
+      const title = support ? deadline ? data.title || '지원 마감' : keepTitle || data.type || '면접' : data.title.trim();
       const next = {...scheduleItemDates(data), title, time: allDay ? '' : data.time,
         endTime: allDay ? '' : data.endTime ?? ''};
       const problem = validateScheduleItem(next);
@@ -70,6 +73,8 @@ function ScheduleForm({dialog, applications, onClose, onSave, onRemove, onPrepar
       {!support && <Field label="제목"><input value={data.title} maxLength={100} required onChange={event => change('title', event.target.value)}/></Field>}
       {support && !deadline && <Dropdown field label="채용 절차" value={data.type || '면접'}
         options={[...new Set([...applicationEventTypes, data.type || '면접'])]} onChange={value => change('type', value)}/>}
+      {support && !deadline && (data.type || '면접') === '면접' &&
+        <InterviewTypeField value={data.interviewType} onChange={value => change('interviewType',value)}/>}
       <div className="form-grid">
         <Field label={deadline ? '마감일' : '시작일'}><input type="date" required value={data.start} onChange={event => {
           const start = event.target.value;

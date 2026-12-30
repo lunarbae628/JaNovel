@@ -145,6 +145,8 @@ function props(root){
   cyl(pen,ink,0,-.724,0,.029,.073,.006);
 
 }
+export {group,ball,box,cyl,tube,torus};
+
 function makeScene(){
   const scene=new T.Scene(),root=group(scene),cam=new T.OrthographicCamera(-3.08,3.08,2.19,-2.19,.1,30);
   cam.position.set(0,4.04,11);cam.lookAt(0,1.53,0);
